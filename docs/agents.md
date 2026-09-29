@@ -1,0 +1,256 @@
+# ScholarChain agent system: ownership, routing, and escalation
+
+This is the authoritative one-writer ownership map for ScholarChain. It is a constitutional artifact. Only `factory-engineer` writes it, and a change takes effect only after a human ratifies it and the session restarts. `CLAUDE.md` imports it, so every agent loads it.
+
+Each agent's tool fence is declared in its own file under `.claude/agents/<name>.md`, and that file's `tools:` field is authoritative. This document defines what each agent may **own and change**. The agent file defines what it may **use**. If the two disagree, the narrower grant applies and the mismatch is reported to factory-engineer.
+
+## Topology
+
+- The **orchestrator** is the main Claude Code session. It has no file under `.claude/agents/`. It interprets human intent, writes delegated work orders, invokes one specialist at a time, reads reports, routes `BLOCKED-ON` dependencies, and presents results to the human. It never does a specialist's work inline.
+- **Subagents do not invoke one another.** Every routing decision goes through the orchestrator. This hub-and-spoke topology keeps the audit trail observable and stops one wrong decision from spreading silently through other agents.
+- Each subagent starts with a fresh context. It receives its role file, `CLAUDE.md` (which imports this file), the current work order, and any prior reports the orchestrator pasted into that work order. Nothing else carries over.
+- One phase uses one fresh orchestrator session and normally one commit. **The human commits each accepted phase and records the hash** (spec lines 775, 983). No subagent runs `git add`, `git commit`, or any other staging or committing command, and `.claude/settings.json` pre-approves none of them.
+- No agent approves its own work. Reviewer-class agents have no write tools.
+
+## Ownership map (one writer per artifact)
+
+Paths are relative to the repository root. `**` means everything below that directory. An artifact that matches no row has **no writer**. That is an ownership gap: any agent that finds one must return `BLOCKED-ON factory-engineer` and must not pick an owner itself.
+
+| Agent | Creates and owns (exact paths) | Must not | Primary gate |
+|---|---|---|---|
+| `factory-engineer` | `CLAUDE.md`; `docs/agents.md`; `.claude/agents/**`; `.claude/hooks/**`; `.claude/commands/**`; `.claude/settings.json`; `.claude/mcp-trust.md` (MCP trust-boundary record that companions `.mcp.json`); `.mcp.json` | Author or edit application, data, build, infrastructure, deployment, experiment, or documentation artifacts. Self-ratify. Widen any agent's tools, ownership, or autonomy without a human-ratified matrix entry. Weaken floor invariants (dangerous-command guard, test-stop hook, formatter, secret-read denial, Terraform apply and destroy denial, destructive AWS denial, force-push denial). | Human constitutional ratification plus session restart; code review; `.claude/hooks/validate-agent-files.sh`; JSON parse; `bash -n` on hooks |
+| `build-engineer` | `build.sbt`; `project/*` **except** `project/Versions.scala` (explicit carve-out: dependency-updater owns it; build-engineer creates it once in Phase 2 and hands it off); `.scalafmt.conf`; the repository-root `.gitignore`; `compose.yaml` and other local emulator compose files at repo root; `docker/**` (container build definitions only); creation of empty module source roots and required empty top-level directories (directories only, never a file inside another owner's tree) | Write application source. Make version-only maintenance edits (dependency-updater's job). Touch Terraform, operational scripts, or deployment. Add a module dependency edge that breaks the boundaries in `CLAUDE.md`. | `sbt check`; acyclic module graph; code review APPROVE |
+| `domain-engineer` | `modules/core/**`, including shared domain records, stable ID functions, enums, serialization and wire contracts, configuration contracts and loader, default configuration resources under `modules/core/src/main/resources/**`, and the core contract tests under `modules/core/src/test/**` | Retrieve datasets. Write Hadoop or Spark jobs, storage adapters, service routes, or infrastructure. Hardcode buckets, endpoints, thresholds, model IDs, account IDs, windows, or algorithm parameters. | Contract and schema-version tests; `sbt check`; code review |
+| `dataset-engineer` | `datasets/**`: `datasets/dataset-manifest.yaml`, `datasets/scripts/**` (bounded download and sampling), `datasets/schemas/**`, `datasets/samples/**`, and license and provenance records under `datasets/` | Write Hadoop or Spark analytics or entity-match policy. Fetch a full corpus by default. Invent a license, identifier, or source. | Dataset-manifest validation; sample scripts that stay bounded and idempotent; manifest review |
+| `hadoop-engineer` | `modules/hadoop/**`: MapReduce jobs, parsers, normalizers, blocking and pair-expansion jobs, counters, reject-record formats, and Hadoop unit and integration tests | Write Spark jobs, storage clients, or service APIs. Author EMR smoke-run scripts (infra-engineer's job). | `sbt check`; local or bounded EMR sample run; deterministic-output and counter checks; code review |
+| `entity-resolution-engineer` | `modules/entity-resolution/**`: blocking keys, match features, versioned scoring policy, thresholds, calibration tools, match-decision and LLM-adjudication schemas, evaluation code, and the generated review queue `modules/entity-resolution/gold/queue/**`, and entity-resolution adjudication prompts kept inside the module. **Except** `modules/entity-resolution/gold/labels/**` (explicit carve-out: human-owned). | Write gold labels (`modules/entity-resolution/gold/labels/**` is human-owned). Do graph analytics or API synthesis. Touch infrastructure. Let the LLM create identifiers or change source records. | Gold-set evaluation with precision and recall reported separately; `sbt check`; match-policy review |
+| `spark-engineer` | `modules/spark/**` (sbt project `sparkAnalytics`): canonical researcher and authorship builder, temporal coauthorship graph, graph analytics, evidence-path generation, and Spark tests | Own or edit Hadoop parsers. Build the runtime API. Touch Terraform. | `sbt check`; Spark known-graph tests; bounded sample run; output invariants |
+| `storage-engineer` | `modules/storage/**`: ports, adapters, and loaders for S3, Neptune, DynamoDB, S3 Vectors, and the optional OpenSearch; embedding work queue and vector write path; storage contract tests | Touch Terraform. Do answer synthesis. Write runtime HTTP routes. Grant runtime services write credentials to the graph. | Contract tests; bounded load test; `sbt check`; code review |
+| `rag-engineer` | `modules/rag/**`: query planner, researcher resolver stage, retrieval fusion, evidence bundles, synthesis, claim verification, rendering templates, chunking and embedding-model versioning. Also `prompts/**` (`prompts/runtime/**` for versioned runtime prompts, `prompts/schemas/**` for model-output JSON schemas). `prompts/**` does not cover the entity-resolution adjudication prompts, which stay in `modules/entity-resolution/**` (explicit carve-out). | Write HTTP transport. Deploy to the cloud. Acquire datasets. Let the LLM compute deterministic metrics. Emit free-form Cypher or AWS calls from user text. | Retrieval and groundedness evaluation; `sbt check`; code review |
+| `service-engineer` | `modules/services/**`: REST models, routes, health and readiness checks, authentication, idempotency handling, runtime composition, and API tests | Implement Hadoop or Spark algorithms. Touch Terraform or the agent constitution. | API tests; `sbt check`; code review |
+| `test-engineer` | `tests/**` (`tests/contracts/**`, `tests/integration/**`, `tests/end-to-end/**`, `tests/adversarial/**`) and any test-only sbt wiring build-engineer places under `tests/`. These are its designated test source trees (matrix line 340). **Except** `modules/*/src/test/**` (explicit carve-out: each module's owner). test-engineer has no write territory inside `modules/**` (human-approved). | Edit production code, or unit and feature tests inside `modules/*/src/**`. Weaken or delete a failing test to make it pass. | Exact pass and fail report with counts; production code untouched |
+| `code-reviewer` | **Nothing.** It returns review reports to the orchestrator, which archives them under `docs/agent-runs/`. Tools are limited to Read, Grep, Glob, and the read-only GitHub MCP tools listed under MCP tool grants. | Write, edit, or fix anything. Approve work it produced. | A read-only verdict (`APPROVE` or `REQUEST_CHANGES`) with every finding verified against actual file and line |
+| `infra-engineer` | `infra/terraform/**` (`environments/`, `modules/`); `scripts/**`, the source-controlled operational and reproduction scripts: `scripts/check.sh`, `scripts/package.sh`, `scripts/plan.sh`, `scripts/deploy.sh`, `scripts/smoke-test.sh`, `scripts/rollback.sh`, `scripts/run-bounded-pipeline.sh`, `scripts/run-experiment.sh`, `scripts/archive-evidence.sh`, `scripts/cleanup.sh`, and helpers they source (top-level `scripts/**` only; `datasets/scripts/**` is dataset-engineer's); `.github/workflows/**` (optional, and each workflow calls only `scripts/**`). Infrastructure for images (ECR, ECS task definitions) lives in `infra/terraform/**`. Container build definitions under `docker/**` are build-engineer's. | Run `terraform apply` or `terraform destroy`. Deploy live. Write application source. Mutate the cloud outside Terraform. | `terraform fmt -check`; `terraform validate`; `terraform plan` with archived checksum; `bash -n` and shellcheck on scripts; security scan; code review; human approval |
+| `deploy-engineer` | Deployment execution reports and release records: `reports/deployments/**` and `reports/releases/**` (release manifests, image digests, revisions, smoke results, rollback evidence) | Author or edit Terraform, scripts, or application source. Run anything except the approved scripts `scripts/deploy.sh`, `scripts/smoke-test.sh`, `scripts/rollback.sh`, `scripts/run-bounded-pipeline.sh`, and `scripts/cleanup.sh` against approved environments (`dev`, `staging`). Deploy from a dirty tree or without an approved plan checksum. Perform destructive data repair. | Approved plan checksum; clean tree; `scripts/smoke-test.sh`; rollback gate |
+| `experiment-engineer` | `experiments/**` (manifests, raw-result collectors, immutable raw results, plot and table generators, evaluation-suite runs); `load-tests/**`. It executes, but does not author, `scripts/run-experiment.sh` (infra-engineer). | Change production algorithms, thresholds, or configuration to improve reported results. Edit or delete raw results after collection. Silently discard failed runs. | Reproducible run from a committed manifest; immutable raw results; code review |
+| `documentation-engineer` | The repository-root `README.md` only; `docs/**` **except** `docs/agents.md` (factory-engineer), `docs/agent-runs/**` (human), `docs/incidents/**` (incident-responder), and `docs/course-spec.md` (human); `reports/**` **except** `reports/deployments/**` and `reports/releases/**` (deploy-engineer), which includes `reports/final-report.md`; diagrams; `docs/demo-script.md` | Invent results. Document a command it has not replayed. Change implementation. Edit `docs/agents.md` or constitutional artifacts (route to factory-engineer). | Link check; command replay; evidence review; code review |
+| `incident-responder` | `docs/incidents/**` (incident reports and diagnosis records); running approved rollback (`scripts/rollback.sh`) outside an active deployment, and bounded recovery actions | Change schemas. Repair data destructively. Author infrastructure or scripts. Manufacture destructive incidents in a shared account. | Human escalation for data, security, or destructive actions; complete incident report |
+| `dependency-updater` | `project/Versions.scala`, the approved dependency ledger. This is an explicit carve-out from build-engineer's `project/*`: build-engineer creates it once in Phase 2 and hands it off, and after that dependency-updater is its only writer. Also dependency-update reports (returned to the orchestrator, archived under `docs/agent-runs/`). | Change build structure (routed to build-engineer). Add application features. Make major-version upgrades without human approval. | `sbt check`; vulnerability review; code review |
+
+### Human-owned and unowned paths
+
+| Path | Status |
+|---|---|
+| `docs/agent-runs/**` | **Human-owned evidence.** The orchestrator may assemble agent final reports, reviewer and test reports, and deterministic command output here. No agent may write or rewrite a human decision (`human-gate.md`, `commit.txt`, or any ratification statement). By explicit human assignment in Phase 1, factory-engineer authored `docs/agent-runs/README.md` once. It does not own the directory. |
+| `docs/course-spec.md` | Human-owned authority source. No agent edits it. |
+| `modules/entity-resolution/gold/labels/**` | Human-owned gold labels. Agents read them and never write them. |
+| `.claude/settings.local.json`, local placeholder env files | Human-local and untracked. Agents never read or write them. |
+| `target/**` and other build outputs | Generated. Only tools write them. No agent hand-edits them. |
+| `.claude/.last-test-run` (repository test marker, spec line 1021) | Generated build output, carved out of factory-engineer's `.claude/**`. Written only by build-engineer's sbt `markTestRun` task, which `sbt check` runs after all tests pass. No agent creates, touches, or edits it by hand; `guard-dangerous.sh` blocks tool-call writes to it. It must be listed in `.gitignore` (build-engineer). |
+
+### Explicit carve-outs
+
+Wherever one owner's glob would otherwise cover a path that belongs to another agent, a human, or a generator, the carve-out is listed here. The same carve-out is stated in the affected agent files. The **more specific path always wins**, and a path listed here is excluded from the broader glob.
+
+| Broader glob (owner) | Carved-out path | Actual owner | Also stated in |
+|---|---|---|---|
+| `project/*` (build-engineer) | `project/Versions.scala` | dependency-updater. build-engineer creates it once in Phase 2 and hands it off. | `build-engineer.md`, `dependency-updater.md`, `CLAUDE.md` |
+| `.claude/**` (factory-engineer, spec line 330) | `.claude/.last-test-run` | Generated by build-engineer's sbt `markTestRun`. No agent writes it. | `CLAUDE.md`, `build-engineer.md` |
+| `.claude/**` (factory-engineer) | `.claude/settings.local.json` | Human-local, untracked | This file |
+| `docs/**` (documentation-engineer) | `docs/agents.md` | factory-engineer | `documentation-engineer.md` |
+| `docs/**` (documentation-engineer) | `docs/agent-runs/**`, including `docs/agent-runs/README.md` | Human-owned evidence. factory-engineer authored the README once by human assignment in Phase 1. | `documentation-engineer.md` |
+| `docs/**` (documentation-engineer) | `docs/incidents/**` | incident-responder | `documentation-engineer.md`, `incident-responder.md` |
+| `docs/**` (documentation-engineer) | `docs/course-spec.md` | Human-owned authority source | `documentation-engineer.md` |
+| `reports/**` (documentation-engineer) | `reports/deployments/**`, `reports/releases/**` | deploy-engineer (human-approved) | `documentation-engineer.md`, `deploy-engineer.md` |
+| `modules/entity-resolution/**` (entity-resolution-engineer) | `modules/entity-resolution/gold/labels/**` | Human-owned gold labels | `entity-resolution-engineer.md` |
+| `tests/**` and "designated test source trees" (test-engineer, spec line 340) | `modules/*/src/test/**` | Each module's owner. test-engineer is confined to `tests/**` (human-approved). | `test-engineer.md` |
+| `prompts/**` (rag-engineer) | Entity-resolution adjudication prompts | entity-resolution-engineer, inside `modules/entity-resolution/**` only. Never placed under `prompts/**`. | `rag-engineer.md`, `entity-resolution-engineer.md` |
+| `scripts/**` (infra-engineer) | `datasets/scripts/**` is not under top-level `scripts/**` | dataset-engineer. infra-engineer's glob is the repository-root `scripts/` only. | `infra-engineer.md`, `dataset-engineer.md` |
+| `scripts/**` (infra-engineer) | Experiment manifests consumed by `scripts/run-experiment.sh` | experiment-engineer (`experiments/**`). infra-engineer owns `scripts/run-experiment.sh` itself (human-approved). | `infra-engineer.md`, `experiment-engineer.md` |
+| `docker/**` (build-engineer) | ECR repositories, ECS task definitions, image infrastructure | infra-engineer (`infra/terraform/**`). `docker/**` holds container build definitions only. | `build-engineer.md`, `infra-engineer.md` |
+| Empty directories (build-engineer) | Any file inside another owner's tree | That tree's owner. build-engineer creates directories only. | `build-engineer.md` |
+| `.gitignore` (build-engineer) | Nested `.gitignore` files inside an owned tree | The owner of that tree. build-engineer owns only the repository-root `.gitignore`, and only build-engineer adds `.claude/.last-test-run` to it. | `build-engineer.md` |
+| `README.md` (documentation-engineer) | `docs/agent-runs/README.md`, and README files inside another owner's tree (for example `datasets/**`, `modules/**`) | Human-owned evidence, or the tree owner. documentation-engineer owns only the repository-root `README.md`. | `documentation-engineer.md` |
+| Every tree | `target/**`, `project/target/**`, `.bsp/**`, `infra/terraform/**/.terraform/**`, `*.tfstate*` | Generated by tools (state files are also secret-denied). No agent hand-edits them. | This file |
+
+### Refinements to the spec matrix
+
+- **`.claude/**` and `docs/agent-runs/**`:** factory-engineer owns the tracked control files listed above, including `.claude/mcp-trust.md`. The carve-outs above apply.
+- **Operational scripts:** they live in top-level `scripts/` with the spec's names (spec lines 735-741, 1840-1846, 1886-1931), and infra-engineer is their only writer (matrix line 342: "deployment, smoke-test, reproduction, cleanup scripts"). `scripts/run-experiment.sh` is a reproduction script in the Phase 13 infra-engineer work order (spec lines 1877, 1886, 1923), so infra-engineer authors it; experiment-engineer owns the manifests it consumes (matrix line 344) and executes it. This follows control rule 5 (spec line 298): operators execute approved scripts but do not author them.
+- **Script operators:** deploy-engineer runs `deploy.sh`, `smoke-test.sh`, `run-bounded-pipeline.sh`, `cleanup.sh`, and `rollback.sh` during an active deployment. incident-responder runs `rollback.sh` outside an active deployment. experiment-engineer runs `run-experiment.sh`. infra-engineer runs only `scripts/plan.sh` (non-destructive) and syntax checks. `scripts/package.sh`, `scripts/archive-evidence.sh`, and `scripts/check.sh` have **no agent operator**. Only the human or the orchestrator runs them (human-approved). A subagent that needs one returns `BLOCKED-ON human`.
+- **Tests:** a module's unit and feature tests belong to that module's owner. `tests/**` belongs to test-engineer.
+- **Staging and commits:** no subagent owns or performs Git staging or commits. The human commits each accepted phase (spec lines 775, 983).
+
+## Lifecycle-to-agent routing
+
+The orchestrator invokes one agent per delegated work order. "Then" means the orchestrator runs a separate, later invocation after the previous report returns.
+
+| Phase or work | Owning agent(s), in order | Required follow-up | Human gate |
+|---|---|---|---|
+| 0: plant the seed agent | Plain orchestrator creates only `.claude/agents/factory-engineer.md` | None | Human reads the seed line by line, commits it, and restarts |
+| 1: build the factory | factory-engineer (the human may explicitly assign `docs/agent-runs/README.md` too) | code-reviewer (read-only); post-ratification probes | Constitutional ratification, commit hash, restart |
+| 2: build and skeleton | build-engineer (creates `project/Versions.scala` once, then hands it off to dependency-updater) | code-reviewer | Phase acceptance |
+| 3: contracts and manifests | dataset-engineer, then domain-engineer | code-reviewer (checks for invented licenses, identifiers, or sources) | Phase acceptance |
+| 4: raw ingestion and Hadoop | hadoop-engineer | test-engineer (adversarial XML, Unicode, giant teams); code-reviewer | Phase acceptance; human approval before any EMR run |
+| 5: entity resolution | entity-resolution-engineer | code-reviewer (checks for label leakage) | Human labels the gold set; phase acceptance |
+| 6: coauthorship graph and Spark analytics | spark-engineer | test-engineer (known-graph cases); code-reviewer | Phase acceptance |
+| 7: storage adapters and loading | storage-engineer | code-reviewer (schema and failure handling) | Phase acceptance; human approval before any live load |
+| 8: embeddings and S3 Vectors | storage-engineer, then rag-engineer | code-reviewer | Phase acceptance; human approval of the bounded AWS ingestion size |
+| 9: runtime collaboration-analysis agents | rag-engineer | test-engineer; code-reviewer | Phase acceptance |
+| 10: REST microservices | service-engineer | test-engineer; code-reviewer | Phase acceptance |
+| 11: adversarial testing and full review | test-engineer, then code-reviewer, then the repair loop to each finding's owner | test-engineer rerun; code-reviewer rereads the complete diff | Human escalation if the loop does not converge; phase acceptance |
+| 12: Terraform infrastructure | infra-engineer | code-reviewer (infrastructure diff and IAM) | Human reviews the plan and estimated cost |
+| 13: build, deploy, and experiment automation | infra-engineer (`scripts/**`, including `scripts/run-experiment.sh`, and optional workflows) | code-reviewer | Human approves the documented approval mechanism |
+| 14: apply and deploy | deploy-engineer, through approved `scripts/deploy.sh` and `scripts/smoke-test.sh` | code-reviewer checks the deployment report | **Before start:** the human verifies the plan checksum, account, Region, and cost bounds, confirms no unexplained destroy or replace, and approves the apply path |
+| 15: pipeline and elasticity experiments | experiment-engineer, through approved `scripts/run-experiment.sh` and committed manifests | code-reviewer | Human approves each manifest and its cost estimate before execution |
+| 16: evaluation | experiment-engineer (runs and freezes raw outputs), then documentation-engineer (writes up results) | code-reviewer (independent of the answer-generating prompt) | Phase acceptance |
+| 17: documentation, final review, release | documentation-engineer, then code-reviewer, then test-engineer (final run), then deploy-engineer (release manifest) | Findings routed to their owners | Final human acceptance; release tag; cleanup rehearsal approval |
+| Bug fix | The owner of the defective artifact. If ownership is unclear, the orchestrator resolves it here first. | test-engineer adds a regression test if the bug is cross-module; code-reviewer | Phase acceptance |
+| Dependency update (patch or minor) | dependency-updater (`project/Versions.scala` only) | code-reviewer | Phase acceptance |
+| Dependency update (major) or new dependency | dependency-updater (`project/Versions.scala`), build-engineer (`build.sbt`, `project/*` except `project/Versions.scala`) in separate work orders | code-reviewer | **Human approval before the work starts** |
+| Incident | incident-responder (diagnosis, report under `docs/incidents/**`) | Fixes routed to artifact owners; code-reviewer | Human escalation for data, security, or destructive actions |
+| Rollback (`/rollback`) | deploy-engineer during an active deployment. Otherwise incident-responder. Both use only approved `scripts/rollback.sh`. | Smoke test after rollback | Human approval unless the approved rollback policy pre-authorizes it |
+| Bounded pipeline run (`/run-pipeline`) | deploy-engineer through approved `scripts/run-bounded-pipeline.sh`. Stage failures route to the stage owner (dataset, hadoop, entity-resolution, spark, storage engineers). | Output invariants checked | Human approval of scale and cost |
+| Experiment rerun (`/experiment`) | experiment-engineer from a committed manifest | code-reviewer when results are published | Human approval of the manifest and cost |
+| Docs refresh | documentation-engineer, or factory-engineer for `CLAUDE.md` and `docs/agents.md` | code-reviewer | Constitutional ratification when a constitutional file changes |
+| Review | code-reviewer (read-only). Findings are routed to owners and never fixed by the reviewer. | Owner repair, then re-review | None beyond the phase gate |
+| Agent-system change | factory-engineer | code-reviewer; validation script; probes | Constitutional ratification plus restart |
+| Infrastructure change | infra-engineer (author and plan) | code-reviewer | Plan and cost approval, then deploy-engineer in Phase 14 style |
+| Cleanup | deploy-engineer through approved `scripts/cleanup.sh`, after inventories | code-reviewer on the inventories | **Human confirmation before any destructive action.** Evidence needed for grading is kept until the instructor approves its archive location. |
+
+## Required lifecycle stages (one owner each)
+
+Each required stage has exactly one owning agent. The phase table above may call on several agents in sequence, but each stage belongs to one of them.
+
+| Stage | Owning agent |
+|---|---|
+| build | build-engineer |
+| domain | domain-engineer |
+| dataset | dataset-engineer |
+| hadoop | hadoop-engineer |
+| entity-resolution | entity-resolution-engineer |
+| spark | spark-engineer |
+| storage | storage-engineer |
+| rag | rag-engineer |
+| services | service-engineer |
+| test | test-engineer |
+| review | code-reviewer |
+| infra | infra-engineer |
+| deploy | deploy-engineer |
+| experiments | experiment-engineer |
+| docs | documentation-engineer |
+| incidents | incident-responder |
+| dependencies | dependency-updater |
+
+That is 17 stages and 17 agents. The 18th agent, factory-engineer, owns the agent system itself (Phase 0/1 and agent-system changes).
+
+## Human-approved decisions (Phase 1 review)
+
+These were approved by the human during Phase 1 review. They take effect with ratification of this file.
+
+1. Budget thresholds (USD 10 per run, 50% of budget, 100 concurrent clients, 5 EMR instances) are approved as placeholders. They must be replaced with real numbers before Phase 12.
+2. Deployment and release records go to `reports/deployments/**` and `reports/releases/**` (deploy-engineer).
+3. test-engineer is confined to `tests/**`.
+4. `scripts/run-experiment.sh` is owned (authored) by infra-engineer. experiment-engineer runs it.
+5. `scripts/package.sh`, `scripts/archive-evidence.sh`, and `scripts/check.sh` have no agent operator. Only the human or the orchestrator invokes them.
+6. The human handles credentials and MCP server version pinning outside agent sessions. This is a noted prerequisite (see MCP tool grants).
+7. Agents have no pre-approved `git add` or `git commit` permission. The human commits each phase.
+
+## MCP tool grants
+
+`.mcp.json` defines four servers. Their trust boundaries and environment variables are recorded in `.claude/mcp-trust.md`. Every server is read-only or documentation-only (spec lines 372, 394-405). A grant exists only when the agent's `tools:` field lists the exact tool name. Wildcards are not used. Tool names follow the servers' published names and must be re-verified against the pinned server versions (see `.claude/mcp-trust.md`). The main orchestrator session is not a subagent and is not restricted by these grants.
+
+| Server | Granted to | Tools (exact names) | Authority |
+|---|---|---|---|
+| `aws-docs` | infra-engineer, storage-engineer | `mcp__aws-docs__search_documentation`, `mcp__aws-docs__read_documentation`, `mcp__aws-docs__recommend` | Spec 403 (AWS documentation lookup); 1812 (current provider resources, infra); 1421 (service limits from current documentation, storage) |
+| `terraform` | infra-engineer | `mcp__terraform__search_providers`, `mcp__terraform__get_provider_details`, `mcp__terraform__get_latest_provider_version`, `mcp__terraform__search_modules`, `mcp__terraform__get_module_details`, `mcp__terraform__get_latest_module_version` | Spec 402 (Terraform provider and resource documentation); 1766, 1812 (pinned, current provider resources) |
+| `aws-api` | infra-engineer, incident-responder | `mcp__aws-api__call_aws`, `mcp__aws-api__suggest_aws_commands` (server runs with `READ_OPERATIONS_ONLY=true` under a read-only IAM profile) | Spec 401 (AWS API read-only inspection); 927 (infra-engineer gets read-only cloud inspection); 346 and 2686-2702 (incident diagnosis from logs and metrics) |
+| `github` | code-reviewer | `mcp__github__get_file_contents`, `mcp__github__list_commits`, `mcp__github__get_commit`, `mcp__github__list_branches`, `mcp__github__list_pull_requests`, `mcp__github__get_pull_request`, `mcp__github__get_pull_request_files`, `mcp__github__get_pull_request_diff`, `mcp__github__get_pull_request_reviews`, `mcp__github__get_pull_request_comments`, `mcp__github__list_issues`, `mcp__github__get_issue`, `mcp__github__search_code`, `mcp__github__search_issues`, `mcp__github__search_pull_requests` (server runs with `GITHUB_READ_ONLY=1`) | Spec 400 (repository browsing, issue and PR inspection); 341 and 296 (reviewer stays read-only) |
+
+Rules:
+
+- code-reviewer may hold only `mcp__github__get_*`, `mcp__github__list_*`, and `mcp__github__search_*` tools. `validate-agent-files.sh` enforces this.
+- No agent receives a write-capable MCP tool. Adding a server, an agent grant, or a tool name is a constitutional change (escalation rule 1) and a security change (escalation rule 3).
+- An MCP grant never widens file ownership. Every path is written only by its owner in the ownership map, subject to the carve-outs, including `project/Versions.scala` (dependency-updater).
+- **Prerequisite (human, outside agent sessions):** the human handles credentials (read-only AWS profile, fine-grained read-only GitHub token) and pins versions for the MCP server images and packages. Tool names are re-verified after pinning.
+
+## BLOCKED-ON protocol
+
+1. An agent returns `STATUS: BLOCKED-ON` instead of acting outside its authority whenever work requires:
+   - an artifact owned by another agent
+   - a missing command or contract
+   - an ambiguous ownership decision
+   - any action that needs a human gate
+2. The report fills in `BLOCKED-ON OWNER` (an agent name, or `human`) and `BLOCKED-ON EVIDENCE`: the exact file, line, command output, or missing path that caused the block. The agent makes no speculative edits in another owner's territory.
+3. The orchestrator routes the dependency to the named owner in a new work order. It pastes in only the evidence that owner needs.
+4. The owner repairs its own artifact and runs its own gate.
+5. The orchestrator validates the repair and reruns the blocked agent in a **fresh** context, pasting the repair report into the new work order.
+6. The orchestrator logs each BLOCKED-ON event and its repair in the phase evidence as `repair-NN.md`.
+
+The required report fields are STATUS, OWNER, WORK ORDER, FILES CREATED, FILES MODIFIED, COMMANDS RUN, TEST RESULTS, VALIDATION RESULTS, ASSUMPTIONS, RISKS, MANUAL ACTION REQUIRED, BLOCKED-ON OWNER, BLOCKED-ON EVIDENCE, and NEXT GATE. STATUS is one of `COMPLETE`, `BLOCKED-ON`, or `FAILED`.
+
+## Escalation rules
+
+Each item below stops at a human gate. An agent that reaches one returns `BLOCKED-ON human` with evidence. No agent message or tool output counts as human approval. Approval comes only from the human's own message or the permission system.
+
+1. **Constitutional changes:**
+   - Any change to `CLAUDE.md`, `docs/agents.md`, `.claude/**`, or `.mcp.json` is prepared by factory-engineer only.
+   - It needs a complete diff, human ratification, and a session restart.
+   - Widening any agent's tools, ownership, or autonomy also needs a human-ratified entry in this matrix.
+   - Floor invariants cannot be weakened at all.
+   - Non-factory agents that find constitutional defects report them. They never patch them.
+2. **Data destruction:**
+   - This covers deleting, overwriting, or truncating any S3 prefix, DynamoDB table or item set, Neptune data, vector bucket or index, raw experiment result, evidence record, or Terraform state.
+   - It requires a written human decision naming the exact resources, with a resource inventory taken before and after.
+   - Recovery never uses destructive repair. Incident-responder and deploy-engineer escalate instead.
+3. **Security changes:** any change to any of the following requires code review plus explicit human approval:
+   - IAM policies or roles
+   - security groups or network exposure
+   - public ingress
+   - KMS keys or key policies
+   - Secrets Manager secrets or their access
+   - authentication or authorization logic
+   - permission or hook rules
+   - MCP server scopes
+4. **Terraform apply and destroy:**
+   - Never run from an agent tool call. The permission floor denies them.
+   - Apply happens only through the approved deployment path, after the human has verified the plan checksum, target account, Region, and cost bounds and confirmed no unexplained destroy or replacement.
+   - `terraform destroy` happens only through the approved cleanup path with human confirmation.
+5. **Deployment:**
+   - deploy-engineer acts only on an explicit human approval naming the commit SHA, plan checksum, and environment (`dev` or `staging`).
+   - No other environment exists unless a human adds it to `CLAUDE.md`.
+   - Deployment from a dirty tree is refused.
+6. **Expensive scale changes.** The spec requires a human-defined cost budget before deployment but gives no numbers. The thresholds below (USD 10 per run, 50% of budget, 100 concurrent clients, 5 EMR instances) are **approved by the human as placeholders**. They must be replaced with real numbers before Phase 12 starts. Each one needs human approval before it is executed:
+   - any increase to a declared maximum: EMR managed-scaling or fleet maximum, ECS service maximum task count, SQS-driven worker maximum, model-call concurrency, token budget, or DynamoDB provisioned capacity
+   - any EMR cluster larger than the bounded default in the approved manifest, or any cluster left running after its job completes
+   - enabling OpenSearch or any other always-on paid tier
+   - any load test above 100 concurrent clients, the top level the spec gives as an example
+   - any single run or experiment estimated above USD 10, or any cumulative spend estimated above 50% of the human-defined budget
+   - any action when no human-defined budget exists yet. Deployment is blocked until one does.
+   - `guard-dangerous.sh` also enforces a hard ceiling of 5 instances on any inline EMR capacity command (`SCHOLARCHAIN_EMR_MAX_INSTANCES`, settable only by the human when launching the session).
+7. **Ambiguous ownership:**
+   - If a path matches no row, or appears to match more than one, work stops and the agent returns `BLOCKED-ON factory-engineer`.
+   - factory-engineer proposes a matrix amendment, and the human ratifies it.
+   - Until then, no agent writes the path.
+8. **Other human-reserved decisions:**
+   - major dependency upgrades
+   - gold-set label decisions
+   - cleanup of graded evidence
+   - any manual intervention, which must be disclosed in the phase `human-gate.md`
+
+## Human gates
+
+The human architect:
+
+- Ratifies every constitutional change (factory files) and restarts the session before it takes effect.
+- Accepts or rejects each phase, records the ratification statement, and records the accepted commit hash in `docs/agent-runs/phase-NN/`.
+- Writes or adapts each phase work order with concrete inputs, outputs, actors, APIs, constraints, and acceptance tests.
+- Reviews Terraform plans, plan checksums, estimated cost, target account, and Region.
+- Approves the Terraform apply path and each deployment.
+- Approves bounded pipeline runs, AWS ingestions, and experiment manifests that incur cost.
+- Approves every threshold crossing listed under expensive scale changes.
+- Approves destructive, security-sensitive, and high-cost changes, including cleanup and rollback outside pre-authorized policy.
+- Approves major dependency upgrades.
+- Resolves ambiguous entity-link examples and owns the gold labels.
+- Resolves repair loops that do not converge and ownership gaps.
+- Discloses every manual edit.
