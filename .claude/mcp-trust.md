@@ -34,6 +34,29 @@ Terraform, and documentation tools).
 - A server not listed here must not be added to `.mcp.json` without a matrix
   entry and human ratification.
 
+## Version pinning (open human action)
+
+`.mcp.json` is JSON and has no comment syntax, and Claude Code's MCP schema is
+not documented as tolerating unknown keys. A placeholder tag such as
+`:PIN_REQUIRED` would stop the server from starting, so the pins are tracked
+here instead. `validate-agent-files.sh` reports every unpinned server as a
+WARN on each run until the human pins it (human-approved decision 6 in
+`docs/agents.md`: the human pins versions outside agent sessions).
+
+| Server | Current reference in `.mcp.json` | Required pin (human fills in) | Status |
+|---|---|---|---|
+| `github` | `ghcr.io/github/github-mcp-server` (no tag) | `ghcr.io/github/github-mcp-server@sha256:<digest>` | TODO(human): unpinned |
+| `aws-api` | `awslabs.aws-api-mcp-server` (no version) | `awslabs.aws-api-mcp-server==<version>` | TODO(human): unpinned; see deprecation below |
+| `terraform` | `hashicorp/terraform-mcp-server` (no tag) | `hashicorp/terraform-mcp-server@sha256:<digest>` | TODO(human): unpinned |
+| `aws-docs` | `awslabs.aws-documentation-mcp-server` (no version) | `awslabs.aws-documentation-mcp-server==<version>` | TODO(human): unpinned |
+
+After pinning, the human re-verifies every granted tool name against the
+pinned version and asks factory-engineer to update any name that changed.
+The validator reports a missing pin as a WARN rather than a FAIL. A FAIL would
+block every constitutional edit until an action outside agent sessions is
+done. The WARN is repeated on every run, and the human should pin before
+Phase 12, when infra-engineer starts using these servers.
+
 ## Servers
 
 ### `github`
@@ -58,6 +81,13 @@ Terraform, and documentation tools).
 - Why no write path: in read-only mode, and with a read-only token, no tool
   can create or modify issues, pull requests, branches, or files. Git writes go
   through the local repository and the normal human-approved commit flow.
+- Open item (human): newer `github-mcp-server` releases may merge the
+  per-object tools (`get_pull_request*`, `get_issue`) into consolidated tools
+  such as `pull_request_read` and `issue_read`. After pinning, the human checks
+  the pinned version's tool list. If names changed, factory-engineer updates
+  `code-reviewer.md` and the grant table in `docs/agents.md`. The reviewer
+  fence (only `get_`/`list_`/`search_` names) would then need a
+  human-ratified amendment for any `*_read` name.
 
 ### `aws-api`
 
@@ -91,6 +121,19 @@ Terraform, and documentation tools).
   unrestricted cloud-write tools (spec line 404). Cloud changes go through
   reviewed Terraform and the approved `scripts/*.sh` behind human gates (spec
   lines 405, 1886-1931).
+- Defence in depth: `.claude/settings.json` routes `mcp__aws-api__call_aws`
+  through `guard-dangerous.sh`. The guard inspects `tool_input.cli_command`
+  with the same rules as a Bash `aws` command (destructive operations,
+  recursive S3 deletes, secret reads, EMR scale-out), and fails closed if the
+  field is missing.
+- Open item (human): AWS Labs has announced that the AWS API MCP server is
+  entering end of development, and recommends migrating to the AWS MCP Server
+  (migration guide:
+  https://github.com/awslabs/mcp/blob/main/src/aws-api-mcp-server/MIGRATION.md).
+  No migration has been made. Replacing the server changes tool names and MCP
+  scope, so it is a constitutional and security change (escalation rules 1
+  and 3). It needs a matrix entry, a read-only configuration equivalent to
+  `READ_OPERATIONS_ONLY=true`, and human ratification.
 
 ### `terraform`
 
@@ -133,7 +176,7 @@ Terraform, and documentation tools).
 
 ## Matrix dependency
 
-Grants take effect only after human ratification of `docs/agents.md` (MCP
+Grants have authority only after human ratification of `docs/agents.md` (MCP
 tool grants) and the matching agent `tools:` fields, followed by a session
 restart. A server granted to no agent fails the orphan audit
 (`validate-agent-files.sh` checks this).

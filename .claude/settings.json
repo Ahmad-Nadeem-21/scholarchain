@@ -10,29 +10,37 @@
       "Bash(sbt -batch check)",
       "Bash(sbt scalafmtCheckAll)",
       "Bash(sbt scalafmtAll)",
-      "Bash(scalafmt:*)",
-      "Bash(git status:*)",
-      "Bash(git diff:*)",
-      "Bash(git log:*)",
-      "Bash(git show:*)",
-      "Bash(terraform fmt:*)",
-      "Bash(terraform validate:*)",
-      "Bash(terraform plan:*)",
-      "Bash(terraform -chdir=infra/terraform fmt:*)",
-      "Bash(terraform -chdir=infra/terraform validate:*)",
-      "Bash(terraform -chdir=infra/terraform plan:*)",
-      "Bash(aws * describe-*)",
-      "Bash(aws * list-*)",
-      "Bash(aws * get-*)",
-      "Bash(aws s3 ls:*)",
-      "Bash(aws sts get-caller-identity:*)",
-      "Bash(bash -n:*)",
-      "Bash(jq:*)",
-      "Bash(shellcheck:*)",
+      "Bash(git status)",
+      "Bash(git status --porcelain)",
+      "Bash(git status --short)",
+      "Bash(git diff)",
+      "Bash(git diff --stat)",
+      "Bash(git diff HEAD)",
+      "Bash(git diff --cached)",
+      "Bash(git diff --staged)",
+      "Bash(git log --oneline -5)",
+      "Bash(git log --oneline -10)",
+      "Bash(git log --oneline -20)",
+      "Bash(terraform -chdir=infra/terraform fmt -check -recursive)",
+      "Bash(terraform -chdir=infra/terraform validate)",
+      "Bash(terraform -chdir=infra/terraform plan -out=tfplan)",
+      "Bash(aws sts get-caller-identity)",
+      "Bash(bash -n .claude/hooks/guard-dangerous.sh)",
+      "Bash(bash -n .claude/hooks/validate-agent-files.sh)",
+      "Bash(bash -n .claude/hooks/verify-tests-ran.sh)",
+      "Bash(bash -n .claude/hooks/format-scala.sh)",
+      "Bash(bash -n .claude/hooks/guard-selftest.sh)",
+      "Bash(shellcheck .claude/hooks/guard-dangerous.sh)",
+      "Bash(shellcheck .claude/hooks/validate-agent-files.sh)",
+      "Bash(shellcheck .claude/hooks/verify-tests-ran.sh)",
+      "Bash(shellcheck .claude/hooks/format-scala.sh)",
+      "Bash(shellcheck .claude/hooks/guard-selftest.sh)",
       "Bash(bash .claude/hooks/validate-agent-files.sh)",
-      "Bash(python3 -m json.tool:*)"
+      "Bash(python3 -m json.tool .claude/settings.json)",
+      "Bash(python3 -m json.tool .mcp.json)"
     ],
     "deny": [
+      "PowerShell",
       "Read(./.env)",
       "Read(./.env.*)",
       "Read(**/.env)",
@@ -42,7 +50,10 @@
       "Read(**/*.key)",
       "Read(**/*.p12)",
       "Read(**/*.pfx)",
+      "Read(**/*.jks)",
+      "Read(**/*.keystore)",
       "Read(**/id_rsa*)",
+      "Read(**/id_dsa*)",
       "Read(**/id_ed25519*)",
       "Read(**/id_ecdsa*)",
       "Read(~/.ssh/**)",
@@ -56,8 +67,12 @@
       "Read(**/client_secret*.json)",
       "Read(**/.git-credentials)",
       "Read(**/.netrc)",
+      "Read(**/.pgpass)",
       "Read(**/*.tfstate)",
       "Read(**/*.tfstate.*)",
+      "Read(./.claude/settings.local.json)",
+      "Edit(./.claude/settings.local.json)",
+      "Edit(./.claude/.last-test-run)",
       "Bash(terraform apply:*)",
       "Bash(terraform destroy:*)",
       "Bash(terraform -chdir=* apply:*)",
@@ -66,6 +81,8 @@
       "Bash(terraform * destroy:*)",
       "Bash(tofu apply:*)",
       "Bash(tofu destroy:*)",
+      "Bash(tofu * apply:*)",
+      "Bash(tofu * destroy:*)",
       "Bash(terragrunt apply:*)",
       "Bash(terragrunt destroy:*)",
       "Bash(terragrunt run-all apply:*)",
@@ -73,17 +90,32 @@
       "Bash(terragrunt apply-all:*)",
       "Bash(terragrunt destroy-all:*)",
       "Bash(terraform state rm:*)",
+      "Bash(terraform state mv:*)",
       "Bash(terraform state push:*)",
       "Bash(terraform force-unlock:*)",
+      "Bash(terraform import:*)",
+      "Bash(terraform taint:*)",
+      "Bash(terraform untaint:*)",
+      "Bash(terraform refresh:*)",
+      "Bash(terraform * refresh:*)",
+      "Bash(terraform workspace new:*)",
+      "Bash(terraform workspace select:*)",
+      "Bash(terraform workspace delete:*)",
       "Bash(git push --force:*)",
       "Bash(git push -f:*)",
       "Bash(git push --force-with-lease:*)",
+      "Bash(git push --force-if-includes:*)",
       "Bash(git push * --force:*)",
       "Bash(git push * -f:*)",
       "Bash(git push * --force-with-lease:*)",
+      "Bash(git push * --force-if-includes:*)",
       "Bash(git push * +*)",
       "Bash(git push --mirror:*)",
+      "Bash(git push * --mirror:*)",
       "Bash(git push --delete:*)",
+      "Bash(git push * --delete:*)",
+      "Bash(git * --output*)",
+      "Bash(git config core.hooksPath:*)",
       "Bash(aws s3 rb:*)",
       "Bash(aws s3 rm:*)",
       "Bash(aws s3 sync * --delete:*)",
@@ -110,7 +142,13 @@
       "Bash(aws * remove-*)",
       "Bash(aws * purge-*)",
       "Bash(aws secretsmanager get-secret-value:*)",
+      "Bash(aws secretsmanager batch-get-secret-value:*)",
       "Bash(aws configure export-credentials:*)",
+      "Bash(aws configure set:*)",
+      "Bash(aws sts get-session-token:*)",
+      "Bash(aws sts assume-role:*)",
+      "Bash(aws ecr get-login-password:*)",
+      "Bash(aws ecr get-authorization-token:*)",
       "Bash(rm -rf /)",
       "Bash(rm -rf /*)",
       "Bash(rm -rf ~)",
@@ -123,7 +161,24 @@
       "Bash(rm -r /)",
       "Bash(rm --no-preserve-root:*)",
       "Bash(mkfs:*)",
-      "Bash(dd if=* of=/dev/*)"
+      "Bash(dd if=* of=/dev/*)",
+      "Bash(powershell:*)",
+      "Bash(powershell.exe:*)",
+      "Bash(pwsh:*)",
+      "Bash(pwsh.exe:*)",
+      "Bash(cmd /c:*)",
+      "Bash(cmd.exe /c:*)",
+      "Bash(cmd //c:*)",
+      "Bash(xargs terraform:*)",
+      "Bash(xargs tofu:*)",
+      "Bash(xargs terragrunt:*)",
+      "Bash(xargs * terraform:*)",
+      "Bash(xargs git push:*)",
+      "Bash(xargs * git push:*)",
+      "Bash(xargs aws:*)",
+      "Bash(xargs * aws:*)",
+      "Bash(rg --pre:*)",
+      "Bash(rg * --pre:*)"
     ]
   },
   "hooks": {
@@ -133,18 +188,28 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-dangerous.sh\"",
-            "timeout": 30
+            "command": "bash -c 'h=\"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-dangerous.sh\"; t=$(mktemp) && tr -d \"\\r\" < \"$h\" > \"$t\" && [ -s \"$t\" ] && timeout -k 2 20 bash \"$t\"; rc=$?; rm -f \"$t\"; [ \"$rc\" -eq 0 ] || exit 2'",
+            "timeout": 60
           }
         ]
       },
       {
-        "matcher": "Read|Grep|Edit|Write|MultiEdit|NotebookEdit",
+        "matcher": "Read|Grep|Glob|Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-dangerous.sh\"",
-            "timeout": 30
+            "command": "bash -c 'h=\"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-dangerous.sh\"; t=$(mktemp) && tr -d \"\\r\" < \"$h\" > \"$t\" && [ -s \"$t\" ] && timeout -k 2 20 bash \"$t\"; rc=$?; rm -f \"$t\"; [ \"$rc\" -eq 0 ] || exit 2'",
+            "timeout": 60
+          }
+        ]
+      },
+      {
+        "matcher": "PowerShell|mcp__aws-api__call_aws",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'h=\"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-dangerous.sh\"; t=$(mktemp) && tr -d \"\\r\" < \"$h\" > \"$t\" && [ -s \"$t\" ] && timeout -k 2 20 bash \"$t\"; rc=$?; rm -f \"$t\"; [ \"$rc\" -eq 0 ] || exit 2'",
+            "timeout": 60
           }
         ]
       }
@@ -155,12 +220,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-scala.sh\"",
+            "command": "bash -c 'h=\"$CLAUDE_PROJECT_DIR/.claude/hooks/format-scala.sh\"; t=$(mktemp) && tr -d \"\\r\" < \"$h\" > \"$t\" && [ -s \"$t\" ] && bash \"$t\"; rc=$?; rm -f \"$t\"; [ \"$rc\" -eq 0 ] && exit 0; echo \"format-scala.sh could not run (exit $rc). Scala formatting was not applied; run sbt fmt or report BLOCKED-ON factory-engineer.\" >&2; exit 2'",
             "timeout": 120
           },
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/validate-agent-files.sh\"",
+            "command": "bash -c 'h=\"$CLAUDE_PROJECT_DIR/.claude/hooks/validate-agent-files.sh\"; t=$(mktemp) && tr -d \"\\r\" < \"$h\" > \"$t\" && [ -s \"$t\" ] && bash \"$t\"; rc=$?; rm -f \"$t\"; [ \"$rc\" -eq 0 ] || exit 2'",
             "timeout": 60
           }
         ]
@@ -171,7 +236,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify-tests-ran.sh\"",
+            "command": "bash -c 'h=\"$CLAUDE_PROJECT_DIR/.claude/hooks/verify-tests-ran.sh\"; t=$(mktemp) && tr -d \"\\r\" < \"$h\" > \"$t\" && [ -s \"$t\" ] && bash \"$t\"; rc=$?; rm -f \"$t\"; c=\"${TMPDIR:-/tmp}/scholarchain-stop-wrapper-failures\"; if [ \"$rc\" -eq 0 ] || [ \"$rc\" -eq 2 ]; then rm -f \"$c\"; exit \"$rc\"; fi; n=$(cat \"$c\" 2>/dev/null | tr -cd 0-9); n=$(( ${n:-0} + 1 )); if [ \"$n\" -gt 3 ]; then rm -f \"$c\"; printf \"{\\\"systemMessage\\\": \\\"verify-tests-ran.sh could not run (exit %s) for 3 consecutive stops; stop released. Do NOT accept a COMPLETE report: the orchestrator checks the marker itself (CLAUDE.md, Definition of done).\\\"}\\n\" \"$rc\"; exit 0; fi; echo \"$n\" > \"$c\"; echo \"STOP REFUSED: verify-tests-ran.sh could not run (exit $rc: missing, unreadable, or crashed). Failing closed (wrapper refusal $n of 3). End with STATUS: BLOCKED-ON naming factory-engineer.\" >&2; exit 2'",
             "timeout": 60
           }
         ]
@@ -182,7 +247,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify-tests-ran.sh\"",
+            "command": "bash -c 'h=\"$CLAUDE_PROJECT_DIR/.claude/hooks/verify-tests-ran.sh\"; t=$(mktemp) && tr -d \"\\r\" < \"$h\" > \"$t\" && [ -s \"$t\" ] && bash \"$t\"; rc=$?; rm -f \"$t\"; c=\"${TMPDIR:-/tmp}/scholarchain-stop-wrapper-failures\"; if [ \"$rc\" -eq 0 ] || [ \"$rc\" -eq 2 ]; then rm -f \"$c\"; exit \"$rc\"; fi; n=$(cat \"$c\" 2>/dev/null | tr -cd 0-9); n=$(( ${n:-0} + 1 )); if [ \"$n\" -gt 3 ]; then rm -f \"$c\"; printf \"{\\\"systemMessage\\\": \\\"verify-tests-ran.sh could not run (exit %s) for 3 consecutive stops; stop released. Do NOT accept a COMPLETE report: the orchestrator checks the marker itself (CLAUDE.md, Definition of done).\\\"}\\n\" \"$rc\"; exit 0; fi; echo \"$n\" > \"$c\"; echo \"STOP REFUSED: verify-tests-ran.sh could not run (exit $rc: missing, unreadable, or crashed). Failing closed (wrapper refusal $n of 3). End with STATUS: BLOCKED-ON naming factory-engineer.\" >&2; exit 2'",
             "timeout": 60
           }
         ]

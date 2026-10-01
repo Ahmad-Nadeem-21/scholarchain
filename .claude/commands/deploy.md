@@ -21,8 +21,10 @@ does not write Terraform, scripts, or application source (spec lines 298,
 
 ## Arguments
 
-1. `environment`: must be `dev` or `staging`. Refuse any other value. If this
-   is missing, default to `dev` and say so.
+1. `environment`: must be `dev` or `staging`, named explicitly by the human.
+   Refuse any other value. If it is missing, stop and ask the human. A
+   deployment has no default environment (escalation rule 5 in
+   `docs/agents.md` requires a human approval that names it).
 2. `approved-plan-sha256`: the Terraform plan checksum the human approved.
 3. `approval-record-path`: the human-written approval record under
    `docs/agent-runs/<phase>/`.
