@@ -3,3 +3,30 @@
 target/
 .bsp/
 .idea/
+
+# Repository test marker: generated only by `sbt check` (markTestRun). Never commit it.
+.claude/.last-test-run
+
+# Human-local files (docs/agents.md): local settings and placeholder environment files.
+.claude/settings.local.json
+.env
+.env.*
+
+# sbt, Metals, Bloop, and editor outputs
+project/project/
+project/metals.sbt
+.metals/
+.bloop/
+.vscode/
+.scala-build/
+
+# Terraform working directories and state (generated; state is also secret-denied)
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+# Terraform plan outputs (binary plans can embed sensitive values; scripts archive checksums)
+*.tfplan
+*.tfplan.json
+tfplan
+tfplan.json

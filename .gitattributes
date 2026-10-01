@@ -1,0 +1,16 @@
+* text=auto
+*.sh text eol=lf
+.claude/** text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.scala text eol=lf
+*.sbt text eol=lf
+*.tf text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.jar binary
+*.parquet binary
+*.png binary
