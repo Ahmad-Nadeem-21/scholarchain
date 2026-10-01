@@ -1,0 +1,554 @@
+# ScholarChain dataset manifest
+#
+# Owner: dataset-engineer (sole writer of datasets/**).
+# Field definitions: datasets/schemas/manifest-fields.md
+# Validation:        bash datasets/scripts/validate-datasets.sh
+#
+# Value markers (the validator lists every occurrence):
+#   "UNVERIFIED: ..."  A fact that has NOT been confirmed from a primary source in a
+#                      dataset-engineer run. The text says what to confirm and where.
+#                      Never treat it as a fact.
+#   "PENDING: ..."     A value that can only be known after a real retrieval (observed
+#                      size, local checksums, snapshot actually taken). The text names
+#                      the script or step that will produce it.
+#
+# Provenance of the facts in this file (Phase 3, step 1):
+#   - The dataset list, the official access URLs, the per-dataset contribution text,
+#     and the preferred linkage keys come from docs/course-spec.md, "Dataset portfolio"
+#     (lines 437-451) and "Dataset manifest" (lines 469-514), plus the official-access
+#     list at lines 3221-3227.
+#   - The DBLP data and DTD URLs and the "xml.gz" format come from the spec's manifest
+#     example (docs/course-spec.md lines 493-514).
+#   - The work order forbade network access, so no license page, landing page, or data
+#     file was opened. Every license, snapshot, size, upstream checksum, and upstream
+#     format detail is UNVERIFIED until a later run reads the primary source.
+#
+# S3 prefixes are templates. The bucket and the snapshot date are never literal. They
+# are substituted from configuration (environment variables named below), so no bucket
+# name is hardcoded here.
+
+manifest_version: 1
+manifest_status: draft-phase-03
+owning_agent: dataset-engineer
+
+s3_layout:
+  bucket_variable: SCHOLARCHAIN_RAW_BUCKET
+  bucket_variable_note: >-
+    Proposed environment variable name. It must match the configuration contract that
+    domain-engineer defines in modules/core. If domain-engineer chooses another name,
+    this manifest is updated to match. No bucket name appears in this file.
+  snapshot_variable: SNAPSHOT_DATE
+  raw_prefix_template: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/<dataset_id>/snapshot_date=${SNAPSHOT_DATE}/"
+  subset_prefix_template: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/<dataset_id>/snapshot_date=${SNAPSHOT_DATE}/subset_rule=<subset_rule_version>/"
+  note: >-
+    dataset-engineer does not create buckets or write to S3. Bucket creation and IAM
+    belong to infra-engineer (infra/terraform/**). Uploads happen only through approved
+    pipeline scripts under a human gate.
+
+sample_policy:
+  location: datasets/samples/
+  content: synthetic
+  statement: >-
+    Every file under datasets/samples/ is synthetic. Names, DOIs, ORCID iDs, OpenAlex
+    IDs, Semantic Scholar IDs, DBLP keys, venues, and institutions are fictional and
+    were written by hand for tests. No real person's data is included. Because the
+    upstream licenses are UNVERIFIED, no real upstream record is copied into the
+    repository. Real bounded extracts produced by datasets/scripts/make-sample.sh go to
+    the untracked work directory datasets/.work/ and are refused under datasets/samples/.
+  max_file_bytes: 65536
+  checksum_file: datasets/samples/SHA256SUMS
+  upstream_format_fidelity: >-
+    UNVERIFIED: each sample imitates the upstream record shape as far as it is known
+    without reading the upstream documentation in this run. The schema note for each
+    dataset lists every field with its verification status. Confirm field names and
+    nesting against the upstream documentation before parsers treat samples as format
+    authorities.
+
+datasets:
+
+  dblp:
+    name: "DBLP XML"
+    required: true
+    role: seed
+    purpose: >-
+      Mandatory seed dataset. Computer science publications, authors, titles, venues,
+      years, and electronic edition links. Source of publication teams and coauthor
+      pairs.
+    owning_agent: dataset-engineer
+    source:
+      official_url: "https://dblp.org/xml/"
+      official_url_provenance: "docs/course-spec.md line 441 and line 3221"
+      data_urls:
+        - url: "https://dblp.org/xml/dblp.xml.gz"
+          provenance: "docs/course-spec.md line 498 (manifest example)"
+        - url: "https://dblp.org/xml/dblp.dtd"
+          provenance: "docs/course-spec.md line 499 (manifest example)"
+      availability: "UNVERIFIED: confirm both data URLs respond, by a bounded fetch (datasets/scripts/fetch-sample.sh --dataset dblp --dry-run, then without --dry-run under approval)."
+      documentation_urls:
+        - "https://dblp.org/xml/"
+    license:
+      value: "UNVERIFIED: confirm the license or reuse terms of the DBLP XML data from the dblp website (start at https://dblp.org/xml/ and its linked terms or FAQ pages). Record the exact license name, version, and URL here."
+      verified: false
+      verification_source: "none in this run (network access not permitted by the Phase 3 work order)"
+      attribution_required: "UNVERIFIED: depends on the license above."
+      redistribution_of_extracts: "UNVERIFIED: depends on the license above. Until confirmed, real extracts stay out of the repository."
+    snapshot:
+      snapshot_date: "PENDING: chosen by the human at the first approved retrieval (question Q3) and recorded in this manifest. fetch-sample.sh does not record it; its provenance sidecar records only retrieved_at_utc."
+      retrieval_date: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+      release_naming: "UNVERIFIED: confirm whether dblp publishes dated release files (for example monthly) in addition to the rolling dblp.xml.gz, at https://dblp.org/xml/. A dated release is preferable for reproducibility."
+    retrieval:
+      bounded_command: "bash datasets/scripts/fetch-sample.sh --dataset dblp"
+      bounded_default: "First 1048576 bytes (1 MiB) of dblp.xml.gz, via HTTP Range plus a local byte cap."
+      sample_command: "bash datasets/scripts/make-sample.sh --format dblp-xml --in datasets/.work/dblp/<file> --out datasets/.work/dblp/sample-100.xml --records 100"
+      full_command: "bash datasets/scripts/fetch-sample.sh --dataset dblp --full   # explicit opt-in only; never the default"
+      dtd_command: "bash datasets/scripts/fetch-sample.sh --dataset dblp --url https://dblp.org/xml/dblp.dtd --max-bytes 1048576"
+    format:
+      file_format: "xml"
+      compression: "gzip"
+      encoding: "UNVERIFIED: confirm the XML declaration encoding of the release (read the first bytes of a bounded fetch)."
+      record_boundary: >-
+        Hadoop input must synchronize on complete top-level records (docs/course-spec.md
+        line 2243). UNVERIFIED: that the root element is named dblp and that each
+        publication record is one direct child of it; confirm against dblp.dtd of the
+        pinned snapshot.
+      dtd_dependency: "The spec requires the DTD as an input (docs/course-spec.md line 175) and parser tests against entity declarations (line 2243). UNVERIFIED: that the release XML uses named character entities declared in dblp.dtd; confirm on a bounded fetch of the pinned snapshot."
+    size:
+      expected_compressed: "UNVERIFIED: confirm from the HTTP Content-Length of dblp.xml.gz."
+      expected_uncompressed: "UNVERIFIED: measure after an approved full retrieval."
+      expected_record_count: "UNVERIFIED: measure after an approved full retrieval."
+      observed: "PENDING: recorded by fetch-sample.sh provenance sidecar (bytes_written)."
+    s3_prefixes:
+      raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/dblp/snapshot_date=${SNAPSHOT_DATE}/"
+      subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/dblp/snapshot_date=${SNAPSHOT_DATE}/subset_rule=dblp-subset-v1/"
+    checksums:
+      algorithm: sha256
+      local: "PENDING: fetch-sample.sh writes <file>.sha256 (sha256sum format) for every retrieved file and verifies it on rerun."
+      upstream_published: "UNVERIFIED: confirm whether dblp publishes a checksum file (for example .md5 or .sha256) next to dblp.xml.gz at https://dblp.org/xml/. If it does, verify against it after retrieval."
+      etag_policy: "Record the HTTP ETag and Last-Modified headers with each retrieval when the server sends them (to be added to the provenance sidecar once the headers are confirmed)."
+    schema:
+      scholarchain_schema_version: "dblp-xml-note-v1"
+      schema_note: "datasets/schemas/dblp-xml.md"
+      upstream_schema: "dblp.dtd from the same snapshot (https://dblp.org/xml/dblp.dtd)"
+      upstream_schema_version: "UNVERIFIED: confirm how the DTD is versioned, and archive the DTD with each snapshot."
+    subset_rule:
+      version: dblp-subset-v1
+      smoke: "The first N complete top-level records of the decompressed stream (default N=100, script default byte cap 1 MiB)."
+      integrated_run: >-
+        At least 100,000 DBLP works (docs/course-spec.md line 461). Rule: publication
+        records (article, inproceedings, and other publication types, excluding www
+        records) whose year lies in the configured graph window. UNVERIFIED: the record
+        element names and that www records are person (homepage) records, not
+        publications; confirm against dblp.dtd and dblp documentation. The window
+        bounds come from configuration, not from this file. Selection is by DBLP key
+        order for determinism.
+      parameters_from_config: [graph window start year, graph window end year, record limit]
+    update_method:
+      strategy: "Snapshot replacement. Each retrieval is a new snapshot_date prefix; old prefixes are never overwritten."
+      incremental: "Diff consecutive snapshots by DBLP key. UNVERIFIED: whether dblp provides any official incremental or diff feed."
+      staleness: "UNVERIFIED: confirm the dblp release cadence."
+    linkage_keys:
+      provenance: "docs/course-spec.md line 441 and lines 503-508"
+      keys: [dblp_key, doi, normalized_title, normalized_author_sequence, year, venue]
+    privacy_notes:
+      - "Records contain author names, which are personal data of real researchers."
+      - "UNVERIFIED: dblp person records (www entries) may link to homepages and external profiles; confirm in dblp documentation. Either way, store only what the license permits and do not enrich with private data."
+      - "UNVERIFIED: whether dblp terms place any restriction on profiling individuals. Confirm with the license review above."
+    limitations:
+      - "A matching author name is not sufficient evidence of author identity (docs/course-spec.md line 513)."
+      - "Coverage is computer science focused (docs/course-spec.md line 441)."
+      - "UNVERIFIED: DOIs appear only inside electronic edition links (ee), and many records have no DOI. The spec names ee links as a field (docs/course-spec.md lines 441 and 1127) but not where DOIs appear. Confirm against dblp.dtd and dblp documentation, and measure the DOI coverage rate on the subset."
+      - "UNVERIFIED: homonym disambiguation convention (numeric suffixes on names such as 'Name 0001'). Confirm in dblp documentation before parsers rely on it."
+    validation_commands:
+      - "gzip -t <file>.xml.gz   # full files only; a bounded prefix is a truncated gzip by design"
+      - "sha256sum -c <file>.sha256"
+      - "bash datasets/scripts/validate-datasets.sh"
+    sample:
+      files: [datasets/samples/dblp/sample.xml]
+      synthetic: true
+      schema_note: datasets/schemas/dblp-xml.md
+    open_questions:
+      - "Which dated dblp release to pin for the integrated run (human or dataset-engineer at first approved retrieval)."
+      - "Exact dblp license text and attribution wording."
+
+  openalex:
+    name: "OpenAlex"
+    required: true
+    role: enrichment
+    purpose: >-
+      Works, authors, institutions, topics, sources, identifiers, and citation data.
+      Contributes canonical author candidates, institutions, and topics
+      (docs/course-spec.md lines 442 and 451).
+    owning_agent: dataset-engineer
+    source:
+      official_url: "https://help.openalex.org/tutorials/download-the-snapshot/"
+      official_url_provenance: "docs/course-spec.md line 442 and line 3222"
+      data_urls: []
+      data_urls_status: "UNVERIFIED: read the snapshot tutorial at the official URL and record the snapshot location (bucket or HTTP path), entity folders, and manifest file names. No data URL is recorded until then; fetch-sample.sh requires --url for this dataset."
+      availability: "UNVERIFIED: confirm the snapshot is currently published and its access method."
+      documentation_urls:
+        - "https://help.openalex.org/tutorials/download-the-snapshot/"
+    license:
+      value: "UNVERIFIED: confirm the OpenAlex snapshot license from the official documentation reached from https://help.openalex.org/tutorials/download-the-snapshot/. Record the exact license name, version, and URL here."
+      verified: false
+      verification_source: "none in this run (network access not permitted by the Phase 3 work order)"
+      attribution_required: "UNVERIFIED: depends on the license above."
+      redistribution_of_extracts: "UNVERIFIED: depends on the license above."
+    snapshot:
+      snapshot_date: "PENDING: chosen at the first approved retrieval."
+      retrieval_date: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+      release_naming: "UNVERIFIED: confirm how snapshot releases and per-entity partitions are dated (read the snapshot tutorial)."
+    retrieval:
+      bounded_command: "bash datasets/scripts/fetch-sample.sh --dataset openalex --url <one-data-file-url-from-the-snapshot-documentation>"
+      bounded_default: "First 1048576 bytes (1 MiB) of one snapshot data file (the file layout is UNVERIFIED, see release_naming)."
+      sample_command: "bash datasets/scripts/make-sample.sh --format jsonl --in datasets/.work/openalex/<file> --out datasets/.work/openalex/works-100.jsonl --records 100   # UNVERIFIED: valid only if the snapshot files are JSON Lines"
+      full_command: "UNVERIFIED: the full snapshot is retrieved with the tool the official tutorial documents. Not scripted until the access method is confirmed; fetch-sample.sh --full fetches one file only."
+    format:
+      file_format: "UNVERIFIED: expected JSON Lines per entity (works, authors, institutions, sources, topics); confirm in the snapshot tutorial."
+      compression: "UNVERIFIED: expected gzip per partition file; confirm in the snapshot tutorial."
+      encoding: "UNVERIFIED: confirm (expected UTF-8)."
+      record_boundary: "UNVERIFIED: one JSON object per line, if the JSON Lines format is confirmed."
+    size:
+      expected_compressed: "UNVERIFIED: read the snapshot manifest sizes."
+      expected_uncompressed: "UNVERIFIED: read the snapshot documentation."
+      expected_record_count: "UNVERIFIED: read the snapshot manifest record counts."
+      observed: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+    s3_prefixes:
+      raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/openalex/snapshot_date=${SNAPSHOT_DATE}/"
+      subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/openalex/snapshot_date=${SNAPSHOT_DATE}/subset_rule=openalex-subset-v1/"
+    checksums:
+      algorithm: sha256
+      local: "PENDING: fetch-sample.sh writes <file>.sha256 and verifies it on rerun."
+      upstream_published: "UNVERIFIED: confirm whether snapshot manifests carry per-file sizes, counts, or checksums usable as an integrity record."
+      etag_policy: "Record ETag or object version for each retrieved partition when available."
+    schema:
+      scholarchain_schema_version: "openalex-note-v1"
+      schema_note: "datasets/schemas/openalex.md"
+      upstream_schema: "UNVERIFIED: OpenAlex entity object documentation (works, authors, institutions); confirm the URL from the official help site."
+      upstream_schema_version: "UNVERIFIED: confirm whether OpenAlex versions its object schema."
+    subset_rule:
+      version: openalex-subset-v1
+      smoke: "The first N complete JSON lines of one works data file (default N=100)."
+      integrated_run: >-
+        Works whose normalized DOI equals the normalized DOI of a work in the DBLP
+        subset, plus the authors and institutions referenced by those works. Records are
+        selected by exact identifier only at this stage; fuzzy candidates are produced
+        later by entity resolution, not by subsetting.
+      parameters_from_config: [record limit]
+    update_method:
+      strategy: "Snapshot replacement under a new snapshot_date prefix."
+      incremental: "UNVERIFIED: confirm whether partitions are organized by update date so that only changed partitions need retrieval."
+      staleness: "UNVERIFIED: confirm the snapshot release cadence."
+    linkage_keys:
+      provenance: "docs/course-spec.md line 442"
+      keys: [doi, openalex_work_id, openalex_author_id, title, authors, year]
+    privacy_notes:
+      - "Author records describe real researchers (docs/course-spec.md line 442: authors, institutions). UNVERIFIED: which personal fields they carry (names, affiliations, and ORCID iDs are expected); confirm in the OpenAlex author object documentation."
+      - "UNVERIFIED: any OpenAlex-specific terms on personal data. Confirm with the license review."
+    limitations:
+      - "OpenAlex author IDs are candidate identities, not ground truth (docs/course-spec.md line 451: 'canonical author candidates'). UNVERIFIED: that they are produced by algorithmic author disambiguation (clustering); confirm in OpenAlex documentation."
+      - "UNVERIFIED: coverage of DBLP venues and DOI match rate. Measure on the subset."
+    validation_commands:
+      - "gzip -t <file>.gz   # full files only, and only if gzip compression is confirmed (format.compression is still unverified)"
+      - "sha256sum -c <file>.sha256"
+      - "bash datasets/scripts/validate-datasets.sh"
+    sample:
+      files: [datasets/samples/openalex/works.jsonl, datasets/samples/openalex/authors.jsonl]
+      synthetic: true
+      schema_note: datasets/schemas/openalex.md
+    open_questions:
+      - "Snapshot access method and partition URLs."
+      - "Whether the works partition or the API is used for DOI-driven subsetting at scale (API use would need its own terms review)."
+
+  orcid:
+    name: "ORCID public data file"
+    required: true
+    role: enrichment
+    purpose: >-
+      Researcher identifiers, works, and public affiliations. Strong identity evidence
+      where public identifiers are available (docs/course-spec.md lines 446 and 451).
+    owning_agent: dataset-engineer
+    source:
+      official_url: "https://info.orcid.org/documentation/integration-guide/working-with-bulk-data/"
+      official_url_provenance: "docs/course-spec.md line 446 and line 3226"
+      data_urls: []
+      data_urls_status: "UNVERIFIED: read the bulk-data page and record where the public data file is published, its release identifier, and its file names. fetch-sample.sh requires --url for this dataset."
+      availability: "UNVERIFIED: confirm the current public data file release is published."
+      documentation_urls:
+        - "https://info.orcid.org/documentation/integration-guide/working-with-bulk-data/"
+    license:
+      value: "UNVERIFIED: confirm the license of the ORCID public data file from the official bulk-data documentation. Record the exact license name, version, and URL here."
+      verified: false
+      verification_source: "none in this run (network access not permitted by the Phase 3 work order)"
+      attribution_required: "UNVERIFIED: depends on the license above."
+      redistribution_of_extracts: "UNVERIFIED: depends on the license above. ORCID records are personal data; even if the license allows redistribution, real records are not placed in the repository."
+    snapshot:
+      snapshot_date: "PENDING: chosen at the first approved retrieval."
+      retrieval_date: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+      release_naming: "UNVERIFIED: confirm the release cadence and naming (read the bulk-data page)."
+    retrieval:
+      bounded_command: "bash datasets/scripts/fetch-sample.sh --dataset orcid --url <public-data-file-url>"
+      bounded_default: "First 1048576 bytes (1 MiB) of the archive."
+      sample_command: "UNVERIFIED: depends on the archive format. make-sample.sh supports dblp-xml and jsonl only; an ORCID extractor is added once the archive layout is confirmed."
+      full_command: "bash datasets/scripts/fetch-sample.sh --dataset orcid --url <public-data-file-url> --full   # explicit opt-in only"
+    format:
+      file_format: "UNVERIFIED: confirm the per-record format (XML or JSON, and which ORCID message schema version) in the bulk-data documentation."
+      compression: "UNVERIFIED: confirm the archive type (for example tar.gz) in the bulk-data documentation."
+      encoding: "UNVERIFIED: confirm."
+      record_boundary: "UNVERIFIED: confirm (expected one file per ORCID record inside an archive)."
+    size:
+      expected_compressed: "UNVERIFIED: read the release page."
+      expected_uncompressed: "UNVERIFIED: read the release page."
+      expected_record_count: "UNVERIFIED: read the release page."
+      observed: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+    s3_prefixes:
+      raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/orcid/snapshot_date=${SNAPSHOT_DATE}/"
+      subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/orcid/snapshot_date=${SNAPSHOT_DATE}/subset_rule=orcid-subset-v1/"
+    checksums:
+      algorithm: sha256
+      local: "PENDING: fetch-sample.sh writes <file>.sha256 and verifies it on rerun."
+      upstream_published: "UNVERIFIED: confirm whether the publisher of the data file supplies checksums."
+      etag_policy: "Record ETag or the publisher's file identifier for each retrieval when available."
+    schema:
+      scholarchain_schema_version: "orcid-note-v1"
+      schema_note: "datasets/schemas/orcid.md"
+      upstream_schema: "UNVERIFIED: ORCID message schema (version to confirm from the bulk-data documentation)."
+      upstream_schema_version: "UNVERIFIED: confirm."
+    subset_rule:
+      version: orcid-subset-v1
+      smoke: "The first N complete records of the archive (default N=100), once an extractor exists."
+      integrated_run: >-
+        Records whose iD appears in OpenAlex or Crossref author records of the subset,
+        or whose public works list a DOI in the DBLP subset. Only public fields are
+        retained: iD, name, works external IDs and titles, employment and education
+        organization names and dates.
+      parameters_from_config: [record limit]
+    update_method:
+      strategy: "Snapshot replacement under a new snapshot_date prefix."
+      incremental: "UNVERIFIED: confirm whether ORCID provides a changes or activities feed usable for incremental updates, and its terms."
+      staleness: "UNVERIFIED: confirm release cadence."
+    linkage_keys:
+      provenance: "docs/course-spec.md line 446"
+      keys: [orcid, doi, title, author, affiliation]
+    privacy_notes:
+      - "Every record describes an identifiable individual. Treat all fields as personal data."
+      - "Retain only fields needed for identity evidence (see subset_rule). Do not copy biographies, emails, addresses, or keywords into derived stores unless a later reviewed decision requires them."
+      - "UNVERIFIED: researchers control the visibility of their ORCID data, and the public data file contains only fields the researcher marked public. Confirm both, and how retracted visibility propagates to later releases (affects retention)."
+      - "Real ORCID records are never committed to this repository. Samples are synthetic."
+    limitations:
+      - "Coverage is limited to researchers with an ORCID iD and public data (docs/course-spec.md line 446: 'public affiliations'; line 451: 'where public identifiers are available')."
+      - "An ORCID claim is strong but not absolute identity evidence (docs/course-spec.md line 451: 'strong identity evidence'). UNVERIFIED: that works and affiliations are self-asserted by the researcher or added by trusted organizations, and so can be incomplete or wrong; confirm in ORCID documentation."
+      - "Synthetic sample iDs use the ISO 7064 MOD 11-2 check digit, computed in this run. UNVERIFIED: confirm in ORCID documentation that this is the iD check-digit algorithm and the allocated iD ranges."
+    validation_commands:
+      - "sha256sum -c <file>.sha256"
+      - "bash datasets/scripts/validate-datasets.sh"
+    sample:
+      files: [datasets/samples/orcid/records.jsonl]
+      synthetic: true
+      schema_note: datasets/schemas/orcid.md
+    open_questions:
+      - "Archive layout and record format, needed before an ORCID extractor can be written."
+      - "Retention and deletion policy for researchers who later hide data (human decision with privacy review)."
+
+  crossref:
+    name: "Crossref public data file"
+    required: true
+    role: enrichment
+    purpose: >-
+      DOI-centered metadata, references, funders, licenses, ORCID and ROR fields when
+      supplied. Strengthens work matching and supplies author context
+      (docs/course-spec.md lines 444 and 451).
+    owning_agent: dataset-engineer
+    source:
+      official_url: "https://www.crossref.org/services/metadata-retrieval/public-data-file/"
+      official_url_provenance: "docs/course-spec.md line 444 and line 3224"
+      data_urls: []
+      data_urls_status: "UNVERIFIED: read the public data file page and record the distribution method (for example torrent or requester-pays bucket), release identifier, and file names. fetch-sample.sh requires --url for this dataset and handles HTTPS only."
+      availability: "UNVERIFIED: confirm the current release is published and its access method."
+      documentation_urls:
+        - "https://www.crossref.org/services/metadata-retrieval/public-data-file/"
+    license:
+      value: "UNVERIFIED: confirm the reuse terms of Crossref metadata in the public data file from the official page. Record exact terms and URL here. Also confirm whether abstracts or other fields carry separate rights."
+      verified: false
+      verification_source: "none in this run (network access not permitted by the Phase 3 work order)"
+      attribution_required: "UNVERIFIED: depends on the terms above."
+      redistribution_of_extracts: "UNVERIFIED: depends on the terms above, field by field."
+    snapshot:
+      snapshot_date: "PENDING: chosen at the first approved retrieval."
+      retrieval_date: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+      release_naming: "UNVERIFIED: confirm release cadence and naming."
+    retrieval:
+      bounded_command: "bash datasets/scripts/fetch-sample.sh --dataset crossref --url <one-file-url-of-the-release>"
+      bounded_default: "First 1048576 bytes (1 MiB) of one release file."
+      sample_command: "bash datasets/scripts/make-sample.sh --format jsonl --in datasets/.work/crossref/<file> --out datasets/.work/crossref/works-100.jsonl --records 100   # UNVERIFIED: valid only if the release format is JSON Lines"
+      full_command: "UNVERIFIED: the full release is retrieved with the distribution method on the official page. Not scripted until confirmed."
+    format:
+      file_format: "UNVERIFIED: confirm per-file format (JSON Lines, or JSON documents holding an items array) on the official page."
+      compression: "UNVERIFIED: confirm (expected gzip per file)."
+      encoding: "UNVERIFIED: confirm (expected UTF-8)."
+      record_boundary: "UNVERIFIED: depends on the file format."
+    size:
+      expected_compressed: "UNVERIFIED: read the release page."
+      expected_uncompressed: "UNVERIFIED: read the release page."
+      expected_record_count: "UNVERIFIED: read the release page."
+      observed: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+    s3_prefixes:
+      raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/crossref/snapshot_date=${SNAPSHOT_DATE}/"
+      subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/crossref/snapshot_date=${SNAPSHOT_DATE}/subset_rule=crossref-subset-v1/"
+    checksums:
+      algorithm: sha256
+      local: "PENDING: fetch-sample.sh writes <file>.sha256 and verifies it on rerun."
+      upstream_published: "UNVERIFIED: confirm whether the distribution (for example torrent piece hashes) provides an integrity record."
+      etag_policy: "Record ETag or distribution hash per file when available."
+    schema:
+      scholarchain_schema_version: "crossref-note-v1"
+      schema_note: "datasets/schemas/crossref.md"
+      upstream_schema: "UNVERIFIED: Crossref REST API work object documentation; confirm the URL and that the data file uses the same work object."
+      upstream_schema_version: "UNVERIFIED: confirm."
+    subset_rule:
+      version: crossref-subset-v1
+      smoke: "The first N complete work records of one file (default N=100)."
+      integrated_run: "Works whose normalized DOI equals the normalized DOI of a work in the DBLP subset."
+      parameters_from_config: [record limit]
+    update_method:
+      strategy: "Snapshot replacement under a new snapshot_date prefix."
+      incremental: "UNVERIFIED: confirm whether incremental retrieval (for example by index or update date through the REST API) is permitted and documented; API use would need its own terms and rate-limit review."
+      staleness: "UNVERIFIED: confirm release cadence."
+    linkage_keys:
+      provenance: "docs/course-spec.md line 444"
+      keys: [doi, title, author, year, venue]
+    privacy_notes:
+      - "Author lists name real researchers and carry ORCID and ROR fields when supplied (docs/course-spec.md line 444). UNVERIFIED: whether free-text affiliations are also present; confirm in the Crossref work object documentation."
+      - "UNVERIFIED: any Crossref-specific personal-data terms. Confirm with the license review."
+    limitations:
+      - "ORCID and ROR fields are present only when supplied (docs/course-spec.md line 444). UNVERIFIED: that metadata quality depends on each depositing member and that author ORCID and affiliation fields are often missing; measure the fill rate on the subset."
+      - "UNVERIFIED: covers only works whose DOI is registered with Crossref (the spec says 'DOI-centered metadata', docs/course-spec.md line 444); DOIs from other registration agencies may be absent. Measure the DBLP DOI match rate on the subset."
+    validation_commands:
+      - "gzip -t <file>.gz   # full files only, and only if gzip compression is confirmed (format.compression is still unverified)"
+      - "sha256sum -c <file>.sha256"
+      - "bash datasets/scripts/validate-datasets.sh"
+    sample:
+      files: [datasets/samples/crossref/works.jsonl]
+      synthetic: true
+      schema_note: datasets/schemas/crossref.md
+    open_questions:
+      - "Distribution method (UNVERIFIED, see data_urls_status). If it is a torrent or a requester-pays bucket, fetch-sample.sh does not cover it and a separately reviewed method is needed."
+
+  semantic_scholar:
+    name: "Semantic Scholar datasets"
+    required: true
+    role: enrichment
+    purpose: >-
+      Papers, authors, citations, references, venues, and abstracts. Strengthens work
+      matching and supplies additional author or abstract context
+      (docs/course-spec.md lines 447 and 451).
+    owning_agent: dataset-engineer
+    source:
+      official_url: "https://api.semanticscholar.org/api-docs/datasets"
+      official_url_provenance: "docs/course-spec.md line 447 and line 3227"
+      data_urls: []
+      data_urls_status: "UNVERIFIED: read the datasets API documentation and record how release and dataset download links are obtained. fetch-sample.sh requires --url for this dataset."
+      availability: "UNVERIFIED: confirm current releases and access requirements."
+      documentation_urls:
+        - "https://api.semanticscholar.org/api-docs/datasets"
+    access_credentials:
+      api_key_env_var: S2_API_KEY
+      api_key_note: >-
+        S2_API_KEY is the ScholarChain-chosen environment variable name. Its value is
+        injected at run time from AWS Secrets Manager or a human-local untracked
+        environment; it is never written to any file. UNVERIFIED: whether a key is
+        required for dataset downloads, and the HTTP header name that carries it.
+        fetch-sample.sh takes the header name with --auth-header-name and reads the
+        value from the variable named by --auth-header-env.
+    license:
+      value: "UNVERIFIED: confirm the license of each Semantic Scholar dataset used (papers, authors) and the API license agreement terms from the official documentation. Record exact license names, versions, and URLs here."
+      verified: false
+      verification_source: "none in this run (network access not permitted by the Phase 3 work order)"
+      attribution_required: "UNVERIFIED: depends on the terms above."
+      redistribution_of_extracts: "UNVERIFIED: depends on the terms above."
+    snapshot:
+      snapshot_date: "PENDING: chosen at the first approved retrieval (Semantic Scholar release identifier to be recorded too)."
+      retrieval_date: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+      release_naming: "UNVERIFIED: confirm release identifiers in the datasets API documentation."
+    retrieval:
+      bounded_command: "bash datasets/scripts/fetch-sample.sh --dataset semantic_scholar --url <dataset-file-url> --auth-header-name <header> --auth-header-env S2_API_KEY"
+      bounded_default: "First 1048576 bytes (1 MiB) of one dataset file."
+      sample_command: "bash datasets/scripts/make-sample.sh --format jsonl --in datasets/.work/semantic_scholar/<file> --out datasets/.work/semantic_scholar/papers-100.jsonl --records 100   # UNVERIFIED: valid only if the dataset files are JSON Lines"
+      full_command: "UNVERIFIED: full dataset retrieval needs per-file links from the datasets API. Not scripted until confirmed."
+    format:
+      file_format: "UNVERIFIED: confirm (expected JSON Lines per dataset file)."
+      compression: "UNVERIFIED: confirm (expected gzip)."
+      encoding: "UNVERIFIED: confirm (expected UTF-8)."
+      record_boundary: "UNVERIFIED: one JSON object per line, if confirmed."
+    size:
+      expected_compressed: "UNVERIFIED: read the datasets API release metadata."
+      expected_uncompressed: "UNVERIFIED: read the datasets API release metadata."
+      expected_record_count: "UNVERIFIED: read the datasets API release metadata."
+      observed: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+    s3_prefixes:
+      raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/semantic_scholar/snapshot_date=${SNAPSHOT_DATE}/"
+      subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/semantic_scholar/snapshot_date=${SNAPSHOT_DATE}/subset_rule=semantic-scholar-subset-v1/"
+    checksums:
+      algorithm: sha256
+      local: "PENDING: fetch-sample.sh writes <file>.sha256 and verifies it on rerun."
+      upstream_published: "UNVERIFIED: confirm whether release metadata includes per-file checksums."
+      etag_policy: "Record ETag per downloaded file when available. UNVERIFIED: whether download links are pre-signed and expiring. Whatever the link type, provenance never records a URL query string (fetch-sample.sh strips it)."
+    schema:
+      scholarchain_schema_version: "semantic-scholar-note-v1"
+      schema_note: "datasets/schemas/semantic-scholar.md"
+      upstream_schema: "UNVERIFIED: dataset schemas in the datasets API documentation."
+      upstream_schema_version: "UNVERIFIED: confirm."
+    subset_rule:
+      version: semantic-scholar-subset-v1
+      smoke: "The first N complete JSON lines of one papers file (default N=100)."
+      integrated_run: "Papers whose external DOI or DBLP identifier matches a work in the DBLP subset, plus the referenced authors. UNVERIFIED: that paper records carry a DBLP external identifier (the spec's linkage keys at docs/course-spec.md line 447 do not list one); if they do not, DOI only."
+      parameters_from_config: [record limit]
+    update_method:
+      strategy: "Snapshot replacement keyed by release identifier."
+      incremental: "UNVERIFIED: confirm whether the datasets API offers diffs between releases."
+      staleness: "UNVERIFIED: confirm release cadence."
+    linkage_keys:
+      provenance: "docs/course-spec.md line 447"
+      keys: [doi, arxiv_id, s2_paper_id, title, authors]
+    privacy_notes:
+      - "Author records describe real researchers (docs/course-spec.md line 447: authors). UNVERIFIED: which personal fields they carry (names and external profile identifiers are expected); confirm in the datasets API documentation."
+      - "The API key is a secret: Secrets Manager or human-local untracked environment only; never in files, logs, or script output (fetch-sample.sh passes it to curl on stdin, not argv)."
+      - "UNVERIFIED: personal-data terms of the API license agreement."
+    limitations:
+      - "Semantic Scholar author IDs are treated as candidate identities only, by the same rule as other non-ORCID author IDs (docs/course-spec.md line 451 calls OpenAlex authors 'canonical author candidates'; line 513 says a matching name is not identity evidence). UNVERIFIED: that S2 author IDs are produced by algorithmic author disambiguation; confirm in the datasets API documentation."
+      - "UNVERIFIED: whether abstract availability and reuse are restricted per record. Confirm in the datasets documentation and license."
+    validation_commands:
+      - "gzip -t <file>.gz   # full files only, and only if gzip compression is confirmed (format.compression is still unverified)"
+      - "sha256sum -c <file>.sha256"
+      - "bash datasets/scripts/validate-datasets.sh"
+    sample:
+      files: [datasets/samples/semantic_scholar/papers.jsonl, datasets/samples/semantic_scholar/authors.jsonl]
+      synthetic: true
+      schema_note: datasets/schemas/semantic-scholar.md
+    open_questions:
+      - "Whether an API key must be requested (human action) before any bounded retrieval."
+
+known_unresolved_dataset_questions:
+  - id: Q1
+    question: "All licenses are UNVERIFIED. A dataset-engineer run with permission for bounded metadata fetches (license and landing pages only) must read each official page and fill license, attribution, and redistribution fields."
+    owner: dataset-engineer (needs orchestrator work order permitting bounded metadata fetches)
+  - id: Q2
+    question: "Optional datasets named by the spec but not selected: arXiv, OpenCitations, S2ORC, Papers with Code (docs/course-spec.md line 451). They have no manifest entries. Add any of them only by a human decision."
+    owner: human
+  - id: Q3
+    question: "Snapshot dates for all five datasets are not chosen. They are fixed at the first approved bounded retrieval."
+    owner: human approval, then dataset-engineer
+  - id: Q4
+    question: "Bucket variable name SCHOLARCHAIN_RAW_BUCKET is proposed; it must match domain-engineer's configuration contract."
+    owner: domain-engineer
+  - id: Q5
+    question: "Crossref and possibly OpenAlex distribution methods may not be plain HTTPS. A reviewed retrieval method is needed before full retrieval."
+    owner: dataset-engineer after primary-source review
+  - id: Q6
+    question: "Semantic Scholar API key: whether one is needed, who requests it, and its Secrets Manager entry (infra-engineer for the secret resource)."
+    owner: human, then infra-engineer
+  - id: Q7
+    question: "ORCID retention policy for researchers who hide or remove public data in later releases."
+    owner: human
+  - id: Q8
+    question: "Upstream record formats are UNVERIFIED; synthetic samples imitate them only approximately. Parsers must be checked against real bounded extracts before relying on the samples."
+    owner: dataset-engineer, then hadoop-engineer

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dblp [
+<!-- SYNTHETIC SAMPLE. Internal subset stands in for dblp.dtd so the file parses standalone.
+     Only the entities used below are declared. Real snapshots reference dblp.dtd instead. -->
+<!ENTITY uuml "&#252;">
+<!ENTITY ouml "&#246;">
+<!ENTITY euml "&#235;">
+<!ENTITY Aring "&#197;">
+<!ENTITY oelig "&#339;">
+]>
+<!--
+  ScholarChain synthetic DBLP-shaped sample (schema note: datasets/schemas/dblp-xml.md).
+  Every name, key, DOI, venue, and URL below is fictional. Do not resolve the DOIs.
+  Fixture coverage: article, inproceedings, www person record, entity references,
+  a multiline title, Unicode names, homonym suffixes, a missing optional year,
+  a repeated author, and a record with no DOI.
+-->
+<dblp>
+<article mdate="2024-01-15" key="journals/scsynth/QuorvaneTA19">
+<author>Alda Quorvane</author>
+<author>Bexley Tamarind</author>
+<author>Zo&euml; &Aring;ngstr&ouml;m-V&oelig;l</author>
+<title>Synthetic Coauthorship Ledgers for Collaboration Studies.</title>
+<pages>1-12</pages>
+<year>2019</year>
+<volume>7</volume>
+<journal>Synth. J. Collab. Stud.</journal>
+<ee>https://doi.org/10.99999/scholarchain-synthetic.0001</ee>
+<url>db/journals/scsynth/scsynth7.html#QuorvaneTA19</url>
+</article>
+<inproceedings mdate="2024-02-01" key="conf/scsynthconf/QuorvaneR21">
+<author>Alda Quorvane</author>
+<author>Pell Ruskin 0001</author>
+<title>Bounded Blocking for M&uuml;ller-Style Name Variants
+in Synthetic Bibliographies.</title>
+<pages>33-41</pages>
+<year>2021</year>
+<booktitle>SCSYNTHCONF</booktitle>
+<ee>https://doi.org/10.99999/scholarchain-synthetic.0002</ee>
+<crossref>conf/scsynthconf/2021</crossref>
+<url>db/conf/scsynthconf/scsynthconf2021.html#QuorvaneR21</url>
+</inproceedings>
+<inproceedings mdate="2024-02-01" key="conf/scsynthconf/RuskinT21">
+<author>Pell Ruskin 0002</author>
+<author>Bexley Tamarind</author>
+<title>A Second Pell Ruskin: Homonyms Without Identifiers.</title>
+<pages>42-50</pages>
+<year>2021</year>
+<booktitle>SCSYNTHCONF</booktitle>
+<crossref>conf/scsynthconf/2021</crossref>
+<url>db/conf/scsynthconf/scsynthconf2021.html#RuskinT21</url>
+</inproceedings>
+<article mdate="2024-03-10" key="journals/scsynth/Angstrom-Voel">
+<author>Zo&euml; &Aring;ngstr&ouml;m-V&oelig;l</author>
+<title>An Undated Note on Missing Optional Fields.</title>
+<journal>Synth. J. Collab. Stud.</journal>
+<url>db/journals/scsynth/scsynth8.html#Angstrom-Voel</url>
+</article>
+<inproceedings mdate="2024-04-20" key="conf/scsynthconf/TamarindTQ22">
+<author>Bexley Tamarind</author>
+<author>Bexley Tamarind</author>
+<author>Alda Quorvane</author>
+<title>Repeated Author Entries as an Adversarial Fixture.</title>
+<pages>7-9</pages>
+<year>2022</year>
+<booktitle>SCSYNTHCONF</booktitle>
+<ee>https://doi.org/10.99999/scholarchain-synthetic.0003</ee>
+<url>db/conf/scsynthconf/scsynthconf2022.html#TamarindTQ22</url>
+</inproceedings>
+<www mdate="2024-05-05" key="homepages/00/0001">
+<author>Alda Quorvane</author>
+<title>Home Page</title>
+<url>https://orcid.org/0000-0000-0000-001X</url>
+</www>
+</dblp>

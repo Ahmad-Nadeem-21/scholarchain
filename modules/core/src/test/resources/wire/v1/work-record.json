@@ -1,0 +1,88 @@
+{
+  "workId": "dblp:journals/scsynth/QuorvaneTA19",
+  "source": "dblp",
+  "sourceRecordId": "journals/scsynth/QuorvaneTA19",
+  "title": "Synthetic Coauthorship Ledgers for Collaboration Studies.",
+  "normalizedTitle": "synthetic coauthorship ledgers for collaboration studies",
+  "year": 2019,
+  "venueId": "dblp-venue:journals/scsynth",
+  "doi": "10.99999/scholarchain-synthetic.0001",
+  "arxivId": null,
+  "authors": [
+    {
+      "mentionId": "mnt:v1:f163e9519457fd977d28d46900bd0f29",
+      "workId": "dblp:journals/scsynth/QuorvaneTA19",
+      "position": 1,
+      "rawName": "Alda Quorvane",
+      "normalizedName": "alda quorvane",
+      "sourceAuthorId": "Alda Quorvane",
+      "orcid": null,
+      "affiliationNames": [],
+      "provenance": {
+        "sourceDataset": "dblp",
+        "sourceRecordId": "journals/scsynth/QuorvaneTA19",
+        "snapshot": "2024-06-01",
+        "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+        "schemaVersion": "author-mention-v1",
+        "policyVersion": null,
+        "promptVersion": null,
+        "modelVersion": null,
+        "contentHash": null
+      }
+    },
+    {
+      "mentionId": "mnt:v1:5c896c424c991bf681122b14c75c79c1",
+      "workId": "dblp:journals/scsynth/QuorvaneTA19",
+      "position": 2,
+      "rawName": "Bexley Tamarind",
+      "normalizedName": "bexley tamarind",
+      "sourceAuthorId": "Bexley Tamarind",
+      "orcid": null,
+      "affiliationNames": [],
+      "provenance": {
+        "sourceDataset": "dblp",
+        "sourceRecordId": "journals/scsynth/QuorvaneTA19",
+        "snapshot": "2024-06-01",
+        "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+        "schemaVersion": "author-mention-v1",
+        "policyVersion": null,
+        "promptVersion": null,
+        "modelVersion": null,
+        "contentHash": null
+      }
+    },
+    {
+      "mentionId": "mnt:v1:99b1c35de730f2af88464568b79bc905",
+      "workId": "dblp:journals/scsynth/QuorvaneTA19",
+      "position": 3,
+      "rawName": "Zoë Ångström-Vœl",
+      "normalizedName": "zoe angstrom-voel",
+      "sourceAuthorId": "Zoë Ångström-Vœl",
+      "orcid": null,
+      "affiliationNames": [],
+      "provenance": {
+        "sourceDataset": "dblp",
+        "sourceRecordId": "journals/scsynth/QuorvaneTA19",
+        "snapshot": "2024-06-01",
+        "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+        "schemaVersion": "author-mention-v1",
+        "policyVersion": null,
+        "promptVersion": null,
+        "modelVersion": null,
+        "contentHash": null
+      }
+    }
+  ],
+  "abstractTextRef": null,
+  "provenance": {
+    "sourceDataset": "dblp",
+    "sourceRecordId": "journals/scsynth/QuorvaneTA19",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "work-v1",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

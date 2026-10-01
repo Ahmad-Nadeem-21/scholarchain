@@ -1,0 +1,24 @@
+{
+  "evidenceId": "ev:v1:c1513afa1c32c0d1ef7121c4f9e2324f",
+  "evidenceType": "TEXT_CHUNK",
+  "workId": "dblp:journals/scsynth/QuorvaneTA19",
+  "subjectIds": ["orcid:0000-0000-0000-001X"],
+  "sourceUri": "s3vectors:abstracts/chk:v1:acaffedd134d786f715462e6a3919430",
+  "chunkId": "chk:v1:acaffedd134d786f715462e6a3919430",
+  "graphPath": null,
+  "score": 0.842,
+  "text": "A synthetic abstract about coauthorship ledgers.",
+  "textHash": "sha256:c64b04e9baa27d9ee16cbd94ca83cc2119f6de11af491c04f97a1de8c604fba0",
+  "attributes": {},
+  "provenance": {
+    "sourceDataset": "scholarchain",
+    "sourceRecordId": "chk:v1:acaffedd134d786f715462e6a3919430",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "evidence-v1",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": "embed-test-v1",
+    "contentHash": null
+  }
+}

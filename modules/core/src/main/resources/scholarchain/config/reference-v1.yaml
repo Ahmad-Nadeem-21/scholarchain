@@ -1,0 +1,53 @@
+# ScholarChain configuration contract, version 1 (reference layer).
+# Owner: domain-engineer (modules/core). Format: the strict YAML subset documented in
+# scholarchain.core.config.YamlSubset (block mappings and scalars only).
+#
+# This file declares every key and gives NO deployment values. Every bucket, endpoint,
+# threshold, model ID, account ID, graph window, and bridge parameter is null here and must be
+# supplied by a deployment file (named by SCHOLARCHAIN_CONFIG_FILE) or by the environment
+# variable listed next to the key. Precedence, lowest to highest: this file, the file named by
+# SCHOLARCHAIN_CONFIG_FILE, environment variables. No key holds a secret.
+config_version: 1
+
+environment: dev                      # SCHOLARCHAIN_ENV (dev or staging)
+
+aws:
+  region: null                        # SCHOLARCHAIN_AWS_REGION
+  account_id: null                    # SCHOLARCHAIN_AWS_ACCOUNT_ID
+
+storage:
+  raw_bucket: null                    # SCHOLARCHAIN_RAW_BUCKET (datasets/dataset-manifest.yaml)
+  curated_bucket: null                # SCHOLARCHAIN_CURATED_BUCKET
+  artifact_bucket: null               # SCHOLARCHAIN_ARTIFACT_BUCKET
+
+stores:
+  neptune_endpoint: null              # SCHOLARCHAIN_NEPTUNE_ENDPOINT
+  dynamodb_table_prefix: null         # SCHOLARCHAIN_DYNAMODB_TABLE_PREFIX
+  vector_bucket: null                 # SCHOLARCHAIN_VECTOR_BUCKET
+  opensearch_endpoint: null           # SCHOLARCHAIN_OPENSEARCH_ENDPOINT (optional tier)
+
+graph:
+  windows: null                       # SCHOLARCHAIN_GRAPH_WINDOWS, e.g. "YYYY-YYYY,YYYY-YYYY"
+  policy_version: null                # SCHOLARCHAIN_GRAPH_POLICY_VERSION
+
+identity:
+  policy_version: null                # SCHOLARCHAIN_IDENTITY_POLICY_VERSION
+
+match:
+  policy_version: null                # SCHOLARCHAIN_MATCH_POLICY_VERSION
+  accept_threshold: null              # SCHOLARCHAIN_MATCH_ACCEPT_THRESHOLD, in [0, 1]
+  reject_threshold: null              # SCHOLARCHAIN_MATCH_REJECT_THRESHOLD, <= accept_threshold
+
+bridge:
+  algorithm: null                     # SCHOLARCHAIN_BRIDGE_ALGORITHM
+  sample_size: null                   # SCHOLARCHAIN_BRIDGE_SAMPLE_SIZE
+  random_seed: null                   # SCHOLARCHAIN_BRIDGE_RANDOM_SEED
+
+models:
+  embedding_model_id: null            # SCHOLARCHAIN_EMBEDDING_MODEL_ID
+  synthesis_model_id: null            # SCHOLARCHAIN_SYNTHESIS_MODEL_ID
+
+query:
+  max_graph_limit: null               # SCHOLARCHAIN_QUERY_MAX_GRAPH_LIMIT
+  max_vector_limit: null              # SCHOLARCHAIN_QUERY_MAX_VECTOR_LIMIT
+  max_path_depth: null                # SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH

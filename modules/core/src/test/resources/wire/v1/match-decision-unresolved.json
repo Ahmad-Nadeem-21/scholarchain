@@ -1,0 +1,28 @@
+{
+  "sourceId": "orcid:0000-0000-0000-0036",
+  "targetId": null,
+  "candidateIds": [
+    "scr:v1:7794369b69571f6651c7dc80618eb435",
+    "scr:v1:297ff5f5a4279fe95aa6ef2e8d0a6bd6"
+  ],
+  "features": {
+    "name_similarity": 1
+  },
+  "rulesFired": ["NAME_ONLY_EVIDENCE"],
+  "decision": "UNRESOLVED",
+  "confidence": 0.5,
+  "reasonCodes": ["INSUFFICIENT_EVIDENCE"],
+  "policyVersion": "er-v1",
+  "decidedAt": "2024-06-02T00:00:00Z",
+  "provenance": {
+    "sourceDataset": "orcid",
+    "sourceRecordId": "0000-0000-0000-0036",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "match-decision-v1",
+    "policyVersion": "er-v1",
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

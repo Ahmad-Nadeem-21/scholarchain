@@ -1,0 +1,28 @@
+{
+  "researcherId": "orcid:0000-0000-0000-001X",
+  "window": {"startYear": 2015, "endYear": 2026},
+  "publicationCount": 3,
+  "distinctCoauthorCount": 3,
+  "totalCoauthorOccurrences": 4,
+  "averageCoauthorsPerPaper": 1.3333333333333333,
+  "maximumCoauthorsOnOnePaper": 2,
+  "maximumTeamWorkIds": ["dblp:journals/scsynth/QuorvaneTA19"],
+  "weightedDegree": 4,
+  "componentId": "cc:1",
+  "communityId": "community:17",
+  "bridgeScore": 0.125,
+  "bridgeMethod": "approx-betweenness",
+  "coreness": 2,
+  "metricVersion": "metrics-v1",
+  "provenance": {
+    "sourceDataset": "scholarchain",
+    "sourceRecordId": "orcid:0000-0000-0000-001X",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "researcher-metrics-v1",
+    "policyVersion": "graph-v1",
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

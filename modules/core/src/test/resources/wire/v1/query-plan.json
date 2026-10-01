@@ -1,0 +1,24 @@
+{
+  "queryId": "qry-synthetic-1",
+  "question": "Who has the most distinct coauthors since 2015?",
+  "operations": ["RESEARCHER_RANKING", "BRIDGE_RANKING"],
+  "researcherNames": [],
+  "window": {"startYear": 2015, "endYear": 2026},
+  "topics": ["synthetic collaboration networks"],
+  "institutions": [],
+  "venues": [],
+  "rankingMetric": "DISTINCT_COAUTHOR_COUNT",
+  "limits": {"graphLimit": 100, "vectorLimit": 30, "maxPathDepth": 6},
+  "planVersion": "plan-v1",
+  "provenance": {
+    "sourceDataset": "scholarchain",
+    "sourceRecordId": "qry-synthetic-1",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "query-plan-v1",
+    "policyVersion": null,
+    "promptVersion": "planner-v1",
+    "modelVersion": "model-test-v1",
+    "contentHash": null
+  }
+}

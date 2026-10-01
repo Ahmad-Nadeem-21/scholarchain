@@ -1,0 +1,21 @@
+{
+  "workId": "dblp:journals/scsynth/QuorvaneTA19",
+  "year": 2019,
+  "researcherIds": [
+    "orcid:0000-0000-0000-001X",
+    "openalex:A0000000002",
+    "orcid:0000-0000-0000-0028"
+  ],
+  "teamSize": 3,
+  "provenance": {
+    "sourceDataset": "scholarchain",
+    "sourceRecordId": "dblp:journals/scsynth/QuorvaneTA19",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "publication-team-v1",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

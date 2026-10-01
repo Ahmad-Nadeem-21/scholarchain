@@ -1,0 +1,19 @@
+{
+  "nodeId": "orcid:0000-0000-0000-001X",
+  "nodeType": "Researcher",
+  "label": "Alda Quorvane",
+  "properties": {
+    "displayName": "Alda Quorvane"
+  },
+  "provenance": {
+    "sourceDataset": "scholarchain",
+    "sourceRecordId": "orcid:0000-0000-0000-001X",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "graph-node-v1",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

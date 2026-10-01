@@ -1,0 +1,24 @@
+{
+  "edgeId": "ge:v1:67566d8131c64b479b1748f840a8d49c",
+  "fromId": "openalex:A0000000002",
+  "edgeType": "COAUTHORED_WITH",
+  "toId": "orcid:0000-0000-0000-001X",
+  "properties": {
+    "jointPublicationCount": "2",
+    "firstCollaborationYear": "2019",
+    "lastCollaborationYear": "2022"
+  },
+  "policyVersion": "graph-v1",
+  "sourceEvidenceIds": ["cae:v1:b9f32fed672b1be6e85f01107fd72705"],
+  "provenance": {
+    "sourceDataset": "scholarchain",
+    "sourceRecordId": "cae:v1:b9f32fed672b1be6e85f01107fd72705",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "graph-edge-v1",
+    "policyVersion": "graph-v1",
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

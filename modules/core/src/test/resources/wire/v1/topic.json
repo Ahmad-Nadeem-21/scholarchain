@@ -1,0 +1,15 @@
+{
+  "topicId": "openalex:T0000000001",
+  "name": "Synthetic Collaboration Networks",
+  "provenance": {
+    "sourceDataset": "openalex",
+    "sourceRecordId": "https://openalex.org/T0000000001",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "topic-v1",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

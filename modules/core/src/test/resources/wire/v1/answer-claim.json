@@ -1,0 +1,18 @@
+{
+  "claimId": "claim-1",
+  "text": "Alda Quorvane has 3 distinct coauthors in the 2015 to 2026 window.",
+  "evidenceIds": ["ev:v1:c5e1605c6cc700f51cf5a560f9a7325c"],
+  "verificationStatus": "VERIFIED",
+  "uncertainty": "Depends on the identity-resolution policy and dataset snapshots.",
+  "provenance": {
+    "sourceDataset": "scholarchain",
+    "sourceRecordId": "qry-synthetic-1",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "answer-claim-v1",
+    "policyVersion": null,
+    "promptVersion": "synth-v1",
+    "modelVersion": "model-test-v1",
+    "contentHash": null
+  }
+}

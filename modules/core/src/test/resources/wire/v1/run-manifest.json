@@ -1,0 +1,16 @@
+{
+  "manifestVersion": "run-manifest-v1",
+  "stage": "hadoop.normalize-dblp",
+  "codeVersion": "0000000000000000000000000000000000000000",
+  "configDigest": "sha256:fbcca18f375f55daa09da383b9613bc2a4fce7e73632bfe54075417fcfed9117",
+  "policyVersion": "norm-v1",
+  "inputs": [
+    {
+      "sourceDataset": "dblp",
+      "snapshot": "2024-06-01",
+      "uri": "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/dblp/snapshot_date=2024-06-01/sample.xml",
+      "sha256": "sha256:8855d36e9658aaaed402d11459edf0f2db76023b0c53e2ab16c5aae5e25dec3e"
+    }
+  ],
+  "attempt": 1
+}

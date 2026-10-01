@@ -1,0 +1,26 @@
+{
+  "sourceId": "mnt:v1:f163e9519457fd977d28d46900bd0f29",
+  "targetId": "orcid:0000-0000-0000-001X",
+  "candidateIds": ["orcid:0000-0000-0000-001X"],
+  "features": {
+    "orcid_exact": 1,
+    "name_similarity": 0.92
+  },
+  "rulesFired": ["ORCID_EXACT"],
+  "decision": "ACCEPTED",
+  "confidence": 0.97,
+  "reasonCodes": ["EXACT_IDENTIFIER"],
+  "policyVersion": "er-v1",
+  "decidedAt": "2024-06-02T00:00:00Z",
+  "provenance": {
+    "sourceDataset": "scholarchain",
+    "sourceRecordId": "mnt:v1:f163e9519457fd977d28d46900bd0f29",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "match-decision-v1",
+    "policyVersion": "er-v1",
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}
