@@ -110,4 +110,4 @@ History).
 
 ### Accepted commit hash
 
-(filled in after commit — see `commit.txt`)
+bac7819 (see commit.txt for the full hash)
