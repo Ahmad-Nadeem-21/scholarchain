@@ -19,7 +19,7 @@ Paths are relative to the repository root. `**` means everything below that dire
 | Agent | Creates and owns (exact paths) | Must not | Primary gate |
 |---|---|---|---|
 | `factory-engineer` | `CLAUDE.md`; `docs/agents.md`; `.claude/agents/**`; `.claude/hooks/**`; `.claude/commands/**`; `.claude/settings.json`; `.claude/mcp-trust.md` (MCP trust-boundary record that companions `.mcp.json`); `.mcp.json` | Author or edit application, data, build, infrastructure, deployment, experiment, or documentation artifacts. Self-ratify. Widen any agent's tools, ownership, or autonomy without a human-ratified matrix entry. Weaken floor invariants (dangerous-command guard, test-stop hook, formatter, secret-read denial, Terraform apply and destroy denial, destructive AWS denial, force-push denial). | Human constitutional ratification plus session restart; code review; `.claude/hooks/validate-agent-files.sh`; JSON parse; `bash -n` on hooks |
-| `build-engineer` | `build.sbt`; `project/*` **except** `project/Versions.scala` (explicit carve-out: dependency-updater owns it; build-engineer creates it once in Phase 2 and hands it off); `.scalafmt.conf`; the repository-root `.gitignore`; `compose.yaml` and other local emulator compose files at repo root; `docker/**` (container build definitions only); creation of empty module source roots and required empty top-level directories (directories only, never a file inside another owner's tree) | Write application source. Make version-only maintenance edits (dependency-updater's job). Touch Terraform, operational scripts, or deployment. Add a module dependency edge that breaks the boundaries in `CLAUDE.md`. | `sbt check`; acyclic module graph; code review APPROVE |
+| `build-engineer` | `build.sbt`; `project/*` **except** `project/Versions.scala` (explicit carve-out: dependency-updater owns it; build-engineer creates it once in Phase 2 and hands it off); `.scalafmt.conf`; the repository-root `.gitignore`; the repository-root `.gitattributes` (amendment A-1, ratified; required initial content below); `compose.yaml` and other local emulator compose files at repo root; `docker/**` (container build definitions only); creation of empty module source roots and required empty top-level directories (directories only, never a file inside another owner's tree) | Write application source. Make version-only maintenance edits (dependency-updater's job). Touch Terraform, operational scripts, or deployment. Add a module dependency edge that breaks the boundaries in `CLAUDE.md`. | `sbt check`; acyclic module graph; code review APPROVE |
 | `domain-engineer` | `modules/core/**`, including shared domain records, stable ID functions, enums, serialization and wire contracts, configuration contracts and loader, default configuration resources under `modules/core/src/main/resources/**`, and the core contract tests under `modules/core/src/test/**` | Retrieve datasets. Write Hadoop or Spark jobs, storage adapters, service routes, or infrastructure. Hardcode buckets, endpoints, thresholds, model IDs, account IDs, windows, or algorithm parameters. | Contract and schema-version tests; `sbt check`; code review |
 | `dataset-engineer` | `datasets/**`: `datasets/dataset-manifest.yaml`, `datasets/scripts/**` (bounded download and sampling), `datasets/schemas/**`, `datasets/samples/**`, and license and provenance records under `datasets/` | Write Hadoop or Spark analytics or entity-match policy. Fetch a full corpus by default. Invent a license, identifier, or source. | Dataset-manifest validation; sample scripts that stay bounded and idempotent; manifest review |
 | `hadoop-engineer` | `modules/hadoop/**`: MapReduce jobs, parsers, normalizers, blocking and pair-expansion jobs, counters, reject-record formats, and Hadoop unit and integration tests | Write Spark jobs, storage clients, or service APIs. Author EMR smoke-run scripts (infra-engineer's job). | `sbt check`; local or bounded EMR sample run; deterministic-output and counter checks; code review |
@@ -46,7 +46,6 @@ Paths are relative to the repository root. `**` means everything below that dire
 | `modules/entity-resolution/gold/labels/**` | Human-owned gold labels. Agents read them and never write them. |
 | `.claude/settings.local.json`, local placeholder env files | Human-local and untracked. Agents never read or write them. |
 | `target/**` and other build outputs | Generated. Only tools write them. No agent hand-edits them. |
-| `.gitattributes` (repository root) | **Unowned until amendment A-1 below is ratified.** No agent writes it until then. |
 | `.claude/.last-test-run` (repository test marker, spec line 1021) | Generated build output, carved out of factory-engineer's `.claude/**`. Written only by build-engineer's sbt `markTestRun` task, which `sbt check` runs after all tests pass. No agent creates, touches, or edits it by hand; `guard-dangerous.sh` blocks tool-call writes to it. It must be listed in `.gitignore` (build-engineer). |
 
 ### Explicit carve-outs
@@ -71,37 +70,36 @@ Wherever one owner's glob would otherwise cover a path that belongs to another a
 | `docker/**` (build-engineer) | ECR repositories, ECS task definitions, image infrastructure | infra-engineer (`infra/terraform/**`). `docker/**` holds container build definitions only. | `build-engineer.md`, `infra-engineer.md` |
 | Empty directories (build-engineer) | Any file inside another owner's tree | That tree's owner. build-engineer creates directories only. | `build-engineer.md` |
 | `.gitignore` (build-engineer) | Nested `.gitignore` files inside an owned tree | The owner of that tree. build-engineer owns only the repository-root `.gitignore`, and only build-engineer adds `.claude/.last-test-run` to it. | `build-engineer.md` |
+| `.gitattributes` (build-engineer) | Nested `.gitattributes` files inside an owned tree | The owner of that tree. build-engineer owns only the repository-root `.gitattributes` (amendment A-1, ratified). | `build-engineer.md` |
 | `README.md` (documentation-engineer) | `docs/agent-runs/README.md`, and README files inside another owner's tree (for example `datasets/**`, `modules/**`) | Human-owned evidence, or the tree owner. documentation-engineer owns only the repository-root `README.md`. | `documentation-engineer.md` |
 | Every tree | `target/**`, `project/target/**`, `.bsp/**`, `infra/terraform/**/.terraform/**`, `*.tfstate*` | Generated by tools (state files are also secret-denied). No agent hand-edits them. | This file |
 
+### Required initial content of `.gitattributes` (ratified with A-1)
+
+Amendment A-1 (review finding M2) made build-engineer the owner of the repository-root `.gitattributes`, so that hook scripts are not checked out with CRLF line endings under `core.autocrlf=true`. If the file does not exist, build-engineer creates it with exactly this content before any other build change. Later edits are ordinary build-engineer work. Until it exists, `validate-agent-files.sh` warns and the settings wrappers strip CR bytes from hooks at run time.
+
+```gitattributes
+* text=auto
+*.sh text eol=lf
+.claude/** text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.scala text eol=lf
+*.sbt text eol=lf
+*.tf text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.jar binary
+*.parquet binary
+*.png binary
+```
+
 ### Proposed amendments (not in force until ratified)
 
-**A-1: `.gitattributes`. Proposed by factory-engineer in Phase 1 repair-03 for review finding M2.**
-
-- **Why:** the repository has no `.gitattributes`, and Git for Windows sets `core.autocrlf=true`. Hook scripts can therefore be checked out with CRLF line endings. That breaks `bash` parsing: the guard can crash (fail open) or block everything. `.gitattributes` matches no row above, so it is an ownership gap.
-- **Proposed change:** build-engineer owns the repository-root `.gitattributes`, next to the repository-root `.gitignore`. Line-ending policy is repository-wide build hygiene, not agent-control. Nested `.gitattributes` files belong to the owner of their tree, the same carve-out that applies to `.gitignore`.
-- **Proposed first content** (build-engineer writes it after ratification):
-
-  ```gitattributes
-  * text=auto
-  *.sh text eol=lf
-  .claude/** text eol=lf
-  *.json text eol=lf
-  *.md text eol=lf
-  *.scala text eol=lf
-  *.sbt text eol=lf
-  *.tf text eol=lf
-  *.yaml text eol=lf
-  *.yml text eol=lf
-  *.bat text eol=crlf
-  *.cmd text eol=crlf
-  *.ps1 text eol=crlf
-  *.jar binary
-  *.parquet binary
-  *.png binary
-  ```
-
-- **On ratification:** factory-engineer adds `.gitattributes` to the build-engineer row and the carve-out table, updates `build-engineer.md`, and deletes this entry. Until then the path stays unowned. `validate-agent-files.sh` warns while the file is missing, and the settings wrapper strips CR from hooks at run time as an interim guard.
+None pending.
 
 ### Refinements to the spec matrix
 
@@ -234,7 +232,7 @@ Residual risks, not closed:
 8. **Short names that do not exist yet.** The 8.3 check refuses a `~<digit>` component only when it exists on disk. It does not canonicalize, so a real long file name containing `~1` is also refused (over-block).
 9. **Uninterruptible globbing.** One pathname expansion with at most two wildcard levels over a very large directory cannot be interrupted inside the guard. The settings wrapper kills the guard after 20 seconds and blocks (exit 2).
 10. **Over-blocks (fail closed).** A command that names a protected file anywhere, even as `git show REV:CLAUDE.md`, is treated as a write when any other part of it is not read-only. Loop variables fed by `read`, unresolvable variables in writing commands, `xargs` into writers, and prose that mentions `terraform apply` are all refused. Write such commands literally or split them.
-11. **Line endings.** Until amendment A-1 is ratified and build-engineer adds `.gitattributes`, a CRLF checkout could damage hooks. The settings wrappers strip CR bytes at run time as the interim guard.
+11. **Line endings.** Until build-engineer adds the repository-root `.gitattributes` (amendment A-1, ratified), a CRLF checkout could damage hooks. The settings wrappers strip CR bytes at run time as the interim guard.
 12. **Reads after an unknown `cd`.** With an unknown working directory, a read-only command's relative file argument with a generic name (for example `cat config` when the real directory is `~/.ssh`) is not refused. Named secrets (`.env*`, keys, `credentials`, `secrets`), relative redirect targets, and writes are refused. Reaching such a directory needs a `cd` the guard cannot resolve, and a `cd` to a literal secret directory is itself refused.
 13. **git configuration outside agent sessions.** User, system, or repository configuration set by the human can change what a built-in does. For example, `remote.<name>.push` with a `+` refspec or `remote.<name>.mirror=true` makes a plain `git push` a forced or mirror push. Agents cannot write git configuration (`git config` writes, `-c`, `.git/config`, and `GIT_CONFIG_*` are refused). The human keeps such settings out of the repository and user configuration.
 14. **Programs the guard does not model.** Prefix matching and value-option parsing cover only the programs listed above. `PATH=... cmd` or `export PATH=...` can point a command name at a script, which is the same class as item 4 (scripts run by path).

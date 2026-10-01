@@ -577,7 +577,7 @@ done
 if [ -f .gitattributes ]; then
   grep -Eq '^\*\.sh[[:space:]].*eol=lf' .gitattributes || warn ".gitattributes has no '*.sh text eol=lf' rule; CRLF checkouts can break hooks (build-engineer owns .gitattributes)."
 else
-  warn ".gitattributes is missing; with core.autocrlf=true, hooks may be checked out with CRLF (owner: build-engineer after matrix amendment; review finding M2)."
+  warn ".gitattributes is missing; with core.autocrlf=true, hooks may be checked out with CRLF (owner: build-engineer, amendment A-1 ratified; review finding M2)."
 fi
 
 if [ "$FAILS" -gt 0 ]; then

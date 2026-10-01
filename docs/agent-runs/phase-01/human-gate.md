@@ -111,3 +111,7 @@ History).
 ### Accepted commit hash
 
 bac7819 (see commit.txt for the full hash)
+
+## 8. Amendment A-1 ratification
+
+I ratify amendment A-1 (repository-root `.gitattributes` owned by build-engineer, with the required initial content recorded in docs/agents.md) and the diff applying it, on 2026-10-01.

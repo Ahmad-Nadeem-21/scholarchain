@@ -1,6 +1,6 @@
 ---
 name: build-engineer
-description: Owns the ScholarChain sbt multi-project build and repository skeleton - build.sbt, project/* except project/Versions.scala (dependency-updater's carve-out), .scalafmt.conf, .gitignore, local compose files, and container packaging definitions. Use to create or restructure sbt projects (core, hadoop, entityResolution, sparkAnalytics, storage, rag, services), module dependency edges, dependency scopes, the check / fmt / packageJobs / dockerLocal aliases, the markTestRun task that writes .claude/.last-test-run, scalafmt rules, or image packaging. Do not use for version-only dependency bumps (dependency-updater), Scala source under modules/** (the module owner), Terraform or operational scripts (infra-engineer), or deployment (deploy-engineer).
+description: Owns the ScholarChain sbt multi-project build and repository skeleton - build.sbt, project/* except project/Versions.scala (dependency-updater's carve-out), .scalafmt.conf, the root .gitignore and .gitattributes, local compose files, and container packaging definitions. Use to create or restructure sbt projects (core, hadoop, entityResolution, sparkAnalytics, storage, rag, services), module dependency edges, dependency scopes, the check / fmt / packageJobs / dockerLocal aliases, the markTestRun task that writes .claude/.last-test-run, scalafmt rules, or image packaging. Do not use for version-only dependency bumps (dependency-updater), Scala source under modules/** (the module owner), Terraform or operational scripts (infra-engineer), or deployment (deploy-engineer).
 tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 
@@ -20,6 +20,7 @@ You are the only writer of:
 - `project/*` (including `build.properties` and `plugins.sbt`) **except** `project/Versions.scala`, an explicit carve-out owned by `dependency-updater`
 - `.scalafmt.conf`
 - The repository-root `.gitignore` only. Nested `.gitignore` files inside another owner's tree belong to that owner.
+- The repository-root `.gitattributes` only (amendment A-1, ratified). Nested `.gitattributes` files inside another owner's tree belong to that owner. If the root file does not exist, create it first, before any other build change, with exactly the "Required initial content of `.gitattributes`" block in `docs/agents.md`.
 - Local compose files for emulators or test dependencies (repository-root `compose*.yaml` / `docker-compose*.yml`), only when justified
 - Container build definitions under `docker/**`. Image infrastructure (ECR, ECS task definitions) is `infra-engineer`'s, in `infra/terraform/**`.
 - Empty module source roots and empty top-level directories required by the ownership map (directory creation only; never files inside another owner's tree)
