@@ -63,6 +63,7 @@ object Fixtures:
       sourceAuthorId = Some(raw),
       orcid = orcid,
       affiliationNames = Vector.empty,
+      affiliationIds = Vector.empty,
       provenance = prov(RecordKind.AuthorMention, SourceType.Dblp, "journals/scsynth/QuorvaneTA19")
     )
 
@@ -75,13 +76,19 @@ object Fixtures:
     workId = w1,
     source = SourceType.Dblp,
     sourceRecordId = "journals/scsynth/QuorvaneTA19",
+    recordType = Some("article"),
     title = "Synthetic Coauthorship Ledgers for Collaboration Studies.",
     normalizedTitle = "synthetic coauthorship ledgers for collaboration studies",
     year = Some(2019),
-    venueId = Some("dblp-venue:journals/scsynth"),
+    venueId = Some(VenueId.fromDblpKey("journals/scsynth/QuorvaneTA19").orFail),
+    venueName = Some("Synth. J. Collab. Stud."),
     doi = Some(WorkId.normalizeDoi("https://doi.org/10.99999/scholarchain-synthetic.0001").orFail),
     arxivId = None,
+    eeLinks = Vector("https://doi.org/10.99999/scholarchain-synthetic.0001"),
+    urls = Vector("db/journals/scsynth/scsynth7.html#QuorvaneTA19"),
+    externalIds = Map.empty,
     authors = Vector(mention1, mention2, mention3),
+    topicIds = Vector.empty,
     abstractTextRef = None,
     provenance = prov(RecordKind.Work, SourceType.Dblp, "journals/scsynth/QuorvaneTA19")
   )
@@ -114,16 +121,190 @@ object Fixtures:
     provenance = prov(RecordKind.PublicationTeam, SourceType.Scholarchain, w1)
   )
 
+  val mentionTeam: PublicationMentionTeam = PublicationMentionTeam(
+    workId = w1,
+    year = Some(2019),
+    mentionIds = Vector(mention1.mentionId, mention2.mentionId, mention3.mentionId),
+    teamSize = 3,
+    provenance =
+      prov(RecordKind.PublicationMentionTeam, SourceType.Dblp, "journals/scsynth/QuorvaneTA19")
+  )
+
+  /** Canonical order follows mention IDs, not positions: here mention 2 sorts before mention 1. */
   val pairCandidate: CoauthorPairCandidate =
     val (a, b) = CanonicalOrder.pair(mention1.mentionId, mention2.mentionId).orFail
+    val (pa, pb) = if a == mention1.mentionId then (1, 2) else (2, 1)
     CoauthorPairCandidate(
       workId = w1,
       year = Some(2019),
       mentionA = a,
       mentionB = b,
+      positionA = pa,
+      positionB = pb,
       teamSize = 3,
+      sameSourceAuthor = false,
       provenance =
         prov(RecordKind.CoauthorPairCandidate, SourceType.Dblp, "journals/scsynth/QuorvaneTA19")
+    )
+
+  /** W5 lists "Bexley Tamarind" at positions 1 and 2: the pair is emitted and flagged. */
+  val repeatedAuthorPair: CoauthorPairCandidate =
+    val m1 = MentionId.of(w5, 1).orFail
+    val m2 = MentionId.of(w5, 2).orFail
+    val (a, b) = CanonicalOrder.pair(m1, m2).orFail
+    val (pa, pb) = if a == m1 then (1, 2) else (2, 1)
+    CoauthorPairCandidate(
+      workId = w5,
+      year = Some(2022),
+      mentionA = a,
+      mentionB = b,
+      positionA = pa,
+      positionB = pb,
+      teamSize = 3,
+      sameSourceAuthor = true,
+      provenance =
+        prov(RecordKind.CoauthorPairCandidate, SourceType.Dblp, "conf/scsynthconf/TamarindTQ22")
+    )
+
+  // ------------------------------------------------------------ enrichment works
+  val oaW1: String =
+    WorkId.fromSource(WorkNamespace.OpenAlex, "https://openalex.org/W0000000001").orFail
+
+  val oaMention1: AuthorMention = AuthorMention(
+    mentionId = MentionId.of(oaW1, 1).orFail,
+    workId = oaW1,
+    position = 1,
+    rawName = "Alda Quorvane",
+    normalizedName = "alda quorvane",
+    sourceAuthorId = Some("https://openalex.org/A0000000001"),
+    orcid = Some("0000-0000-0000-001X"),
+    affiliationNames = Vector("Synthetic Institute of Graph Studies"),
+    affiliationIds = Vector("openalex:I0000000001"),
+    provenance =
+      prov(RecordKind.AuthorMention, SourceType.OpenAlex, "https://openalex.org/W0000000001")
+  )
+
+  val openAlexWork: WorkRecord = WorkRecord(
+    workId = oaW1,
+    source = SourceType.OpenAlex,
+    sourceRecordId = "https://openalex.org/W0000000001",
+    recordType = Some("article"),
+    title = "Synthetic Coauthorship Ledgers for Collaboration Studies",
+    normalizedTitle = "synthetic coauthorship ledgers for collaboration studies",
+    year = Some(2019),
+    venueId = Some(
+      VenueId.fromSource(VenueNamespace.OpenAlex, "https://openalex.org/S0000000001").orFail
+    ),
+    venueName = Some("Synthetic Journal of Collaboration Studies"),
+    doi = Some("10.99999/scholarchain-synthetic.0001"),
+    arxivId = None,
+    eeLinks = Vector.empty,
+    urls = Vector.empty,
+    externalIds = Map.empty,
+    authors = Vector(oaMention1),
+    topicIds = Vector("openalex:T0000000001"),
+    abstractTextRef = None,
+    provenance = prov(RecordKind.Work, SourceType.OpenAlex, "https://openalex.org/W0000000001")
+  )
+
+  val s2W2: String = WorkId.fromSource(WorkNamespace.SemanticScholar, "900000002").orFail
+
+  val s2Work: WorkRecord =
+    def m(pos: Int, name: String, norm: String, authorId: String) = AuthorMention(
+      mentionId = MentionId.of(s2W2, pos).orFail,
+      workId = s2W2,
+      position = pos,
+      rawName = name,
+      normalizedName = norm,
+      sourceAuthorId = Some(authorId),
+      orcid = None,
+      affiliationNames = Vector.empty,
+      affiliationIds = Vector.empty,
+      provenance = prov(RecordKind.AuthorMention, SourceType.SemanticScholar, "900000002")
+    )
+    WorkRecord(
+      workId = s2W2,
+      source = SourceType.SemanticScholar,
+      sourceRecordId = "900000002",
+      recordType = None,
+      title = "A Second Pell Ruskin: Homonyms Without Identifiers",
+      normalizedTitle = "a second pell ruskin homonyms without identifiers",
+      year = Some(2021),
+      venueId = None,
+      venueName = Some("SCSYNTHCONF"),
+      doi = None,
+      arxivId = Some("9999.00001"),
+      eeLinks = Vector.empty,
+      urls = Vector.empty,
+      externalIds = Map("dblp" -> "conf/scsynthconf/RuskinT21"),
+      authors = Vector(
+        m(1, "Pell Ruskin", "pell ruskin", "900000104"),
+        m(2, "Bexley Tamarind", "bexley tamarind", "900000102")
+      ),
+      topicIds = Vector.empty,
+      abstractTextRef = None,
+      provenance = prov(RecordKind.Work, SourceType.SemanticScholar, "900000002")
+    )
+
+  // ------------------------------------------------------------ source author profiles
+  val openAlexProfile: SourceAuthorProfile = SourceAuthorProfile(
+    profileKey = SourceAuthorKey
+      .of(SourceAuthorNamespace.OpenAlex, "https://openalex.org/A0000000001")
+      .orFail,
+    namespace = SourceAuthorNamespace.OpenAlex,
+    sourceAuthorId = "A0000000001",
+    displayName = "Alda Quorvane",
+    nameVariants = Vector("A. Quorvane"),
+    externalIds = Map("orcid" -> Vector("0000-0000-0000-001X")),
+    affiliationIds = Vector("openalex:I0000000001"),
+    affiliationNames = Vector("Synthetic Institute of Graph Studies"),
+    provenance = prov(
+      RecordKind.SourceAuthorProfile,
+      SourceType.OpenAlex,
+      "https://openalex.org/A0000000001"
+    )
+  )
+
+  val s2Profile: SourceAuthorProfile = SourceAuthorProfile(
+    profileKey = SourceAuthorKey.of(SourceAuthorNamespace.SemanticScholar, "900000101").orFail,
+    namespace = SourceAuthorNamespace.SemanticScholar,
+    sourceAuthorId = "900000101",
+    displayName = "Alda Quorvane",
+    nameVariants = Vector("A. Quorvane"),
+    externalIds =
+      Map("orcid" -> Vector("0000-0000-0000-001X"), "dblp" -> Vector("Alda Quorvane")),
+    affiliationIds = Vector.empty,
+    affiliationNames = Vector.empty,
+    provenance = prov(RecordKind.SourceAuthorProfile, SourceType.SemanticScholar, "900000101")
+  )
+
+  // ------------------------------------------------------------ match candidates
+  /** DBLP mention 1 of W1 against OpenAlex mention 1 of W0000000001, from one name block. */
+  val matchCandidate: MatchCandidate =
+    val sources = Map(
+      mention1.mentionId -> SourceType.Dblp,
+      oaMention1.mentionId -> SourceType.OpenAlex
+    )
+    val (l, r) = CanonicalOrder.pair(mention1.mentionId, oaMention1.mentionId).orFail
+    MatchCandidate(
+      candidateId = MatchCandidateId.of(
+        MatchCandidateType.MentionMention,
+        mention1.mentionId,
+        oaMention1.mentionId,
+        "mention-normalized-name",
+        "alda quorvane",
+        "features-v1"
+      ).orFail,
+      candidateType = MatchCandidateType.MentionMention,
+      leftId = l,
+      rightId = r,
+      leftSource = sources(l),
+      rightSource = sources(r),
+      blockingFamily = "mention-normalized-name",
+      blockingKey = "alda quorvane",
+      features = Map("name_exact" -> 1.0, "year_difference" -> 0.0),
+      featureVersion = "features-v1",
+      provenance = prov(RecordKind.MatchCandidate, SourceType.Scholarchain, l)
     )
 
   val window: YearWindow = YearWindow(2015, 2026)

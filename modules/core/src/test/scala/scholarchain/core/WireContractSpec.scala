@@ -10,26 +10,34 @@ import scholarchain.core.model.*
 import scholarchain.core.validation.{ErrorCode, Validator}
 import scholarchain.core.validation.Validators.given
 
-/** Frozen wire examples. Each file under `src/test/resources/wire/v1/` is the exact v1 JSON of one
-  * representative record. Encoding the fixture must produce it, decoding it must give the fixture
-  * back, and it must validate. Changing a file means changing the wire format, which requires a
-  * schema-version bump (RecordKind) and a new example directory.
+/** Frozen wire examples. Each file under `src/test/resources/wire/vN/` is the exact JSON of one
+  * representative record at schema version N of its kind. Encoding the fixture must produce it,
+  * decoding it must give the fixture back, and it must validate. Changing a file means changing the
+  * wire format, which requires a schema-version bump (RecordKind) and a new example directory.
+  * Superseded examples stay in their old directory as history and must be rejected.
   */
 class WireContractSpec extends AnyFunSuite:
   import Fixtures.*
 
-  final case class Example[A](name: String, value: A)(using
+  final case class Example[A](name: String, value: A, dir: String = "v1")(using
       val rw: ReadWriter[A],
       val v: Validator[A]
   )
 
   val examples: Vector[Example[?]] = Vector(
-    Example("work-record", work),
-    Example("author-mention", mention3),
+    Example("work-record", work, "v2"),
+    Example("work-record-openalex", openAlexWork, "v2"),
+    Example("work-record-s2", s2Work, "v2"),
+    Example("author-mention", mention3, "v2"),
     Example("canonical-researcher", researcher),
     Example("authorship-record", authorship),
     Example("publication-team", team),
-    Example("coauthor-pair-candidate", pairCandidate),
+    Example("publication-mention-team", mentionTeam),
+    Example("coauthor-pair-candidate", pairCandidate, "v2"),
+    Example("coauthor-pair-candidate-same-source-author", repeatedAuthorPair, "v2"),
+    Example("match-candidate", matchCandidate),
+    Example("source-author-profile", openAlexProfile),
+    Example("source-author-profile-s2", s2Profile),
     Example("coauthor-edge", edge),
     Example("researcher-metrics", metrics),
     Example("venue", venue),
@@ -47,8 +55,8 @@ class WireContractSpec extends AnyFunSuite:
     Example("run-manifest", runManifest)
   )
 
-  private def resource(name: String): Option[String] =
-    Option(getClass.getResourceAsStream(s"/wire/v1/$name.json")).map { in =>
+  private def resource(dir: String, name: String): Option[String] =
+    Option(getClass.getResourceAsStream(s"/wire/$dir/$name.json")).map { in =>
       try Source.fromInputStream(in, "UTF-8").mkString
       finally in.close()
     }
@@ -57,9 +65,9 @@ class WireContractSpec extends AnyFunSuite:
     given ReadWriter[A] = e.rw
     given Validator[A] = e.v
     val actual = WireCodec.toJson(e.value)
-    resource(e.name) match
+    resource(e.dir, e.name) match
       case None =>
-        fail(s"missing frozen example wire/v1/${e.name}.json; current encoding:\n" +
+        fail(s"missing frozen example wire/${e.dir}/${e.name}.json; current encoding:\n" +
           WireCodec.encodePretty(e.value))
       case Some(text) =>
         assert(
@@ -69,19 +77,66 @@ class WireContractSpec extends AnyFunSuite:
         assert(WireCodec.decode[A](text) == Right(e.value))
 
   examples.foreach { e =>
-    test(s"frozen v1 wire example round-trips and validates: ${e.name}") {
+    test(s"frozen ${e.dir} wire example round-trips and validates: ${e.name}") {
       check(e)
     }
   }
 
-  test("every one of the 20 required domain records has a frozen example") {
+  test("a frozen example's directory matches the schema version it carries") {
+    for e <- examples.filterNot(_.name == "run-manifest") do
+      val js = WireCodec.toJson(e.value)(using e.rw)
+      val version = js("provenance")("schemaVersion").str
+      assert(version.endsWith("-" + e.dir), s"${e.name}: $version is not in wire/${e.dir}")
+  }
+
+  // Human-approved decision (Phase 4, repair-02): v1 of the three changed kinds is not readable by
+  // this build (see RecordKind).
+  test("superseded v1 examples of work, author-mention, and coauthor-pair-candidate are rejected") {
+    def rejected[A](name: String)(using ReadWriter[A], Validator[A]): Unit =
+      val text = resource("v1", name).getOrElse(fail(s"historical wire/v1/$name.json is missing"))
+      assert(WireCodec.decode[A](text).isLeft, s"$name v1 must not decode")
+    rejected[WorkRecord]("work-record")
+    rejected[AuthorMention]("author-mention")
+    rejected[CoauthorPairCandidate]("coauthor-pair-candidate")
+  }
+
+  test("a v1 schema version on a v2 record is an unsupported schema version") {
+    val js = WireCodec.toJson(pairCandidate)
+    js("provenance")("schemaVersion") = ujson.Str("coauthor-pair-candidate-v1")
+    val r = WireCodec.decode[CoauthorPairCandidate](ujson.write(js))
+    assert(r.left.exists(_.exists(_.code == ErrorCode.UnsupportedSchemaVersion)), r.toString)
+  }
+
+  test("new v2 fields are required on the wire: a missing key is a decode error") {
+    for key <- Seq("recordType", "venueName", "eeLinks", "urls", "externalIds", "topicIds") do
+      val js = ujson.Obj.from(WireCodec.toJson(work).obj.filterNot(_._1 == key))
+      val r = WireCodec.decode[WorkRecord](ujson.write(js))
+      assert(r.left.exists(_.exists(_.code == ErrorCode.DecodeError)), s"$key: $r")
+    for key <- Seq("positionA", "positionB", "sameSourceAuthor") do
+      val js = ujson.Obj.from(WireCodec.toJson(pairCandidate).obj.filterNot(_._1 == key))
+      val r = WireCodec.decode[CoauthorPairCandidate](ujson.write(js))
+      assert(r.left.exists(_.exists(_.code == ErrorCode.DecodeError)), s"$key: $r")
+    val m = ujson.Obj.from(WireCodec.toJson(mention3).obj.filterNot(_._1 == "affiliationIds"))
+    assert(WireCodec.decode[AuthorMention](ujson.write(m)).isLeft)
+  }
+
+  test("a non-finite match-candidate feature cannot pass decoding") {
+    val js = WireCodec.toJson(matchCandidate)
+    js("features")("name_exact") = ujson.Str("NaN")
+    assert(WireCodec.decode[MatchCandidate](ujson.write(js)).isLeft)
+  }
+
+  test("every required domain record has a frozen example") {
     val required = Set(
       "work-record",
       "author-mention",
       "canonical-researcher",
       "authorship-record",
       "publication-team",
+      "publication-mention-team",
       "coauthor-pair-candidate",
+      "match-candidate",
+      "source-author-profile",
       "coauthor-edge",
       "researcher-metrics",
       "venue",
@@ -98,7 +153,7 @@ class WireContractSpec extends AnyFunSuite:
     )
     // Provenance is covered inside every example; there is no standalone provenance record.
     assert(required.subsetOf(examples.map(_.name).toSet))
-    assert(RecordKind.values.length == 19)
+    assert(RecordKind.values.length == 22)
   }
 
   private def withoutProvenance[A](e: Example[A]): Unit =

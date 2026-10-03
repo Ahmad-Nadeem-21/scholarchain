@@ -3,7 +3,14 @@ package scholarchain.core.ids
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
 
-import scholarchain.core.model.{EdgeType, EvidenceType, RunManifest, YearWindow}
+import scholarchain.core.model.{
+  EdgeType,
+  EvidenceType,
+  MatchCandidateType,
+  RunManifest,
+  SourceAuthorNamespace,
+  YearWindow
+}
 
 // Stable, deterministic, timestamp-independent identifiers.
 //
@@ -250,6 +257,157 @@ object MentionId:
     if !WorkId.isValid(workId) then Left(s"malformed work ID '$workId'")
     else if position < 1 then Left(s"author position must be >= 1, got $position")
     else Right("mnt:v1:" + Digest.fields("scholarchain/mention/v1", Seq(workId, position.toString)))
+
+  def isValid(id: String): Boolean = id != null && Pattern.matches(id)
+
+/** Venue IDs: `<namespace>:<normalized source venue ID>`. Venues without a source identifier get no
+  * venue ID; their printed name stays in WorkRecord.venueName. There is no hashed fallback.
+  *
+  * Human-approved decision (Phase 4, repair-02): the two venue schemes are
+  * `dblp-venue:<DBLP record key minus its last segment>` and `openalex:S<digits>`. The DBLP
+  * stream-key assumption (see DblpStream) is still UNVERIFIED; dataset-engineer must confirm it.
+  */
+enum VenueNamespace(val prefix: String):
+  /** DBLP stream key: a DBLP record key without its last segment (`journals/scsynth` for the key
+    * `journals/scsynth/QuorvaneTA19`). That the key prefix identifies the venue stream is an
+    * assumption recorded in Phase 4 repair-01 (UNVERIFIED against DBLP documentation).
+    */
+  case DblpStream extends VenueNamespace("dblp-venue")
+
+  /** OpenAlex source: `S<digits>` (OpenAlex type letters keep it apart from works and authors). */
+  case OpenAlex extends VenueNamespace("openalex")
+
+object VenueId:
+  private val OpenAlexSource = "^S[0-9]+$".r
+  private val StreamKey = "^[^/\\s]+(/[^/\\s]+)*$".r
+
+  def normalize(ns: VenueNamespace, raw: String): Either[String, String] =
+    val t = raw.trim
+    ns match
+      case VenueNamespace.DblpStream =>
+        Either.cond(StreamKey.matches(t), t, s"malformed DBLP stream key '$raw'")
+      case VenueNamespace.OpenAlex =>
+        val s =
+          t.replaceFirst("(?i)^https://openalex\\.org/", "").toUpperCase(java.util.Locale.ROOT)
+        Either.cond(OpenAlexSource.matches(s), s, s"malformed OpenAlex source ID '$raw'")
+
+  /** `<namespace>:<normalized id>`, for example `openalex:S0000000001`. */
+  def fromSource(ns: VenueNamespace, raw: String): Either[String, String] =
+    normalize(ns, raw).map(id => s"${ns.prefix}:$id")
+
+  /** DBLP venue ID from a DBLP record key: `dblp-venue:` plus the key without its last segment. A
+    * key with fewer than two segments has no stream and is rejected.
+    */
+  def fromDblpKey(dblpKey: String): Either[String, String] =
+    WorkId.normalize(WorkNamespace.Dblp, dblpKey).flatMap { k =>
+      val segments = k.split("/", -1).toVector
+      if segments.size < 2 || segments.exists(_.isEmpty) then
+        Left(s"DBLP key '$dblpKey' has no venue stream prefix")
+      else fromSource(VenueNamespace.DblpStream, segments.init.mkString("/"))
+    }
+
+  def isValid(id: String): Boolean =
+    if id == null then false
+    else
+      val i = id.indexOf(':')
+      i > 0 && VenueNamespace.values.find(_.prefix == id.take(i)).exists { ns =>
+        val rest = id.drop(i + 1)
+        normalize(ns, rest) == Right(rest)
+      }
+
+/** Source author profile keys: `<namespace prefix>:<normalized source-native author ID>`, for
+  * example `openalex-author:A0000000001`, `s2-author:900000101`,
+  * `orcid-record:0000-0000-0000-001X`, `dblp-person:Pell Ruskin 0002`. A profile key names a source
+  * record about an author, never a canonical researcher. Its prefixes are
+  * SourceAuthorNamespace.prefix.
+  *
+  * Human-approved decision (Phase 4, repair-02): the profile-key prefixes are `dblp-person`,
+  * `openalex-author`, `s2-author`, and `orcid-record`.
+  */
+object SourceAuthorKey:
+  private val S2Author = "^[A-Za-z0-9]+$".r
+
+  def normalize(ns: SourceAuthorNamespace, raw: String): Either[String, String] =
+    if raw == null then Left("source author ID is missing")
+    else
+      val t = raw.trim
+      ns match
+        case SourceAuthorNamespace.DblpPerson =>
+          Either.cond(
+            t.nonEmpty && !t.exists(Character.isISOControl),
+            t,
+            s"malformed DBLP person name '$raw'"
+          )
+        case SourceAuthorNamespace.OpenAlex =>
+          ResearcherId.fromOpenAlex(t).map(_.stripPrefix("openalex:"))
+        case SourceAuthorNamespace.SemanticScholar =>
+          Either.cond(S2Author.matches(t), t, s"malformed Semantic Scholar author ID '$raw'")
+        case SourceAuthorNamespace.Orcid => ResearcherId.normalizeOrcid(t)
+
+  def of(ns: SourceAuthorNamespace, raw: String): Either[String, String] =
+    normalize(ns, raw).map(id => s"${ns.prefix}:$id")
+
+  def isValid(key: String): Boolean =
+    if key == null then false
+    else
+      val i = key.indexOf(':')
+      i > 0 && SourceAuthorNamespace.values.find(_.prefix == key.take(i)).exists { ns =>
+        val rest = key.drop(i + 1)
+        normalize(ns, rest) == Right(rest)
+      }
+
+/** Match candidate ID: hash of the candidate type, the canonically ordered pair, the blocking
+  * family and key, and the feature version. Argument order of the pair does not matter; a self-pair
+  * is rejected. The same pair found in two blocks gets two candidate IDs (one per block);
+  * consolidation by pair is the consumer's choice.
+  */
+object MatchCandidateId:
+  private val Pattern = IdSyntax.hashed("mc")
+
+  def memberValid(candidateType: MatchCandidateType, id: String): Boolean =
+    candidateType match
+      case MatchCandidateType.WorkWork => WorkId.isValid(id)
+      case MatchCandidateType.MentionMention => MentionId.isValid(id)
+
+  def of(
+      candidateType: MatchCandidateType,
+      id1: String,
+      id2: String,
+      blockingFamily: String,
+      blockingKey: String,
+      featureVersion: String
+  ): Either[String, String] =
+    for
+      _ <- Either.cond(
+        memberValid(candidateType, id1),
+        (),
+        s"malformed ${candidateType.wire} member '$id1'"
+      )
+      _ <- Either.cond(
+        memberValid(candidateType, id2),
+        (),
+        s"malformed ${candidateType.wire} member '$id2'"
+      )
+      _ <- Either.cond(
+        IdSyntax.isVersionToken(blockingFamily),
+        (),
+        s"malformed blocking family '$blockingFamily'"
+      )
+      _ <- Either.cond(
+        blockingKey != null && blockingKey.trim.nonEmpty,
+        (),
+        "blocking key is blank"
+      )
+      _ <- Either.cond(
+        IdSyntax.isVersionToken(featureVersion),
+        (),
+        s"malformed feature version '$featureVersion'"
+      )
+      p <- CanonicalOrder.pair(id1, id2)
+    yield "mc:v1:" + Digest.fields(
+      "scholarchain/match-candidate/v1",
+      Seq(candidateType.wire, p._1, p._2, blockingFamily, blockingKey, featureVersion)
+    )
 
   def isValid(id: String): Boolean = id != null && Pattern.matches(id)
 

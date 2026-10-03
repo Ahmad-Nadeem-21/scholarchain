@@ -1,0 +1,22 @@
+{
+  "mentionId": "mnt:v1:99b1c35de730f2af88464568b79bc905",
+  "workId": "dblp:journals/scsynth/QuorvaneTA19",
+  "position": 3,
+  "rawName": "Zoë Ångström-Vœl",
+  "normalizedName": "zoe angstrom-voel",
+  "sourceAuthorId": "Zoë Ångström-Vœl",
+  "orcid": null,
+  "affiliationNames": [],
+  "affiliationIds": [],
+  "provenance": {
+    "sourceDataset": "dblp",
+    "sourceRecordId": "journals/scsynth/QuorvaneTA19",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "author-mention-v2",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

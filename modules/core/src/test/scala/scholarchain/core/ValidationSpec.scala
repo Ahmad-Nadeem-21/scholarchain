@@ -31,6 +31,227 @@ class ValidationSpec extends AnyFunSuite:
     assert(codes(chunkEvidence).isEmpty && codes(metricEvidence).isEmpty && codes(bundle).isEmpty)
     assert(codes(queryPlan).isEmpty && codes(claim).isEmpty && codes(answer).isEmpty)
     assert(codes(runManifest).isEmpty)
+    assert(codes(openAlexWork).isEmpty && codes(s2Work).isEmpty && codes(oaMention1).isEmpty)
+    assert(codes(mentionTeam).isEmpty && codes(repeatedAuthorPair).isEmpty)
+    assert(codes(matchCandidate).isEmpty)
+    assert(codes(openAlexProfile).isEmpty && codes(s2Profile).isEmpty)
+  }
+
+  // ------------------------------------------------------------ Phase 4 repair-01 contracts
+
+  test("new records without provenance are rejected") {
+    rejectsWith(mentionTeam.copy(provenance = null), ErrorCode.MissingProvenance)
+    rejectsWith(matchCandidate.copy(provenance = null), ErrorCode.MissingProvenance)
+    rejectsWith(openAlexProfile.copy(provenance = null), ErrorCode.MissingProvenance)
+    rejectsWith(repeatedAuthorPair.copy(provenance = null), ErrorCode.MissingProvenance)
+  }
+
+  test("work v2: optional and empty-able fields keep sources without them valid") {
+    val bare = work.copy(
+      recordType = None,
+      venueId = None,
+      venueName = None,
+      eeLinks = Vector.empty,
+      urls = Vector.empty,
+      externalIds = Map.empty,
+      topicIds = Vector.empty
+    )
+    assert(codes(bare).isEmpty)
+    assert(codes(work.copy(venueId = None)).isEmpty) // venue name without a venue ID
+  }
+
+  test("work v2: blank record type, venue name, links, and URLs are rejected") {
+    rejectsWith(work.copy(recordType = Some(" ")), ErrorCode.BlankField)
+    rejectsWith(work.copy(venueName = Some("")), ErrorCode.BlankField)
+    rejectsWith(work.copy(eeLinks = Vector("")), ErrorCode.BlankField)
+    rejectsWith(work.copy(urls = Vector(" ")), ErrorCode.BlankField)
+    rejectsWith(work.copy(eeLinks = null), ErrorCode.BlankField)
+  }
+
+  test("work v2: externalIds keys are namespaces; doi and arxiv keys are not allowed") {
+    rejectsWith(s2Work.copy(externalIds = Map("DBLP" -> "x/y")), ErrorCode.MalformedId)
+    rejectsWith(
+      s2Work.copy(externalIds = Map("doi" -> "10.99999/scholarchain-synthetic.0002")),
+      ErrorCode.Inconsistent
+    )
+    rejectsWith(s2Work.copy(externalIds = Map("arxiv" -> "9999.00001")), ErrorCode.Inconsistent)
+    rejectsWith(s2Work.copy(externalIds = Map("mag" -> " 123")), ErrorCode.MalformedId)
+    rejectsWith(s2Work.copy(externalIds = Map("mag" -> "")), ErrorCode.BlankField)
+    assert(codes(s2Work.copy(externalIds = Map("mag" -> "123"))).isEmpty)
+  }
+
+  test("work v2: externalIds under dblp, openalex, s2 must be WorkId-normalized") {
+    rejectsWith(s2Work.copy(externalIds = Map("dblp" -> "has space")), ErrorCode.MalformedId)
+    rejectsWith(
+      s2Work.copy(externalIds = Map("openalex" -> "https://openalex.org/W1")),
+      ErrorCode.MalformedId
+    )
+    rejectsWith(s2Work.copy(externalIds = Map("s2" -> "9-9")), ErrorCode.MalformedId)
+    assert(codes(s2Work.copy(externalIds = Map("openalex" -> "W0000000001"))).isEmpty)
+  }
+
+  test("work v2: topic IDs are namespaced and distinct") {
+    rejectsWith(openAlexWork.copy(topicIds = Vector("T0000000001")), ErrorCode.MalformedId)
+    rejectsWith(
+      openAlexWork.copy(topicIds = Vector("openalex:T0000000001", "openalex:T0000000001")),
+      ErrorCode.DuplicateId
+    )
+  }
+
+  test("work v2: authors must be listed in position order 1..n") {
+    rejectsWith(work.copy(authors = Vector(mention2, mention1, mention3)), ErrorCode.Inconsistent)
+    rejectsWith(work.copy(authors = Vector(mention1, mention3)), ErrorCode.Inconsistent)
+  }
+
+  test("work v2: venue ID must be a VenueId") {
+    rejectsWith(work.copy(venueId = Some("dblp:journals/scsynth")), ErrorCode.MalformedId)
+    rejectsWith(work.copy(venueId = Some("openalex:I0000000001")), ErrorCode.MalformedId)
+    rejectsWith(venue.copy(venueId = "venue:x"), ErrorCode.MalformedId)
+    assert(codes(venue.copy(venueId = "dblp-venue:journals/scsynth")).isEmpty)
+  }
+
+  test("author mention v2: affiliation IDs are namespaced and distinct; empty is valid") {
+    rejectsWith(oaMention1.copy(affiliationIds = Vector("I0000000001")), ErrorCode.MalformedId)
+    rejectsWith(
+      oaMention1.copy(affiliationIds = Vector("openalex:I0000000001", "openalex:I0000000001")),
+      ErrorCode.DuplicateId
+    )
+    assert(codes(oaMention1.copy(affiliationIds = Vector.empty)).isEmpty)
+  }
+
+  test("mention team: team size equals the mention count") {
+    rejectsWith(mentionTeam.copy(teamSize = 2), ErrorCode.Inconsistent)
+    rejectsWith(mentionTeam.copy(mentionIds = Vector.empty, teamSize = 0), ErrorCode.NegativeValue)
+  }
+
+  test("mention team: mentions must be in position order") {
+    val swapped = Vector(mention2.mentionId, mention1.mentionId, mention3.mentionId)
+    rejectsWith(mentionTeam.copy(mentionIds = swapped), ErrorCode.IdMismatch)
+    rejectsWith(
+      mentionTeam.copy(mentionIds = Vector(mention1.mentionId, mention3.mentionId), teamSize = 2),
+      ErrorCode.IdMismatch
+    )
+    rejectsWith(
+      mentionTeam.copy(mentionIds = Vector(oaMention1.mentionId), teamSize = 1),
+      ErrorCode.IdMismatch
+    )
+    rejectsWith(
+      mentionTeam.copy(mentionIds = Vector("mnt:v1:bad", mention2.mentionId, mention3.mentionId)),
+      ErrorCode.MalformedId
+    )
+  }
+
+  test("pair candidate v2: positions must derive the pair's mention IDs") {
+    rejectsWith(
+      pairCandidate.copy(positionA = pairCandidate.positionB, positionB = pairCandidate.positionA),
+      ErrorCode.IdMismatch
+    )
+    rejectsWith(pairCandidate.copy(positionA = 3), ErrorCode.IdMismatch)
+    rejectsWith(pairCandidate.copy(positionB = 0), ErrorCode.NegativeValue)
+    rejectsWith(pairCandidate.copy(positionA = 4), ErrorCode.Inconsistent)
+  }
+
+  test("pair candidate v2: position order follows canonical mention order, not position order") {
+    // In the fixture, mention 2 sorts before mention 1, so positionA > positionB is valid.
+    assert(pairCandidate.positionA == 2 && pairCandidate.positionB == 1)
+    assert(codes(pairCandidate).isEmpty)
+  }
+
+  test("pair candidate v2: a same-source-author pair is valid and carries its flag") {
+    assert(repeatedAuthorPair.sameSourceAuthor)
+    assert(codes(repeatedAuthorPair).isEmpty)
+    assert(codes(repeatedAuthorPair.copy(sameSourceAuthor = false)).isEmpty)
+  }
+
+  test("match candidate: non-finite features are rejected") {
+    for bad <- Seq(Double.NaN, Double.PositiveInfinity, Double.NegativeInfinity) do
+      rejectsWith(
+        matchCandidate.copy(features = matchCandidate.features.updated("name_exact", bad)),
+        ErrorCode.NonFiniteNumber
+      )
+    rejectsWith(matchCandidate.copy(features = Map("bad name" -> 1.0)), ErrorCode.MalformedId)
+    assert(codes(matchCandidate.copy(features = Map.empty)).isEmpty)
+  }
+
+  test("match candidate: non-canonical order and self-pairs are rejected") {
+    rejectsWith(
+      matchCandidate.copy(leftId = matchCandidate.rightId, rightId = matchCandidate.leftId),
+      ErrorCode.InvalidPairOrder
+    )
+    rejectsWith(matchCandidate.copy(rightId = matchCandidate.leftId), ErrorCode.SelfPair)
+  }
+
+  test("match candidate: members must match the candidate type; ID must match its formula") {
+    rejectsWith(
+      matchCandidate.copy(candidateType = MatchCandidateType.WorkWork),
+      ErrorCode.MalformedId
+    )
+    rejectsWith(matchCandidate.copy(blockingKey = "alda q"), ErrorCode.IdMismatch)
+    rejectsWith(matchCandidate.copy(featureVersion = "features-v2"), ErrorCode.IdMismatch)
+    rejectsWith(matchCandidate.copy(candidateId = "mc-1"), ErrorCode.MalformedId)
+    rejectsWith(matchCandidate.copy(blockingFamily = "has space"), ErrorCode.MalformedId)
+    rejectsWith(matchCandidate.copy(blockingKey = " "), ErrorCode.BlankField)
+    val works = matchCandidate.copy(
+      candidateType = MatchCandidateType.WorkWork,
+      leftId = CanonicalOrder.pair(w1, oaW1).orFail._1,
+      rightId = CanonicalOrder.pair(w1, oaW1).orFail._2,
+      candidateId = MatchCandidateId.of(
+        MatchCandidateType.WorkWork,
+        w1,
+        oaW1,
+        "work-normalized-title-year",
+        "synthetic coauthorship ledgers for collaboration studies|2019",
+        "features-v1"
+      ).orFail,
+      blockingFamily = "work-normalized-title-year",
+      blockingKey = "synthetic coauthorship ledgers for collaboration studies|2019"
+    )
+    assert(codes(works).isEmpty)
+  }
+
+  test("source author profile: key, namespace, and normalized source ID agree") {
+    rejectsWith(
+      openAlexProfile.copy(profileKey = "openalex:A0000000001"),
+      ErrorCode.MalformedId
+    )
+    rejectsWith(
+      openAlexProfile.copy(profileKey = "openalex-author:A0000000002"),
+      ErrorCode.IdMismatch
+    )
+    rejectsWith(
+      openAlexProfile.copy(sourceAuthorId = "https://openalex.org/A0000000001"),
+      ErrorCode.MalformedId
+    )
+    rejectsWith(
+      openAlexProfile.copy(namespace = SourceAuthorNamespace.SemanticScholar),
+      ErrorCode.IdMismatch
+    )
+  }
+
+  test("source author profile: provenance source must match the namespace") {
+    rejectsWith(
+      openAlexProfile.copy(provenance =
+        openAlexProfile.provenance.copy(sourceDataset =
+          SourceType.Dblp
+        )
+      ),
+      ErrorCode.Inconsistent
+    )
+  }
+
+  test("source author profile: external IDs are validated; ORCID values must be valid iDs") {
+    rejectsWith(
+      s2Profile.copy(externalIds = Map("orcid" -> Vector("0000-0000-0000-0011"))),
+      ErrorCode.MalformedId
+    )
+    rejectsWith(s2Profile.copy(externalIds = Map("dblp" -> Vector.empty)), ErrorCode.BlankField)
+    rejectsWith(
+      s2Profile.copy(externalIds = Map("dblp" -> Vector("A", "A"))),
+      ErrorCode.DuplicateId
+    )
+    rejectsWith(s2Profile.copy(externalIds = Map("ORCID" -> Vector("x"))), ErrorCode.MalformedId)
+    rejectsWith(s2Profile.copy(displayName = " "), ErrorCode.BlankField)
+    rejectsWith(s2Profile.copy(affiliationIds = Vector("I1")), ErrorCode.MalformedId)
   }
 
   // ------------------------------------------------------------ provenance
@@ -82,9 +303,16 @@ class ValidationSpec extends AnyFunSuite:
 
   test("unsupported schema versions are rejected, including another record's version") {
     rejectsWith(
-      work.copy(provenance = work.provenance.copy(schemaVersion = "work-v2")),
+      work.copy(provenance = work.provenance.copy(schemaVersion = "work-v1")),
       ErrorCode.UnsupportedSchemaVersion
     )
+    rejectsWith(
+      work.copy(provenance = work.provenance.copy(schemaVersion = "work-v3")),
+      ErrorCode.UnsupportedSchemaVersion
+    )
+    assert(RecordKind.Work.current == "work-v2")
+    assert(RecordKind.AuthorMention.current == "author-mention-v2")
+    assert(RecordKind.CoauthorPairCandidate.current == "coauthor-pair-candidate-v2")
     rejectsWith(
       work.copy(provenance = work.provenance.copy(schemaVersion = "evidence-v1")),
       ErrorCode.UnsupportedSchemaVersion

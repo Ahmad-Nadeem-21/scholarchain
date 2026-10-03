@@ -122,6 +122,44 @@ object VerificationStatus:
   given ReadWriter[VerificationStatus] =
     WireEnum.readWriter("VerificationStatus", values, _.wire)
 
+/** What a [[MatchCandidate]] pairs. Both sides of one candidate always have the same kind:
+  * `WORK_WORK` pairs two work IDs (WorkId), `MENTION_MENTION` pairs two author mention IDs
+  * (MentionId).
+  */
+enum MatchCandidateType(val wire: String):
+  case WorkWork extends MatchCandidateType("WORK_WORK")
+  case MentionMention extends MatchCandidateType("MENTION_MENTION")
+
+object MatchCandidateType:
+  given ReadWriter[MatchCandidateType] =
+    WireEnum.readWriter("MatchCandidateType", values, _.wire)
+
+/** Namespace of a source author profile (see [[SourceAuthorProfile]] and
+  * scholarchain.core.ids.SourceAuthorKey). `prefix` is the frozen key prefix; `wire` is the JSON
+  * value. The prefixes are deliberately distinct from work namespaces (`dblp:`, `openalex:`, `s2:`)
+  * and from researcher IDs (`orcid:`, `openalex:`), so a profile key can never be mistaken for a
+  * work or a canonical researcher.
+  *
+  * Human-approved decision (Phase 4, repair-02): the prefixes `dblp-person`, `openalex-author`,
+  * `s2-author`, and `orcid-record`.
+  */
+enum SourceAuthorNamespace(val wire: String, val prefix: String):
+  /** DBLP person: the DBLP author string including any homonym suffix (`Pell Ruskin 0002`). */
+  case DblpPerson extends SourceAuthorNamespace("dblp_person", "dblp-person")
+
+  /** OpenAlex author: `A<digits>`. */
+  case OpenAlex extends SourceAuthorNamespace("openalex", "openalex-author")
+
+  /** Semantic Scholar author: the S2 author ID (alphanumeric). */
+  case SemanticScholar extends SourceAuthorNamespace("semantic_scholar", "s2-author")
+
+  /** ORCID record: the normalized, check-character-valid iD. */
+  case Orcid extends SourceAuthorNamespace("orcid", "orcid-record")
+
+object SourceAuthorNamespace:
+  given ReadWriter[SourceAuthorNamespace] =
+    WireEnum.readWriter("SourceAuthorNamespace", values, _.wire)
+
 /** Graph node classes (spec, research graph model). */
 enum NodeType(val wire: String):
   case Researcher extends NodeType("Researcher")

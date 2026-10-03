@@ -1,0 +1,77 @@
+{
+  "workId": "s2:900000002",
+  "source": "semantic_scholar",
+  "sourceRecordId": "900000002",
+  "recordType": null,
+  "title": "A Second Pell Ruskin: Homonyms Without Identifiers",
+  "normalizedTitle": "a second pell ruskin homonyms without identifiers",
+  "year": 2021,
+  "venueId": null,
+  "venueName": "SCSYNTHCONF",
+  "doi": null,
+  "arxivId": "9999.00001",
+  "eeLinks": [],
+  "urls": [],
+  "externalIds": {
+    "dblp": "conf/scsynthconf/RuskinT21"
+  },
+  "authors": [
+    {
+      "mentionId": "mnt:v1:17c2820c429b7c2c88126606ffadbf4d",
+      "workId": "s2:900000002",
+      "position": 1,
+      "rawName": "Pell Ruskin",
+      "normalizedName": "pell ruskin",
+      "sourceAuthorId": "900000104",
+      "orcid": null,
+      "affiliationNames": [],
+      "affiliationIds": [],
+      "provenance": {
+        "sourceDataset": "semantic_scholar",
+        "sourceRecordId": "900000002",
+        "snapshot": "2024-06-01",
+        "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+        "schemaVersion": "author-mention-v2",
+        "policyVersion": null,
+        "promptVersion": null,
+        "modelVersion": null,
+        "contentHash": null
+      }
+    },
+    {
+      "mentionId": "mnt:v1:ce21c44981d9dc6259cc34a386fdacdc",
+      "workId": "s2:900000002",
+      "position": 2,
+      "rawName": "Bexley Tamarind",
+      "normalizedName": "bexley tamarind",
+      "sourceAuthorId": "900000102",
+      "orcid": null,
+      "affiliationNames": [],
+      "affiliationIds": [],
+      "provenance": {
+        "sourceDataset": "semantic_scholar",
+        "sourceRecordId": "900000002",
+        "snapshot": "2024-06-01",
+        "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+        "schemaVersion": "author-mention-v2",
+        "policyVersion": null,
+        "promptVersion": null,
+        "modelVersion": null,
+        "contentHash": null
+      }
+    }
+  ],
+  "topicIds": [],
+  "abstractTextRef": null,
+  "provenance": {
+    "sourceDataset": "semantic_scholar",
+    "sourceRecordId": "900000002",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "work-v2",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

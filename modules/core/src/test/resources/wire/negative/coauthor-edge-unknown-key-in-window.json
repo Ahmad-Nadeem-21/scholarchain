@@ -1,0 +1,25 @@
+{
+  "edgeId": "cae:v1:b9f32fed672b1be6e85f01107fd72705",
+  "researcherA": "openalex:A0000000002",
+  "researcherB": "orcid:0000-0000-0000-001X",
+  "window": {"startYear": 2015, "endYear": 2026, "inclusive": false},
+  "jointPublicationCount": 2,
+  "firstCollaborationYear": 2019,
+  "lastCollaborationYear": 2022,
+  "representativeWorkIds": [
+    "dblp:journals/scsynth/QuorvaneTA19",
+    "dblp:conf/scsynthconf/TamarindTQ22"
+  ],
+  "policyVersion": "graph-v1",
+  "provenance": {
+    "sourceDataset": "scholarchain",
+    "sourceRecordId": "openalex:A0000000002|orcid:0000-0000-0000-001X",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "coauthor-edge-v1",
+    "policyVersion": "graph-v1",
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

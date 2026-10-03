@@ -1,0 +1,21 @@
+{
+  "workId": "dblp:journals/scsynth/QuorvaneTA19",
+  "year": 2019,
+  "mentionIds": [
+    "mnt:v1:f163e9519457fd977d28d46900bd0f29",
+    "mnt:v1:5c896c424c991bf681122b14c75c79c1",
+    "mnt:v1:99b1c35de730f2af88464568b79bc905"
+  ],
+  "teamSize": 3,
+  "provenance": {
+    "sourceDataset": "dblp",
+    "sourceRecordId": "journals/scsynth/QuorvaneTA19",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "publication-mention-team-v1",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

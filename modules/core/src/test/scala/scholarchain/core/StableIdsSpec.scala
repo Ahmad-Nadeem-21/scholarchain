@@ -32,6 +32,7 @@ class StableIdsSpec extends AnyFunSuite:
     assert(chunkEvidence.evidenceId == "ev:v1:c1513afa1c32c0d1ef7121c4f9e2324f")
     assert(metricEvidence.evidenceId == "ev:v1:c5e1605c6cc700f51cf5a560f9a7325c")
     assert(bundle.bundleId == "evb:v1:7e99f168fa3d675fd79156b5c6280618")
+    assert(matchCandidate.candidateId == "mc:v1:9f4c83cfa90b14cb76cf7571e302846a")
     assert(
       ContentHash.of(chunkText) ==
         "sha256:c64b04e9baa27d9ee16cbd94ca83cc2119f6de11af491c04f97a1de8c604fba0"
@@ -184,6 +185,99 @@ class StableIdsSpec extends AnyFunSuite:
     assert(d1 != d2)
     assert(GraphEdgeId.of(EdgeType.Authored, r1, w1, "graph-v1", Vector.empty).isLeft)
     assert(GraphEdgeId.of(EdgeType.CoauthoredWith, r1, r1, "graph-v1", Vector("ev:a")).isLeft)
+  }
+
+  // ------------------------------------------------------------ venue IDs (Phase 4 repair-01)
+
+  test("venue ID: DBLP stream key from a record key, OpenAlex source ID normalized") {
+    assert(
+      VenueId.fromDblpKey("journals/scsynth/QuorvaneTA19") == Right("dblp-venue:journals/scsynth")
+    )
+    assert(
+      VenueId.fromDblpKey(" conf/scsynthconf/RuskinT21 ") == Right("dblp-venue:conf/scsynthconf")
+    )
+    assert(
+      VenueId.fromSource(VenueNamespace.OpenAlex, "https://openalex.org/S0000000001") ==
+        Right("openalex:S0000000001")
+    )
+    assert(
+      VenueId.fromSource(VenueNamespace.OpenAlex, "s0000000001") == Right("openalex:S0000000001")
+    )
+    assert(VenueId.isValid("dblp-venue:journals/scsynth"))
+    assert(VenueId.isValid("openalex:S0000000001"))
+  }
+
+  test("venue ID: malformed or unstreamable inputs are rejected") {
+    assert(VenueId.fromDblpKey("QuorvaneTA19").isLeft) // no stream prefix
+    assert(VenueId.fromDblpKey("journals//X").isLeft)
+    assert(VenueId.fromDblpKey("has space/x").isLeft)
+    assert(VenueId.fromSource(VenueNamespace.OpenAlex, "W0000000001").isLeft)
+    assert(VenueId.fromSource(VenueNamespace.DblpStream, "journals/").isLeft)
+    assert(!VenueId.isValid("dblp:journals/scsynth"))
+    assert(!VenueId.isValid("openalex:I0000000001"))
+    assert(!VenueId.isValid("dblp-venue: journals/scsynth"))
+    assert(!VenueId.isValid(null))
+  }
+
+  // ------------------------------------------------------------ source author keys
+
+  test("source author key: namespaced, normalized, distinct from work and researcher IDs") {
+    import SourceAuthorNamespace.*
+    assert(SourceAuthorKey.of(OpenAlex, "https://openalex.org/A0000000001") ==
+      Right("openalex-author:A0000000001"))
+    assert(SourceAuthorKey.of(SemanticScholar, " 900000101 ") == Right("s2-author:900000101"))
+    assert(SourceAuthorKey.of(Orcid, "https://orcid.org/0000-0000-0000-001x") ==
+      Right("orcid-record:0000-0000-0000-001X"))
+    assert(SourceAuthorKey.of(
+      DblpPerson,
+      "Pell Ruskin 0002"
+    ) == Right("dblp-person:Pell Ruskin 0002"))
+    for k <-
+        Seq("openalex-author:A0000000001", "s2-author:900000101", "dblp-person:Pell Ruskin 0002")
+    do
+      assert(SourceAuthorKey.isValid(k), k)
+      assert(!ResearcherId.isValid(k) && !WorkId.isValid(k), k)
+  }
+
+  test("source author key: malformed IDs are rejected") {
+    import SourceAuthorNamespace.*
+    assert(SourceAuthorKey.of(OpenAlex, "W0000000001").isLeft)
+    assert(SourceAuthorKey.of(SemanticScholar, "9-9").isLeft)
+    assert(SourceAuthorKey.of(Orcid, "0000-0000-0000-0011").isLeft)
+    assert(SourceAuthorKey.of(DblpPerson, "  ").isLeft)
+    assert(SourceAuthorKey.of(DblpPerson, "a\nb").isLeft)
+    assert(!SourceAuthorKey.isValid("openalex:A0000000001"))
+    assert(!SourceAuthorKey.isValid("orcid-record:0000-0000-0000-001x"))
+  }
+
+  // ------------------------------------------------------------ match candidate IDs
+
+  private val mcArgs =
+    ("mention-normalized-name", "alda quorvane", "features-v1")
+
+  test("match candidate ID: argument order irrelevant; type, block, and feature version matter") {
+    val (f, k, v) = mcArgs
+    val m1 = mention1.mentionId
+    val m2 = oaMention1.mentionId
+    val base = MatchCandidateId.of(MatchCandidateType.MentionMention, m1, m2, f, k, v)
+    assert(base == MatchCandidateId.of(MatchCandidateType.MentionMention, m2, m1, f, k, v))
+    assert(base != MatchCandidateId.of(MatchCandidateType.MentionMention, m1, m2, "other", k, v))
+    assert(base != MatchCandidateId.of(MatchCandidateType.MentionMention, m1, m2, f, "alda", v))
+    assert(base != MatchCandidateId.of(MatchCandidateType.MentionMention, m1, m2, f, k, "fv-2"))
+    assert(base.exists(MatchCandidateId.isValid))
+    assert(base == Right(matchCandidate.candidateId))
+  }
+
+  test("match candidate ID: self-pairs, wrong member kinds, and blank inputs are rejected") {
+    val (f, k, v) = mcArgs
+    val m1 = mention1.mentionId
+    assert(MatchCandidateId.of(MatchCandidateType.MentionMention, m1, m1, f, k, v).isLeft)
+    assert(MatchCandidateId.of(MatchCandidateType.WorkWork, m1, w1, f, k, v).isLeft)
+    assert(MatchCandidateId.of(MatchCandidateType.MentionMention, w1, oaW1, f, k, v).isLeft)
+    assert(MatchCandidateId.of(MatchCandidateType.WorkWork, w1, oaW1, f, " ", v).isLeft)
+    assert(MatchCandidateId.of(MatchCandidateType.WorkWork, w1, oaW1, "bad family", k, v).isLeft)
+    assert(MatchCandidateId.of(MatchCandidateType.WorkWork, w1, oaW1, f, k, "").isLeft)
+    assert(MatchCandidateId.of(MatchCandidateType.WorkWork, w1, oaW1, f, k, v).isRight)
   }
 
   // ------------------------------------------------------------ chunk, evidence, run

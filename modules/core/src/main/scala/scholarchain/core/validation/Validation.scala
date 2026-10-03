@@ -111,8 +111,27 @@ object Checks:
         )
 
   def distinct(path: String, xs: Vector[String]): Errs =
-    val dups = xs.diff(xs.distinct).distinct
-    when(dups.nonEmpty)(path, ErrorCode.DuplicateId, s"duplicate values ${dups.mkString(", ")}")
+    if xs == null then none
+    else
+      val dups = xs.diff(xs.distinct).distinct
+      when(dups.nonEmpty)(path, ErrorCode.DuplicateId, s"duplicate values ${dups.mkString(", ")}")
+
+  /** Lower-case identifier namespace used as a map key (`orcid`, `dblp`, `s2`, ...). */
+  def namespaceKey(path: String, k: String): Errs =
+    when(k == null || !k.matches("^[a-z][a-z0-9_-]*$"))(
+      path,
+      ErrorCode.MalformedId,
+      s"malformed namespace '$k'"
+    )
+
+  /** A non-blank value with no surrounding whitespace (identifier values are stored trimmed). */
+  def trimmedValue(path: String, s: String): Errs =
+    nonBlank(path, s) ++
+      when(s != null && s.trim.nonEmpty && s != s.trim)(
+        path,
+        ErrorCode.MalformedId,
+        s"value '$s' has surrounding whitespace"
+      )
 
   def matches(path: String, expected: Either[String, String], actual: String, what: String): Errs =
     expected match
@@ -157,6 +176,29 @@ object Validators:
   private def all[A](path: String, xs: Vector[A])(f: (String, A) => Errs): Errs =
     if xs == null then Vector(ValidationError(path, ErrorCode.BlankField, "list is missing"))
     else xs.zipWithIndex.flatMap((x, i) => f(s"$path[$i]", x))
+  private def entries[V](path: String, m: Map[String, V])(f: (String, String, V) => Errs): Errs =
+    if m == null then Vector(ValidationError(path, ErrorCode.BlankField, "map is missing"))
+    else m.toVector.flatMap((k, v) => f(s"$path.$k", k, v))
+  private def namespacedIds(path: String, xs: Vector[String], what: String): Errs =
+    all(path, xs)((p, s) => namespaced(p, s, what)) ++ distinct(path, xs)
+
+  /** Work namespaces whose values in WorkRecord.externalIds must be WorkId-normalized. */
+  private val WorkIdNamespaces: Set[String] =
+    Set(WorkNamespace.Dblp, WorkNamespace.OpenAlex, WorkNamespace.SemanticScholar).map(_.prefix)
+
+  /** Namespaces with a dedicated WorkRecord field; they may not appear in `externalIds`. */
+  private val DedicatedWorkIdKeys: Set[String] =
+    Set(WorkNamespace.Doi, WorkNamespace.Arxiv).map(_.prefix)
+
+  /** Feature names: a letter, then letters, digits, `_`, `.`, `-`; at most 128 characters. */
+  private val FeatureName = "^[A-Za-z][A-Za-z0-9_.-]{0,127}$".r
+
+  /** Source dataset that must produce each kind of source author profile. */
+  private def profileSource(ns: SourceAuthorNamespace): SourceType = ns match
+    case SourceAuthorNamespace.DblpPerson => SourceType.Dblp
+    case SourceAuthorNamespace.OpenAlex => SourceType.OpenAlex
+    case SourceAuthorNamespace.SemanticScholar => SourceType.SemanticScholar
+    case SourceAuthorNamespace.Orcid => SourceType.Orcid
 
   given Validator[YearWindow] with
     def errors(w: YearWindow, path: String): Errs = window(path, w)
@@ -180,17 +222,36 @@ object Validators:
             ErrorCode.MalformedId,
             s"ORCID iD '$o' is not a normalized, check-digit-valid iD"
           )
-        )
+        ) ++
+        namespacedIds(s"$path.affiliationIds", m.affiliationIds, "institution ID")
 
   given Validator[WorkRecord] with
     def errors(w: WorkRecord, path: String): Errs =
       provenance(s"$path.provenance", w.provenance, RecordKind.Work) ++
         work(s"$path.workId", w.workId) ++
         nonBlank(s"$path.sourceRecordId", w.sourceRecordId) ++
+        w.recordType.toVector.flatMap(nonBlank(s"$path.recordType", _)) ++
         nonBlank(s"$path.title", w.title) ++
         nonBlank(s"$path.normalizedTitle", w.normalizedTitle) ++
         w.year.toVector.flatMap(year(s"$path.year", _)) ++
-        w.venueId.toVector.flatMap(namespaced(s"$path.venueId", _, "venue ID")) ++
+        w.venueId.toVector.flatMap(id(s"$path.venueId", _, VenueId.isValid, "venue ID")) ++
+        w.venueName.toVector.flatMap(nonBlank(s"$path.venueName", _)) ++
+        all(s"$path.eeLinks", w.eeLinks)(nonBlank) ++
+        all(s"$path.urls", w.urls)(nonBlank) ++
+        entries(s"$path.externalIds", w.externalIds)((p, k, v) =>
+          namespaceKey(p, k) ++ trimmedValue(p, v) ++
+            when(DedicatedWorkIdKeys.contains(k))(
+              p,
+              ErrorCode.Inconsistent,
+              s"'$k' has a dedicated field and must not appear in externalIds"
+            ) ++
+            when(WorkIdNamespaces.contains(k) && v != null && !WorkId.isValid(s"$k:$v"))(
+              p,
+              ErrorCode.MalformedId,
+              s"'$v' is not a normalized $k work ID"
+            )
+        ) ++
+        namespacedIds(s"$path.topicIds", w.topicIds, "topic ID") ++
         w.doi.toVector.flatMap(d =>
           when(WorkId.normalizeDoi(d) != Right(d))(
             s"$path.doi",
@@ -213,7 +274,14 @@ object Validators:
               "mention belongs to another work"
             )
         ) ++
-        distinct(s"$path.authors", w.authors.map(_.mentionId))
+        Option(w.authors).toVector.flatten.zipWithIndex.flatMap((m, i) =>
+          when(m != null && m.position != i + 1)(
+            s"$path.authors[$i].position",
+            ErrorCode.Inconsistent,
+            s"authors must be in position order 1..n: index $i holds position ${m.position}"
+          )
+        ) ++
+        distinct(s"$path.authors", Option(w.authors).toVector.flatten.map(_.mentionId))
 
   given Validator[CanonicalResearcher] with
     def errors(r: CanonicalResearcher, path: String): Errs =
@@ -289,19 +357,168 @@ object Validators:
           s"teamSize ${t.teamSize} != ${t.researcherIds.size} distinct researchers"
         )
 
+  given Validator[PublicationMentionTeam] with
+    def errors(t: PublicationMentionTeam, path: String): Errs =
+      val ids = Option(t.mentionIds).toVector.flatten
+      provenance(s"$path.provenance", t.provenance, RecordKind.PublicationMentionTeam) ++
+        work(s"$path.workId", t.workId) ++
+        t.year.toVector.flatMap(year(s"$path.year", _)) ++
+        all(s"$path.mentionIds", t.mentionIds)((p, m) =>
+          id(p, m, MentionId.isValid, "mention ID")
+        ) ++
+        distinct(s"$path.mentionIds", t.mentionIds) ++
+        when(t.teamSize < 1)(
+          s"$path.teamSize",
+          ErrorCode.NegativeValue,
+          "team size must be >= 1"
+        ) ++
+        when(t.mentionIds != null && t.teamSize != ids.size)(
+          s"$path.teamSize",
+          ErrorCode.Inconsistent,
+          s"teamSize ${t.teamSize} != ${ids.size} mentions"
+        ) ++
+        // Position order: the mention at index i is the mention at position i + 1.
+        (if !WorkId.isValid(t.workId) then Vector.empty
+         else
+           ids.zipWithIndex.flatMap((m, i) =>
+             if m == null || !MentionId.isValid(m) then Vector.empty
+             else
+               matches(
+                 s"$path.mentionIds[$i]",
+                 MentionId.of(t.workId, i + 1),
+                 m,
+                 s"mention ID at position ${i + 1}"
+               )
+           ))
+
   given Validator[CoauthorPairCandidate] with
     def errors(c: CoauthorPairCandidate, path: String): Errs =
+      def position(name: String, pos: Int, mention: String): Errs =
+        when(pos < 1)(s"$path.$name", ErrorCode.NegativeValue, "position is 1-based") ++
+          when(pos > c.teamSize)(
+            s"$path.$name",
+            ErrorCode.Inconsistent,
+            s"position $pos exceeds team size ${c.teamSize}"
+          ) ++
+          (if pos < 1 || !WorkId.isValid(c.workId) || !MentionId.isValid(mention) then Vector.empty
+           else
+             matches(
+               s"$path.$name",
+               MentionId.of(c.workId, pos),
+               mention,
+               s"mention ID for $name $pos"
+             ))
       provenance(s"$path.provenance", c.provenance, RecordKind.CoauthorPairCandidate) ++
         work(s"$path.workId", c.workId) ++
         c.year.toVector.flatMap(year(s"$path.year", _)) ++
         id(s"$path.mentionA", c.mentionA, MentionId.isValid, "mention ID") ++
         id(s"$path.mentionB", c.mentionB, MentionId.isValid, "mention ID") ++
         canonicalPair(s"$path.mentionA", c.mentionA, c.mentionB) ++
+        position("positionA", c.positionA, c.mentionA) ++
+        position("positionB", c.positionB, c.mentionB) ++
         when(c.teamSize < 2)(
           s"$path.teamSize",
           ErrorCode.Inconsistent,
           "a pair needs a team of >= 2"
         )
+
+  given Validator[MatchCandidate] with
+    def errors(m: MatchCandidate, path: String): Errs =
+      val typed = m.candidateType != null
+      def member(p: String, s: String): Errs =
+        if !typed then Vector.empty
+        else
+          id(
+            p,
+            s,
+            MatchCandidateId.memberValid(m.candidateType, _),
+            s"${m.candidateType.wire} member ID"
+          )
+      provenance(s"$path.provenance", m.provenance, RecordKind.MatchCandidate) ++
+        when(!typed)(s"$path.candidateType", ErrorCode.BlankField, "candidate type is missing") ++
+        member(s"$path.leftId", m.leftId) ++
+        member(s"$path.rightId", m.rightId) ++
+        canonicalPair(s"$path.leftId", m.leftId, m.rightId) ++
+        when(m.leftSource == null)(s"$path.leftSource", ErrorCode.BlankField, "missing") ++
+        when(m.rightSource == null)(s"$path.rightSource", ErrorCode.BlankField, "missing") ++
+        version(s"$path.blockingFamily", m.blockingFamily) ++
+        nonBlank(s"$path.blockingKey", m.blockingKey) ++
+        version(s"$path.featureVersion", m.featureVersion) ++
+        entries(s"$path.features", m.features)((p, k, v) =>
+          when(k == null || !FeatureName.matches(k))(
+            p,
+            ErrorCode.MalformedId,
+            s"malformed feature name '$k'"
+          ) ++ finite(p, v)
+        ) ++
+        id(s"$path.candidateId", m.candidateId, MatchCandidateId.isValid, "match candidate ID") ++
+        (if !typed || m.leftId == null || m.rightId == null || m.blockingKey == null then
+           Vector.empty
+         else
+           matches(
+             s"$path.candidateId",
+             MatchCandidateId.of(
+               m.candidateType,
+               m.leftId,
+               m.rightId,
+               m.blockingFamily,
+               m.blockingKey,
+               m.featureVersion
+             ),
+             m.candidateId,
+             "match candidate ID"
+           ))
+
+  given Validator[SourceAuthorProfile] with
+    def errors(a: SourceAuthorProfile, path: String): Errs =
+      val nsErrs =
+        if a.namespace == null then
+          Vector(ValidationError(s"$path.namespace", ErrorCode.BlankField, "namespace is missing"))
+        else
+          when(a.sourceAuthorId == null ||
+            SourceAuthorKey.normalize(a.namespace, a.sourceAuthorId) != Right(a.sourceAuthorId))(
+            s"$path.sourceAuthorId",
+            ErrorCode.MalformedId,
+            s"'${a.sourceAuthorId}' is not a normalized ${a.namespace.wire} author ID"
+          ) ++
+            (if a.sourceAuthorId == null then Vector.empty
+             else
+               matches(
+                 s"$path.profileKey",
+                 SourceAuthorKey.of(a.namespace, a.sourceAuthorId),
+                 a.profileKey,
+                 "source author profile key"
+               )) ++
+            when(
+              a.provenance != null && a.provenance.sourceDataset != null &&
+                a.provenance.sourceDataset != profileSource(a.namespace)
+            )(
+              s"$path.provenance.sourceDataset",
+              ErrorCode.Inconsistent,
+              s"a ${a.namespace.wire} profile must come from ${profileSource(a.namespace).wire}"
+            )
+      provenance(s"$path.provenance", a.provenance, RecordKind.SourceAuthorProfile) ++
+        id(s"$path.profileKey", a.profileKey, SourceAuthorKey.isValid, "source author key") ++
+        nsErrs ++
+        nonBlank(s"$path.displayName", a.displayName) ++
+        all(s"$path.nameVariants", a.nameVariants)(nonBlank) ++
+        entries(s"$path.externalIds", a.externalIds)((p, k, vs) =>
+          namespaceKey(p, k) ++
+            when(vs == null || vs.isEmpty)(p, ErrorCode.BlankField, "needs at least one value") ++
+            all(p, vs)(trimmedValue) ++
+            distinct(p, vs) ++
+            (if k != "orcid" then Vector.empty
+             else
+               all(p, vs)((q, o) =>
+                 when(o != null && ResearcherId.normalizeOrcid(o) != Right(o))(
+                   q,
+                   ErrorCode.MalformedId,
+                   s"ORCID iD '$o' is not a normalized, check-digit-valid iD"
+                 )
+               ))
+        ) ++
+        namespacedIds(s"$path.affiliationIds", a.affiliationIds, "institution ID") ++
+        all(s"$path.affiliationNames", a.affiliationNames)(nonBlank)
 
   given Validator[CoauthorEdge] with
     def errors(e: CoauthorEdge, path: String): Errs =
@@ -404,7 +621,8 @@ object Validators:
   given Validator[Venue] with
     def errors(v: Venue, path: String): Errs =
       provenance(s"$path.provenance", v.provenance, RecordKind.Venue) ++
-        namespaced(s"$path.venueId", v.venueId, "venue ID") ++ nonBlank(s"$path.name", v.name)
+        id(s"$path.venueId", v.venueId, VenueId.isValid, "venue ID") ++
+        nonBlank(s"$path.name", v.name)
 
   given Validator[Institution] with
     def errors(i: Institution, path: String): Errs =

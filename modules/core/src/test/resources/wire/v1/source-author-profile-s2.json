@@ -1,0 +1,30 @@
+{
+  "profileKey": "s2-author:900000101",
+  "namespace": "semantic_scholar",
+  "sourceAuthorId": "900000101",
+  "displayName": "Alda Quorvane",
+  "nameVariants": [
+    "A. Quorvane"
+  ],
+  "externalIds": {
+    "orcid": [
+      "0000-0000-0000-001X"
+    ],
+    "dblp": [
+      "Alda Quorvane"
+    ]
+  },
+  "affiliationIds": [],
+  "affiliationNames": [],
+  "provenance": {
+    "sourceDataset": "semantic_scholar",
+    "sourceRecordId": "900000101",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "source-author-profile-v1",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

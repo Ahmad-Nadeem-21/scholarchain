@@ -210,6 +210,96 @@ else
   bad "make: truncated-input output is not well-formed"
 fi
 
+# 3b. dblp-xml record boundaries are found by tag, not by line (Phase 4 DEFECT fix).
+# Fixtures are synthetic: keys under synthetic/ or homepages/synthetic/, names
+# "Synthetic Author ...", hosts under example.invalid. The real DBLP layout
+# '</incollection><incollection ...>' is modelled by fixture bnd-same-line.xml.
+# dblp_case NAME FILE RECORDS "KEY1 KEY2 ...": exact record count and exact key list.
+dblp_case() {
+  local name="$1" in="$2" n="$3" keys="$4" out rc got
+  set +e
+  out="$(bash "$S/make-sample.sh" --format dblp-xml --in "$in" --out "$in.out" --records 100 2>&1)"
+  rc=$?
+  set -e
+  if [[ $rc -ne 0 ]] || ! grep -q "records=$n " <<<"$out"; then
+    bad "$name (rc=$rc, want records=$n)"; printf '%s\n' "$out" | sed 's/^/    | /'; return 0
+  fi
+  if ! got="$("$py" -c 'import sys,xml.etree.ElementTree as E; print(" ".join(str(c.get("key")) for c in E.parse(sys.argv[1]).getroot()))' "$in.out" 2>&1)"; then
+    bad "$name: output does not parse: $got"; return 0
+  fi
+  if [[ "$got" == "$keys" ]]; then ok "$name"; else bad "$name: keys [$got] != [$keys]"; fi
+}
+
+cat >"$tmpd/bnd-same-line.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<dblp>
+<incollection mdate="2020-01-01" key="synthetic/same/1">
+<author>Synthetic Author A</author>
+<title>One.</title>
+</incollection><incollection mdate="2020-01-01" key="synthetic/same/2">
+<author>Synthetic Author B</author>
+<title>Two.</title>
+</incollection><book mdate="2020-01-01" key="synthetic/same/3">
+<title>Three.</title>
+</book>
+</dblp>
+XML
+dblp_case "make: dblp record start on the previous record's close-tag line" "$tmpd/bnd-same-line.xml" 3 \
+  "synthetic/same/1 synthetic/same/2 synthetic/same/3"
+
+cat >"$tmpd/bnd-three.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<dblp>
+<article key="synthetic/three/1"><title>A.</title></article><article key="synthetic/three/2"><title>B.</title></article><www key="synthetic/three/3"><title>C.</title></www>
+</dblp>
+XML
+dblp_case "make: dblp three records on one line" "$tmpd/bnd-three.xml" 3 \
+  "synthetic/three/1 synthetic/three/2 synthetic/three/3"
+
+cat >"$tmpd/bnd-person.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<dblp>
+<person mdate="2020-01-01" key="homepages/synthetic/p1">
+<author>Synthetic Author P</author>
+<url>https://example.invalid/p1</url>
+</person>
+<data mdate="2020-01-01" key="synthetic/data/1"><title>D.</title></data>
+</dblp>
+XML
+dblp_case "make: dblp person and data records (DTD children)" "$tmpd/bnd-person.xml" 2 \
+  "homepages/synthetic/p1 synthetic/data/1"
+
+cat >"$tmpd/bnd-comment.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<dblp>
+<article key="synthetic/c/1"><title>Kept.</title></article>
+<!--
+<article key="synthetic/comment/fake">
+<title>Must not be extracted.</title>
+</article>
+-->
+<article key="synthetic/c/2" publtype="a>b"><title><![CDATA[
+<article key="synthetic/cdata/fake"></article>]]></title></article>
+</dblp>
+XML
+dblp_case "make: dblp record-like text in comment, CDATA, attribute is not a record" "$tmpd/bnd-comment.xml" 2 \
+  "synthetic/c/1 synthetic/c/2"
+
+printf '%s\n' '<dblp>' '<article key="synthetic/x/1"><title>A.</title></article>' 'stray text' '</dblp>' >"$tmpd/bad-text.xml"
+expect_rc "make: dblp text between records fails loudly" 1 'non-whitespace text between records' -- \
+  bash "$S/make-sample.sh" --format dblp-xml --in "$tmpd/bad-text.xml" --out "$tmpd/bad.out" --records 10
+printf '%s\n' '<dblp>' '<article key="synthetic/x/1"><title>A.</title></article><unknownrec key="synthetic/x/2"></unknownrec>' '</dblp>' >"$tmpd/bad-elem.xml"
+expect_rc "make: dblp unknown top-level element fails loudly" 1 'not a record type declared' -- \
+  bash "$S/make-sample.sh" --format dblp-xml --in "$tmpd/bad-elem.xml" --out "$tmpd/bad.out" --records 10
+printf '%s\n' '<!DOCTYPE dblp [ <!ENTITY sneak "&#60;article key=&#34;synthetic/e/1&#34;>&#60;/article>"> ]>' '<dblp>&sneak;</dblp>' >"$tmpd/bad-ent.xml"
+expect_rc "make: dblp entity value with markup fails loudly" 1 'internal DTD subset literal contains markup' -- \
+  bash "$S/make-sample.sh" --format dblp-xml --in "$tmpd/bad-ent.xml" --out "$tmpd/bad.out" --records 10
+printf '%s\n' '<dblp>' '<article key="synthetic/x/1" publtype="<article>"><title>A.</title></article>' '</dblp>' >"$tmpd/bad-attr.xml"
+expect_rc "make: dblp '<' inside attribute value fails loudly" 1 "inside an attribute value" -- \
+  bash "$S/make-sample.sh" --format dblp-xml --in "$tmpd/bad-attr.xml" --out "$tmpd/bad.out" --records 10
+expect_rc "make: dblp --records 2 stops after two same-line records" 0 'records=2 truncated_input=false' -- \
+  bash "$S/make-sample.sh" --format dblp-xml --in "$tmpd/bnd-three.xml" --out "$tmpd/bnd-three-2.xml" --records 2
+
 head -c 1500 "$DATASETS_SAMPLES_DIR/openalex/works.jsonl" >"$tmpd/trunc.jsonl"
 expect_rc "make: jsonl truncated last line is dropped" 0 'records=1 truncated_input=true' -- \
   bash "$S/make-sample.sh" --format jsonl --in "$tmpd/trunc.jsonl" --out "$tmpd/j.jsonl" --records 100

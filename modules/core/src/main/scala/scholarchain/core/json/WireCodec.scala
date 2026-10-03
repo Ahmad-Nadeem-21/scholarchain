@@ -13,6 +13,10 @@ import scholarchain.core.validation.{ErrorCode, ValidationError, Validator}
   *   - `Option` fields are written as the value or JSON `null`; a missing key is a decode error.
   *   - Enums are written as their frozen `wire` string.
   *   - `Map[String, _]` fields are JSON objects.
+  *   - A key that is not a field of the record is a decode error (DecodeError), at the top level
+  *     and inside every nested record; nothing is silently dropped. Map-field keys are data and
+  *     stay free. This tightens the reader only: every valid record's JSON is unchanged, so no
+  *     schema version changes (Phase 4 repair-05).
   *
   * `decode` is the only sanctioned way to read a record from the wire: it rejects a missing or null
   * `provenance` with MissingProvenance before structural decoding, then decodes, then runs the

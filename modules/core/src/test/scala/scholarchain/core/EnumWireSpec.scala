@@ -102,6 +102,15 @@ class EnumWireSpec extends AnyFunSuite:
     assert(EdgeType.values.filter(_.undirected).toVector == Vector(EdgeType.CoauthoredWith))
   }
 
+  test("match candidate types and source author namespaces are frozen") {
+    assert(MatchCandidateType.values.map(_.wire).toVector == Vector("WORK_WORK", "MENTION_MENTION"))
+    assert(SourceAuthorNamespace.values.map(_.wire).toVector ==
+      Vector("dblp_person", "openalex", "semantic_scholar", "orcid"))
+    assert(SourceAuthorNamespace.values.map(_.prefix).toVector ==
+      Vector("dblp-person", "openalex-author", "s2-author", "orcid-record"))
+    assert(scala.util.Try(read[MatchCandidateType]("\"WORK_MENTION\"")).isFailure)
+  }
+
   test("enums encode as their wire string and reject unknown values") {
     assert(write(MatchOutcome.Unresolved) == "\"UNRESOLVED\"")
     assert(read[CollaborationMetric]("\"K_CORE\"") == CollaborationMetric.KCore)

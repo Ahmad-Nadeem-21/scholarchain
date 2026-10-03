@@ -83,19 +83,25 @@ datasets:
           provenance: "docs/course-spec.md line 498 (manifest example)"
         - url: "https://dblp.org/xml/dblp.dtd"
           provenance: "docs/course-spec.md line 499 (manifest example)"
-      availability: "UNVERIFIED: confirm both data URLs respond, by a bounded fetch (datasets/scripts/fetch-sample.sh --dataset dblp --dry-run, then without --dry-run under approval)."
+      availability: "Both data URLs responded to bounded fetches on 2026-10-02: dblp.dtd at 08:01:43Z (complete, 13134 bytes) and dblp.xml.gz at 08:20:24Z (first 1048576 bytes, human-approved single fetch). See datasets/schemas/dblp-xml.md S1 and S7."
       documentation_urls:
         - "https://dblp.org/xml/"
+        - "https://dblp.org/xml/dblp.dtd   # read in full 2026-10-02 (Phase 4), see datasets/schemas/dblp-xml.md S1"
+        - "https://dblp.org/xml/CHANGES.txt   # DTD changelog, read 2026-10-02 (S2)"
+        - "https://dblp.org/xml/docu/dblpxml.pdf   # M. Ley, DBLP - Some Lessons Learned, PVLDB 2009, read 2026-10-02 (S3)"
+        - "https://dblp.org/xml/release/   # redirects to https://drops.dagstuhl.de/entities/collection/10.4230/dblp.xml (S4)"
+        - "https://dblp.org/faq/16154937.html   # XML FAQ; NOT read: bot-challenge page returned on 2026-10-02 (S5)"
+        - "https://dblp.org/xml/dblp.xml.gz   # first 1 MiB read 2026-10-02 (Phase 4, human-approved), aggregate counts only, see datasets/schemas/dblp-xml.md S7"
     license:
-      value: "UNVERIFIED: confirm the license or reuse terms of the DBLP XML data from the dblp website (start at https://dblp.org/xml/ and its linked terms or FAQ pages). Record the exact license name, version, and URL here."
-      verified: false
-      verification_source: "none in this run (network access not permitted by the Phase 3 work order)"
-      attribution_required: "UNVERIFIED: depends on the license above."
-      redistribution_of_extracts: "UNVERIFIED: depends on the license above. Until confirmed, real extracts stay out of the repository."
+      value: "CC0 1.0 Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/legalcode), for dblp metadata including the XML export."
+      verified: true
+      verification_source: "Header comment of https://dblp.org/xml/dblp.dtd (DTD dated May 10, 2023), retrieved 2026-10-02T08:01:43Z with datasets/scripts/fetch-sample.sh, sha256 2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6. Quote: 'The metadata provided by dblp on its webpages, as well as their XML, JSON, RDF, RIS, BibTeX, and text export formats available at our website, is released under the CC0 1.0 Public Domain Dedication license.' Copyright holder named there: Schloss Dagstuhl - Leibniz Center for Informatics. The dblp FAQ (https://dblp.org/faq/16154937.html) could not be read (bot challenge) and is a pending second confirmation."
+      attribution_required: "No (CC0). The DTD comment asks for a link to dblp as a courtesy: 'we are always happy if you provide a link to us as the source of the data.'"
+      redistribution_of_extracts: "Permitted by CC0 1.0. Whether real DBLP extracts may replace the synthetic sample under datasets/samples/ is a human decision (sample_policy still says synthetic only); author names remain personal data (see privacy_notes)."
     snapshot:
       snapshot_date: "PENDING: chosen by the human at the first approved retrieval (question Q3) and recorded in this manifest. fetch-sample.sh does not record it; its provenance sidecar records only retrieved_at_utc."
       retrieval_date: "PENDING: recorded by fetch-sample.sh provenance sidecar."
-      release_naming: "UNVERIFIED: confirm whether dblp publishes dated release files (for example monthly) in addition to the rolling dblp.xml.gz, at https://dblp.org/xml/. A dated release is preferable for reproducibility."
+      release_naming: "Two products (S1 comment, S4): a daily updated rolling dump at https://dblp.org/xml/dblp.xml.gz, and persistent 'Monthly Snapshot XML Release' snapshots at https://dblp.org/xml/release/ (redirects to https://drops.dagstuhl.de/entities/collection/10.4230/dblp.xml), collection DOI 10.4230/dblp.xml, per-snapshot DOIs such as 10.4230/dblp.xml.2026-09-01 (latest listed on 2026-10-02). A monthly snapshot is preferable for reproducibility. UNVERIFIED: the snapshot file names and download URLs inside the DROPS collection (not opened)."
     retrieval:
       bounded_command: "bash datasets/scripts/fetch-sample.sh --dataset dblp"
       bounded_default: "First 1048576 bytes (1 MiB) of dblp.xml.gz, via HTTP Range plus a local byte cap."
@@ -105,40 +111,48 @@ datasets:
     format:
       file_format: "xml"
       compression: "gzip"
-      encoding: "UNVERIFIED: confirm the XML declaration encoding of the release (read the first bytes of a bounded fetch)."
+      encoding: "ISO-8859-1, from the XML declaration '<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>' of the rolling dump read 2026-10-02 (S7); the prefix bytes were pure ASCII, with non-ASCII characters written as named entities or numeric character references. Recheck on the pinned snapshot."
       record_boundary: >-
         Hadoop input must synchronize on complete top-level records (docs/course-spec.md
-        line 2243). UNVERIFIED: that the root element is named dblp and that each
-        publication record is one direct child of it; confirm against dblp.dtd of the
-        pinned snapshot.
-      dtd_dependency: "The spec requires the DTD as an input (docs/course-spec.md line 175) and parser tests against entity declarations (line 2243). UNVERIFIED: that the release XML uses named character entities declared in dblp.dtd; confirm on a bounded fetch of the pinned snapshot."
+        line 2243). Per dblp.dtd (read 2026-10-02) the root element is dblp and its
+        allowed children are article, inproceedings, proceedings, book, incollection,
+        phdthesis, mastersthesis, www, person, data. Observed in the 1 MiB prefix of the
+        2026-10-02 rolling dump (S7): a record does NOT reliably start a line. 19296 of
+        22224 record start tags directly follow the previous record's close tag on the
+        same line (for example '</incollection><incollection mdate=... key=...>'); 2928
+        start a line. Inside a record, elements sit one per line (max line length 180).
+        Record boundaries must be found by tag, not by line start. The prefix holds only
+        reference/ records, so the layout of other record types is UNVERIFIED.
+      dtd_dependency: "The spec requires the DTD as an input (docs/course-spec.md line 175) and parser tests against entity declarations (line 2243). The dump declares '<!DOCTYPE dblp SYSTEM \"dblp.dtd\">' (relative system identifier, S7). dblp.dtd (read 2026-10-02) declares the ISO 8879 Added Latin 1 named entities (Agrave ... yuml) plus others such as reg, micro, times; it does not declare oelig, which the synthetic sample uses. Observed in S7: 38 distinct named entities, every one declared in dblp.dtd except amp (XML predefined), so a parser must load the DTD (or an equivalent entity table) to resolve them. Numeric character references (for example &#8482;) also occur."
     size:
       expected_compressed: "UNVERIFIED: confirm from the HTTP Content-Length of dblp.xml.gz."
       expected_uncompressed: "UNVERIFIED: measure after an approved full retrieval."
       expected_record_count: "UNVERIFIED: measure after an approved full retrieval."
-      observed: "PENDING: recorded by fetch-sample.sh provenance sidecar (bytes_written)."
+      observed: "Bounded prefix only (2026-10-02T08:20:24Z): 1048576 compressed bytes, which gzip -dc decompressed to 9425550 bytes (196416 lines, 22224 record start tags) before 'unexpected end of file'. Says nothing about the full file size. PENDING: full-file values after an approved full retrieval."
     s3_prefixes:
       raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/dblp/snapshot_date=${SNAPSHOT_DATE}/"
       subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/dblp/snapshot_date=${SNAPSHOT_DATE}/subset_rule=dblp-subset-v1/"
     checksums:
       algorithm: sha256
-      local: "PENDING: fetch-sample.sh writes <file>.sha256 (sha256sum format) for every retrieved file and verifies it on rerun."
+      local: "fetch-sample.sh writes <file>.sha256 (sha256sum format) for every retrieved file and verifies it on rerun. Recorded so far (untracked copies in datasets/.work/dblp/): dblp.dtd 2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6 (complete file); dblp.xml.gz first 1048576 bytes 82261cb8cd9575c5e47ab8afd7c72e76456ea8dfed03cd89678cb39615b6e2f3 (prefix of the daily rolling dump, not a snapshot checksum). PENDING: checksum of the pinned full snapshot."
       upstream_published: "UNVERIFIED: confirm whether dblp publishes a checksum file (for example .md5 or .sha256) next to dblp.xml.gz at https://dblp.org/xml/. If it does, verify against it after retrieval."
       etag_policy: "Record the HTTP ETag and Last-Modified headers with each retrieval when the server sends them (to be added to the provenance sidecar once the headers are confirmed)."
     schema:
-      scholarchain_schema_version: "dblp-xml-note-v1"
+      scholarchain_schema_version: "dblp-xml-note-v3"
       schema_note: "datasets/schemas/dblp-xml.md"
       upstream_schema: "dblp.dtd from the same snapshot (https://dblp.org/xml/dblp.dtd)"
-      upstream_schema_version: "UNVERIFIED: confirm how the DTD is versioned, and archive the DTD with each snapshot."
+      upstream_schema_version: "The DTD is versioned by date in its header comment ('Date of this DTD file: May 10, 2023' on 2026-10-02) with a changelog at https://dblp.org/xml/CHANGES.txt (latest entry June 28, 2023, which the fetched DTD already contains). Archive the DTD with each snapshot; the DTD read on 2026-10-02 has sha256 2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6."
     subset_rule:
       version: dblp-subset-v1
       smoke: "The first N complete top-level records of the decompressed stream (default N=100, script default byte cap 1 MiB)."
       integrated_run: >-
         At least 100,000 DBLP works (docs/course-spec.md line 461). Rule: publication
         records (article, inproceedings, and other publication types, excluding www
-        records) whose year lies in the configured graph window. UNVERIFIED: the record
-        element names and that www records are person (homepage) records, not
-        publications; confirm against dblp.dtd and dblp documentation. The window
+        records and person records) whose year lies in the configured graph window. The
+        record element names are confirmed by dblp.dtd, and www records with homepages/
+        keys are person records per Ley 2009 (https://dblp.org/xml/docu/dblpxml.pdf);
+        the DTD also allows a person element. UNVERIFIED: whether any www record in a
+        current dump is not a person record. The window
         bounds come from configuration, not from this file. Selection is by DBLP key
         order for determinism.
       parameters_from_config: [graph window start year, graph window end year, record limit]
@@ -151,13 +165,16 @@ datasets:
       keys: [dblp_key, doi, normalized_title, normalized_author_sequence, year, venue]
     privacy_notes:
       - "Records contain author names, which are personal data of real researchers."
-      - "UNVERIFIED: dblp person records (www entries) may link to homepages and external profiles; confirm in dblp documentation. Either way, store only what the license permits and do not enrich with private data."
+      - "dblp person records are www entries with key prefix homepages/ whose url children link personal home pages, and may list secondary names (M. Ley 2009, https://dblp.org/xml/docu/dblpxml.pdf). Author and editor elements may carry ORCID iDs (orcid attribute, dblp.dtd). Either way, store only what the license permits and do not enrich with private data."
       - "UNVERIFIED: whether dblp terms place any restriction on profiling individuals. Confirm with the license review above."
     limitations:
       - "A matching author name is not sufficient evidence of author identity (docs/course-spec.md line 513)."
       - "Coverage is computer science focused (docs/course-spec.md line 441)."
-      - "UNVERIFIED: DOIs appear only inside electronic edition links (ee), and many records have no DOI. The spec names ee links as a field (docs/course-spec.md lines 441 and 1127) but not where DOIs appear. Confirm against dblp.dtd and dblp documentation, and measure the DOI coverage rate on the subset."
-      - "UNVERIFIED: homonym disambiguation convention (numeric suffixes on names such as 'Name 0001'). Confirm in dblp documentation before parsers rely on it."
+      - "DOIs appear inside electronic edition links (ee) as https://doi.org/<doi> (observed: 20595 of 22477 ee elements in the 1 MiB prefix S7; other ee hosts include publisher pages and https://www.wikidata.org). UNVERIFIED: that DOIs never appear outside ee, whether legacy http://dx.doi.org/ forms remain, and the DOI coverage rate on the subset (measure there; prefix counts are not rates)."
+      - "Homonym names carry an optional suffix of a space and a four digit number, for example 'Chen Li 0002' (M. Ley 2009, https://dblp.org/xml/docu/dblpxml.pdf). Still current practice: 1524 author/editor values in the 1 MiB prefix (S7) end in a space and four digits."
+      - "The 1 MiB prefix read on 2026-10-02 (S7) is not representative of the full dump: every record in it has a reference/ key (incollection, book, proceedings), and it has no article, inproceedings, www, phdthesis, mastersthesis, person or data record. Counts from it are prefix counts, not rates."
+      - "The DBLP key prefix is only a heuristic venue key. Ley 2009 (https://dblp.org/xml/docu/dblpxml.pdf): the second key segment 'typically designates the conference series or periodical', and the namespace is 'coarse and sometimes fuzzy' (series renamed, split, joined). homepages/ keys are person records, not venues. Multi-volume proceedings share one prefix and differ in booktitle ('ISVC (1)' / 'ISVC (2)'). Since DTD 2023-05-10 a structured <stream> child exists (https://dblp.org/xml/CHANGES.txt); its value format is UNVERIFIED: the 1 MiB prefix (S7) has 0 stream elements in 22224 records, so venue derivation must work without it. Key prefixes observed in S7: reference/ only (22224 of 22224, all exactly three segments, 53 distinct second segments); books/, phd/, tr/, series/, persons/, journals/corr, conf/, journals/, homepages/ and keys with more than three segments were not observed and stay UNVERIFIED from real data. See datasets/schemas/dblp-xml.md, Q2."
+      - "<author> and <editor> carry an optional orcid attribute (DTD, added 2016-10-01 per CHANGES.txt). Value form observed in the 1 MiB prefix (S7): the bare iD, 2051 of 2051 values (2010 author, 41 editor) match ^[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$, 187 end in upper-case X, no URL form and no lower-case x. UNVERIFIED: that no other form occurs elsewhere in the dump. No pid attribute is declared on author or editor, and orcid was the only author/editor attribute seen in S7. See datasets/schemas/dblp-xml.md, Q1."
     validation_commands:
       - "gzip -t <file>.xml.gz   # full files only; a bounded prefix is a truncated gzip by design"
       - "sha256sum -c <file>.sha256"
@@ -168,7 +185,10 @@ datasets:
       schema_note: datasets/schemas/dblp-xml.md
     open_questions:
       - "Which dated dblp release to pin for the integrated run (human or dataset-engineer at first approved retrieval)."
-      - "Exact dblp license text and attribution wording."
+      - "Second confirmation of the CC0 license from the dblp FAQ (https://dblp.org/faq/16154937.html), which returned a bot-challenge page to curl on 2026-10-02."
+      - "Partly resolved by the 1 MiB read of 2026-10-02 (S7): orcid values are bare iDs in that prefix. Still open: the <stream> value format (0 occurrences in S7), and which key prefixes and segment counts occur outside reference/ (books/, phd/, tr/, series/, persons/, journals/corr, ...). The rolling dump's first 1 MiB holds only reference/ records, and how far that section extends is unknown, so a bigger prefix may still not reach other key families. Options for a human decision: an approved larger bounded read (fetch-sample.sh --max-bytes, at most 64 MiB without --full), or a bounded byte range from further into the file (not supported by fetch-sample.sh today; would need a script change and approval). Human decision 2026-10-02: no larger DBLP read for now; this question stays open."
+      - "FIXED (Phase 4, 2026-10-02; was DEFECT found 2026-10-02): datasets/scripts/lib/extract_sample.py (make-sample.sh --format dblp-xml, script_version 2) now finds records by tag with a lexical scanner, not by line start: several records per line, a record start directly after '>', and all ten DTD children of <dblp> (article, inproceedings, proceedings, book, incollection, phdthesis, mastersthesis, www, person, data) are handled. Comments, CDATA, PIs, the DOCTYPE internal subset and quoted attribute values are skipped, so record-like text in them is not a record. It exits 1 instead of guessing on: an unknown child of <dblp>, non-whitespace text or CDATA between records, '<' in an attribute value, mismatched end tags, or an internal-subset literal containing markup. Evidence: selftest.sh section 3b, 9 new cases (same-line records, three records on one line, person and data records, record-like text in comment/CDATA/attribute, four fail-loudly cases, --records stop on a shared line); all 9 fail against the HEAD extractor and pass with the fix (selftest 51 passed, 0 failed). Count-only check on the untracked S7 prefix: the old extractor returned 2928 records (the line-start ones only); the fixed one returns 22223 complete records (22224 start tags, the last cut off by truncation) from both the gzip prefix and its decompressed copy, byte-identical output, 22223 start and 22223 end record tags; --records 100 gives exactly 100. Nothing from S7 was copied to a tracked path. Limitation: the scanner does not read the external dblp.dtd, so it trusts that the external DTD declares only character entities (true for the DTD read 2026-10-02, sha256 2d864498...)."
+      - "Whether reference/ encyclopedia records (every record in the S7 prefix: incollection, book, proceedings with reference/ keys) belong in dblp-subset-v1. Human decision 2026-10-02: decide when the subset rule is defined; until then subset_rule.integrated_run neither includes nor excludes them explicitly."
 
   openalex:
     name: "OpenAlex"

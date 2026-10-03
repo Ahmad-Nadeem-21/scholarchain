@@ -1,0 +1,31 @@
+{
+  "profileKey": "openalex-author:A0000000001",
+  "namespace": "openalex",
+  "sourceAuthorId": "A0000000001",
+  "displayName": "Alda Quorvane",
+  "nameVariants": [
+    "A. Quorvane"
+  ],
+  "externalIds": {
+    "orcid": [
+      "0000-0000-0000-001X"
+    ]
+  },
+  "affiliationIds": [
+    "openalex:I0000000001"
+  ],
+  "affiliationNames": [
+    "Synthetic Institute of Graph Studies"
+  ],
+  "provenance": {
+    "sourceDataset": "openalex",
+    "sourceRecordId": "https://openalex.org/A0000000001",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "source-author-profile-v1",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

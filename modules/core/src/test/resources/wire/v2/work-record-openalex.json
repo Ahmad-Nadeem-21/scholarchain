@@ -1,0 +1,59 @@
+{
+  "workId": "openalex:W0000000001",
+  "source": "openalex",
+  "sourceRecordId": "https://openalex.org/W0000000001",
+  "recordType": "article",
+  "title": "Synthetic Coauthorship Ledgers for Collaboration Studies",
+  "normalizedTitle": "synthetic coauthorship ledgers for collaboration studies",
+  "year": 2019,
+  "venueId": "openalex:S0000000001",
+  "venueName": "Synthetic Journal of Collaboration Studies",
+  "doi": "10.99999/scholarchain-synthetic.0001",
+  "arxivId": null,
+  "eeLinks": [],
+  "urls": [],
+  "externalIds": {},
+  "authors": [
+    {
+      "mentionId": "mnt:v1:7b94f11d68e9bb104fbfc48b825f4ff7",
+      "workId": "openalex:W0000000001",
+      "position": 1,
+      "rawName": "Alda Quorvane",
+      "normalizedName": "alda quorvane",
+      "sourceAuthorId": "https://openalex.org/A0000000001",
+      "orcid": "0000-0000-0000-001X",
+      "affiliationNames": [
+        "Synthetic Institute of Graph Studies"
+      ],
+      "affiliationIds": [
+        "openalex:I0000000001"
+      ],
+      "provenance": {
+        "sourceDataset": "openalex",
+        "sourceRecordId": "https://openalex.org/W0000000001",
+        "snapshot": "2024-06-01",
+        "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+        "schemaVersion": "author-mention-v2",
+        "policyVersion": null,
+        "promptVersion": null,
+        "modelVersion": null,
+        "contentHash": null
+      }
+    }
+  ],
+  "topicIds": [
+    "openalex:T0000000001"
+  ],
+  "abstractTextRef": null,
+  "provenance": {
+    "sourceDataset": "openalex",
+    "sourceRecordId": "https://openalex.org/W0000000001",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "work-v2",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

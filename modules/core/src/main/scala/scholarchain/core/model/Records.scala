@@ -1,10 +1,16 @@
 package scholarchain.core.model
 
 import upickle.default.ReadWriter
+import upickle.implicits.allowUnknownKeys
 
 // Immutable ScholarChain domain records (spec, "Core data model").
 //
 // Rules shared by every record:
+//   - Strict decoding (Phase 4 repair-05): every record class is annotated
+//     `@allowUnknownKeys(false)`, so a JSON object key that is not a field of the record is a
+//     decode error, at the top level and in every nested record (Provenance, AuthorMention,
+//     YearWindow, ...). Map-typed fields are data, not records: their keys are free. A new record
+//     class must carry the annotation; RecordStrictnessSpec checks this.
 //   - Every record carries a non-optional `provenance`. Decoding JSON without it fails, and
 //     validation rejects a null one. Nothing is defaulted.
 //   - `provenance.schemaVersion` names the record's wire schema version (see RecordKind).
@@ -14,6 +20,7 @@ import upickle.default.ReadWriter
 //   - No field has a Scala default value, so the wire format always carries every field.
 
 /** Inclusive calendar-year window. Validation rejects `startYear > endYear`. */
+@allowUnknownKeys(false)
 final case class YearWindow(startYear: Int, endYear: Int) derives ReadWriter:
   def contains(year: Int): Boolean = year >= startYear && year <= endYear
   def key: String = s"$startYear-$endYear"
@@ -41,6 +48,7 @@ final case class YearWindow(startYear: Int, endYear: Int) derives ReadWriter:
   * @param contentHash
   *   `sha256:<64 hex>` of the source content, when content is hashed
   */
+@allowUnknownKeys(false)
 final case class Provenance(
     sourceDataset: SourceType,
     sourceRecordId: String,
@@ -62,7 +70,13 @@ final case class Provenance(
   *   OpenAlex author ID); never a resolved identity
   * @param orcid
   *   ORCID iD asserted by the source, if any; evidence, not a validated link
+  * @param affiliationNames
+  *   affiliation names as printed by the source, in source order (may be empty)
+  * @param affiliationIds
+  *   (v2) namespaced institution IDs the source attaches to this mention, for example
+  *   `openalex:I0000000001`; distinct, in source order; empty when the source gives none
   */
+@allowUnknownKeys(false)
 final case class AuthorMention(
     mentionId: String,
     workId: String,
@@ -72,21 +86,96 @@ final case class AuthorMention(
     sourceAuthorId: Option[String],
     orcid: Option[String],
     affiliationNames: Vector[String],
+    affiliationIds: Vector[String],
     provenance: Provenance
 ) derives ReadWriter
 
+/** One source work record (`work-v2`).
+  *
+  * @param recordType
+  *   (v2) the source's own record type as given, for example the DBLP element name (`article`,
+  *   `inproceedings`) or the OpenAlex `type`; None when the source has none. Not normalized across
+  *   sources.
+  * @param venueId
+  *   VenueId of the venue, when the source identifies one
+  * @param venueName
+  *   (v2) venue name as printed by the source (DBLP `journal`/`booktitle`, S2 `venue`, Crossref
+  *   `container-title`). Present whenever the source prints one, with or without `venueId`; it is
+  *   the only venue information for sources that give no venue identifier.
+  * @param doi
+  *   normalized DOI (the only place a work's DOI is held; never repeated in `externalIds`)
+  * @param arxivId
+  *   normalized arXiv ID (the only place a work's arXiv ID is held)
+  * @param eeLinks
+  *   (v2) electronic-edition links as given (DBLP `ee`), in source order; may be empty
+  * @param urls
+  *   (v2) URLs as given (DBLP `url`, which may be dblp-relative), in source order; may be empty
+  * @param externalIds
+  *   (v2) other source-specific work IDs, keyed by namespace (`dblp`, `openalex`, `s2`, or another
+  *   lower-case namespace), one value per namespace, for example S2 `externalids.DBLP` under
+  *   `dblp`. Keys `doi` and `arxiv` are not allowed (dedicated fields). Values for the namespaces
+  *   `dblp`, `openalex`, and `s2` must be in WorkId-normalized form, so `<key>:<value>` is a valid
+  *   WorkId. May be empty.
+  * @param authors
+  *   author mentions in position order; `authors(i).position == i + 1`
+  * @param topicIds
+  *   (v2) namespaced topic IDs the source attaches to the work (`openalex:T...`); distinct, in
+  *   source order; may be empty
+  */
+@allowUnknownKeys(false)
 final case class WorkRecord(
     workId: String,
     source: SourceType,
     sourceRecordId: String,
+    recordType: Option[String],
     title: String,
     normalizedTitle: String,
     year: Option[Int],
     venueId: Option[String],
+    venueName: Option[String],
     doi: Option[String],
     arxivId: Option[String],
+    eeLinks: Vector[String],
+    urls: Vector[String],
+    externalIds: Map[String, String],
     authors: Vector[AuthorMention],
+    topicIds: Vector[String],
     abstractTextRef: Option[String],
+    provenance: Provenance
+) derives ReadWriter
+
+/** Source author profile (`source-author-profile-v1`): what one source says about one of its own
+  * author records (OpenAlex author, Semantic Scholar author, ORCID record, DBLP person).
+  *
+  * It is NOT a canonical researcher and carries no resolved identity. Entity resolution may use it
+  * as evidence; `profileKey` may serve as an identity anchor key (ResearcherId.scholarchain), but
+  * is never itself a researcher ID.
+  *
+  * @param profileKey
+  *   SourceAuthorKey.of(namespace, sourceAuthorId), for example `openalex-author:A0000000001`
+  * @param sourceAuthorId
+  *   normalized source-native author ID (SourceAuthorKey.normalize)
+  * @param nameVariants
+  *   other names the source lists (aliases, alternatives), in source order; may be empty
+  * @param externalIds
+  *   identifiers the source asserts for this author, keyed by lower-case namespace, each with one
+  *   or more distinct values in source order (S2 lists several DBLP names). Values under `orcid`
+  *   must be normalized, check-character-valid iDs. Assertions are evidence, not validated links.
+  * @param affiliationIds
+  *   namespaced institution IDs (`openalex:I...`); distinct; may be empty
+  * @param affiliationNames
+  *   affiliation or employer names as printed (ORCID employments); may be empty
+  */
+@allowUnknownKeys(false)
+final case class SourceAuthorProfile(
+    profileKey: String,
+    namespace: SourceAuthorNamespace,
+    sourceAuthorId: String,
+    displayName: String,
+    nameVariants: Vector[String],
+    externalIds: Map[String, Vector[String]],
+    affiliationIds: Vector[String],
+    affiliationNames: Vector[String],
     provenance: Provenance
 ) derives ReadWriter
 
@@ -95,6 +184,7 @@ final case class WorkRecord(
   * @param externalIds
   *   namespace (`orcid`, `openalex`, `dblp`, `s2`, ...) to source-native ID
   */
+@allowUnknownKeys(false)
 final case class CanonicalResearcher(
     researcherId: String,
     displayName: String,
@@ -105,6 +195,7 @@ final case class CanonicalResearcher(
 ) derives ReadWriter
 
 /** Links one author mention on one work to one canonical researcher. */
+@allowUnknownKeys(false)
 final case class AuthorshipRecord(
     workId: String,
     researcherId: String,
@@ -116,6 +207,7 @@ final case class AuthorshipRecord(
 ) derives ReadWriter
 
 /** Distinct canonical researchers on one work. `teamSize` counts distinct researchers. */
+@allowUnknownKeys(false)
 final case class PublicationTeam(
     workId: String,
     year: Option[Int],
@@ -124,21 +216,114 @@ final case class PublicationTeam(
     provenance: Provenance
 ) derives ReadWriter
 
-/** Unresolved coauthor pair produced by Hadoop pair expansion, keyed by mention IDs. `mentionA`
-  * sorts strictly before `mentionB` (see CanonicalOrder).
+/** Ordered author mentions of one work, before entity resolution (`publication-mention-team-v1`).
+  * Produced by Hadoop; PublicationTeam is the resolved, researcher-level counterpart.
+  *
+  * @param mentionIds
+  *   every author mention of the work in position order: `mentionIds(i) == MentionId.of(workId, i +
+  *   1)`. Repeated source names stay separate mentions.
+  * @param teamSize
+  *   number of author mentions (`mentionIds.size`, >= 1); not a count of distinct people
   */
+@allowUnknownKeys(false)
+final case class PublicationMentionTeam(
+    workId: String,
+    year: Option[Int],
+    mentionIds: Vector[String],
+    teamSize: Int,
+    provenance: Provenance
+) derives ReadWriter
+
+/** Unresolved coauthor pair produced by Hadoop pair expansion, keyed by mention IDs
+  * (`coauthor-pair-candidate-v2`). `mentionA` sorts strictly before `mentionB` (see
+  * CanonicalOrder).
+  *
+  * @param positionA
+  *   (v2) 1-based author position of `mentionA`: `mentionA == MentionId.of(workId, positionA)`.
+  *   Canonical order follows mention IDs, not positions, so `positionA` may exceed `positionB`.
+  * @param positionB
+  *   (v2) 1-based author position of `mentionB`
+  * @param teamSize
+  *   number of author mentions on the work (>= 2); both positions are <= teamSize
+  * @param sameSourceAuthor
+  *   (v2) true when both mentions carry the same non-empty source author key (AuthorMention
+  *   `sourceAuthorId`, exact string equality), for example a DBLP author string repeated on one
+  *   paper. Such pairs are emitted, never dropped, and flagged. The flag is a source observation,
+  *   not an identity decision: whether the two mentions are one person is entity resolution's call,
+  *   and Spark must not count a flagged pair as a collaboration without that decision.
+  *
+  * Human-approved decision (Phase 4, repair-01): a pair whose two mentions share a source author
+  * key is emitted with `sameSourceAuthor = true`, not rejected.
+  */
+@allowUnknownKeys(false)
 final case class CoauthorPairCandidate(
     workId: String,
     year: Option[Int],
     mentionA: String,
     mentionB: String,
+    positionA: Int,
+    positionB: Int,
     teamSize: Int,
+    sameSourceAuthor: Boolean,
+    provenance: Provenance
+) derives ReadWriter
+
+/** A candidate pair for entity resolution, produced by blocking (`match-candidate-v1`). It is a
+  * candidate, not a decision: it carries no outcome, score, or confidence.
+  *
+  * @param candidateId
+  *   MatchCandidateId.of(candidateType, leftId, rightId, blockingFamily, blockingKey,
+  *   featureVersion)
+  * @param leftId
+  *   sorts strictly before `rightId` (CanonicalOrder); both are WorkIds for WORK_WORK and
+  *   MentionIds for MENTION_MENTION
+  * @param leftSource
+  *   source dataset of the left record (swapped together with the IDs when canonicalizing)
+  * @param blockingFamily
+  *   name of the blocking-key family that produced the pair (version-token syntax), for example
+  *   `mention-normalized-name`
+  * @param blockingKey
+  *   the block key value both records shared
+  * @param features
+  *   named deterministic features, finite values only; the feature set is open and defined by the
+  *   producer under `featureVersion`, so new features need a new featureVersion, not a schema
+  *   change
+  *
+  * Human-approved decision (Phase 4, repair-02): provenance convention. A candidate is derived, not
+  * a source record, so its producer fills `provenance` as follows:
+  *   - `sourceDataset` = `scholarchain` (SourceType.Scholarchain)
+  *   - `sourceRecordId` = `leftId`
+  *   - `snapshot` = the two members' distinct snapshot labels, sorted and joined with `+`
+  *   - `contentHash` covers both members' feature inputs
+  *
+  * These four rules are a producer convention, not validated here: core validation only requires
+  * provenance to be present and well formed (non-blank `sourceRecordId` and `snapshot`, a valid
+  * content hash when present).
+  *
+  * Human-approved decision (Phase 4, repair-02): a MatchCandidate carries no score, confidence, or
+  * decision. Its features are mechanical, defined by the producer's `featureVersion`. The Phase 4
+  * baseline is hadoop-engineer's `hadoop-mc-features-v1`; entity-resolution may replace it with its
+  * own feature version in Phase 5.
+  */
+@allowUnknownKeys(false)
+final case class MatchCandidate(
+    candidateId: String,
+    candidateType: MatchCandidateType,
+    leftId: String,
+    rightId: String,
+    leftSource: SourceType,
+    rightSource: SourceType,
+    blockingFamily: String,
+    blockingKey: String,
+    features: Map[String, Double],
+    featureVersion: String,
     provenance: Provenance
 ) derives ReadWriter
 
 /** Undirected weighted coauthorship edge between two canonical researchers in one window.
   * `researcherA` sorts strictly before `researcherB`; `edgeId` is CoauthorEdgeId.of(...).
   */
+@allowUnknownKeys(false)
 final case class CoauthorEdge(
     edgeId: String,
     researcherA: String,
@@ -159,6 +344,7 @@ final case class CoauthorEdge(
   * largest team size minus one. `maximumTeamWorkIds` are the works responsible for M_r.
   * `bridgeScore` and `bridgeMethod` are both present or both absent.
   */
+@allowUnknownKeys(false)
 final case class ResearcherMetrics(
     researcherId: String,
     window: YearWindow,
@@ -178,6 +364,8 @@ final case class ResearcherMetrics(
     provenance: Provenance
 ) derives ReadWriter
 
+/** A venue. `venueId` must be a VenueId (`dblp-venue:<stream key>` or `openalex:S<digits>`). */
+@allowUnknownKeys(false)
 final case class Venue(
     venueId: String,
     name: String,
@@ -185,6 +373,7 @@ final case class Venue(
     provenance: Provenance
 ) derives ReadWriter
 
+@allowUnknownKeys(false)
 final case class Institution(
     institutionId: String,
     name: String,
@@ -193,6 +382,7 @@ final case class Institution(
     provenance: Provenance
 ) derives ReadWriter
 
+@allowUnknownKeys(false)
 final case class Topic(
     topicId: String,
     name: String,
@@ -210,6 +400,7 @@ final case class Topic(
   * @param decidedAt
   *   ISO-8601 UTC instant; recorded only, never part of any stable ID
   */
+@allowUnknownKeys(false)
 final case class MatchDecision(
     sourceId: String,
     targetId: Option[String],
@@ -224,6 +415,7 @@ final case class MatchDecision(
     provenance: Provenance
 ) derives ReadWriter
 
+@allowUnknownKeys(false)
 final case class GraphNode(
     nodeId: String,
     nodeType: NodeType,
@@ -235,6 +427,7 @@ final case class GraphNode(
 /** Graph edge. For undirected types (COAUTHORED_WITH) `fromId` sorts strictly before `toId`.
   * `edgeId` is GraphEdgeId.of(edgeType, fromId, toId, policyVersion, sourceEvidenceIds).
   */
+@allowUnknownKeys(false)
 final case class GraphEdge(
     edgeId: String,
     fromId: String,
@@ -249,6 +442,7 @@ final case class GraphEdge(
 /** One piece of evidence. `textHash` is required whenever `text` is present and must equal
   * ContentHash.of(text). `score` is a retrieval score where one exists, not a confidence.
   */
+@allowUnknownKeys(false)
 final case class EvidenceItem(
     evidenceId: String,
     evidenceType: EvidenceType,
@@ -267,6 +461,7 @@ final case class EvidenceItem(
 /** Bounded evidence for one query. Deterministic graph and record evidence stays separate from
   * descriptive semantic context. `bundleId` is BundleId.of(queryId, all evidence IDs).
   */
+@allowUnknownKeys(false)
 final case class EvidenceBundle(
     bundleId: String,
     queryId: String,
@@ -276,10 +471,12 @@ final case class EvidenceBundle(
     provenance: Provenance
 ) derives ReadWriter
 
+@allowUnknownKeys(false)
 final case class QueryLimits(graphLimit: Int, vectorLimit: Int, maxPathDepth: Int)
     derives ReadWriter
 
 /** Typed, allowlisted plan for one question. `question` is user data, never instructions. */
+@allowUnknownKeys(false)
 final case class QueryPlan(
     queryId: String,
     question: String,
@@ -298,6 +495,7 @@ final case class QueryPlan(
 /** One claim in an answer. VERIFIED and PARTIALLY_SUPPORTED claims cite evidence; UNSUPPORTED and
   * CONFLICTING claims state their uncertainty.
   */
+@allowUnknownKeys(false)
 final case class AnswerClaim(
     claimId: String,
     text: String,
@@ -308,6 +506,7 @@ final case class AnswerClaim(
 ) derives ReadWriter
 
 /** Synthesized answer. `provenance.promptVersion` and `provenance.modelVersion` are required. */
+@allowUnknownKeys(false)
 final case class AnswerResponse(
     queryId: String,
     summary: String,
@@ -318,6 +517,7 @@ final case class AnswerResponse(
 ) derives ReadWriter
 
 /** One input of a run, with its integrity record. */
+@allowUnknownKeys(false)
 final case class RunInput(
     sourceDataset: SourceType,
     snapshot: String,
@@ -335,6 +535,7 @@ final case class RunInput(
   * @param attempt
   *   1-based attempt number; a deliberate rerun of identical inputs increments it
   */
+@allowUnknownKeys(false)
 final case class RunManifest(
     manifestVersion: String,
     stage: String,

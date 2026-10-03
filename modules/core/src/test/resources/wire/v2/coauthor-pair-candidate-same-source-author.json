@@ -1,0 +1,21 @@
+{
+  "workId": "dblp:conf/scsynthconf/TamarindTQ22",
+  "year": 2022,
+  "mentionA": "mnt:v1:5a262bc2c0195d1a0c1087014fe0851f",
+  "mentionB": "mnt:v1:da61c018858075a5e852ba536b21b180",
+  "positionA": 1,
+  "positionB": 2,
+  "teamSize": 3,
+  "sameSourceAuthor": true,
+  "provenance": {
+    "sourceDataset": "dblp",
+    "sourceRecordId": "conf/scsynthconf/TamarindTQ22",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "coauthor-pair-candidate-v2",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}
