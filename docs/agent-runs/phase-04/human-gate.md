@@ -190,3 +190,6 @@ returned APPROVE, and the final build is green. The remaining risks
 listed above are accepted as known and documented, not as resolved, and
 carry forward into Phase 5, Phase 12, or a maintenance item as noted
 against each one.
+
+
+Accepted commit hash: f24125941361e49334cb78b5053994108f82c9d8
