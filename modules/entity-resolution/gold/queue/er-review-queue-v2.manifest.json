@@ -1,0 +1,109 @@
+{
+  "queueFormat": "er-review-queue-v2",
+  "labelFormat": "er-gold-label-v1",
+  "runId": "run:v1:db65143f8458b47c375cb42448c8d656",
+  "policyVersion": "er-policy-v2",
+  "featureVersion": "er-features-v2",
+  "normalizerVersion": "er-normalize-v2",
+  "blockKeysVersion": "er-block-keys-v2",
+  "splitVersion": "er-queue-split-v1",
+  "snapshot": "synthetic-sample",
+  "codeVersion": "3693bb790b6b328eb9e3b6f6c4c1403dd435cac7",
+  "inputDigests": {
+    "works": "sha256:d88dc8563e62b2411fd7804a647eefd7a6d705c3ad0d4bf45af9328e19bb694d",
+    "profiles": "sha256:a6d9ed4c89ffdc1c138be7daa6586693609a4bde8e6508d776003944b0b05c16",
+    "candidates": "sha256:d1651b2ed0a36ebb0685cf52ab8d6dd540b50fa86667198d242295dec81ce77c"
+  },
+  "target": 240,
+  "minimum": 150,
+  "randomPerKind": 10,
+  "holdoutFraction": 0.5,
+  "items": 168,
+  "itemsByKind": {
+    "WORK": 38,
+    "RESEARCHER": 130
+  },
+  "itemsByOrigin": {
+    "recall-probe-name-affinity": 15,
+    "recall-probe-random": 20,
+    "hadoop-candidate": 133
+  },
+  "itemsByStratum": {
+    "RESEARCHER/PROBABILISTIC/UNRESOLVED/0.4-0.6": 17,
+    "WORK/EXACT_ID/ACCEPTED/0.8-1.0": 13,
+    "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/ACCEPTED/0.8-1.0": 29,
+    "WORK/EXACT_ID/REJECTED/0.0-0.2": 14,
+    "RESEARCHER/PROBABILISTIC/UNRESOLVED/0.8-1.0": 17,
+    "RESEARCHER/EXACT_ID/ACCEPTED/0.4-0.6": 3,
+    "RESEARCHER/PROBABILISTIC/ACCEPTED/0.8-1.0": 4,
+    "WORK/EXACT_ID/REJECTED/0.2-0.4": 10,
+    "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/UNRESOLVED/0.8-1.0": 4,
+    "RESEARCHER/EXACT_ID/REJECTED/0.0-0.2": 4,
+    "RESEARCHER/EXACT_ID/ACCEPTED/0.6-0.8": 9,
+    "RESEARCHER/PROBABILISTIC/UNRESOLVED/0.6-0.8": 17,
+    "WORK/PROBABILISTIC/REJECTED/0.0-0.2": 1,
+    "RESEARCHER/EXACT_ID/ACCEPTED/0.0-0.2": 1,
+    "RESEARCHER/PROBABILISTIC/REJECTED/0.0-0.2": 6,
+    "RESEARCHER/EXACT_ID/REJECTED/0.6-0.8": 1,
+    "RESEARCHER/PROBABILISTIC/UNRESOLVED/0.2-0.4": 10,
+    "RESEARCHER/EXACT_ID/ACCEPTED/0.8-1.0": 8
+  },
+  "itemsByPartition": {
+    "holdout": 88,
+    "calibration": 80
+  },
+  "itemsByOriginAndPartition": {
+    "recall-probe-random|holdout": 6,
+    "recall-probe-name-affinity|calibration": 8,
+    "recall-probe-name-affinity|holdout": 7,
+    "hadoop-candidate|holdout": 75,
+    "recall-probe-random|calibration": 14,
+    "hadoop-candidate|calibration": 58
+  },
+  "availableByOrigin": {
+    "recall-probe-name-affinity": 15,
+    "recall-probe-random": 408,
+    "hadoop-candidate": 133
+  },
+  "availableByCell": {
+    "hadoop-candidate|WORK/EXACT_ID/ACCEPTED/0.8-1.0": 13,
+    "hadoop-candidate|RESEARCHER/PROBABILISTIC/UNRESOLVED/0.6-0.8": 17,
+    "hadoop-candidate|RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/ACCEPTED/0.8-1.0": 29,
+    "hadoop-candidate|RESEARCHER/PROBABILISTIC/UNRESOLVED/0.8-1.0": 17,
+    "hadoop-candidate|RESEARCHER/EXACT_ID/ACCEPTED/0.0-0.2": 1,
+    "hadoop-candidate|RESEARCHER/EXACT_ID/ACCEPTED/0.6-0.8": 9,
+    "recall-probe-name-affinity|WORK/EXACT_ID/REJECTED/0.0-0.2": 12,
+    "hadoop-candidate|RESEARCHER/PROBABILISTIC/UNRESOLVED/0.4-0.6": 17,
+    "hadoop-candidate|RESEARCHER/EXACT_ID/ACCEPTED/0.4-0.6": 3,
+    "hadoop-candidate|RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/UNRESOLVED/0.8-1.0": 4,
+    "hadoop-candidate|RESEARCHER/EXACT_ID/ACCEPTED/0.8-1.0": 8,
+    "hadoop-candidate|RESEARCHER/PROBABILISTIC/ACCEPTED/0.8-1.0": 4,
+    "hadoop-candidate|RESEARCHER/PROBABILISTIC/UNRESOLVED/0.2-0.4": 9,
+    "recall-probe-random|WORK": 63,
+    "hadoop-candidate|RESEARCHER/EXACT_ID/REJECTED/0.6-0.8": 1,
+    "recall-probe-name-affinity|WORK/EXACT_ID/REJECTED/0.2-0.4": 3,
+    "hadoop-candidate|RESEARCHER/PROBABILISTIC/REJECTED/0.0-0.2": 1,
+    "recall-probe-random|RESEARCHER": 345
+  },
+  "includedByCell": {
+    "hadoop-candidate|WORK/EXACT_ID/ACCEPTED/0.8-1.0": 13,
+    "hadoop-candidate|RESEARCHER/PROBABILISTIC/UNRESOLVED/0.6-0.8": 17,
+    "hadoop-candidate|RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/ACCEPTED/0.8-1.0": 29,
+    "hadoop-candidate|RESEARCHER/PROBABILISTIC/UNRESOLVED/0.8-1.0": 17,
+    "hadoop-candidate|RESEARCHER/EXACT_ID/ACCEPTED/0.0-0.2": 1,
+    "hadoop-candidate|RESEARCHER/EXACT_ID/ACCEPTED/0.6-0.8": 9,
+    "recall-probe-name-affinity|WORK/EXACT_ID/REJECTED/0.0-0.2": 12,
+    "hadoop-candidate|RESEARCHER/PROBABILISTIC/UNRESOLVED/0.4-0.6": 17,
+    "hadoop-candidate|RESEARCHER/EXACT_ID/ACCEPTED/0.4-0.6": 3,
+    "hadoop-candidate|RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/UNRESOLVED/0.8-1.0": 4,
+    "hadoop-candidate|RESEARCHER/EXACT_ID/ACCEPTED/0.8-1.0": 8,
+    "hadoop-candidate|RESEARCHER/PROBABILISTIC/ACCEPTED/0.8-1.0": 4,
+    "hadoop-candidate|RESEARCHER/PROBABILISTIC/UNRESOLVED/0.2-0.4": 9,
+    "recall-probe-random|WORK": 10,
+    "hadoop-candidate|RESEARCHER/EXACT_ID/REJECTED/0.6-0.8": 1,
+    "recall-probe-name-affinity|WORK/EXACT_ID/REJECTED/0.2-0.4": 3,
+    "hadoop-candidate|RESEARCHER/PROBABILISTIC/REJECTED/0.0-0.2": 1,
+    "recall-probe-random|RESEARCHER": 10
+  },
+  "errors": []
+}

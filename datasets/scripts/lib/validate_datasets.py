@@ -10,6 +10,7 @@ Checks (each failure is printed as FAIL and makes the exit code 1):
   M5  S3 prefixes are templates on ${SCHOLARCHAIN_RAW_BUCKET}; no literal bucket anywhere
   M6  schema notes and scripts referenced by the manifest exist
   M7  credential fields hold environment variable names only
+  M8  optional subset_rule.exclusions entries are well formed (see check_exclusions)
   S1  every sample file is listed in SHA256SUMS, and every checksum verifies
   S2  sample files are within the size cap
   S3  XML samples parse; JSONL samples hold one JSON object per line
@@ -108,6 +109,56 @@ def sha256_file(p: str) -> str:
     return h.hexdigest()
 
 
+EXCLUSION_FIELDS = ("id", "match", "applies_to", "disposition", "decision", "rationale", "evidence")
+EXCLUSION_OPS = {"prefix", "equals"}
+EXCLUSION_SCOPES = {"smoke", "integrated_run"}
+
+
+def check_exclusions(ds_id: str, ds) -> None:
+    """M8: optional subset_rule.exclusions. Each item names a field-level match (op prefix or
+    equals on a non-empty value), the subset rules it applies to, disposition 'excluded', and
+    a recorded decision, rationale and evidence. IDs are unique within the dataset."""
+    excl, present = get(ds, "subset_rule.exclusions")
+    if not present:
+        return
+    where = f"{ds_id}.subset_rule.exclusions"
+    if not isinstance(excl, list) or not excl:
+        fail("M8", f"{where}: must be a non-empty list when present")
+        return
+    seen: set[str] = set()
+    for i, item in enumerate(excl):
+        at = f"{where}[{i}]"
+        if not isinstance(item, dict):
+            fail("M8", f"{at}: must be a mapping")
+            continue
+        for k in EXCLUSION_FIELDS:
+            if is_empty(item.get(k)):
+                fail("M8", f"{at}.{k}: missing or empty")
+        xid = str(item.get("id") or "")
+        if xid:
+            if xid in seen:
+                fail("M8", f"{at}.id: duplicate id {xid!r}")
+            seen.add(xid)
+        match = item.get("match")
+        if match is not None:
+            if not isinstance(match, dict):
+                fail("M8", f"{at}.match: must be a mapping with field, op, value")
+            else:
+                for k in ("field", "op", "value"):
+                    if is_empty(match.get(k)) or not isinstance(match.get(k), str):
+                        fail("M8", f"{at}.match.{k}: missing, empty, or not a string")
+                if match.get("op") is not None and match.get("op") not in EXCLUSION_OPS:
+                    fail("M8", f"{at}.match.op: {match.get('op')!r} not in {sorted(EXCLUSION_OPS)}")
+        scopes = item.get("applies_to")
+        if scopes is not None:
+            if not isinstance(scopes, list) or any(s not in EXCLUSION_SCOPES for s in scopes):
+                fail("M8", f"{at}.applies_to: must be a list drawn from {sorted(EXCLUSION_SCOPES)}")
+        disp = item.get("disposition")
+        if disp is not None and disp != "excluded":
+            fail("M8", f"{at}.disposition: must be 'excluded' (an included-but-flagged class is not "
+                       "an exclusion; record it elsewhere)")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--datasets-dir", required=True)
@@ -190,6 +241,8 @@ def main() -> int:
         for k, v in creds.items():
             if k.endswith("_env_var") and not re.fullmatch(r"[A-Z_][A-Z0-9_]*", str(v)):
                 fail("M7", f"{ds_id}.access_credentials.{k}: must be an environment variable name")
+        # M8
+        check_exclusions(ds_id, ds)
 
     # M5 (global) and M6 (scripts) and markers
     markers: list[tuple[str, str]] = []

@@ -215,8 +215,12 @@ Consequences, each with its status:
    `proceedings` 2), with 53 distinct second segments. These are encyclopedia and
    reference-work entries (`publtype="encyclopedia"` on 20259, `url` `db/reference/...`).
    `reference/` keys are venue-like (second segment = the reference work), but such
-   records are chapters of a reference work, not conference or journal papers; whether
-   the subset rule should include them is a policy decision for the integrated run.
+   records are chapters of a reference work, not conference or journal papers. Subset
+   policy (not a format fact): by human decision of 2026-10-03, records with a
+   `reference/` key are excluded from `dblp-subset-v1` (smoke and integrated run); see
+   `datasets/dataset-manifest.yaml`, `datasets.dblp.subset_rule.exclusions`
+   (`dblp-reference-keys`). The format facts in this note are unchanged, and parsers must
+   still accept `reference/` records.
    `books/`, `phd/`, `tr/`, `series/`, `persons/`, `journals/corr`, `conf/`,
    `journals/`, `homepages/`: **not observed in S7, still UNVERIFIED** from real data.
    S3 names `conf/*`, `journals/*` and `homepages/*`; S1 and S2 say nothing about key

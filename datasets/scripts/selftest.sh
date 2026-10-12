@@ -315,5 +315,47 @@ expect_rc "make: output under datasets/samples is refused" 1 'samples are synthe
 expect_rc "validate-datasets.sh passes" 0 '^RESULT: PASS' -- bash "$S/validate-datasets.sh"
 expect_rc "validate-datasets.sh --strict fails while placeholders remain" 1 'FAIL STRICT' -- bash "$S/validate-datasets.sh" --strict
 
+# 4b. M8: subset_rule.exclusions. The real manifest must carry the human-decided DBLP
+# reference/ exclusion; malformed exclusions in a scratch copy of datasets/ must fail.
+"$py" - "$DATASETS_DIR/dataset-manifest.yaml" <<'PY' && ok "manifest: dblp excludes reference/ keys in smoke and integrated_run" || bad "manifest: dblp excludes reference/ keys in smoke and integrated_run"
+import sys, yaml
+m = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+ex = m["datasets"]["dblp"]["subset_rule"]["exclusions"]
+hit = [e for e in ex if e.get("match") == {"field": "key", "op": "prefix", "value": "reference/"}]
+assert len(hit) == 1, hit
+assert sorted(hit[0]["applies_to"]) == ["integrated_run", "smoke"], hit[0]["applies_to"]
+assert hit[0]["disposition"] == "excluded"
+assert m["datasets"]["dblp"]["subset_rule"]["version"] == "dblp-subset-v1"
+PY
+m8root="$tmpd/m8repo"
+mkdir -p "$m8root/datasets"
+cp -R "$DATASETS_DIR/schemas" "$DATASETS_DIR/samples" "$DATASETS_DIR/scripts" "$m8root/datasets/"
+# m8_write PYTHON-MUTATION: write a scratch manifest copy with dblp.subset_rule (variable
+# sr) mutated. m8_case NAME PATTERN PYTHON-MUTATION: expect the validator to fail with PATTERN.
+m8_write() {
+  "$py" - "$DATASETS_DIR/dataset-manifest.yaml" "$m8root/datasets/dataset-manifest.yaml" "$1" <<'PY'
+import sys, yaml
+m = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+sr = m["datasets"]["dblp"]["subset_rule"]
+exec(sys.argv[3])
+with open(sys.argv[2], "w", encoding="utf-8") as f:
+    yaml.safe_dump(m, f, sort_keys=False, allow_unicode=True)
+PY
+}
+m8_case() {
+  m8_write "$3"
+  expect_rc "validate: M8 $1" 1 "$2" -- \
+    "$py" "$S/lib/validate_datasets.py" --datasets-dir "$m8root/datasets"
+}
+m8_write 'pass'
+expect_rc "validate: M8 unmodified scratch copy passes (control)" 0 '^RESULT: PASS' -- \
+  "$py" "$S/lib/validate_datasets.py" --datasets-dir "$m8root/datasets"
+m8_case "empty exclusions list fails" 'FAIL M8 .*exclusions: must be a non-empty list' 'sr["exclusions"] = []'
+m8_case "missing decision fails" 'FAIL M8 .*exclusions\[0\]\.decision: missing' 'del sr["exclusions"][0]["decision"]'
+m8_case "unknown match op fails" "FAIL M8 .*match\.op: 'regex'" 'sr["exclusions"][0]["match"]["op"] = "regex"'
+m8_case "unknown scope fails" 'FAIL M8 .*applies_to: must be a list' 'sr["exclusions"][0]["applies_to"] = ["full"]'
+m8_case "flagged-but-included disposition fails" "FAIL M8 .*disposition: must be 'excluded'" 'sr["exclusions"][0]["disposition"] = "flagged"'
+m8_case "duplicate id fails" 'FAIL M8 .*duplicate id' 'sr["exclusions"].append(dict(sr["exclusions"][0]))'
+
 printf '\nselftest: %d passed, %d failed\n' "$pass" "$failed"
 [[ $failed -eq 0 ]]

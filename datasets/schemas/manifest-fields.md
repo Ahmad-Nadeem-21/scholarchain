@@ -44,6 +44,8 @@ use it as the gate before the integrated run.
 | `checksums.algorithm`, `checksums.local`, `checksums.upstream_published`, `checksums.etag_policy` | yes | SHA-256 checksum, ETag policy, or equivalent |
 | `schema.scholarchain_schema_version`, `schema.schema_note`, `schema.upstream_schema`, `schema.upstream_schema_version` | yes | Schema version. `schema_note` must exist. |
 | `subset_rule.version`, `subset_rule.smoke`, `subset_rule.integrated_run`, `subset_rule.parameters_from_config` | yes | Selected subset rule. Numeric parameters come from configuration. |
+| `subset_rule.version_note` | no | Why the version did or did not change with the last rule edit. |
+| `subset_rule.exclusions` | no (non-empty list when present; validator check M8) | Record classes dropped by the rule. Each item: `id` (unique within the dataset), `match` (`field`, `op` = `prefix` or `equals`, `value`, all strings), `applies_to` (list from `smoke`, `integrated_run`), `disposition` (must be `excluded`), `decision` (who decided, when), `rationale`, `evidence` (sources of the cited figures). Optional `scope_note`. Excluded records are dropped by rule; they are not rejects. A class that is kept but flagged is not an exclusion and does not go here. Changing exclusions after a subset of that version has been produced requires a new subset version. |
 | `update_method.strategy`, `update_method.incremental`, `update_method.staleness` | yes | Incremental update strategy; known staleness |
 | `linkage_keys.keys`, `linkage_keys.provenance` | yes | Linkage fields |
 | `privacy_notes` | yes, non-empty list | Personal data and privacy considerations |

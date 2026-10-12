@@ -144,17 +144,72 @@ datasets:
       upstream_schema_version: "The DTD is versioned by date in its header comment ('Date of this DTD file: May 10, 2023' on 2026-10-02) with a changelog at https://dblp.org/xml/CHANGES.txt (latest entry June 28, 2023, which the fetched DTD already contains). Archive the DTD with each snapshot; the DTD read on 2026-10-02 has sha256 2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6."
     subset_rule:
       version: dblp-subset-v1
-      smoke: "The first N complete top-level records of the decompressed stream (default N=100, script default byte cap 1 MiB)."
+      version_note: >-
+        The exclusion of reference/ keys (exclusions[0]) was added on 2026-10-03 without a
+        version change. Reason: no dblp-subset-v1 output is known to have been produced (no
+        snapshot is pinned, see snapshot.snapshot_date; no subsetting tool exists under
+        datasets/scripts/ or modules/hadoop; no pipeline run on AWS has been recorded in
+        docs/agent-runs/), and until this change the rule explicitly neither included nor
+        excluded reference/ records (open question, human decision 2026-10-02). So no
+        existing output or consumer has a different meaning of v1. Any later change to the
+        exclusions, after a v1 subset has been produced, needs a new subset version.
+      smoke: >-
+        The first N complete top-level records of the decompressed stream (default N=100,
+        script default byte cap 1 MiB) that are not excluded by exclusions below. Consequence
+        on current data: every record in the 1 MiB prefix of the rolling dump read
+        2026-10-02 (S7) has a reference/ key (22224 of 22224 keys, datasets/schemas/dblp-xml.md),
+        so a v1 smoke subset taken from that prefix is EMPTY. A v1 smoke run therefore needs
+        either the synthetic sample (datasets/samples/dblp/sample.xml, no reference/ keys) or
+        a bounded read that reaches non-reference/ records (open question below; human
+        decision). make-sample.sh is a raw-extract tool for parser checks and applies no
+        subset rule; its output is not a v1 subset.
       integrated_run: >-
         At least 100,000 DBLP works (docs/course-spec.md line 461). Rule: publication
         records (article, inproceedings, and other publication types, excluding www
-        records and person records) whose year lies in the configured graph window. The
+        records and person records) whose year lies in the configured graph window,
+        minus every record matched by exclusions below (reference/ keys). The
         record element names are confirmed by dblp.dtd, and www records with homepages/
         keys are person records per Ley 2009 (https://dblp.org/xml/docu/dblpxml.pdf);
         the DTD also allows a person element. UNVERIFIED: whether any www record in a
         current dump is not a person record. The window
         bounds come from configuration, not from this file. Selection is by DBLP key
-        order for determinism.
+        order for determinism. Exclusions are applied before the record limit, so
+        excluded records never count toward the 100,000 works.
+      exclusions:
+        - id: dblp-reference-keys
+          match:
+            field: key
+            op: prefix
+            value: "reference/"
+          applies_to: [smoke, integrated_run]
+          disposition: excluded
+          scope_note: >-
+            Matches on the DBLP key attribute only, whatever the element name (S7 has
+            reference/ keys on incollection 22120, book 102, proceedings 2) and whatever
+            publtype (20259 carry publtype="encyclopedia", 1861 incollection and all book
+            and proceedings records carry no publtype; counts from
+            datasets/schemas/dblp-xml.md, S7). It does NOT exclude records with
+            publtype="encyclopedia" under other key prefixes. UNVERIFIED: whether any exist;
+            excluding them would be a new subset version. Excluded records are not
+            rejects: they are dropped by rule, not by a parse or validation failure.
+          decision: >-
+            Human decision in the Phase 5 session (2026-10-03): exclude reference/ records
+            from dblp-subset-v1 by default. Relayed to dataset-engineer in the orchestrator's
+            Phase 5 work order. Resolves the deferral in docs/agent-runs/phase-04/human-gate.md
+            ("Deferred to Phase 5").
+          rationale: >-
+            reference/ records are entries of encyclopedias and reference works, not
+            conference or journal papers (datasets/schemas/dblp-xml.md, Q2 item 6). They add
+            almost no coauthorship signal and, for entity resolution, add name-only author
+            mentions without coauthor context that load the LLM adjudication band and
+            enlarge common-surname blocking groups.
+          evidence: >-
+            entity-resolution-engineer, docs/agent-runs/phase-05/agent-report.md,
+            "reference/ recommendation": in the approved 1 MiB bounded read (S7, untracked
+            under datasets/.work/), all 22,224 records are reference/ and 20,259 carry
+            publtype=encyclopedia; 22,716 authors, about 1.02 authors per record. These are
+            prefix counts from one rolling-dump prefix, not rates for the full dump. The
+            share of reference/ records in a full snapshot is UNVERIFIED.
       parameters_from_config: [graph window start year, graph window end year, record limit]
     update_method:
       strategy: "Snapshot replacement. Each retrieval is a new snapshot_date prefix; old prefixes are never overwritten."
@@ -172,7 +227,7 @@ datasets:
       - "Coverage is computer science focused (docs/course-spec.md line 441)."
       - "DOIs appear inside electronic edition links (ee) as https://doi.org/<doi> (observed: 20595 of 22477 ee elements in the 1 MiB prefix S7; other ee hosts include publisher pages and https://www.wikidata.org). UNVERIFIED: that DOIs never appear outside ee, whether legacy http://dx.doi.org/ forms remain, and the DOI coverage rate on the subset (measure there; prefix counts are not rates)."
       - "Homonym names carry an optional suffix of a space and a four digit number, for example 'Chen Li 0002' (M. Ley 2009, https://dblp.org/xml/docu/dblpxml.pdf). Still current practice: 1524 author/editor values in the 1 MiB prefix (S7) end in a space and four digits."
-      - "The 1 MiB prefix read on 2026-10-02 (S7) is not representative of the full dump: every record in it has a reference/ key (incollection, book, proceedings), and it has no article, inproceedings, www, phdthesis, mastersthesis, person or data record. Counts from it are prefix counts, not rates."
+      - "The 1 MiB prefix read on 2026-10-02 (S7) is not representative of the full dump: every record in it has a reference/ key (incollection, book, proceedings), and it has no article, inproceedings, www, phdthesis, mastersthesis, person or data record. Counts from it are prefix counts, not rates. Since 2026-10-03 reference/ records are excluded from dblp-subset-v1 (subset_rule.exclusions), so no record of this prefix is in the subset."
       - "The DBLP key prefix is only a heuristic venue key. Ley 2009 (https://dblp.org/xml/docu/dblpxml.pdf): the second key segment 'typically designates the conference series or periodical', and the namespace is 'coarse and sometimes fuzzy' (series renamed, split, joined). homepages/ keys are person records, not venues. Multi-volume proceedings share one prefix and differ in booktitle ('ISVC (1)' / 'ISVC (2)'). Since DTD 2023-05-10 a structured <stream> child exists (https://dblp.org/xml/CHANGES.txt); its value format is UNVERIFIED: the 1 MiB prefix (S7) has 0 stream elements in 22224 records, so venue derivation must work without it. Key prefixes observed in S7: reference/ only (22224 of 22224, all exactly three segments, 53 distinct second segments); books/, phd/, tr/, series/, persons/, journals/corr, conf/, journals/, homepages/ and keys with more than three segments were not observed and stay UNVERIFIED from real data. See datasets/schemas/dblp-xml.md, Q2."
       - "<author> and <editor> carry an optional orcid attribute (DTD, added 2016-10-01 per CHANGES.txt). Value form observed in the 1 MiB prefix (S7): the bare iD, 2051 of 2051 values (2010 author, 41 editor) match ^[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$, 187 end in upper-case X, no URL form and no lower-case x. UNVERIFIED: that no other form occurs elsewhere in the dump. No pid attribute is declared on author or editor, and orcid was the only author/editor attribute seen in S7. See datasets/schemas/dblp-xml.md, Q1."
     validation_commands:
@@ -188,7 +243,8 @@ datasets:
       - "Second confirmation of the CC0 license from the dblp FAQ (https://dblp.org/faq/16154937.html), which returned a bot-challenge page to curl on 2026-10-02."
       - "Partly resolved by the 1 MiB read of 2026-10-02 (S7): orcid values are bare iDs in that prefix. Still open: the <stream> value format (0 occurrences in S7), and which key prefixes and segment counts occur outside reference/ (books/, phd/, tr/, series/, persons/, journals/corr, ...). The rolling dump's first 1 MiB holds only reference/ records, and how far that section extends is unknown, so a bigger prefix may still not reach other key families. Options for a human decision: an approved larger bounded read (fetch-sample.sh --max-bytes, at most 64 MiB without --full), or a bounded byte range from further into the file (not supported by fetch-sample.sh today; would need a script change and approval). Human decision 2026-10-02: no larger DBLP read for now; this question stays open."
       - "FIXED (Phase 4, 2026-10-02; was DEFECT found 2026-10-02): datasets/scripts/lib/extract_sample.py (make-sample.sh --format dblp-xml, script_version 2) now finds records by tag with a lexical scanner, not by line start: several records per line, a record start directly after '>', and all ten DTD children of <dblp> (article, inproceedings, proceedings, book, incollection, phdthesis, mastersthesis, www, person, data) are handled. Comments, CDATA, PIs, the DOCTYPE internal subset and quoted attribute values are skipped, so record-like text in them is not a record. It exits 1 instead of guessing on: an unknown child of <dblp>, non-whitespace text or CDATA between records, '<' in an attribute value, mismatched end tags, or an internal-subset literal containing markup. Evidence: selftest.sh section 3b, 9 new cases (same-line records, three records on one line, person and data records, record-like text in comment/CDATA/attribute, four fail-loudly cases, --records stop on a shared line); all 9 fail against the HEAD extractor and pass with the fix (selftest 51 passed, 0 failed). Count-only check on the untracked S7 prefix: the old extractor returned 2928 records (the line-start ones only); the fixed one returns 22223 complete records (22224 start tags, the last cut off by truncation) from both the gzip prefix and its decompressed copy, byte-identical output, 22223 start and 22223 end record tags; --records 100 gives exactly 100. Nothing from S7 was copied to a tracked path. Limitation: the scanner does not read the external dblp.dtd, so it trusts that the external DTD declares only character entities (true for the DTD read 2026-10-02, sha256 2d864498...)."
-      - "Whether reference/ encyclopedia records (every record in the S7 prefix: incollection, book, proceedings with reference/ keys) belong in dblp-subset-v1. Human decision 2026-10-02: decide when the subset rule is defined; until then subset_rule.integrated_run neither includes nor excludes them explicitly."
+      - "RESOLVED (Phase 5, 2026-10-03; was open since Phase 4): whether reference/ encyclopedia records (every record in the S7 prefix: incollection, book, proceedings with reference/ keys) belong in dblp-subset-v1. Human decision 2026-10-03: excluded by default, recorded as subset_rule.exclusions[0] (id dblp-reference-keys), applied to both smoke and integrated_run. Previous state: human decision 2026-10-02 deferred the choice to the subset rule definition."
+      - "Smoke-run input for dblp-subset-v1: with reference/ excluded, the 1 MiB rolling-dump prefix (S7) yields an empty v1 smoke subset. Options for a human decision: run smoke on the synthetic sample only, approve a larger bounded read (fetch-sample.sh --max-bytes, at most 64 MiB without --full; whether 64 MiB passes the reference/ section is unknown), approve a script change for a bounded byte range further into the file, or approve a bounded prefix of a pinned monthly snapshot (fetch-sample.sh --url; whether its record order differs from the rolling dump is UNVERIFIED)."
 
   openalex:
     name: "OpenAlex"

@@ -1,0 +1,55 @@
+{
+  "queueFormat": "er-review-queue-v1",
+  "labelFormat": "er-gold-label-v1",
+  "runId": "run:v1:dc16c873f2b0a084220c042e3d9bc973",
+  "policyVersion": "er-policy-v1",
+  "featureVersion": "er-features-v1",
+  "normalizerVersion": "er-normalize-v1",
+  "blockKeysVersion": "er-block-keys-v1",
+  "snapshot": "synthetic-sample",
+  "codeVersion": "3693bb790b6b328eb9e3b6f6c4c1403dd435cac7",
+  "inputDigests": {
+    "works": "sha256:d88dc8563e62b2411fd7804a647eefd7a6d705c3ad0d4bf45af9328e19bb694d",
+    "profiles": "sha256:a6d9ed4c89ffdc1c138be7daa6586693609a4bde8e6508d776003944b0b05c16",
+    "candidates": "sha256:d1651b2ed0a36ebb0685cf52ab8d6dd540b50fa86667198d242295dec81ce77c"
+  },
+  "target": 240,
+  "minimum": 200,
+  "items": 240,
+  "itemsByKind": {
+    "WORK": 65,
+    "RESEARCHER": 175
+  },
+  "itemsByOrigin": {
+    "recall-probe-other": 107,
+    "hadoop-candidate": 133
+  },
+  "itemsByStratum": {
+    "RESEARCHER/PROBABILISTIC/UNRESOLVED/0.4-0.6": 17,
+    "RESEARCHER/EXACT_ID/REJECTED/0.2-0.4": 6,
+    "WORK/EXACT_ID/ACCEPTED/0.8-1.0": 13,
+    "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/ACCEPTED/0.8-1.0": 21,
+    "WORK/EXACT_ID/REJECTED/0.0-0.2": 16,
+    "RESEARCHER/PROBABILISTIC/UNRESOLVED/0.8-1.0": 7,
+    "RESEARCHER/EXACT_ID/ACCEPTED/0.4-0.6": 14,
+    "WORK/EXACT_ID/REJECTED/0.2-0.4": 16,
+    "RESEARCHER/EXACT_ID/ACCEPTED/0.6-0.8": 12,
+    "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/REJECTED/0.0-0.2": 4,
+    "RESEARCHER/PROBABILISTIC/UNRESOLVED/0.6-0.8": 14,
+    "WORK/PROBABILISTIC/REJECTED/0.0-0.2": 13,
+    "RESEARCHER/EXACT_ID/ACCEPTED/0.0-0.2": 1,
+    "RESEARCHER/PROBABILISTIC/REJECTED/0.0-0.2": 17,
+    "RESEARCHER/EXACT_ID/REJECTED/0.6-0.8": 2,
+    "RESEARCHER/PROBABILISTIC/ACCEPTED/0.8-1.0": 2,
+    "RESEARCHER/EXACT_ID/ACCEPTED/0.2-0.4": 4,
+    "RESEARCHER/PROBABILISTIC/UNRESOLVED/0.2-0.4": 20,
+    "RESEARCHER/EXACT_ID/ACCEPTED/0.8-1.0": 17,
+    "RESEARCHER/EXACT_ID/REJECTED/0.0-0.2": 17,
+    "WORK/PROBABILISTIC/UNRESOLVED/0.2-0.4": 7
+  },
+  "availableByOrigin": {
+    "recall-probe-other": 423,
+    "hadoop-candidate": 133
+  },
+  "errors": []
+}
