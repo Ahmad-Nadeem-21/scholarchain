@@ -201,4 +201,4 @@ or rejected, and the LLM path was never exercised, as recorded in decision
 are accepted as known and documented, not as resolved, and carry forward
 into a later phase or a maintenance item as noted against each one.
 
-Accepted commit hash: 
+Accepted commit hash: bd352ab64db2730dd3bfb67c82fb92bb8127d236
