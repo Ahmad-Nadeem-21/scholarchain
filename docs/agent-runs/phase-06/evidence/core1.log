@@ -1,0 +1,247 @@
+[info] welcome to sbt 1.10.11 (Eclipse Adoptium Java 17.0.20.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project
+[info] loading settings for project root from build.sbt...
+[info] set current project to scholarchain (in build file:/C:/Users/konum/Documents/scholarchain/)
+[info] scalafmt: Formatting 3 Scala sources (C:\Users\konum\Documents\scholarchain\modules\core)...
+[info] scalafmt: Reformatted 1 Scala sources
+[success] Total time: 13 s, completed Oct 13, 2026, 4:34:55 PM
+[info] scalafmt: Formatting 4 Scala sources (C:\Users\konum\Documents\scholarchain\modules\core)...
+[info] scalafmt: Reformatted 2 Scala sources
+[success] Total time: 3 s, completed Oct 13, 2026, 4:34:57 PM
+[info] compiling 3 Scala sources to C:\Users\konum\Documents\scholarchain\modules\core\target\scala-3.3.6\classes ...
+[info] done compiling
+[info] compiling 4 Scala sources to C:\Users\konum\Documents\scholarchain\modules\core\target\scala-3.3.6\test-classes ...
+[info] done compiling
+[info] ValidationSpec:
+[info] - every representative fixture validates (263 milliseconds)
+[info] - new records without provenance are rejected (13 milliseconds)
+[info] - work v2: optional and empty-able fields keep sources without them valid (16 milliseconds)
+[info] - work v2: blank record type, venue name, links, and URLs are rejected (40 milliseconds)
+[info] - work v2: externalIds keys are namespaces; doi and arxiv keys are not allowed (16 milliseconds)
+[info] - work v2: externalIds under dblp, openalex, s2 must be WorkId-normalized (10 milliseconds)
+[info] - work v2: topic IDs are namespaced and distinct (8 milliseconds)
+[info] - work v2: authors must be listed in position order 1..n (10 milliseconds)
+[info] - work v2: venue ID must be a VenueId (8 milliseconds)
+[info] - author mention v2: affiliation IDs are namespaced and distinct; empty is valid (8 milliseconds)
+[info] - mention team: team size equals the mention count (3 milliseconds)
+[info] - mention team: mentions must be in position order (7 milliseconds)
+[info] - pair candidate v2: positions must derive the pair's mention IDs (3 milliseconds)
+[info] - pair candidate v2: position order follows canonical mention order, not position order (2 milliseconds)
+[info] - pair candidate v2: a same-source-author pair is valid and carries its flag (1 millisecond)
+[info] - match candidate: non-finite features are rejected (16 milliseconds)
+[info] - match candidate: non-canonical order and self-pairs are rejected (6 milliseconds)
+[info] - match candidate: members must match the candidate type; ID must match its formula (13 milliseconds)
+[info] - source author profile: key, namespace, and normalized source ID agree (4 milliseconds)
+[info] - source author profile: provenance source must match the namespace (7 milliseconds)
+[info] - source author profile: external IDs are validated; ORCID values must be valid iDs (22 milliseconds)
+[info] - missing provenance is rejected, never defaulted (9 milliseconds)
+[info] - incomplete provenance is rejected: blank record ID, blank snapshot, malformed run ID (11 milliseconds)
+[info] - answers without prompt and model versions are rejected (1 millisecond)
+[info] - a run manifest without inputs is rejected (it is the provenance root) (1 millisecond)
+[info] - unsupported schema versions are rejected, including another record's version (15 milliseconds)
+[info] - schema versions are distinct per record kind (6 milliseconds)
+[info] - confidence must lie in [0, 1]; NaN is rejected; both bounds are accepted (14 milliseconds)
+[info] - malformed stable IDs are rejected (7 milliseconds)
+[info] - derived IDs that do not match their formula are rejected (9 milliseconds)
+[info] - undirected pairs in non-canonical order are rejected (12 milliseconds)
+[info] - self-pairs are rejected (repeated-author fixture must not create one) (2 milliseconds)
+[info] - directed graph edges keep their direction and reject self-loops (8 milliseconds)
+[info] - a team listing the same researcher twice is rejected (2 milliseconds)
+[info] - time windows with start year after end year are rejected everywhere (6 milliseconds)
+[info] - collaboration years must be ordered and inside the edge window (6 milliseconds)
+[info] - a work with no year (undated DBLP fixture) is valid but carries no year (2 milliseconds)
+[info] - all four match outcomes are representable and their constraints hold (16 milliseconds)
+[info] - authorship: CONFLICT is rejected with an external ID (1 millisecond)
+[info] - authorship: CONFLICT is rejected even with the mention's own provisional scr: ID (2 milliseconds)
+[info] - authorship: UNRESOLVED attached to an orcid: ID is rejected (4 milliseconds)
+[info] - authorship: UNRESOLVED attached to an openalex: ID is rejected (3 milliseconds)
+[info] - authorship: UNRESOLVED attached to another scr: identity is rejected (1 millisecond)
+[info] - authorship: UNRESOLVED without a policy version cannot derive its identity (5 milliseconds)
+[info] - authorship: UNRESOLVED with the mention's own provisional identity is valid (2 milliseconds)
+[info] - authorship: UNRESOLVED with the mention's own scr:v2 unlinked identity is valid (1 millisecond)
+[info] - authorship: UNRESOLVED with another mention's or a key-anchored scr:v2 ID is rejected (4 milliseconds)
+[info] - COAUTHORED_WITH edges need every required property (6 milliseconds)
+[info] - COAUTHORED_WITH edges reject reversed collaboration years (11 milliseconds)
+[info] - COAUTHORED_WITH properties must be well-formed numbers (5 milliseconds)
+[info] - metric invariants: C <= T, M <= T, A = T / P, bridge score with method, non-negative counts (6 milliseconds)
+[info] - researcher-metrics-v2: component and community IDs must be core cmp:v1 / cmty:v1 IDs (8 milliseconds)
+[info] - researcher-metrics-v1 stays readable with its original rule: IDs only non-blank (5 milliseconds)
+[info] - evidence text must carry a matching content hash (3 milliseconds)
+[info] - bundles keep graph evidence and semantic context apart (4 milliseconds)
+[info] - claims: supported claims cite evidence, unsupported claims state uncertainty (9 milliseconds)
+[info] - an answer with no claims cannot be VERIFIED (2 milliseconds)
+[info] - query plans need operations and positive limits; configured bounds are enforced (5 milliseconds)
+[info] - validation reports every error, not only the first (5 milliseconds)
+[info] ResearcherAnchorSpec:
+[info] - frozen ID vectors: scr:v2, cmp, cmty, pth formulas are unchanged (73 milliseconds)
+[info] - scr:v2 is Digest.fields over (policy, anchor kind, anchor key) in its own domain (2 milliseconds)
+[info] - person keys: eligible sources map to dblp-person, openalex-author, s2-author (5 milliseconds)
+[info] - person keys: wire helper is null-safe and agrees with personKey (10 milliseconds)
+[info] - person keys: Unicode NFC and white-space runs normalize; case and homonym number stay (23 milliseconds)
+[info] - single key: a linked cluster anchors on its person key (9 milliseconds)
+[info] - several keys: namespace precedence, then smallest key; order and duplicates irrelevant (147 milliseconds)
+[info] - no key: a linked cluster falls back to its smallest mention ID (140 milliseconds)
+[info] - an unlinked mention anchors on its own mention ID, whatever key it carries (4 milliseconds)
+[info] - a cluster that gains a mention keeps its ID while its anchor is unchanged (13 milliseconds)
+[info] - choose rejects bad input instead of guessing (41 milliseconds)
+[info] - a key carried by two linked clusters is contested and anchors neither (133 milliseconds)
+[info] - assign: contested key falls through to the next uncontested key; IDs never collide (16 milliseconds)
+[info] - assign ignores unnormalizable IDs and rejects a mention in two clusters (13 milliseconds)
+[info] - one linked cluster whose mentions share one key (also after normalization) anchors on it (21 milliseconds)
+[info] - assign: cluster order and mention order do not change any cluster's anchor (820 milliseconds)
+[info] - a source author ID that is not well-formed UTF-16 is rejected, never replaced (30 milliseconds)
+[info] - choose: a null collection, mention ID, or key is a clean Left, never dropped (3 milliseconds)
+[info] - assign and contestedKeys: null or malformed mentions are rejected, never an NPE or a drop (24 milliseconds)
+[info] - contestedKeys and choose agree on linked clusters: a repeated mention is one mention (3 milliseconds)
+[info] - scr:v2 and scr:v1 never collide and are both syntax-valid (4 milliseconds)
+[info] - component ID: syntax, determinism, seed = smallest member, inputs separate IDs (8 milliseconds)
+[info] - community ID: syntax, determinism, metric version is an input (2 milliseconds)
+[info] - path ID: syntax, determinism, order matters, simple paths only, no query input (4 milliseconds)
+[info] - domain separation: same inputs under different ID kinds or old Spark domains differ (1 millisecond)
+[info] WireContractSpec:
+[info] - frozen v2 wire example round-trips and validates: work-record (738 milliseconds)
+[info] - frozen v2 wire example round-trips and validates: work-record-openalex (31 milliseconds)
+[info] - frozen v2 wire example round-trips and validates: work-record-s2 (96 milliseconds)
+[info] - frozen v2 wire example round-trips and validates: author-mention (47 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: canonical-researcher (10 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: authorship-record (24 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: publication-team (11 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: publication-mention-team (14 milliseconds)
+[info] - frozen v2 wire example round-trips and validates: coauthor-pair-candidate (9 milliseconds)
+[info] - frozen v2 wire example round-trips and validates: coauthor-pair-candidate-same-source-author (14 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: match-candidate (9 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: source-author-profile (15 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: source-author-profile-s2 (15 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: coauthor-edge (18 milliseconds)
+[info] - frozen v2 wire example round-trips and validates: researcher-metrics *** FAILED *** (42 milliseconds)
+[info]   missing frozen example wire/v2/researcher-metrics.json; current encoding:
+[info]   {
+[info]     "researcherId": "orcid:0000-0000-0000-001X",
+[info]     "window": {
+[info]       "startYear": 2015,
+[info]       "endYear": 2026
+[info]     },
+[info]     "publicationCount": 3,
+[info]     "distinctCoauthorCount": 3,
+[info]     "totalCoauthorOccurrences": 4,
+[info]     "averageCoauthorsPerPaper": 1.3333333333333333,
+[info]     "maximumCoauthorsOnOnePaper": 2,
+[info]     "maximumTeamWorkIds": [
+[info]       "dblp:journals/scsynth/QuorvaneTA19"
+[info]     ],
+[info]     "weightedDegree": 4,
+[info]     "componentId": "cmp:v1:7c158ca7f6137159de1852860b2315e5",
+[info]     "communityId": "cmty:v1:2b7819c0b966f7475c624f5a062f52b6",
+[info]     "bridgeScore": 0.125,
+[info]     "bridgeMethod": "approx-betweenness",
+[info]     "coreness": 2,
+[info]     "metricVersion": "metrics-v1",
+[info]     "provenance": {
+[info]       "sourceDataset": "scholarchain",
+[info]       "sourceRecordId": "orcid:0000-0000-0000-001X",
+[info]       "snapshot": "2024-06-01",
+[info]       "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+[info]       "schemaVersion": "researcher-metrics-v2",
+[info]       "policyVersion": "graph-v1",
+[info]       "promptVersion": null,
+[info]       "modelVersion": null,
+[info]       "contentHash": null
+[info]     }
+[info]   } (WireContractSpec.scala:72)
+[info] - frozen v1 wire example round-trips and validates: researcher-metrics (16 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: venue (8 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: institution (4 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: topic (4 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: match-decision (15 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: match-decision-unresolved (9 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: graph-node (24 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: graph-edge (20 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: evidence-item (12 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: evidence-bundle (13 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: query-plan (23 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: answer-claim (7 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: answer-response (6 milliseconds)
+[info] - frozen v1 wire example round-trips and validates: run-manifest (28 milliseconds)
+[info] - a frozen example's directory matches the schema version it carries (18 milliseconds)
+[info] - superseded v1 examples of work, author-mention, and coauthor-pair-candidate are rejected (15 milliseconds)
+[info] - a v1 schema version on a v2 record is an unsupported schema version (6 milliseconds)
+[info] - new v2 fields are required on the wire: a missing key is a decode error (47 milliseconds)
+[info] - researcher-metrics-v2 is current; v1 is the only other readable metrics version (4 milliseconds)
+[info] - frozen researcher-metrics-v2 carries real core IDs computed by ComponentId and CommunityId *** FAILED *** (3 milliseconds)
+[info]   wire/v2 metrics missing (WireContractSpec.scala:138)
+[info] - frozen researcher-metrics-v1 stays readable, but its free-form IDs are rejected as v2 (11 milliseconds)
+[info] - a non-finite match-candidate feature cannot pass decoding (3 milliseconds)
+[info] - every required domain record has a frozen example (25 milliseconds)
+[info] - decode rejects a missing or null provenance: v2/work-record (9 milliseconds)
+[info] - decode rejects a missing or null provenance: v2/work-record-openalex (4 milliseconds)
+[info] - decode rejects a missing or null provenance: v2/work-record-s2 (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v2/author-mention (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/canonical-researcher (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/authorship-record (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/publication-team (1 millisecond)
+[info] - decode rejects a missing or null provenance: v1/publication-mention-team (1 millisecond)
+[info] - decode rejects a missing or null provenance: v2/coauthor-pair-candidate (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v2/coauthor-pair-candidate-same-source-author (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/match-candidate (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/source-author-profile (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/source-author-profile-s2 (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/coauthor-edge (3 milliseconds)
+[info] - decode rejects a missing or null provenance: v2/researcher-metrics (3 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/researcher-metrics (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/venue (1 millisecond)
+[info] - decode rejects a missing or null provenance: v1/institution (1 millisecond)
+[info] - decode rejects a missing or null provenance: v1/topic (1 millisecond)
+[info] - decode rejects a missing or null provenance: v1/match-decision (3 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/match-decision-unresolved (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/graph-node (1 millisecond)
+[info] - decode rejects a missing or null provenance: v1/graph-edge (1 millisecond)
+[info] - decode rejects a missing or null provenance: v1/evidence-item (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/evidence-bundle (3 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/query-plan (3 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/answer-claim (2 milliseconds)
+[info] - decode rejects a missing or null provenance: v1/answer-response (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v2/work-record (7 milliseconds)
+[info] - decode rejects an unsupported schema version: v2/work-record-openalex (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v2/work-record-s2 (3 milliseconds)
+[info] - decode rejects an unsupported schema version: v2/author-mention (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/canonical-researcher (3 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/authorship-record (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/publication-team (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/publication-mention-team (3 milliseconds)
+[info] - decode rejects an unsupported schema version: v2/coauthor-pair-candidate (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v2/coauthor-pair-candidate-same-source-author (5 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/match-candidate (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/source-author-profile (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/source-author-profile-s2 (3 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/coauthor-edge (4 milliseconds)
+[info] - decode rejects an unsupported schema version: v2/researcher-metrics (3 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/researcher-metrics (3 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/venue (4 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/institution (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/topic (5 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/match-decision (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/match-decision-unresolved (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/graph-node (1 millisecond)
+[info] - decode rejects an unsupported schema version: v1/graph-edge (1 millisecond)
+[info] - decode rejects an unsupported schema version: v1/evidence-item (10 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/evidence-bundle (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/query-plan (2 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/answer-claim (5 milliseconds)
+[info] - decode rejects an unsupported schema version: v1/answer-response (3 milliseconds)
+[info] - run manifest rejects an unsupported manifest version (2 milliseconds)
+[info] - a missing Option field is a decode error, not a default (6 milliseconds)
+[info] - an unknown enum wire value is a decode error (5 milliseconds)
+[info] - decode runs validation after structural decoding (3 milliseconds)
+[info] - malformed JSON and non-object JSON are rejected (6 milliseconds)
+[info] - Unicode names survive the wire unchanged (2 milliseconds)
+[info] Run completed in 3 seconds, 84 milliseconds.
+[info] Total number of tests run: 184
+[info] Suites: completed 3, aborted 0
+[info] Tests: succeeded 182, failed 2, canceled 0, ignored 0, pending 0
+[info] *** 2 TESTS FAILED ***
+[error] Failed tests:
+[error] 	scholarchain.core.WireContractSpec
+[error] (core / Test / testOnly) sbt.TestsFailedException: Tests unsuccessful
+[error] Total time: 74 s (0:01:14.0), completed Oct 13, 2026, 4:36:12 PM
+EXIT=1

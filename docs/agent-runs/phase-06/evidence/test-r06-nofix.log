@@ -1,0 +1,70 @@
+[info] welcome to sbt 1.10.11 (Eclipse Adoptium Java 17.0.20.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project
+[info] loading settings for project root from build.sbt...
+[info] set current project to scholarchain (in build file:/C:/Users/konum/Documents/scholarchain/)
+[info] compiling 2 Scala sources to C:\Users\konum\Documents\scholarchain\modules\spark\target\scala-3.3.6\classes ...
+[warn] -- [E198] Unused Symbol Warning: C:\Users\konum\Documents\scholarchain\modules\spark\src\main\scala\scholarchain\spark\io\Decoders.scala:58:14 
+[warn] 58 |  private def matchPath(o: ujson.Obj): Either[String, String] =
+[warn]    |              ^^^^^^^^^
+[warn]    |              unused private member
+[warn] one warning found
+[info] done compiling
+[info] compiling 1 Scala source to C:\Users\konum\Documents\scholarchain\modules\spark\target\scala-3.3.6\test-classes ...
+[info] done compiling
+[info] MatchPathRejectSpec:
+[info] - fixture shape: 18 distinct unknown values on 18 free in-cluster pairs (53 milliseconds)
+19:52:36 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+19:53:30 WARN DAGScheduler: Broadcasting large task binary with size 1047.5 KiB
+19:53:31 WARN DAGScheduler: Broadcasting large task binary with size 1047.5 KiB
+19:54:06 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+19:54:25 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 227825 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 230943 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 232691 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 227618 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 228177 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 229870 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:27 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 230989 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:27 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 232171 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:27 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 232920 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:27 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 233922 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 234871 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 235381 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 236031 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 236669 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 237243 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 237844 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 238431 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:29 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 239130 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:29 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242798 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+19:54:29 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242828 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - unknown matchPath lines are decode_failed rejects carrying the raw value and provenance *** FAILED *** (2 minutes, 35 seconds)
+[info]   Array([input,decode_failed,er-decisions,null,unsupported decision version 'er-decision-v1' | line: {"schemaVersion":"er-decision-v1"},file:/C:/Users/konum/Documents/scholarchain/modules/spark/target/spark-test-runs/matchpath17337970917998508733/in/er/decisions.jsonl,run:v1:e1db866bbbf445174cc564acdd9988ca,fixture-snap,[scholarchain,file:/C:/Users/konum/Documents/scholarchain/modules/spark/target/spark-test-runs/matchpath17337970917998508733/in/er/decisions.jsonl,fixture-snap,run:v1:e1db866bbbf445174cc564acdd9988ca,spark-reject-v1,graph-policy-test-v1,null,null,null]]) had length 1 instead of expected length 19 (MatchPathRejectSpec.scala:93)
+[info] - valid matchPath values flow through; unknown ones never reach identity outputs *** FAILED *** (482 milliseconds)
+[info]   HashSet(("REJECTED", "BOGUS_PATH_6"), ("UNRESOLVED", "evil.counter.13"), ("REJECTED", "BOGUS_PATH_3"), ("CONFLICT", "exact_id_11"), ("REJECTED", "PROBABILISTIC"), ("UNRESOLVED", "LLM_ADJUDICATED"), ("UNRESOLVED", "evil.counter.4"), ("REJECTED", "BOGUS_PATH_9"), ("CONFLICT", "exact_id_2"), ("UNRESOLVED", "evil.counter.16"), ("UNRESOLVED", "evil.counter.7"), ("UNRESOLVED", "PROBABILISTIC"), ("CONFLICT", "exact_id_5"), ("CONFLICT", "exact_id_14"), ("UNRESOLVED", "evil.counter.10"), ("CONFLICT", "exact_id_17"), ("REJECTED", "BOGUS_PATH_15"), ("REJECTED", "BOGUS_PATH_0"), ("REJECTED", "BOGUS_PATH_12"), ("UNRESOLVED", "evil.counter.1"), ("CONFLICT", "exact_id_8")) did not equal Set(("REJECTED", "PROBABILISTIC"), ("UNRESOLVED", "PROBABILISTIC"), ("UNRESOLVED", "LLM_ADJUDICATED")) (MatchPathRejectSpec.scala:111)
+[info]   Analysis:
+[info]   HashSet(missingInRight: [("REJECTED", "BOGUS_PATH_6"), ("UNRESOLVED", "evil.counter.13"), ("REJECTED", "BOGUS_PATH_3"), ("CONFLICT", "exact_id_11"), ("UNRESOLVED", "evil.counter.4"), ("REJECTED", "BOGUS_PATH_9"), ("CONFLICT", "exact_id_2"), ("UNRESOLVED", "evil.counter.16"), ("UNRESOLVED", "evil.counter.7"), ("CONFLICT", "exact_id_5"), ("CONFLICT", "exact_id_14"), ("UNRESOLVED", "evil.counter.10"), ("CONFLICT", "exact_id_17"), ("REJECTED", "BOGUS_PATH_15"), ("REJECTED", "BOGUS_PATH_0"), ("REJECTED", "BOGUS_PATH_12"), ("UNRESOLVED", "evil.counter.1"), ("CONFLICT", "exact_id_8")])
+[info] - the per-path driver collection stays within 3 x 4 = 12 rows; counter names are fixed *** FAILED *** (5 milliseconds)
+[info]   21 was not less than or equal to 12 (MatchPathRejectSpec.scala:123)
+[info] ContractSpec:
+[info] - settings round-trip and validation reports every problem (26 milliseconds)
+[info] - effective config: windows and bridge algorithm come from core config; digest is stable (12 milliseconds)
+[info] - decoders: core records validated, provenance required, upstream formats checked (13 milliseconds)
+[info] - er-decision matchPath: the four ER values flow through; anything else is decode_failed *** FAILED *** (25 milliseconds)
+[info]   err.exists(((_$7: scala.Predef.String) => _$7.contains("unknown matchPath"))) was false BOGUS_PATH (ContractSpec.scala:108)
+[info] - core validation rejects an edge whose ID does not match the core formula (9 milliseconds)
+[info] - config digest: logical settings only; location and performance settings are recorded (17 milliseconds)
+[info] - researcher-metrics: v2 needs core graph IDs; superseded v1 stays readable (9 milliseconds)
+[info] - run metrics list a bounded number of stages, the ones with the most shuffle bytes (7 milliseconds)
+[info] - load manifests state the run status and require the completion marker (4 milliseconds)
+[info] - temporal limitations name unequal lengths, overlaps, and gaps (1 millisecond)
+[info] Run completed in 2 minutes, 38 seconds.
+[info] Total number of tests run: 14
+[info] Suites: completed 2, aborted 0
+[info] Tests: succeeded 10, failed 4, canceled 0, ignored 0, pending 0
+[info] *** 4 TESTS FAILED ***
+[error] Failed tests:
+[error] 	scholarchain.spark.ContractSpec
+[error] 	scholarchain.spark.MatchPathRejectSpec
+[error] (sparkAnalytics / Test / testOnly) sbt.TestsFailedException: Tests unsuccessful
+[error] Total time: 191 s (0:03:11.0), completed Oct 14, 2026, 7:55:08 PM

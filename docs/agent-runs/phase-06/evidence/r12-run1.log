@@ -1,0 +1,52 @@
+1792051504
+[info] welcome to sbt 1.10.11 (Eclipse Adoptium Java 17.0.20.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project
+[info] loading settings for project root from build.sbt...
+[info] set current project to scholarchain (in build file:/C:/Users/konum/Documents/scholarchain/)
+[info] compiling 2 Scala sources to C:\Users\konum\Documents\scholarchain\tests\target\scala-3.3.6\test-classes ...
+[info] done compiling
+[info] SparkDriverSafetySpec:
+[info] - every driver-side collection in modules/spark/src/main is allowlisted as bounded *** FAILED *** (368 milliseconds)
+[info]   Vector(Call("scholarchain/spark/common/Udfs.scala", 54, "fold", "CanonicalOrder", "CanonicalOrder.pair(x, y).fold", false), Call("scholarchain/spark/common/Udfs.scala", 66, "fold", "CoauthorEdgeId", "CoauthorEdgeId.of(a, b, YearWindow(start.intValue, end.intValue), policy).fold", false), Call("scholarchain/spark/common/Udfs.scala", 85, "fold", "GraphEdgeId", "GraphEdgeId.of(t, from, to, policy, seq(evidence)).fold", false), Call("scholarchain/spark/common/Udfs.scala", 106, "fold", "ChunkId", "ChunkId.of(entity, formatVersion, docType, None, hash).fold", false), Call("scholarchain/spark/common/Udfs.scala", 144, "fold", "ResearcherAnchor", "ResearcherAnchor.choose(raw(keys), raw(mentions)).fold", false), Call("scholarchain/spark/common/Udfs.scala", 161, "fold", "ResearcherId", "ResearcherId.ofCluster(policy, raw(keys), raw(mentions)).fold", false), Call("scholarchain/spark/common/Udfs.scala", 171, "fold", "ResearcherId", "ResearcherId.unlinked(policy, mentionId).fold", false), Call("scholarchain/spark/common/Udfs.scala", 193, "fold", "ComponentId", "ComponentId.of(window(start, end), policy, seed).fold", false), Call("scholarchain/spark/common/Udfs.scala", 203, "fold", "CommunityId", "CommunityId.of(window(start, end), policy, metric, label).fold", false), Call("scholarchain/spark/common/Udfs.scala", 217, "fold", "PathId", "PathId.of(window(start, end), policy, raw(nodes)).fold", false), Call("scholarchain/spark/io/Decoders.scala", 278, "fold", "r", "r.fold", false)) was not empty unreviewed driver collection: scholarchain/spark/common/Udfs.scala:54: [CanonicalOrder] CanonicalOrder.pair(x, y).fold; scholarchain/spark/common/Udfs.scala:66: [CoauthorEdgeId] CoauthorEdgeId.of(a, b, YearWindow(start.intValue, end.intValue), policy).fold; scholarchain/spark/common/Udfs.scala:85: [GraphEdgeId] GraphEdgeId.of(t, from, to, policy, seq(evidence)).fold; scholarchain/spark/common/Udfs.scala:106: [ChunkId] ChunkId.of(entity, formatVersion, docType, None, hash).fold; scholarchain/spark/common/Udfs.scala:144: [ResearcherAnchor] ResearcherAnchor.choose(raw(keys), raw(mentions)).fold; scholarchain/spark/common/Udfs.scala:161: [ResearcherId] ResearcherId.ofCluster(policy, raw(keys), raw(mentions)).fold; scholarchain/spark/common/Udfs.scala:171: [ResearcherId] ResearcherId.unlinked(policy, mentionId).fold; scholarchain/spark/common/Udfs.scala:193: [ComponentId] ComponentId.of(window(start, end), policy, seed).fold; scholarchain/spark/common/Udfs.scala:203: [CommunityId] CommunityId.of(window(start, end), policy, metric, label).fold; scholarchain/spark/common/Udfs.scala:217: [PathId] PathId.of(window(start, end), policy, raw(nodes)).fold; scholarchain/spark/io/Decoders.scala:278: [r] r.fold (SparkDriverSafetySpec.scala:945)
+[info] - every call excluded as proven Scala in modules/spark/src/main is pinned and reviewed (MAJ-1) *** FAILED *** (34 milliseconds)
+[info]   Vector("unreviewed proven-Scala exclusion: scholarchain/spark/io/Decoders.scala:213: [x] x.fold", "unreviewed proven-Scala exclusion: scholarchain/spark/pipeline/Anchors.scala:111: [sources] sources.map { (df, c) => df.schema(c).dataType match case _: org.apache.spark.sql.types.ArrayType => df.select(explode(col(c)).as("id")) case _ => df.select(col(c).as("id")) }.reduce", "unreviewed proven-Scala exclusion: scholarchain/spark/pipeline/Export.scala:27: [o] o.fold", "unreviewed proven-Scala exclusion: scholarchain/spark/pipeline/RunContext.scala:121: [policy] policy.fold", "scholarchain/spark/io/Decoders.scala: 2 proven-Scala exclusions, 1 listed", "scholarchain/spark/pipeline/Anchors.scala: 1 proven-Scala exclusions, 0 listed", "scholarchain/spark/pipeline/Export.scala: 1 proven-Scala exclusions, 0 listed", "scholarchain/spark/pipeline/RunContext.scala: 2 proven-Scala exclusions, 1 listed") was not empty unreviewed proven-Scala exclusion: scholarchain/spark/io/Decoders.scala:213: [x] x.fold; unreviewed proven-Scala exclusion: scholarchain/spark/pipeline/Anchors.scala:111: [sources] sources.map { (df, c) => df.schema(c).dataType match case _: org.apache.spark.sql.types.ArrayType => df.select(explode(col(c)).as("id")) case _ => df.select(col(c).as("id")) }.reduce; unreviewed proven-Scala exclusion: scholarchain/spark/pipeline/Export.scala:27: [o] o.fold; unreviewed proven-Scala exclusion: scholarchain/spark/pipeline/RunContext.scala:121: [policy] policy.fold; scholarchain/spark/io/Decoders.scala: 2 proven-Scala exclusions, 1 listed; scholarchain/spark/pipeline/Anchors.scala: 1 proven-Scala exclusions, 0 listed; scholarchain/spark/pipeline/Export.scala: 1 proven-Scala exclusions, 0 listed; scholarchain/spark/pipeline/RunContext.scala: 2 proven-Scala exclusions, 1 listed (SparkDriverSafetySpec.scala:970)
+[info] - RunContext.scala `.take(limit)` is excluded by type context: its receiver is a Vector (7 milliseconds)
+[info] - no unbounded driver transfer API is used anywhere in modules/spark/src/main (47 milliseconds)
+[info] - MIN-B: no unreviewed import or export from a value in modules/spark/src/main (21 milliseconds)
+[info] - MIN-B: Anchors.scala `.reduce(_.unionByName(_))` is excluded: its receiver is a Scala Seq *** FAILED *** (6 milliseconds)
+[info]   SparkDriverSafetySpec.this.excluded.exists(((_$30: scholarchain.tests.adversarial.DriverCollectionScan.Pin) => scholarchain.tests.adversarial.DriverCollectionScan.covers(_$30, r.head))) was false scholarchain/spark/pipeline/Anchors.scala:111: [sources] sources.map { (df, c) => df.schema(c).dataType match case _: org.apache.spark.sql.types.ArrayType => df.select(explode(col(c)).as("id")) case _ => df.select(col(c).as("id")) }.reduce (SparkDriverSafetySpec.scala:1011)
+[info] - graph algorithms collect nothing: only counts and emptiness checks reach the driver (4 milliseconds)
+[info] - detector: Dataset take, collect, first, head, tail are caught with and without parens (19 milliseconds)
+[info] - detector: a Dataset collect whose chain is split across lines is caught with its receiver (3 milliseconds)
+[info] - detector: an element taken out of a Scala collection is not a proven collection (4 milliseconds)
+[info] - detector: proven Scala collections, comments, and strings are not driver collections (5 milliseconds)
+[info] - Decoders.scala `v.take(...)` is excluded by type context: `v` is bound by ujson.Str (3 milliseconds)
+[info] - detector: a String bound by `case Some(ujson.Str(v)) =>` is excluded (Decoders shape) (10 milliseconds)
+[info] - detector: Dataset/RDD `v.take(MaxEchoedValue)` in the Decoders shape is still caught (14 milliseconds)
+[info] - MAJ-1 counter-example 1: a `case ujson.Str(v)` binding leaking past its case body (23 milliseconds)
+[info] - MAJ-1 counter-example 2: the nearest declaration wins across methods (4 milliseconds)
+[info] - MAJ-1 counter-example 3: a forward reference to a DataFrame member (4 milliseconds)
+[info] - pinned lists: stale entries, extra copies, and per-file totals fail both ways (10 milliseconds)
+[info] - NIT-2: a pinned file matches only at a `/` path boundary (3 milliseconds)
+[info] - MIN-1: Dataset actions in every lexical form are caught as driver collections (21 milliseconds)
+[info] - MIN-1: a keyword before the name declares it; that is not an infix call (3 milliseconds)
+[info] - MIN-1: every forbidden driver-transfer API is caught in every lexical form (9 milliseconds)
+[info] - MIN-B: Dataset and RDD reduce, fold, aggregate, treeAggregate, treeReduce are caught (17 milliseconds)
+[info] - MIN-B: a Scala Seq reduce in the Anchors shape outside the pinned file still fails (4 milliseconds)
+[info] - MIN-B: SparkPlan executeCollect, executeTake, executeToIterator are forbidden in all forms (8 milliseconds)
+[info] - MIN-B: a leading backticked infix call on a new line is caught with its receiver (12 milliseconds)
+[info] - MIN-B: imports and exports from a value are flagged; package imports are not (5 milliseconds)
+[info] - NIT-C: a misclassified Dataset `v.take` appended to the real Decoders.scala collides *** FAILED *** (16 milliseconds)
+[info]   Vector("unreviewed x: scholarchain/spark/io/Decoders.scala:213: [x] x.fold", "scholarchain/spark/io/Decoders.scala: 2 xs, 1 listed") was not empty (SparkDriverSafetySpec.scala:1707)
+[info] Run completed in 2 seconds, 855 milliseconds.
+[info] Total number of tests run: 28
+[info] Suites: completed 1, aborted 0
+[info] Tests: succeeded 24, failed 4, canceled 0, ignored 0, pending 0
+[info] *** 4 TESTS FAILED ***
+[error] Failed tests:
+[error] 	scholarchain.tests.adversarial.SparkDriverSafetySpec
+[error] (crossModuleTests / Test / testOnly) sbt.TestsFailedException: Tests unsuccessful
+[error] Total time: 47 s, completed Oct 15, 2026, 3:06:06 AM
+EXIT=1
+1792051567

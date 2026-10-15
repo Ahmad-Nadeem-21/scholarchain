@@ -1,0 +1,67 @@
+[info] welcome to sbt 1.10.11 (Eclipse Adoptium Java 17.0.20.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project
+[info] loading settings for project root from build.sbt...
+[info] set current project to scholarchain (in build file:/C:/Users/konum/Documents/scholarchain/)
+[info] scalafmt: Formatting 1 Scala sources (C:\Users\konum\Documents\scholarchain\modules\spark)...
+[success] Total time: 10 s, completed Oct 14, 2026, 3:47:09 AM
+[info] compiling 1 Scala source to C:\Users\konum\Documents\scholarchain\modules\spark\target\scala-3.3.6\classes ...
+[info] done compiling
+[info] PipelineSpec:
+03:47:32 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+03:48:24 WARN DAGScheduler: Broadcasting large task binary with size 1047.5 KiB
+03:48:25 WARN DAGScheduler: Broadcasting large task binary with size 1047.5 KiB
+03:48:55 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+03:49:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 227822 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 227356 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 229065 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:11 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 228156 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:11 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 232505 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:11 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 231873 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 232668 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 232845 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 235175 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 235779 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 236354 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 236955 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 237639 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 238384 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 238925 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242593 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+03:49:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242623 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - the run completes with no invariant failures (2 minutes, 12 seconds)
+[info] - researchers: clusters from ACCEPTED decisions; unresolved mentions stay separate (1 second, 127 milliseconds)
+[info] - researcher IDs are scheme v2 and equal the core reference anchors (ResearcherAnchor) (755 milliseconds)
+[info] - authorship: UNRESOLVED mentions are attributed to their own unlinked identity only (967 milliseconds)
+[info] - internal disagreement: non-ACCEPTED pairs inside a cluster are flagged and audited (834 milliseconds)
+[info] - coauthor edges: canonical order, weights, years, and representative works (907 milliseconds)
+[info] - dropped pairs are counted by reason, never silently (441 milliseconds)
+[info] - researcher metrics: P, C, T, A, M, W and the works responsible for M (423 milliseconds)
+[info] - component, community, and path IDs are the core formulas (ComponentId, CommunityId) (1 second, 206 milliseconds)
+[info] - components and window summaries (501 milliseconds)
+[info] - communities stay inside components and cross-community edges are consistent (975 milliseconds)
+[info] - benchmark paths: found, depth exceeded, not in window, not connected, unknown (1 second, 409 milliseconds)
+[info] - temporal comparison: limitations, and deltas only where both windows have the researcher (1 second, 238 milliseconds)
+[info] - semantic summaries are built from computed values and carry hashes and chunk IDs (348 milliseconds)
+[info] - semantic summaries delimit untrusted source text as labelled JSON strings (275 milliseconds)
+[info] - every exported table carries provenance with run ID, snapshot, schema and policy *** FAILED *** (26 seconds, 847 milliseconds)
+[info]   0 was not greater than 0 communities/cross_edges (PipelineSpec.scala:482)
+[info] - rejects are recorded by reason (490 milliseconds)
+[info] - run manifest, run metrics, and load manifests are written and consistent (15 milliseconds)
+[info] - every load manifest carries the run status and the completion-marker requirement (5 milliseconds)
+[info] - run metrics: bounded stage list and the run-scoped checkpoint directory, deleted (9 milliseconds)
+[info] - a rerun of the same configuration is detected as already complete; nothing is rewritten (359 milliseconds)
+[info] - input hashing tasks carry no Hadoop configuration; the broadcast copy keeps it (57 milliseconds)
+[info] - operational settings change neither the config digest nor the summary IDs *** FAILED *** (10 milliseconds)
+[info]   "sha256:[06ecfaef2eeffa85f59f8905c0c50e390971a92b0d05eed4dadf49b0d8cc01c0]" did not equal "sha256:[7f7922d15dfa80301ca094aaa970ddb3ff3ca83a2d5aaa3737b6e1aecd5785b2]" (PipelineSpec.scala:590)
+[info]   Analysis:
+[info]   "sha256:[06ecfaef2eeffa85f59f8905c0c50e390971a92b0d05eed4dadf49b0d8cc01c0]" -> "sha256:[7f7922d15dfa80301ca094aaa970ddb3ff3ca83a2d5aaa3737b6e1aecd5785b2]"
+[info] Run completed in 2 minutes, 54 seconds.
+[info] Total number of tests run: 23
+[info] Suites: completed 1, aborted 0
+[info] Tests: succeeded 21, failed 2, canceled 0, ignored 0, pending 0
+[info] *** 2 TESTS FAILED ***
+[error] Failed tests:
+[error] 	scholarchain.spark.PipelineSpec
+[error] (sparkAnalytics / Test / testOnly) sbt.TestsFailedException: Tests unsuccessful
+[error] Total time: 192 s (0:03:12.0), completed Oct 14, 2026, 3:50:22 AM

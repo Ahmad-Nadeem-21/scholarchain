@@ -1,0 +1,616 @@
+diff -ruN -x target -x artifacts -x modules modules/spark/README.md /c/Users/konum/Documents/scholarchain/modules/spark/README.md
+--- modules/spark/README.md	2026-10-14 19:42:33.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/modules/spark/README.md	2026-10-15 01:16:51.289600200 -0500
+@@ -191,10 +191,30 @@
+ keep their upstream provenance; every other table carries this run's.
+ 
+ Semantic summaries are fixed templates over computed rows and source records, with `textHash`
+-(core ContentHash) and `summaryId` (core ChunkId). Their source version is
+-`ssv:v1:<digest of the logical config and the input content digests>#<window>`, not the run ID,
+-so a rerun that changes no text (new attempt, code version, location, or partitioning) keeps
+-every summary ID and needs no re-embedding.
++(core ContentHash of `text`) and `summaryId`, the S3 Vectors key (human decision D-02, Phase 6
++repair-09):
++
++    summaryId = core ChunkId.of(entityId, summaryFormatVersion, documentType, None, textHash)
++
++- `summaryFormatVersion` is the constant `Summaries.FormatVersion` (now
++  `spark-summary-format-v1`), the version of the summary generator, placed in ChunkId's
++  source-version field. It is bumped only when text generation or format changes in a way that
++  must force re-embedding of unchanged text. It is exported as `summaryFormatVersion` in
++  `run/run-metrics.json` and in `load-manifests/s3vectors.json` (with `keyFormula`).
++- What is deduplicated: a summary whose entity ID, document type, and text are unchanged keeps
++  its `summaryId` across reruns, new snapshots, changed input files, and config changes, so its
++  embedding is reused. Any change to the text (a value, name, ID, ranking, or window) gives a
++  new `summaryId`. Note that core CommunityId includes the metric version and community IDs
++  appear in researcher-profile and community text, so a `metricVersion` change re-keys those
++  documents through their text (the `metricVersion` column itself is never a key field).
++- Metadata, not key: `sourceVersion`
++  (`ssv:v1:<digest of the logical config and the input content digests>#<window or all-years>`),
++  `metricVersion`, and `evidenceIds`. They are columns of `semantic/summaries` and listed in the
++  s3vectors manifest's `metadataColumns`; a loader overwrites them on every load.
++- The window is not a key field. Every per-window document (researcher-profile, community,
++  collaboration-path) names its window in its text, and windows are distinct, so keys stay
++  unique per row; paper and topic documents have no window. The invariant
++  `summary_id_duplicate` (rows beyond the first per `summaryId`) checks this on every run.
+ 
+ Untrusted source text in summaries (review m9): researcher display names and coauthor and member
+ names (source author names), work titles, venue names, and topic names are source data, never
+diff -ruN -x target -x artifacts -x modules modules/spark/src/main/scala/scholarchain/spark/pipeline/InputDigests.scala /c/Users/konum/Documents/scholarchain/modules/spark/src/main/scala/scholarchain/spark/pipeline/InputDigests.scala
+--- modules/spark/src/main/scala/scholarchain/spark/pipeline/InputDigests.scala	2026-10-14 03:38:08.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/modules/spark/src/main/scala/scholarchain/spark/pipeline/InputDigests.scala	2026-10-15 01:07:54.809428700 -0500
+@@ -112,7 +112,14 @@
+   /** Source version of the semantic summaries (review m5): `ssv:v1:` + Digest.fields over the
+     * logical config digest and each input's (snapshot label, content digest), sorted. It is not the
+     * run ID: it does not change with the code version, the attempt, input locations, or operational
+-    * settings, so unchanged text keeps its summary (chunk) ID and is not re-embedded.
++    * settings. It changes with any logical config change (including the metric version) and with
++    * any change to any input file's content or name, or to the snapshot label.
++    *
++    * It is metadata only (human decision D-02, Phase 6 repair-09): written per row as the
++    * `sourceVersion` column (`<this>#<window>`) and in run metrics, and overwritten by the loader
++    * on every load. It is NOT part of `summaryId` (Summaries.summaryId: entity ID, document type,
++    * text hash, Summaries.FormatVersion), so a change here alone keeps every summary ID and needs
++    * no re-embedding; only a changed summary text (or a FormatVersion bump) gives a new ID.
+     */
+   def summarySourceVersion(configDigest: String, inputs: Vector[RunInput]): String =
+     val parts = inputs.map(i => s"${i.snapshot}\t${i.sha256}").sorted
+diff -ruN -x target -x artifacts -x modules modules/spark/src/main/scala/scholarchain/spark/pipeline/RunReport.scala /c/Users/konum/Documents/scholarchain/modules/spark/src/main/scala/scholarchain/spark/pipeline/RunReport.scala
+--- modules/spark/src/main/scala/scholarchain/spark/pipeline/RunReport.scala	2026-10-14 03:26:35.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/modules/spark/src/main/scala/scholarchain/spark/pipeline/RunReport.scala	2026-10-15 01:05:16.394558400 -0500
+@@ -92,6 +92,7 @@
+       "runStatus" -> runStatus,
+       "operationalSettings" -> ctx.cfg.operationalJson,
+       "summarySourceVersion" -> ctx.summarySourceVersion,
++      "summaryFormatVersion" -> Summaries.FormatVersion,
+       "checkpoint" -> ujson.Obj(
+         "dir" -> ctx.checkpointRoot,
+         "stageBoundaries" -> "reliable",
+@@ -172,6 +173,9 @@
+         tables,
+         ujson.Obj(
+           "keyColumn" -> "summaryId",
++          "keyFormula" ->
++            "core ChunkId.of(entityId, summaryFormatVersion, documentType, None, textHash)",
++          "summaryFormatVersion" -> Summaries.FormatVersion,
+           "textColumn" -> "text",
+           "textHashColumn" -> "textHash",
+           "metadataColumns" -> ujson.Arr(
+@@ -183,7 +187,9 @@
+             "metricVersion"
+           ),
+           "embeddingModel" -> ujson.Null,
+-          "note" -> "Embeddings are not computed here; the embedding model is chosen by rag."
++          "note" -> ("Embeddings are not computed here; the embedding model is chosen by rag. " +
++            "The key identifies the summary text only (D-02); metadataColumns are metadata, " +
++            "overwritten on every load.")
+         ),
+         runStatus,
+         completionMarker
+diff -ruN -x target -x artifacts -x modules modules/spark/src/main/scala/scholarchain/spark/pipeline/Summaries.scala /c/Users/konum/Documents/scholarchain/modules/spark/src/main/scala/scholarchain/spark/pipeline/Summaries.scala
+--- modules/spark/src/main/scala/scholarchain/spark/pipeline/Summaries.scala	2026-10-14 03:28:45.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/modules/spark/src/main/scala/scholarchain/spark/pipeline/Summaries.scala	2026-10-15 01:16:51.288601500 -0500
+@@ -4,6 +4,7 @@
+ import org.apache.spark.sql.expressions.Window
+ import org.apache.spark.sql.functions.*
+ 
++import scholarchain.core.ids.ChunkId
+ import scholarchain.spark.common.Udfs
+ 
+ /** Semantic-context documents for later embedding (`spark-semantic-summary-v1`).
+@@ -12,10 +13,29 @@
+   * communities, paths) and source records (titles, venue names, topic names). No value is
+   * estimated, inferred, or generated by a model; a value that does not exist is stated as such
+   * ("not defined"), never filled in. Each document lists the IDs it was built from (`evidenceIds`),
+-  * carries `textHash` = core ContentHash of its text, and gets the core ChunkId of (entity ID,
+-  * source version, document type, text hash). The source version is
+-  * `<InputDigests.summarySourceVersion>#<window>`: the logical config and input content digests,
+-  * not the run ID, so a rerun that changes no text keeps every summary ID.
++  * carries `textHash` = core ContentHash of its text, and is keyed by `summaryId` (human decision
++  * D-02, Phase 6 repair-09):
++  *
++  * {{{
++  * summaryId = core ChunkId.of(entityId, FormatVersion, documentType, None, textHash)
++  * }}}
++  *
++  * FormatVersion fills ChunkId's source-version slot: the version of the generator that produced
++  * the text (see FormatVersion). The key holds nothing derived from the config digest, the input
++  * digests, the snapshot, the run ID, the metric version, or the evidence IDs. So a summary whose
++  * (entity, document type, text) is unchanged keeps its ID across snapshots, input changes, and
++  * config changes, and the embedding of that text is reused (deduplicated); any change to the text
++  * itself (a changed value, name, window, or ranking) changes the ID. `sourceVersion`
++  * (`<InputDigests.summarySourceVersion>#<window>`), `metricVersion`, and `evidenceIds` are
++  * metadata columns only; a loader overwrites them on every load (D-01 rule 2). Note: core
++  * CommunityId includes the metric version, and community IDs appear in researcher-profile and
++  * community text, so in a real run a metricVersion change changes those texts and therefore their
++  * keys; the metricVersion column itself never enters the key.
++  *
++  * The window is not a key field: every per-window document (researcher-profile, community,
++  * collaboration-path) states its window in its text, and configured windows are distinct (core
++  * GraphSettings), so two windows never give one key; paper and topic documents have no window. The
++  * invariant `summary_id_duplicate` (rows beyond the first per summaryId) checks this on every run.
+   *
+   * Source-derived text (names, titles, venues, topics) is untrusted data: it appears only as a
+   * delimited `source_<field>="..."` JSON string (see `src`), never as template prose.
+@@ -25,6 +45,59 @@
+   * topic).
+   */
+ object Summaries:
++
++  /** The summary format version, the one place it is defined. It is the source-version field of
++    * every summaryId (see the object doc) and is exported as `summaryFormatVersion` in
++    * `run/run-metrics.json` and in `load-manifests/s3vectors.json`.
++    *
++    * Bump it (`spark-summary-format-v2`, ...) only when summary text generation or format changes
++    * in a way that must force every summary to be re-embedded even where its text is unchanged (for
++    * example a different meaning for the same template words). A change that alters the text
++    * already changes `textHash`, and with it the key, without a bump.
++    */
++  val FormatVersion: String = "spark-summary-format-v1"
++
++  /** The summaryId of one document (D-02): core ChunkId over (entity ID, format version, document
++    * type, no ordinal, text hash). Same formula as the `summaryId` column written by `keyed`.
++    */
++  def summaryId(
++      entityId: String,
++      documentType: String,
++      textHash: String,
++      formatVersion: String = FormatVersion
++  ): Either[String, String] =
++    ChunkId.of(entityId, formatVersion, documentType, None, textHash)
++
++  /** Adds the key and metadata columns to documents (`documentType`, `entityId`, `gk`, `text`,
++    * ...): `sourceVersion` (`<summarySourceVersion>#<window or all-years>`, metadata), `textHash`,
++    * `summaryId` (see `summaryId`; it does not read `sourceVersion` or `metricVersion`), and
++    * `metricVersion` (metadata).
++    */
++  def keyed(
++      docs: DataFrame,
++      summarySourceVersion: String,
++      metricVersion: String,
++      formatVersion: String = FormatVersion
++  ): DataFrame =
++    docs
++      .withColumn(
++        "sourceVersion",
++        concat_ws("#", lit(summarySourceVersion), coalesce(col("gk"), lit("all-years")))
++      )
++      .withColumn("textHash", Udfs.contentHash(col("text")))
++      .withColumn(
++        "summaryId",
++        Udfs.chunkId(col("entityId"), lit(formatVersion), col("documentType"), col("textHash"))
++      )
++      .withColumn("metricVersion", lit(metricVersion))
++
++  /** Rows beyond the first for each non-NULL summaryId (0 when every key is unique). Two counts, no
++    * driver collection: the number of keyed rows minus the number of distinct keys.
++    */
++  def duplicateKeys(docs: DataFrame): Long =
++    val ids = docs.select("summaryId").where(col("summaryId").isNotNull)
++    ids.count() - ids.distinct().count()
++
+   private def ranked(df: DataFrame, part: Seq[String], order: Seq[Column], k: Int): DataFrame =
+     df.withColumn("rk", row_number().over(Window.partitionBy(part.map(col)*).orderBy(order*)))
+       .where(col("rk") <= k)
+@@ -493,17 +566,12 @@
+         )).as("evidenceIds")
+       )
+ 
+-    val all = profiles.unionByName(communityDocs).unionByName(pathDocs)
+-      .unionByName(paperDocs).unionByName(topicDocs)
+-      .withColumn(
+-        "sourceVersion",
+-        concat_ws("#", lit(ctx.summarySourceVersion), coalesce(col("gk"), lit("all-years")))
+-      )
+-      .withColumn("textHash", Udfs.contentHash(col("text")))
+-      .withColumn(
+-        "summaryId",
+-        Udfs.chunkId(col("entityId"), col("sourceVersion"), col("documentType"), col("textHash"))
+-      )
++    val all = keyed(
++      profiles.unionByName(communityDocs).unionByName(pathDocs)
++        .unionByName(paperDocs).unionByName(topicDocs),
++      ctx.summarySourceVersion,
++      ctx.cfg.job.metricVersion
++    )
+     val out = all.select(
+       col("summaryId"),
+       col("documentType"),
+@@ -513,7 +581,7 @@
+       col("textHash"),
+       col("evidenceIds"),
+       col("sourceVersion"),
+-      lit(ctx.cfg.job.metricVersion).as("metricVersion"),
++      col("metricVersion"),
+       struct(
+         lit("scholarchain").as("sourceDataset"),
+         col("entityId").as("sourceRecordId"),
+@@ -527,6 +595,7 @@
+       ).as("provenance")
+     ).transform(ctx.cut)
+     ctx.invariant("summary_id_underivable", out.where(col("summaryId").isNull).count())
++    ctx.invariant("summary_id_duplicate", duplicateKeys(out))
+     out.groupBy("documentType").count().collect().foreach(r =>
+       ctx.count(s"summaries.${r.getString(0)}", r.getLong(1))
+     )
+diff -ruN -x target -x artifacts -x modules modules/spark/src/test/scala/scholarchain/spark/PipelineSpec.scala /c/Users/konum/Documents/scholarchain/modules/spark/src/test/scala/scholarchain/spark/PipelineSpec.scala
+--- modules/spark/src/test/scala/scholarchain/spark/PipelineSpec.scala	2026-10-14 03:50:44.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/modules/spark/src/test/scala/scholarchain/spark/PipelineSpec.scala	2026-10-15 01:16:30.878728000 -0500
+@@ -25,7 +25,12 @@
+ import scholarchain.core.model.{RunManifest, YearWindow}
+ import scholarchain.core.validation.Validators.given
+ import scholarchain.spark.config.EffectiveConfig
+-import scholarchain.spark.pipeline.{InputDigests, SerializableHadoopConf, StageMetricsListener}
++import scholarchain.spark.pipeline.{
++  InputDigests,
++  SerializableHadoopConf,
++  StageMetricsListener,
++  Summaries
++}
+ import scholarchain.spark.testkit.{Fixture, LocalSpark}
+ import scholarchain.spark.testkit.Fixture.*
+ 
+@@ -91,7 +96,9 @@
+       "component_seed_not_smallest_member",
+       "component_id_underivable",
+       "community_id_underivable",
+-      "path_id_underivable"
++      "path_id_underivable",
++      "summary_id_underivable",
++      "summary_id_duplicate"
+     ).foreach(k => assert(outcome.invariants.get(k).contains(0L), k))
+   }
+ 
+@@ -505,12 +512,17 @@
+     assert(metrics("stageMetrics")("stages").num > 0)
+     assert(metrics("summarySourceVersion").str ==
+       InputDigests.summarySourceVersion(cfg.digest, manifest.inputs))
++    assert(metrics("summaryFormatVersion").str == Summaries.FormatVersion)
+     assert(metrics("operationalSettings")("job.outputRoot").str == written.settings.outputRoot)
+     val neptune = ujson.read(text("load-manifests/neptune.json"))
+     val researchers = neptune("tables").arr.find(_("name").str == "nodes/researchers").get
+     assert(researchers("rowCount").num == 14.0 && researchers("label").str == "Researcher")
+     val vectors = ujson.read(text("load-manifests/s3vectors.json"))
+     assert(vectors("tables").arr.map(_("name").str).toVector == Vector("semantic/summaries"))
++    assert(vectors("keyColumn").str == "summaryId")
++    assert(vectors("summaryFormatVersion").str == Summaries.FormatVersion)
++    assert(vectors("metadataColumns").arr.map(_.str).toSet ==
++      Set("documentType", "entityId", "windowKey", "evidenceIds", "sourceVersion", "metricVersion"))
+     assert(ujson.read(text("load-manifests/dynamodb.json"))("items").arr.size == 1)
+     assert(ujson.read(text("load-manifests/s3.json"))("tables").arr.size > 20)
+     assert(text(SparkAnalytics.CompletionMarker).trim == outcome.runId)
+@@ -616,3 +628,65 @@
+         .map(_.getString(0)).toSet
+     assert(summaryIds(outcome.outputDir) == summaryIds(second.outputDir))
+   }
++
++  test("a new snapshot with a changed unrelated input and a config change keeps summary IDs") {
++    // D-02 (repair-09), end to end: a second copy of the Fixture where (1) the snapshot label
++    // changes, (2) one input file nothing in the summaries reads is added (a second copy of the
++    // institutions part file; the identical record is collapsed), and (3) a logical config value
++    // that no summary text shows changes (maxCoreIterations 20 -> 30; k-core converges well
++    // before). Every summary text is unchanged, so every summaryId must be too; the metadata
++    // column sourceVersion changes. The old key (ChunkId over `<summarySourceVersion>#<window>`)
++    // changed every ID here.
++    //
++    // metricVersion is not used here: it is metadata for the key, but core CommunityId includes
++    // it and community IDs appear in researcher-profile and community text, so a metricVersion
++    // change changes those texts (and so, correctly, their keys). SummaryKeySpec tests that the
++    // metricVersion column alone never enters the key.
++    val _ = outcome
++    val root2 = LocalSpark.tempDir("pipeline-snapshot2")
++    val w2 = Fixture.write(root2.resolve("in"), root2.resolve("out"))
++    val instPart = Path.of(w2.settings.inputs.institutions.head)
++      .resolve("dataset=openalex").resolve(s"snapshot=$Snapshot")
++    Files.copy(instPart.resolve("part-r-00000"), instPart.resolve("part-r-00001"))
++    val cfg2 = EffectiveConfig.of(
++      w2.settings.copy(snapshot = "fixture-snap-2", maxCoreIterations = 30),
++      w2.config
++    ).toOption.get
++    assert(cfg2.digest != cfg.digest)
++    val second = SparkAnalytics.run(spark, cfg2)
++    assert(second.status == "COMPLETE", second.invariants.filter(_._2 > 0))
++    assert(second.invariants.get("summary_id_duplicate").contains(0L))
++    def docs(dir: String) =
++      spark.read.parquet(s"$dir/semantic/summaries")
++        .select(
++          "documentType",
++          "entityId",
++          "windowKey",
++          "summaryId",
++          "text",
++          "textHash",
++          "sourceVersion",
++          "metricVersion"
++        )
++        .collect().map(r =>
++          (r.getString(0), r.getString(1), r.getString(2)) ->
++            (r.getString(3), r.getString(4), r.getString(5), r.getString(6), r.getString(7))
++        ).toMap
++    val (a, b) = (docs(outcome.outputDir), docs(second.outputDir))
++    assert(a.size == b.size && a.keySet == b.keySet && a.nonEmpty)
++    a.foreach { case (k, (id, text, hash, sv, mv)) =>
++      val (id2, text2, _, sv2, mv2) = b(k)
++      assert(text2 == text, k)
++      assert(id2 == id, k)
++      assert(id == Summaries.summaryId(k._2, k._1, hash).toOption.get, k)
++      assert(mv == "metrics-test-v1" && mv2 == mv, k)
++      assert(sv2 != sv, k)
++    }
++    val m2 = ujson.read(new String(
++      Files.readAllBytes(Path.of(second.outputDir).resolve("run/run-metrics.json")),
++      UTF_8
++    ))
++    assert(m2("summarySourceVersion").str != ujson.read(text("run/run-metrics.json"))(
++      "summarySourceVersion"
++    ).str)
++  }
+diff -ruN -x target -x artifacts -x modules modules/spark/src/test/scala/scholarchain/spark/pipeline/IdentityUnknownMatchPathSpec.scala /c/Users/konum/Documents/scholarchain/modules/spark/src/test/scala/scholarchain/spark/pipeline/IdentityUnknownMatchPathSpec.scala
+--- modules/spark/src/test/scala/scholarchain/spark/pipeline/IdentityUnknownMatchPathSpec.scala	1969-12-31 18:00:00.000000000 -0600
++++ /c/Users/konum/Documents/scholarchain/modules/spark/src/test/scala/scholarchain/spark/pipeline/IdentityUnknownMatchPathSpec.scala	2026-10-15 01:07:56.610606200 -0500
+@@ -0,0 +1,92 @@
++package scholarchain.spark.pipeline
++
++import org.apache.spark.sql.{Column, DataFrame}
++import org.apache.spark.sql.functions.{col, lit}
++
++import org.scalatest.funsuite.AnyFunSuite
++
++import scholarchain.spark.config.EffectiveConfig
++import scholarchain.spark.io.{Decoders, Inputs}
++import scholarchain.spark.testkit.{Fixture, LocalSpark}
++import scholarchain.spark.testkit.Fixture.*
++
++/** Review-report-04 NIT-1: `Identity.run` called directly with a hand-built decisions frame, so the
++  * decoder's matchPath check is bypassed and Identity's own re-check is what is exercised.
++  *
++  * Input, by hand: the Fixture's decoded works and decisions, plus two non-ACCEPTED MENTION_MENTION
++  * rows on pairs no Fixture decision covers, each inside one researcher cluster:
++  *   - REJECTED, matchPath `BOGUS_PATH`, Alice (m(W1, 1), m(W6, 1));
++  *   - UNRESOLVED, matchPath NULL, Bob (m(W1o, 2), m(W2, 2)).
++  *
++  * Expected: both become internal disagreements (Fixture has 2, so 4 in total), the per-path
++  * counters stay exactly the Fixture's two known (outcome, path) groups because the
++  * `isin(KnownPaths)` filter drops both rows before the driver collection, and the invariant
++  * `identity_er_decision_unknown_match_path` is 2 (its non-zero branch).
++  */
++class IdentityUnknownMatchPathSpec extends AnyFunSuite:
++  private lazy val spark = LocalSpark.session
++  private lazy val root = LocalSpark.tempDir("identity-unknown-path")
++  private lazy val written = Fixture.write(root.resolve("in"), root.resolve("out"))
++  private lazy val cfg = EffectiveConfig.of(written.settings, written.config).toOption.get
++  private lazy val checkpoints = root.resolve("checkpoints").toString
++
++  private lazy val ctx: RunContext =
++    spark.sparkContext.setCheckpointDir(checkpoints)
++    RunContext(
++      spark,
++      cfg,
++      "test-run-identity-unknown-path",
++      root.resolve("out").toString,
++      checkpoints,
++      "ssv:test"
++    )
++
++  private val Prefix = "identity.internal_disagreements."
++
++  private lazy val result: Identity.Result =
++    val works = Inputs.load(ctx, Decoders.Works, cfg.job.inputs.works)
++    val decoded = Inputs.load(ctx, Decoders.ErDecisions, cfg.job.inputs.erDecisions)
++    // One decoded MENTION_MENTION row as a template, so every other column has a valid value.
++    val template = decoded.where(col("candidateType") === "MENTION_MENTION").orderBy("pairId")
++      .limit(1)
++    def row(pairId: String, x: String, y: String, outcome: String, path: Column): DataFrame =
++      template
++        .withColumn("pairId", lit(pairId))
++        .withColumn("leftId", lit(x))
++        .withColumn("rightId", lit(y))
++        .withColumn("outcome", lit(outcome))
++        .withColumn("matchPath", path)
++    val decisions = decoded
++      .unionByName(row("nit1-bogus", m(W1, 1), m(W6, 1), "REJECTED", lit("BOGUS_PATH")))
++      .unionByName(
++        row("nit1-null", m(W1o, 2), m(W2, 2), "UNRESOLVED", lit(null).cast("string"))
++      )
++    Identity.run(ctx, works, decisions)
++
++  test("hand-built rows bypass the decoder and reach the internal disagreements") {
++    val ids = result.internalDisagreements.select("pairId", "matchPath").collect()
++      .map(r => r.getString(0) -> Option(r.getString(1))).toMap
++    assert(ids.get("nit1-bogus").contains(Some("BOGUS_PATH")))
++    assert(ids.get("nit1-null").contains(None))
++    assert(ids.size == 4)
++    assert(ctx.counters("identity.internal_disagreements") == 4L)
++  }
++
++  test("the isin(KnownPaths) filter drops unknown paths from the per-path collection") {
++    val _ = result
++    val perPath = ctx.counters.filter(_._1.startsWith(Prefix)).toMap
++    assert(perPath == Map(
++      s"${Prefix}REJECTED.PROBABILISTIC" -> 1L,
++      s"${Prefix}UNRESOLVED.PROBABILISTIC" -> 1L
++    ))
++    // 4 disagreements in total, 2 in known groups: the 2 unknown-path rows were dropped.
++    assert(ctx.counters("identity.internal_disagreements") - perPath.values.sum == 2L)
++    val names = ctx.counters.keySet ++ ctx.invariants.keySet
++    assert(!names.exists(n => n.contains("BOGUS") || n.endsWith(".null")), names)
++  }
++
++  test("identity_er_decision_unknown_match_path counts the unknown and NULL paths") {
++    val _ = result
++    assert(ctx.invariants("identity_er_decision_unknown_match_path") == 2L)
++    assert(ctx.invariantFailures >= 2L)
++  }
+diff -ruN -x target -x artifacts -x modules modules/spark/src/test/scala/scholarchain/spark/pipeline/SummaryKeySpec.scala /c/Users/konum/Documents/scholarchain/modules/spark/src/test/scala/scholarchain/spark/pipeline/SummaryKeySpec.scala
+--- modules/spark/src/test/scala/scholarchain/spark/pipeline/SummaryKeySpec.scala	1969-12-31 18:00:00.000000000 -0600
++++ /c/Users/konum/Documents/scholarchain/modules/spark/src/test/scala/scholarchain/spark/pipeline/SummaryKeySpec.scala	2026-10-15 01:16:51.289600200 -0500
+@@ -0,0 +1,169 @@
++package scholarchain.spark.pipeline
++
++import org.apache.spark.sql.{DataFrame, Row}
++import org.apache.spark.sql.types.{StringType, StructField, StructType}
++
++import org.scalatest.funsuite.AnyFunSuite
++
++import scholarchain.core.ids.{ChunkId, ContentHash}
++import scholarchain.core.model.{RunInput, SourceType}
++import scholarchain.spark.testkit.Frames
++
++/** The summaryId key (human decision D-02, Phase 6 repair-09), on hand-built documents.
++  *
++  * Expected key, by hand: core ChunkId.of(entityId, "spark-summary-format-v1", documentType, None,
++  * ContentHash.of(text)). Nothing derived from the config digest, the inputs, the snapshot, or the
++  * metric version is in it; `sourceVersion` and `metricVersion` are metadata columns.
++  *
++  * Each test also states the old (pre-D-02) formula, ChunkId.of(entityId, `<ssv>#<window>`,
++  * documentType, None, textHash), and shows that it gives the opposite answer, so the test fails on
++  * the old formula.
++  */
++class SummaryKeySpec extends AnyFunSuite:
++  private val Schema = StructType(Seq(
++    StructField("documentType", StringType, false),
++    StructField("entityId", StringType, false),
++    StructField("gk", StringType, true),
++    StructField("text", StringType, false)
++  ))
++
++  private def docs(rows: (String, String, String, String)*): DataFrame =
++    Frames.of(Schema, rows.map((t, e, g, x) => Row(t, e, g, x)))
++
++  private val Alice = "res:alice"
++  private val Bob = "res:bob"
++  private val Early = "2020-2021"
++  private val Late = "2022-2023"
++  private val aliceEarly = "Researcher profile. Window: 2020-2021. Publications (P): 2."
++  private val aliceLate = "Researcher profile. Window: 2022-2023. Publications (P): 1."
++  private val paper = "Work dblp:conf/t/W1: source_title=\"Graphs\"."
++  private val base = docs(
++    ("researcher-profile", Alice, Early, aliceEarly),
++    ("researcher-profile", Alice, Late, aliceLate),
++    ("researcher-profile", Bob, Early, "Researcher profile. Window: 2020-2021. P: 3."),
++    ("paper", "dblp:conf/t/W1", null, paper)
++  )
++
++  private val ConfigA = "sha256:" + "a" * 64
++  private val ConfigB = "sha256:" + "b" * 64
++  private def inputs(snapshot: String, institutions: String): Vector[RunInput] = Vector(
++    RunInput(SourceType.Scholarchain, s"$snapshot#works", "/in/works", "sha256:" + "1" * 64),
++    RunInput(SourceType.Scholarchain, s"$snapshot#institutions", "/in/inst", institutions)
++  )
++  // Two snapshots; the only changed input is the institutions file (not used by any summary).
++  private val ssvA =
++    InputDigests.summarySourceVersion(ConfigA, inputs("2024-06-01", "sha256:" + "2" * 64))
++  private val ssvB =
++    InputDigests.summarySourceVersion(ConfigA, inputs("2024-07-01", "sha256:" + "3" * 64))
++  // A config-only change (for example the metric version, which is in the logical digest).
++  private val ssvC =
++    InputDigests.summarySourceVersion(ConfigB, inputs("2024-06-01", "sha256:" + "2" * 64))
++
++  /** (documentType, entityId, gk) -> (summaryId, sourceVersion, metricVersion, textHash). */
++  private def keys(df: DataFrame): Map[(String, String, String), (String, String, String, String)] =
++    df.select(
++      "documentType",
++      "entityId",
++      "gk",
++      "summaryId",
++      "sourceVersion",
++      "metricVersion",
++      "textHash"
++    )
++      .collect()
++      .map(r =>
++        (r.getString(0), r.getString(1), r.getString(2)) ->
++          (r.getString(3), r.getString(4), r.getString(5), r.getString(6))
++      ).toMap
++
++  private def oldKey(entity: String, ssv: String, gk: String, docType: String, text: String) =
++    ChunkId.of(
++      entity,
++      s"$ssv#${Option(gk).getOrElse("all-years")}",
++      docType,
++      None,
++      ContentHash.of(text)
++    )
++
++  test("the format version is the documented constant and the key is the D-02 formula") {
++    assert(Summaries.FormatVersion == "spark-summary-format-v1")
++    val k = keys(Summaries.keyed(base, ssvA, "metrics-v1"))
++    assert(k.size == 4)
++    k.foreach { case ((t, e, _), (id, _, _, hash)) =>
++      val expected =
++        ChunkId.of(e, "spark-summary-format-v1", t, None, hash).toOption.get
++      assert(id == expected, (t, e))
++      assert(Summaries.summaryId(e, t, hash) == Right(expected))
++    }
++    assert(k(("researcher-profile", Alice, Early))._4 == ContentHash.of(aliceEarly))
++  }
++
++  test("same text in a new snapshot with one unrelated input file changed keeps the summaryId") {
++    assert(ssvA != ssvB)
++    val a = keys(Summaries.keyed(base, ssvA, "metrics-v1"))
++    val b = keys(Summaries.keyed(base, ssvB, "metrics-v1"))
++    assert(a.keySet == b.keySet)
++    a.foreach { case (k, (id, sv, _, _)) =>
++      assert(b(k)._1 == id, k)
++      // The metadata column follows the new snapshot.
++      assert(sv == s"$ssvA#${Option(k._3).getOrElse("all-years")}" && b(k)._2 != sv, k)
++    }
++    // The old formula re-keyed this unchanged text.
++    assert(oldKey(Alice, ssvA, Early, "researcher-profile", aliceEarly) !=
++      oldKey(Alice, ssvB, Early, "researcher-profile", aliceEarly))
++  }
++
++  test("changed text gives a different summaryId") {
++    val changed = docs(("researcher-profile", Alice, Early, aliceEarly + " Coreness: 2."))
++    val before =
++      keys(Summaries.keyed(base, ssvA, "metrics-v1"))(("researcher-profile", Alice, Early))
++    val after =
++      keys(Summaries.keyed(changed, ssvA, "metrics-v1"))(("researcher-profile", Alice, Early))
++    assert(after._1 != before._1 && after._4 != before._4)
++    assert(after._2 == before._2) // same metadata, so the key change comes from the text alone
++  }
++
++  test("a metadata-only change (metricVersion, config-derived sourceVersion) keeps the key") {
++    // Same text, other metadata. (In a full run a metricVersion change also changes community
++    // IDs inside profile and community text; that is a text change, covered by the test above.)
++    val a = keys(Summaries.keyed(base, ssvA, "metrics-v1"))
++    val c = keys(Summaries.keyed(base, ssvC, "metrics-v2"))
++    assert(ssvA != ssvC)
++    a.foreach { case (k, (id, sv, mv, hash)) =>
++      val (id2, sv2, mv2, hash2) = c(k)
++      assert(id2 == id && hash2 == hash, k)
++      assert(mv == "metrics-v1" && mv2 == "metrics-v2", k)
++      assert(sv2 == s"$ssvC#${Option(k._3).getOrElse("all-years")}" && sv2 != sv, k)
++    }
++    assert(oldKey(Bob, ssvA, Early, "researcher-profile", "x") !=
++      oldKey(Bob, ssvC, Early, "researcher-profile", "x"))
++  }
++
++  test("a summaryFormatVersion bump changes every key") {
++    val v1 = keys(Summaries.keyed(base, ssvA, "metrics-v1"))
++    val v2 = keys(Summaries.keyed(base, ssvA, "metrics-v1", "spark-summary-format-v2"))
++    v1.foreach { case (k, (id, _, _, hash)) =>
++      assert(v2(k)._1 != id && v2(k)._4 == hash, k)
++      assert(v2(k)._1 == Summaries.summaryId(
++        k._2,
++        k._1,
++        hash,
++        "spark-summary-format-v2"
++      ).toOption.get)
++    }
++  }
++
++  test("keys stay unique per window; a duplicate key is counted by the invariant helper") {
++    val k = keys(Summaries.keyed(base, ssvA, "metrics-v1"))
++    // Alice's two windows: the window is in the text, so the keys differ.
++    assert(k(("researcher-profile", Alice, Early))._1 != k(("researcher-profile", Alice, Late))._1)
++    assert(Summaries.duplicateKeys(Summaries.keyed(base, ssvA, "metrics-v1")) == 0L)
++    // Hand-built: one entity, type, and text in two windows would share one key. The run fails
++    // this as invariant `summary_id_duplicate` instead of writing two rows under one key.
++    val clash = docs(
++      ("researcher-profile", Alice, Early, "same text"),
++      ("researcher-profile", Alice, Late, "same text"),
++      ("researcher-profile", Bob, Early, "same text")
++    )
++    assert(Summaries.duplicateKeys(Summaries.keyed(clash, ssvA, "metrics-v1")) == 1L)
++  }

@@ -5,6 +5,7 @@ import scala.io.Source
 import org.scalatest.funsuite.AnyFunSuite
 import upickle.default.ReadWriter
 
+import scholarchain.core.ids.{CommunityId, ComponentId}
 import scholarchain.core.json.WireCodec
 import scholarchain.core.model.*
 import scholarchain.core.validation.{ErrorCode, Validator}
@@ -14,7 +15,8 @@ import scholarchain.core.validation.Validators.given
   * representative record at schema version N of its kind. Encoding the fixture must produce it,
   * decoding it must give the fixture back, and it must validate. Changing a file means changing the
   * wire format, which requires a schema-version bump (RecordKind) and a new example directory.
-  * Superseded examples stay in their old directory as history and must be rejected.
+  * Superseded examples stay in their old directory as history and must be rejected, unless
+  * SchemaVersions.stillReadable keeps their version readable (e.g. `researcher-metrics-v1`).
   */
 class WireContractSpec extends AnyFunSuite:
   import Fixtures.*
@@ -39,7 +41,8 @@ class WireContractSpec extends AnyFunSuite:
     Example("source-author-profile", openAlexProfile),
     Example("source-author-profile-s2", s2Profile),
     Example("coauthor-edge", edge),
-    Example("researcher-metrics", metrics),
+    Example("researcher-metrics", metrics, "v2"),
+    Example("researcher-metrics", metricsV1), // superseded, still readable (SchemaVersions)
     Example("venue", venue),
     Example("institution", institution),
     Example("topic", topic),
@@ -120,6 +123,39 @@ class WireContractSpec extends AnyFunSuite:
     assert(WireCodec.decode[AuthorMention](ujson.write(m)).isLeft)
   }
 
+  // Phase 6 repair-02 (review-02 m2, human decision: enforce): researcher-metrics-v2.
+  test("researcher-metrics-v2 is current; v1 is the only other readable metrics version") {
+    assert(RecordKind.ResearcherMetrics.current == "researcher-metrics-v2")
+    assert(SchemaVersions.ResearcherMetricsV1 == "researcher-metrics-v1")
+    assert(RecordKind.ResearcherMetrics.supported ==
+      Set("researcher-metrics-v1", "researcher-metrics-v2"))
+    for k <- RecordKind.values if k != RecordKind.ResearcherMetrics do
+      assert(k.supported == Set(k.current), k.toString)
+  }
+
+  test(
+    "frozen researcher-metrics-v2 carries real core IDs computed by ComponentId and CommunityId"
+  ) {
+    val text = resource("v2", "researcher-metrics").getOrElse(fail("wire/v2 metrics missing"))
+    val js = ujson.read(text)
+    val members = Vector(r1, r2, r3)
+    assert(js("componentId").str == ComponentId.ofMembers(window, "graph-v1", members).orFail)
+    assert(js("communityId").str == CommunityId.of(window, "graph-v1", "metrics-v1", r1).orFail)
+    assert(ComponentId.isValid(js("componentId").str))
+    assert(CommunityId.isValid(js("communityId").str))
+    assert(js("provenance")("schemaVersion").str == "researcher-metrics-v2")
+  }
+
+  test("frozen researcher-metrics-v1 stays readable, but its free-form IDs are rejected as v2") {
+    val text = resource("v1", "researcher-metrics").getOrElse(fail("wire/v1 metrics missing"))
+    assert(WireCodec.decode[ResearcherMetrics](text) == Right(metricsV1))
+    val js = ujson.read(text)
+    js("provenance")("schemaVersion") = ujson.Str("researcher-metrics-v2")
+    val r = WireCodec.decode[ResearcherMetrics](ujson.write(js))
+    val bad = r.left.toOption.toVector.flatten.filter(_.code == ErrorCode.MalformedId).map(_.path)
+    assert(bad.toSet == Set("$.componentId", "$.communityId"), r.toString)
+  }
+
   test("a non-finite match-candidate feature cannot pass decoding") {
     val js = WireCodec.toJson(matchCandidate)
     js("features")("name_exact") = ujson.Str("NaN")
@@ -168,7 +204,7 @@ class WireContractSpec extends AnyFunSuite:
       assert(r.left.exists(_.exists(_.code == ErrorCode.MissingProvenance)), s"${e.name}: $r")
 
   examples.filterNot(_.name == "run-manifest").foreach { e =>
-    test(s"decode rejects a missing or null provenance: ${e.name}") {
+    test(s"decode rejects a missing or null provenance: ${e.dir}/${e.name}") {
       withoutProvenance(e)
     }
   }
@@ -182,7 +218,7 @@ class WireContractSpec extends AnyFunSuite:
     assert(r.left.exists(_.exists(_.code == ErrorCode.UnsupportedSchemaVersion)), s"${e.name}: $r")
 
   examples.filterNot(_.name == "run-manifest").foreach { e =>
-    test(s"decode rejects an unsupported schema version: ${e.name}") {
+    test(s"decode rejects an unsupported schema version: ${e.dir}/${e.name}") {
       unsupportedVersion(e)
     }
   }

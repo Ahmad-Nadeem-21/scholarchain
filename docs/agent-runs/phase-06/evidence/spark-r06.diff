@@ -1,0 +1,337 @@
+diff -ruN -x target -x artifacts -x modules modules/spark/README.md /c/Users/konum/Documents/scholarchain/modules/spark/README.md
+--- modules/spark/README.md	2026-10-14 03:50:55.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/modules/spark/README.md	2026-10-14 19:42:33.094959800 -0500
+@@ -49,6 +49,17 @@
+ conflicting duplicates (different content under one key), and integrity violations go to the
+ `rejects` table with stage and reason; identical duplicates collapse and are counted.
+ 
++`er-decision-v2` `matchPath` must be exactly one of entity resolution's `MatchPath` wire values
++`EXACT_ID`, `DETERMINISTIC_BIBLIOGRAPHIC`, `PROBABILISTIC`, `LLM_ADJUDICATED` (read as data from
++`modules/entity-resolution/src/main/scala/scholarchain/er/model/ErDecision.scala:23-36`; kept once
++in `io/Decoders.scala` as `ErMatchPaths`). The field is required for every outcome, so a null,
++absent, blank, differently cased, or unknown value is a `decode_failed` reject (stage `input`,
++kind `er-decisions`); the reject `detail` holds the error, the offending value, and the raw line,
++and `source` names the input file. Offending values never become counter names: run-metrics
++counters use fixed keys only, and `identity.internal_disagreements.<outcome>.<path>` takes at
++most 3 x 4 = 12 names. The invariant `identity_er_decision_unknown_match_path` re-checks the set
++after decoding (always 0 unless the decoder is bypassed).
++
+ ## Identity
+ 
+ - Researcher clusters = connected components of ACCEPTED MENTION_MENTION decisions over all
+@@ -75,7 +86,8 @@
+ - Internal disagreement (human decision "flag and audit"): every decided non-ACCEPTED
+   MENTION_MENTION pair (REJECTED on any path, UNRESOLVED, CONFLICT) whose two mentions share a
+   cluster is written to `identity/internal_disagreements`, counted per outcome and match path
+-  (`identity.internal_disagreements.<outcome>.<path>`), and the researcher's `identityStatus` is
++  (`identity.internal_disagreements.<outcome>.<path>`, `<path>` one of the four ER match paths
++  only), and the researcher's `identityStatus` is
+   LINKED_WITH_INTERNAL_DISAGREEMENT. The cluster is kept, never split. A CONFLICT pair, or a pair
+   REJECTED on EXACT_ID / DETERMINISTIC_BIBLIOGRAPHIC, inside one cluster is in addition an
+   invariant failure, as before (entity resolution's post-pass should prevent it).
+diff -ruN -x target -x artifacts -x modules modules/spark/src/main/scala/scholarchain/spark/io/Decoders.scala /c/Users/konum/Documents/scholarchain/modules/spark/src/main/scala/scholarchain/spark/io/Decoders.scala
+--- modules/spark/src/main/scala/scholarchain/spark/io/Decoders.scala	2026-10-12 17:30:17.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/modules/spark/src/main/scala/scholarchain/spark/io/Decoders.scala	2026-10-14 19:58:01.309752400 -0500
+@@ -34,6 +34,36 @@
+   val OversizeTeamVersion = "hadoop-oversize-team-v1"
+   val ErDecisionVersion = "er-decision-v2"
+ 
++  /** The `er-decision-v2` envelope field `matchPath`: entity resolution's `MatchPath` wire values,
++    * read as DATA from `modules/entity-resolution/src/main/scala/scholarchain/er/model/
++    * ErDecision.scala:23-36` (`EXACT_ID` :25, `DETERMINISTIC_BIBLIOGRAPHIC` :28, `PROBABILISTIC`
++    * :31, `LLM_ADJUDICATED` :36). That module is not linked (CLAUDE.md boundary rule 2), and core
++    * has no such type yet (a shared core enum is a domain-engineer follow-up). The field is
++    * required for every outcome (`matchPath: MatchPath`, not an Option, ErDecision.scala:100) and
++    * the ER codec matches wire values exactly (core WireEnum), so a null, absent, blank,
++    * differently cased, padded, or other value is rejected as `decode_failed`. This is the only
++    * copy of the set in this module; it also bounds the per-path counters
++    * (`identity.internal_disagreements.<outcome>.<path>`).
++    */
++  val ErMatchPaths: Vector[String] =
++    Vector("EXACT_ID", "DETERMINISTIC_BIBLIOGRAPHIC", "PROBABILISTIC", "LLM_ADJUDICATED")
++
++  /** The identifier and deterministic-rule paths (subset of ErMatchPaths): a REJECTED decision on
++    * one of them must never end up inside one cluster.
++    */
++  val ErRulePaths: Vector[String] = Vector("EXACT_ID", "DETERMINISTIC_BIBLIOGRAPHIC")
++
++  private val MaxEchoedValue = 200
++
++  private def matchPath(o: ujson.Obj): Either[String, String] =
++    o.value.get("matchPath") match
++      case Some(ujson.Str(v)) if ErMatchPaths.contains(v) => Right(v)
++      case Some(ujson.Str(v)) =>
++        val shown = if v.length > MaxEchoedValue then v.take(MaxEchoedValue) + "..." else v
++        Left(s"unknown matchPath '$shown' (allowed: ${ErMatchPaths.mkString(", ")})")
++      case Some(ujson.Null) | None => Left("missing matchPath (required for every outcome)")
++      case Some(_) => Left("matchPath must be a string")
++
+   def schemaOf(kind: String): StructType = kind match
+     case Works => Schemas.WorkRecord
+     case Teams => Schemas.PublicationMentionTeam
+@@ -150,7 +180,9 @@
+ 
+   /** `er-decision-v2`: the nested core MatchDecision is decoded and validated by the core codec
+     * (provenance required). The pair must be canonically ordered, its members must be IDs of the
+-    * declared candidate type, and the entity kind must agree with the candidate type.
++    * declared candidate type, the entity kind must agree with the candidate type, and `matchPath`
++    * must be one of ErMatchPaths (an unknown value is a decode failure; the raw line, which holds
++    * the value, goes to the rejects table, never into a counter name).
+     */
+   private def erDecision(line: String): Either[String, (String, String)] =
+     for
+@@ -163,7 +195,7 @@
+       left <- str(pair, "leftId")
+       right <- str(pair, "rightId")
+       kind <- str(o, "entityKind")
+-      path <- str(o, "matchPath")
++      path <- matchPath(o)
+       check <- memberCheck(ctype)
+       _ <- Either.cond(check(left) && check(right), (), s"malformed $ctype member IDs")
+       _ <- Either.cond(CanonicalOrder.isCanonical(left, right), (), "pair is not canonical")
+diff -ruN -x target -x artifacts -x modules modules/spark/src/main/scala/scholarchain/spark/pipeline/Identity.scala /c/Users/konum/Documents/scholarchain/modules/spark/src/main/scala/scholarchain/spark/pipeline/Identity.scala
+--- modules/spark/src/main/scala/scholarchain/spark/pipeline/Identity.scala	2026-10-14 03:46:25.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/modules/spark/src/main/scala/scholarchain/spark/pipeline/Identity.scala	2026-10-14 19:58:03.861483800 -0500
+@@ -6,6 +6,7 @@
+ 
+ import scholarchain.core.model.{MatchOutcome, RecordKind}
+ import scholarchain.spark.graph.Components
++import scholarchain.spark.io.Decoders
+ 
+ /** Canonical researcher and work identities from entity-resolution decisions (read as data).
+   *
+@@ -56,9 +57,17 @@
+   private val Unresolved = MatchOutcome.Unresolved.wire
+   private val Conflict = MatchOutcome.Conflict.wire
+   private val Rejected = MatchOutcome.Rejected.wire
+-  private val RulePaths = Seq("EXACT_ID", "DETERMINISTIC_BIBLIOGRAPHIC")
++  private val RulePaths = Decoders.ErRulePaths
++  private val KnownPaths = Decoders.ErMatchPaths
+ 
+   def run(ctx: RunContext, works: DataFrame, decisions: DataFrame): Result =
++    // The decoder already rejects any matchPath outside the ER set (decode_failed); this re-check
++    // keeps the per-path counters and their driver collection bounded even if it ever did not.
++    ctx.invariant(
++      "identity_er_decision_unknown_match_path",
++      decisions.where(col("matchPath").isNull || !col("matchPath").isin(KnownPaths*)).count()
++    )
++
+     val mentions0 = works.select(
+       col("workId"),
+       col("provenance.sourceDataset").as("workSource"),
+@@ -223,13 +232,18 @@
+         ).as("provenance")
+       ).transform(ctx.cut)
+     ctx.count("identity.internal_disagreements", internalDisagreements.count())
+-    // One row per (outcome, match path) present: at most 3 outcomes x the ER match paths.
+-    internalDisagreements.groupBy("outcome", "matchPath").count().collect().foreach(r =>
+-      ctx.count(
+-        s"identity.internal_disagreements.${r.getString(0)}.${r.getString(1)}",
+-        r.getLong(2)
++    // One row per (outcome, match path) present: at most 3 non-ACCEPTED outcomes (core
++    // MatchOutcome, validated by the core codec) x 4 ER match paths (Decoders.ErMatchPaths, the
++    // only values the decoder lets through; filtered again here) = 12 rows. Counter names are
++    // therefore built from fixed, known keys only.
++    internalDisagreements
++      .where(col("matchPath").isin(KnownPaths*))
++      .groupBy("outcome", "matchPath").count().collect().foreach(r =>
++        ctx.count(
++          s"identity.internal_disagreements.${r.getString(0)}.${r.getString(1)}",
++          r.getLong(2)
++        )
+       )
+-    )
+     val disagreeing = internalDisagreements.select("researcherId").distinct()
+       .withColumn("hasInternalDisagreement", lit(true))
+ 
+diff -ruN -x target -x artifacts -x modules modules/spark/src/test/scala/scholarchain/spark/ContractSpec.scala /c/Users/konum/Documents/scholarchain/modules/spark/src/test/scala/scholarchain/spark/ContractSpec.scala
+--- modules/spark/src/test/scala/scholarchain/spark/ContractSpec.scala	2026-10-14 03:50:50.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/modules/spark/src/test/scala/scholarchain/spark/ContractSpec.scala	2026-10-14 19:50:59.234460800 -0500
+@@ -86,6 +86,47 @@
+     ).isLeft)
+   }
+ 
++  test("er-decision matchPath: the four ER values flow through; anything else is decode_failed") {
++    // Hand-transcribed from entity resolution's MatchPath (ErDecision.scala:23-36), not linked.
++    assert(Decoders.ErMatchPaths ==
++      Vector("EXACT_ID", "DETERMINISTIC_BIBLIOGRAPHIC", "PROBABILISTIC", "LLM_ADJUDICATED"))
++    assert(Decoders.ErRulePaths.forall(Decoders.ErMatchPaths.contains))
++    def line(path: String) = Fixture.decision(
++      "MENTION_MENTION",
++      Fixture.m(Fixture.W1, 1),
++      Fixture.m(Fixture.W2, 1),
++      MatchOutcome.Unresolved,
++      path
++    )
++    Decoders.ErMatchPaths.foreach { p =>
++      val out = Decoders.decode(Decoders.ErDecisions, line(p))
++      assert(out.map(o => ujson.read(o._2)("matchPath").str) == Right(p), p)
++    }
++    val bad = Seq("BOGUS_PATH", "exact_id", "EXACT_ID ", "Probabilistic", "a.b.c", "x" * 500)
++    bad.foreach { p =>
++      val err = Decoders.decode(Decoders.ErDecisions, line(p)).left.toOption
++      assert(err.exists(_.contains("unknown matchPath")), p)
++      assert(err.exists(_.contains(s"'${p.take(200)}")), p)
++    }
++    // Required for every outcome: null, absent, blank, and non-string values are rejected too.
++    // Edits the parsed line in place (`.obj` is the live field map of the parsed value).
++    def edited(f: scala.collection.mutable.Map[String, ujson.Value] => Unit) =
++      val v = ujson.read(line("EXACT_ID"))
++      f(v.obj)
++      Decoders.decode(Decoders.ErDecisions, ujson.write(v))
++    val asNull = edited(_.update("matchPath", ujson.Null))
++    assert(asNull.left.toOption.exists(_.contains("missing matchPath")), asNull)
++    val absent = edited { fields =>
++      fields.remove("matchPath")
++      ()
++    }
++    assert(absent.left.toOption.exists(_.contains("missing matchPath")), absent)
++    val blank = edited(_.update("matchPath", ujson.Str("")))
++    assert(blank.left.toOption.exists(_.contains("unknown matchPath ''")), blank)
++    val number = edited(_.update("matchPath", ujson.Num(3)))
++    assert(number.left.toOption.exists(_.contains("must be a string")), number)
++  }
++
+   test("core validation rejects an edge whose ID does not match the core formula") {
+     val (a, b) = CanonicalOrder.pair(
+       "orcid:0000-0002-1825-0097",
+diff -ruN -x target -x artifacts -x modules modules/spark/src/test/scala/scholarchain/spark/MatchPathRejectSpec.scala /c/Users/konum/Documents/scholarchain/modules/spark/src/test/scala/scholarchain/spark/MatchPathRejectSpec.scala
+--- modules/spark/src/test/scala/scholarchain/spark/MatchPathRejectSpec.scala	1969-12-31 18:00:00.000000000 -0600
++++ /c/Users/konum/Documents/scholarchain/modules/spark/src/test/scala/scholarchain/spark/MatchPathRejectSpec.scala	2026-10-14 19:44:41.299973700 -0500
+@@ -0,0 +1,136 @@
++package scholarchain.spark
++
++import java.nio.charset.StandardCharsets.UTF_8
++import java.nio.file.{Files, Path, StandardOpenOption}
++
++import org.apache.spark.sql.functions.col
++
++import org.scalatest.funsuite.AnyFunSuite
++
++import scholarchain.core.model.MatchOutcome
++import scholarchain.spark.config.EffectiveConfig
++import scholarchain.spark.io.Decoders
++import scholarchain.spark.testkit.{Fixture, LocalSpark}
++import scholarchain.spark.testkit.Fixture.*
++
++/** Unknown ER `matchPath` values (Phase 6 repair-06), end to end in local Spark mode.
++  *
++  * The Fixture is extended in its own directory: one ACCEPTED decision joins the Alice and Bob
++  * clusters into one 8-mention cluster (28 pairs, 8 already decided by the Fixture, 1 by the join),
++  * one valid UNRESOLVED decision on LLM_ADJUDICATED lies inside it, and each of the remaining 18
++  * in-cluster pairs gets a non-ACCEPTED decision with its own distinct unknown `matchPath`. Without
++  * the decoder check those 18 values would reach `identity.internal_disagreements.<outcome>.<path>`
++  * (21 collected groups, more than the documented bound of 3 outcomes x 4 paths = 12).
++  */
++class MatchPathRejectSpec extends AnyFunSuite:
++  private lazy val spark = LocalSpark.session
++  private lazy val root: Path = LocalSpark.tempDir("matchpath")
++  private lazy val written = Fixture.write(root.resolve("in"), root.resolve("out"))
++
++  private val alice = Vector(m(W1, 1), m(W1o, 1), m(W2, 1), m(W6, 1))
++  private val bob = Vector(m(W1, 2), m(W1o, 2), m(W2, 2), m(W3, 1))
++  private def key(x: String, y: String) = if x < y then (x, y) else (y, x)
++  private val join = (m(W2, 1), m(W2, 2))
++  private val valid = (m(W1, 1), m(W6, 1))
++  // Pairs the Fixture already decides inside the two clusters.
++  private val decided = Set(
++    (m(W1, 1), m(W1o, 1)),
++    (m(W1, 1), m(W2, 1)),
++    (m(W2, 1), m(W6, 1)),
++    (m(W1o, 1), m(W6, 1)),
++    (m(W1, 2), m(W1o, 2)),
++    (m(W1, 2), m(W2, 2)),
++    (m(W2, 2), m(W3, 1)),
++    (m(W1, 2), m(W3, 1)),
++    join,
++    valid
++  ).map(key.tupled)
++  private val all = alice ++ bob
++  private val free: Vector[(String, String)] =
++    (for i <- all.indices; j <- (i + 1) until all.size yield key(all(i), all(j)))
++      .filterNot(decided).toVector
++  private val outcomes =
++    Vector(MatchOutcome.Rejected, MatchOutcome.Unresolved, MatchOutcome.Conflict)
++  // Distinct unknown values, some shaped like counter-name segments.
++  private val bogus: Vector[String] = free.indices.toVector.map(i =>
++    if i % 3 == 0 then s"BOGUS_PATH_$i"
++    else if i % 3 == 1 then s"evil.counter.$i" else s"exact_id_$i"
++  )
++
++  private lazy val outcome: RunOutcome =
++    val extra = Vector(
++      decision("MENTION_MENTION", join._1, join._2, MatchOutcome.Accepted, "PROBABILISTIC"),
++      decision("MENTION_MENTION", valid._1, valid._2, MatchOutcome.Unresolved, "LLM_ADJUDICATED")
++    ) ++ free.zip(bogus).zipWithIndex.map { case (((x, y), p), i) =>
++      decision("MENTION_MENTION", x, y, outcomes(i % 3), p)
++    }
++    Files.write(
++      Path.of(written.settings.inputs.erDecisions.head),
++      extra.map(_ + "\n").mkString.getBytes(UTF_8),
++      StandardOpenOption.APPEND
++    )
++    val cfg = EffectiveConfig.of(written.settings, written.config).toOption.get
++    SparkAnalytics.run(spark, cfg)
++
++  private val disagreementPrefix = "identity.internal_disagreements."
++  private val knownPerPath: Set[String] = (for
++    o <- outcomes
++    p <- Decoders.ErMatchPaths
++  yield s"$disagreementPrefix${o.wire}.$p").toSet
++
++  test("fixture shape: 18 distinct unknown values on 18 free in-cluster pairs") {
++    assert(free.size == 18 && bogus.distinct.size == 18)
++    assert(bogus.forall(b => !Decoders.ErMatchPaths.contains(b)))
++    assert(knownPerPath.size == 12)
++  }
++
++  test("unknown matchPath lines are decode_failed rejects carrying the raw value and provenance") {
++    val rejects = spark.read.parquet(s"${outcome.outputDir}/rejects")
++      .where(col("stage") === "input" && col("reason") === "decode_failed" &&
++        col("recordKind") === Decoders.ErDecisions)
++      .collect()
++    // 18 unknown values + the Fixture's er-decision-v1 line.
++    assert(rejects.length == 19)
++    assert(outcome.counters("rejected.input.er-decisions.decode_failed") == 19L)
++    val details = rejects.map(_.getAs[String]("detail"))
++    bogus.foreach(b =>
++      assert(details.exists(d => d.contains(s"unknown matchPath '$b'") && d.contains(b)), b)
++    )
++    rejects.foreach { r =>
++      assert(r.getAs[String]("source") != null)
++      assert(r.getAs[String]("runId") == outcome.runId)
++      val p = r.getAs[org.apache.spark.sql.Row]("provenance")
++      assert(p != null && p.getAs[String]("runId") == outcome.runId)
++      assert(p.getAs[String]("sourceRecordId") != null)
++    }
++  }
++
++  test("valid matchPath values flow through; unknown ones never reach identity outputs") {
++    val rows = spark.read.parquet(s"${outcome.outputDir}/identity/internal_disagreements")
++      .select("outcome", "matchPath").collect().map(r => (r.getString(0), r.getString(1))).toSet
++    assert(rows == Set(
++      ("REJECTED", "PROBABILISTIC"),
++      ("UNRESOLVED", "PROBABILISTIC"),
++      ("UNRESOLVED", "LLM_ADJUDICATED")
++    ))
++    assert(outcome.counters(s"${disagreementPrefix}UNRESOLVED.LLM_ADJUDICATED") == 1L)
++    assert(outcome.invariants("identity_er_decision_unknown_match_path") == 0L)
++  }
++
++  test("the per-path driver collection stays within 3 x 4 = 12 rows; counter names are fixed") {
++    val perPath = outcome.counters.keySet.filter(_.startsWith(disagreementPrefix))
++    // Each collected (outcome, matchPath) row becomes exactly one such counter.
++    assert(perPath.size <= 12)
++    assert(perPath.subsetOf(knownPerPath), perPath -- knownPerPath)
++    val metrics = ujson.read(
++      new String(
++        Files.readAllBytes(Path.of(outcome.outputDir).resolve("run/run-metrics.json")),
++        UTF_8
++      )
++    )
++    val names = metrics("counters").obj.keySet.toSet ++ metrics("invariants").obj.keySet.toSet
++    val fromFile = names.filter(_.startsWith(disagreementPrefix))
++    assert(fromFile.size <= 12 && fromFile.subsetOf(knownPerPath), fromFile -- knownPerPath)
++    bogus.foreach(b => assert(!names.exists(_.contains(b)), b))
++    assert(!names.exists(n => n.contains("BOGUS") || n.contains("evil")))
++  }

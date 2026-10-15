@@ -1,0 +1,15 @@
+--- /c/Users/konum/AppData/Local/Temp/claude/C--Users-konum-Documents-scholarchain/777f8c95-a1b0-4f27-8dae-a739a8bae900/scratchpad/core-nits-pre/SchemaVersions.scala	2026-10-14 22:25:05.424444300 -0500
++++ /c/Users/konum/Documents/scholarchain/modules/core/src/main/scala/scholarchain/core/model/SchemaVersions.scala	2026-10-14 22:34:53.145452800 -0500
+@@ -26,9 +26,9 @@
+   *   - Phase 6 repair-02 (human decision, review-02 m2): `researcher-metrics-v2`. Same JSON shape
+   *     as v1, narrower value domain: `componentId` must be a core ComponentId (`cmp:v1:<hex>`) and
+   *     `communityId`, when present, a core CommunityId (`cmty:v1:<hex>`); v1 only required them to
+-  *     be non-blank. Decision on v1 (domain-engineer, pending human confirmation): v1 stays
+-  *     readable and is validated exactly as before (non-blank IDs), because its shape is identical
+-  *     and rejecting it would gain nothing; see SchemaVersions.stillReadable. Producers write v2.
++  *     be non-blank. Human decision (Phase 6 repair-02, final): v1 stays readable (superseded) and
++  *     is validated exactly as before (non-blank IDs), because its shape is identical and rejecting
++  *     it would gain nothing; see SchemaVersions.stillReadable. Producers write v2.
+   */
+ enum RecordKind(val current: String):
+   case Work extends RecordKind("work-v2")

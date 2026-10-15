@@ -1,0 +1,1396 @@
+START=1791960054
+[info] welcome to sbt 1.10.11 (Eclipse Adoptium Java 17.0.20.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project
+[info] loading settings for project root from build.sbt...
+[info] set current project to scholarchain (in build file:/C:/Users/konum/Documents/scholarchain/)
+[info] ReducerValueOrderSpec:
+01:41:23 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+[info] - dblp-extract EntityReducer: work, derived-venue, reject, and flag keys are value-order free (6 seconds, 755 milliseconds)
+[info] - source-normalize EntityReducer: profile, institution, topic, and venue keys are order free (3 seconds, 521 milliseconds)
+[info] - team-pairs TeamPairReducer: teams, pairs, and oversize keys are value-order free (1 second, 811 milliseconds)
+[info] - identifier-keys IdentifierKeysReducer: groups, oversize samples, collisions are order free (1 second, 298 milliseconds)
+[info] - blocking BlockingReducer: blocks and oversize samples are value-order free (2 seconds, 401 milliseconds)
+[info] - match-candidates MatchCandidateReducer: duplicate and conflicting candidates are order free (3 seconds, 730 milliseconds)
+[info] - the harness delivers one reused Text per key, like Hadoop, so retained values are visible (9 milliseconds)
+[info] - the permutation check detects a reducer that keeps the first value it is given (69 milliseconds)
+[info] - curated fixture lines decode through core (the downstream inputs are valid works) (10 milliseconds)
+[info] SourceMissingFieldsSpec:
+[info] - OpenAlex works: absent, null, and blank id are MISSING_KEY (3 milliseconds)
+[info] - OpenAlex works: no title and no display_name is MISSING_REQUIRED_FIELD; null equals absent (3 milliseconds)
+[info] - OpenAlex works: absent or null year is None; a string year is MALFORMED_FIELD (3 milliseconds)
+[info] - OpenAlex works: no authorships is zero mentions; a nameless authorship rejects the work (5 milliseconds)
+[info] - a year outside four digits is rejected, never clamped or defaulted (23 milliseconds)
+[info] - Crossref: absent, null, and blank DOI are MISSING_KEY; a malformed DOI is MALFORMED_KEY (2 milliseconds)
+[info] - Crossref: empty, blank, null, and wrongly typed titles never become a default title (2 milliseconds)
+[info] - Crossref: issued absent or empty is no year; a non-numeric year part is MALFORMED_FIELD (3 milliseconds)
+[info] - Crossref: an author with no given, family, or name rejects the work (15 milliseconds)
+[info] - ORCID: missing identifier or path is MISSING_KEY; a bad check digit is MALFORMED_KEY (5 milliseconds)
+[info] - ORCID: no name is MISSING_REQUIRED_FIELD; a given name alone is the display name (17 milliseconds)
+[info] - S2 papers: absent, null, empty corpusid are MISSING_KEY; fractional or negative are malformed (3 milliseconds)
+[info] - S2 papers: a numeric corpusid above 2^53 is kept exactly or rejected, never rounded (2 milliseconds)
+[info] - S2 papers: two different large corpusids never collapse to one work ID (3 milliseconds)
+[info] - S2 papers: missing title rejects; null year is None; nameless author rejects (13 milliseconds)
+[info] - S2 authors and OpenAlex authors: missing key and missing name are distinct reasons (6 milliseconds)
+[info] - non-object and broken JSON lines are MALFORMED_SYNTAX for every source (9 milliseconds)
+01:41:42 WARN MetricsConfig: Cannot locate configuration: tried hadoop-metrics2-jobtracker.properties,hadoop-metrics2.properties
+01:41:42 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:41:42 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:41:44 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:41:44 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - source-normalize MR: per-source missing fields give exact counters and visible rejects (3 seconds, 609 milliseconds)
+[info] TestRegistrationSpec:
+[info] - the checker flags a detached body, a lost literal test, a short loop, and ignore( (45 milliseconds)
+[info] - every suite under tests/** registers every test its source declares (632 milliseconds)
+[info]   + tests/adversarial/scholarchain/tests/adversarial/CoauthorContextBoundAdversarialSpec.scala declared=7 registered=7; tests/adversarial/scholarchain/tests/adversarial/CommonNameBlockingSpec.scala declared=5 registered=5; tests/adversarial/scholarchain/tests/adversarial/DblpEncodingAdversarialSpec.scala declared=12 registered=12; tests/adversarial/scholarchain/tests/adversarial/DblpEntitiesAdversarialSpec.scala declared=12 registered=12; tests/adversarial/scholarchain/tests/adversarial/DblpExtractMrAdversarialSpec.scala declared=7 registered=7; tests/adversarial/scholarchain/tests/adversarial/DblpLexerSplitSpec.scala declared=13 registered=15; tests/adversarial/scholarchain/tests/adversarial/DblpOrcidFormsSpec.scala declared=6 registered=6; tests/adversarial/scholarchain/tests/adversarial/DblpRealLayoutSpec.scala declared=8 registered=8; tests/adversarial/scholarchain/tests/adversarial/DblpXmlAdversarialSpec.scala declared=17 registered=17; tests/adversarial/scholarchain/tests/adversarial/DuplicateIdSpec.scala declared=7 registered=7; tests/adversarial/scholarchain/tests/adversarial/EntityPrologueRepair03Spec.scala declared=13 registered=13; tests/adversarial/scholarchain/tests/adversarial/FinalSigmaFoldSpec.scala declared=9 registered=9; tests/adversarial/scholarchain/tests/adversarial/GiantTeamSpec.scala declared=8 registered=8; tests/adversarial/scholarchain/tests/adversarial/HotVenueKeySpec.scala declared=3 registered=3; tests/adversarial/scholarchain/tests/adversarial/OversizeSampleDeterminismSpec.scala declared=5 registered=5; tests/adversarial/scholarchain/tests/adversarial/SourceMissingFieldsSpec.scala declared=18 registered=18; tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala declared=3 registered=3; tests/adversarial/scholarchain/tests/adversarial/SparkKnownGraphAdversarialSpec.scala declared=13 registered=13; tests/adversarial/scholarchain/tests/adversarial/TextNormV2AdversarialSpec.scala declared=11 registered=11; tests/adversarial/scholarchain/tests/adversarial/UnicodeNormalizationSpec.scala declared=10 registered=10; tests/adversarial/scholarchain/tests/adversarial/UnterminatedMarkupRepair03Spec.scala declared=10 registered=10; tests/contracts/scholarchain/tests/contracts/HadoopCoreWireContractSpec.scala declared=11 registered=11; tests/contracts/scholarchain/tests/contracts/HadoopOutputStrictDecodeSpec.scala declared=6 registered=6; tests/contracts/scholarchain/tests/contracts/SparkUpstreamWireContractSpec.scala declared=11 registered=11; tests/contracts/scholarchain/tests/contracts/TestRegistrationSpec.scala declared=2 registered=2; tests/integration/scholarchain/tests/integration/CounterReconciliationSpec.scala declared=4 registered=4; tests/integration/scholarchain/tests/integration/DeterminismSpec.scala declared=4 registered=4; tests/integration/scholarchain/tests/integration/InputRootLocatorSpec.scala declared=8 registered=8; tests/integration/scholarchain/tests/integration/NoBlocksRunSpec.scala declared=7 registered=7; tests/integration/scholarchain/tests/integration/ReducerValueOrderSpec.scala declared=9 registered=9; tests/integration/scholarchain/tests/integration/RunInputsAdversarialSpec.scala declared=11 registered=11; tests/integration/scholarchain/tests/integration/SparkInvariantRunSpec.scala declared=3 registered=3; tests/integration/scholarchain/tests/integration/SparkPipelineAdversarialSpec.scala declared=18 registered=18; TOTAL declared=291 registered=293 
+[info] SparkInvariantRunSpec:
+01:42:25 WARN DAGScheduler: Broadcasting large task binary with size 1047.4 KiB
+01:42:49 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+01:42:58 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 224745 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:42:58 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 209889 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:42:58 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 208262 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:42:58 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 207470 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - a CONFLICT pair inside an accepted cluster fails the run visibly with exit code 3 (1 minute, 34 seconds)
+[info] - with no benchmark query the path tables are empty, not missing (558 milliseconds)
+[info] - a rerun over output without the completion marker is refused and changes nothing (206 milliseconds)
+[info] DblpLexerSplitSpec:
+[info] - combined lexer fixture: whole-file scan returns exactly the five real records (8 milliseconds)
+[info] - combined lexer fixture: every two-way split point gives exactly the whole-file records (231 milliseconds)
+[info] - combined lexer fixture: every three-way split with cuts 1..6 bytes apart is exact (958 milliseconds)
+[info] - combined lexer fixture: one-byte splits everywhere read each record exactly once (25 milliseconds)
+[info] - a record start tag cut at every byte by a split belongs to the split holding its '<' (5 milliseconds)
+[info] - an unterminated comment at end of file: every split point agrees with the whole file (16 milliseconds)
+[info] - an unterminated CDATA at end of file: every split point agrees with the whole file (14 milliseconds)
+[info] - an unterminated PI at end of file: every split point agrees with the whole file (8 milliseconds)
+[info] - an unterminated comment inside a record makes that record incomplete at every split (11 milliseconds)
+[info] - '--' inside a comment and '--->' as its end do not end or extend the comment wrongly (1 millisecond)
+[info] - ']]>' outside CDATA and nested-looking CDATA openers do not hide or invent records (1 millisecond)
+[info] - a DOCTYPE internal subset with '>' and ']' in quotes and comments hides its records (1 millisecond)
+[info] - an attribute holding '>' and '/>' in single and double quotes stays in its start tag (1 millisecond)
+01:43:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:23 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:43:23 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:43:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:24 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:43:24 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:43:30 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:31 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - combined lexer fixture through dblp-extract: 7-byte splits equal the whole-file output (9 seconds, 592 milliseconds)
+01:43:32 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:32 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:43:32 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:43:32 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:32 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - records swallowed by an unterminated top-level comment are not dropped without a trace (1 second, 181 milliseconds)
+[info] CounterReconciliationSpec:
+01:43:33 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:33 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:43:33 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:43:34 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:34 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:34 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:34 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:43:34 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:43:35 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:35 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:36 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:36 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:43:36 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:43:36 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:36 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:37 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:37 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:43:37 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:43:37 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:37 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:38 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:38 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:43:38 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:43:38 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:38 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:39 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:39 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:43:39 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:43:39 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:39 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - dblp-extract: required counters reconcile with rejects/ and flags/ (6 seconds, 854 milliseconds)
+[info] - source-normalize: required counters reconcile with rejects/ and flags/ (8 milliseconds)
+[info] - identifier-keys, blocking, match-candidates, team-pairs: counters reconcile with outputs (3 milliseconds)
+01:43:40 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:40 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:43:40 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:43:40 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:40 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - two input files with the same base name in different directories: no reject disappears (1 second, 168 milliseconds)
+[info] FinalSigmaFoldSpec:
+[info] - ς, σ, and Σ give σ at the start, in the middle, at the end, and alone (17 milliseconds)
+[info] - a word-final sigma before punctuation, digits, marks, and ignorables still gives σ (2 milliseconds)
+[info] - Greek initials give the same key with and without spaces, in every case form (3 milliseconds)
+[info] - mathematical and compatibility sigmas fold through NFKD to σ (26 milliseconds)
+[info] - normalized output never contains ς, over every Greek and math code point in context (97 milliseconds)
+[info] - idempotent: normalize(normalize(x)) == normalize(x) for sigma-heavy names (2 milliseconds)
+[info] - mixed-script names: sigma folds next to Latin and Cyrillic, and never merges scripts (2 milliseconds)
+[info] - blocking keys of the upper-case and mixed-case Greek spellings are identical (1 millisecond)
+01:43:41 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:41 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:43:41 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:43:42 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:43:42 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - through dblp-extract: upper- and mixed-case Greek names and titles give σ keys (1 second, 178 milliseconds)
+[info] DblpRealLayoutSpec:
+[info] - the fixture has the observed layout: same-line start tags, Latin-1 bytes, X iDs (6 milliseconds)
+[info] - whole-file scan: exactly the N records, each complete, in order (5 milliseconds)
+[info] - every two-way split point gives exactly the whole-file records (23 seconds, 488 milliseconds)
+[info] - three-way splits around every same-line boundary (cuts within 16 bytes) are exact (5 seconds, 563 milliseconds)
+01:44:12 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:12 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:12 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:12 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:12 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:13 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:13 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:13 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:14 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:14 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:15 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:15 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:15 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:17 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:17 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - dblp-extract accepts every record: names, titles, entities, and ORCID iDs decoded exactly (6 seconds, 470 milliseconds)
+[info] - split sizes 331, 1013, and whole-file give byte-identical job output (12 milliseconds)
+[info] - the fixture really is split: split.maxsize 331 and 1013 give several input splits (33 milliseconds)
+[info] - works decode with core strict decoding as UTF-8 JSON (Latin-1 is never leaked) (10 milliseconds)
+[info] OversizeSampleDeterminismSpec:
+[info] - every permutation of a group with duplicates gives the same bounded sample for every cap (95 milliseconds)
+[info] - ties: identical values count in valuesSeen but occupy one sample slot (1 millisecond)
+[info] - the sample uses string order, so values differing only in a late character are stable (14 milliseconds)
+[info] - cap 0 keeps exactly one value, the smallest, in every order (1 millisecond)
+01:44:18 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:18 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:18 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:19 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:20 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:20 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:20 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:20 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:20 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:21 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:21 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:21 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:21 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:21 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:21 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:22 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:22 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:22 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:22 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:22 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:22 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:22 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:22 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:23 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:23 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - oversize-block reports are identical across input orders and 1, 2, 3, 5, 8 reducers (5 seconds, 569 milliseconds)
+[info] SparkUpstreamWireContractSpec:
+[info] - a Hadoop oversize report, written as TeamPairMapper writes it, decodes in Spark (13 milliseconds)
+[info] - an oversize report without run ID, or of an unknown version, is rejected (2 milliseconds)
+[info] - Hadoop team and pair lines decode; a pair with swapped members is rejected (5 milliseconds)
+[info] - a team line without provenance is rejected, not defaulted (3 milliseconds)
+[info] - an er-decision-v2 envelope from the ER module decodes with its VERSION_OF relation (5 milliseconds)
+[info] - ER decisions: non-canonical, kind-mismatched, or foreign relation refused (5 milliseconds)
+[info] - an ER decision whose nested MatchDecision lacks provenance is refused (2 milliseconds)
+[info] - job settings: unknown keys, zero caps, blank endpoints, duplicates are refused (13 milliseconds)
+[info] - core windows: duplicate, reversed, malformed; unsupported bridge method (17 milliseconds)
+[info] - the config digest changes with any job or core value (4 milliseconds)
+[info] - temporal limitations: adjacent, single-year, nested, overlapping, and gapped windows (1 millisecond)
+[info] DeterminismSpec:
+01:44:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:24 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:24 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:25 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:25 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:25 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:25 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:25 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:26 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:26 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:26 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:26 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:26 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:27 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:27 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:27 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:27 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:27 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:28 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:28 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:28 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:28 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:29 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:29 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:29 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:29 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:30 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:30 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - the adversarial pipeline exercises rejects, conflicts, oversize teams, and oversize blocks (6 seconds, 455 milliseconds)
+01:44:30 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:30 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:30 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:31 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:31 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:32 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:32 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:32 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:32 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:32 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:33 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:33 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:33 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:33 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:33 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:34 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:34 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:34 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:34 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:34 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:35 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:35 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:35 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:35 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:35 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:36 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:36 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:36 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:36 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:36 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a second run into a fresh root writes byte-identical files (6 seconds, 804 milliseconds)
+01:44:37 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:37 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:37 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:37 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:38 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:38 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:38 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:38 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:38 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:38 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:39 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:39 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:39 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:39 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:40 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:40 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:40 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:40 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:40 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:40 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:40 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:41 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:41 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:41 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:41 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:41 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:41 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:41 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:42 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:42 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:42 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:42 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:42 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:42 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:42 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:43 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:43 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:43 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:43 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:43 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:43 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:44 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a different reducer count gives the same logical output (6 seconds, 793 milliseconds)
+[info] - rerunning into the same root skips every job and changes no file or timestamp (102 milliseconds)
+[info] UnterminatedMarkupRepair03Spec:
+01:44:44 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:44 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:44 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:44 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:44 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:45 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:45 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:45 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:46 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:46 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - unterminated comment at EOF whose '<' is in the first split swallows the whole file (2 seconds, 281 milliseconds)
+01:44:46 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:46 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:46 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:47 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:47 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:48 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:48 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:48 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:48 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:48 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - unterminated CDATA whose '<' is in a middle split keeps the records before it (2 seconds, 299 milliseconds)
+01:44:49 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:49 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:49 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:49 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:49 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:50 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:50 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:50 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:50 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:50 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - unterminated PI immediately after the last record, in the last split, at EOF (2 seconds, 236 milliseconds)
+01:44:51 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:51 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:51 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:51 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:51 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - unterminated comment immediately after a record's end tag (no whitespace) (1 second, 119 milliseconds)
+01:44:52 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:52 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:52 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:52 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:52 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - an unterminated DOCTYPE in a small file is one reject of 'a declaration' (1 second, 157 milliseconds)
+01:44:53 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:53 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:53 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:54 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:54 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:55 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:55 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:55 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:56 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:57 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - several files in one job: each file's markup is rejected once, the clean file is whole (4 seconds, 549 milliseconds)
+01:44:58 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:58 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:58 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:58 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:58 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a gzip file (one unsplittable split) reports its unterminated markup once (1 second, 139 milliseconds)
+01:44:59 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:59 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:44:59 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:44:59 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:44:59 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - raw is the whole construct when it is exactly dblp.max-record-bytes long (1 second, 105 milliseconds)
+01:45:00 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:00 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:00 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:00 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:00 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - raw is cut at dblp.max-record-bytes when the construct is one byte longer (1 second, 130 milliseconds)
+01:45:01 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:01 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:01 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:01 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:01 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a two-byte character cut by the raw cap is shown as \xHH, never as U+FFFD (1 second, 125 milliseconds)
+[info] DblpXmlAdversarialSpec:
+[info] - a complete record inside an XML comment must not become an accepted work (3 milliseconds)
+[info] - record-like text inside CDATA in a title must not cut the enclosing record (4 milliseconds)
+[info] - inline markup nested inside a title is kept as text, whitespace collapsed (2 milliseconds)
+[info] - an unterminated child element rejects only its record; the next record is accepted (2 milliseconds)
+[info] - an end tag with whitespace before '>' (valid XML) closes the record, also as last record (2 milliseconds)
+[info] - a self-closing record is one complete record and is rejected for its missing title (3 milliseconds)
+[info] - every two-way split point of an awkward file yields exactly the whole-file records (21 milliseconds)
+[info] - every three-way split with cuts 1..9 bytes apart yields exactly the whole-file records (181 milliseconds)
+[info] - one-byte splits everywhere still read each record exactly once (2 milliseconds)
+[info] - declared entities from the file's internal subset decode; undeclared ones reject (3 milliseconds)
+[info] - an external SYSTEM entity is never declared, so its use rejects the record (1 millisecond)
+[info] - an entity value that encodes '&' as a character reference must not create nested expansion (2 milliseconds)
+[info] - an exponential entity bomb is bounded: the record is rejected, not expanded (3 milliseconds)
+[info] - a record of exactly max-record-bytes is complete; one byte more is cut at the bound (2 milliseconds)
+[info] - a very large record (2 MiB title) is cut at the bound and the following record survives (124 milliseconds)
+[info] - DBLP missing and malformed fields map to the documented reason codes, never defaults (6 milliseconds)
+[info] - a DBLP record with no year and no authors is accepted with None and zero mentions (3 milliseconds)
+[info] NoBlocksRunSpec:
+01:45:03 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:03 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:03 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:03 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:03 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:04 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:04 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:04 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:04 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:04 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:05 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:05 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:05 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:05 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:05 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - blocking succeeds with only singleton and oversize keys and writes no blocks/ (3 seconds, 341 milliseconds)
+[info] - match-candidates is recorded as a zero-result stage with exactly the documented counters (4 milliseconds)
+[info] - team-pairs still runs after the zero-result stage and writes every team (2 milliseconds)
+[info] - a rerun skips every stage, including the zero-result one, and changes no file (51 milliseconds)
+01:45:06 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:06 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:06 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:06 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:06 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:07 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:07 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:07 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:07 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:07 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:08 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:08 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:08 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:08 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:08 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - the zero-result marker is byte-identical in another output root (3 seconds, 287 milliseconds)
+01:45:09 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:09 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:09 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:10 WARN LocalJobRunner: job_local152707078_0059
+java.lang.Exception: java.io.IOException: not a gzip file
+	at org.apache.hadoop.mapred.LocalJobRunner$Job.runTasks(LocalJobRunner.java:492) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.LocalJobRunner$Job.run(LocalJobRunner.java:552) [hadoop-client-api-3.4.1.jar:?]
+Caused by: java.io.IOException: not a gzip file
+	at org.apache.hadoop.io.compress.zlib.BuiltInGzipDecompressor.processBasicHeader(BuiltInGzipDecompressor.java:511) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.io.compress.zlib.BuiltInGzipDecompressor.executeHeaderState(BuiltInGzipDecompressor.java:270) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.io.compress.zlib.BuiltInGzipDecompressor.decompress(BuiltInGzipDecompressor.java:199) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.io.compress.DecompressorStream.decompress(DecompressorStream.java:111) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.io.compress.DecompressorStream.read(DecompressorStream.java:105) ~[hadoop-client-api-3.4.1.jar:?]
+	at java.base/java.io.InputStream.read(InputStream.java:218) ~[?:?]
+	at org.apache.hadoop.util.LineReader.fillBuffer(LineReader.java:191) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.util.LineReader.readDefaultLine(LineReader.java:227) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.util.LineReader.readLine(LineReader.java:185) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapreduce.lib.input.LineRecordReader.skipUtfByteOrderMark(LineRecordReader.java:166) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapreduce.lib.input.LineRecordReader.nextKeyValue(LineRecordReader.java:206) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.MapTask$NewTrackingRecordReader.nextKeyValue(MapTask.java:569) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapreduce.task.MapContextImpl.nextKeyValue(MapContextImpl.java:80) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapreduce.lib.map.WrappedMapper$Context.nextKeyValue(WrappedMapper.java:91) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapreduce.Mapper.run(Mapper.java:144) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.MapTask.runNewMapper(MapTask.java:800) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.MapTask.run(MapTask.java:348) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.LocalJobRunner$Job$MapTaskRunnable.run(LocalJobRunner.java:271) ~[hadoop-client-api-3.4.1.jar:?]
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:539) ~[?:?]
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635) ~[?:?]
+	at java.base/java.lang.Thread.run(Thread.java:840) ~[?:?]
+[info] - blocking failing midway fails the pipeline clearly and records nothing as empty (1 second, 137 milliseconds)
+01:45:11 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:11 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:11 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:11 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:11 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - match-candidates without a completed blocking run fails and writes no marker (1 second, 153 milliseconds)
+[info] GiantTeamSpec:
+[info] - hand-checkable pair counts n(n-1)/2 for n = 0..12 at the boundary max = n (23 milliseconds)
+[info] - every pair's positions derive its mention IDs and the pair is canonically ordered (37 milliseconds)
+[info] - a team of max + 1 is oversize: reported with its pair count and every mention, not expanded (150 milliseconds)
+[info] - pair count arithmetic does not overflow for very large teams (0 milliseconds)
+[info] - the same DBLP author twice yields one flagged pair; homonym suffixes are not the same author (2 milliseconds)
+[info] - a mention with no source author ID is never flagged as the same source author (2 milliseconds)
+01:45:12 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:12 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:12 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:13 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:14 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:14 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - team-pairs MR: 200 authors at max 200 expand to 19 900 pairs; 201 is oversize with a team (3 seconds, 797 milliseconds)
+01:45:16 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:16 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:16 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:16 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:16 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:17 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:17 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:17 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:17 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:17 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a 1000-author DBLP record flows from XML to an oversize team report (2 seconds, 292 milliseconds)
+[info] UnicodeNormalizationSpec:
+[info] - NFC and NFD spellings of a name normalize to the same string and the same block keys (4 milliseconds)
+[info] - stacked combining marks are all removed; a name of marks only is empty (0 milliseconds)
+[info] - Cyrillic and Greek look-alikes are not merged with Latin names (0 milliseconds)
+[info] - non-Latin scripts keep their letters (CJK, Greek, Cyrillic, Arabic, Hebrew, Hangul) (2 milliseconds)
+[info] - visibly different Devanagari names do not collapse to one normalized name (1 millisecond)
+[info] - zero-width and other default-ignorable characters do not split a name into tokens (3 milliseconds)
+[info] - normalization is idempotent, including capital sharp s (U+1E9E) (3 milliseconds)
+[info] - capital and small sharp s normalize to the same string (1 millisecond)
+[info] - normalization is deterministic across threads and repeated calls (134 milliseconds)
+[info] - a homonym suffix is stripped only from the normalized name; the source ID keeps it (0 milliseconds)
+[info] DblpEntitiesAdversarialSpec:
+[info] - character references to '&' and '<' are unsafe in decimal, hex, and zero-padded forms (0 milliseconds)
+[info] - character references to non-XML characters are unsafe (1 millisecond)
+[info] - plain text and references to ordinary characters are safe (2 milliseconds)
+[info] - raw '&', '<', '%', '"' and named references are unsafe values (1 millisecond)
+[info] - parameter entity declarations are never taken as general entities (0 milliseconds)
+[info] - a general-entity declaration inside a parameter entity's literal is not a declaration (0 milliseconds)
+[info] - a commented-out entity declaration does not override the real one (0 milliseconds)
+[info] - an entity whose value references '&' cannot inject an entity reference into a record (3 milliseconds)
+01:45:18 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:18 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:18 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:18 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:18 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a DOCTYPE inside a leading comment does not supply the file's entities (1 second, 153 milliseconds)
+01:45:19 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:19 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:19 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:19 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:20 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - ']>' inside a quoted entity value does not end the internal subset (1 second, 122 milliseconds)
+01:45:20 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:20 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:20 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:21 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:21 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a commented-out declaration in the internal subset does not override the real entity (1 second, 134 milliseconds)
+01:45:22 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:22 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:22 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:22 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:22 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a record using an entity whose value decodes to '<' is rejected, not expanded (1 second, 122 milliseconds)
+[info] SparkDriverSafetySpec:
+[info] - every driver-side collection in modules/spark/src/main is allowlisted as bounded (13 milliseconds)
+[info] - no unbounded driver transfer API is used anywhere in modules/spark/src/main (12 milliseconds)
+[info] - graph algorithms collect nothing: only counts and emptiness checks reach the driver (4 milliseconds)
+[info] DblpOrcidFormsSpec:
+[info] - the synthetic iDs are well formed (independent MOD 11-2 check) (1 millisecond)
+01:45:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:23 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:23 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:24 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:24 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:25 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:25 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:45:25 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:45:25 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:45:25 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - every ORCID form keeps its record and its mention; the iD is exactly the expected one (3 seconds, 348 milliseconds)
+[info] - malformed and empty ORCID values raise exactly one flag each, with the exact message (2 milliseconds)
+[info] - dblp-extract counters: flags count only as FLAGGED_RECORDS, never as schema failures (1 millisecond)
+[info] - mention-orcid blocking groups every accepted form of one iD under the normalized iD (2 milliseconds)
+[info] - orcid.equal is 1 for the same iD, 0 for different iDs, and absent when a side has none (20 milliseconds)
+[info] SparkPipelineAdversarialSpec:
+01:45:38 WARN DAGScheduler: Broadcasting large task binary with size 1047.4 KiB
+01:45:40 WARN DAGScheduler: Broadcasting large task binary with size 1042.2 KiB
+01:46:01 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 247290 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:01 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 245624 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:01 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 244721 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:01 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 243796 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:01 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241128 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:01 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 239777 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:01 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 239644 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:01 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 205980 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:02 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 208894 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:02 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 212082 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:02 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 215215 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:02 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 217378 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:02 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 217408 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 231344 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 228249 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 227480 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 207270 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 207889 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 207663 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 209222 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 211498 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 209386 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 209664 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 209778 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 210139 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 210810 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 211257 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 212009 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 212718 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 215799 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:46:09 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 215829 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - the adversarial fixture run completes with zero invariant failures (1 minute)
+[info] - confusable, NFC and NFD names sharing one key stay separate unless ER accepted (536 milliseconds)
+[info] - UNRESOLVED and CONFLICT mentions are attributed only to their provisional identity (156 milliseconds)
+[info] - VERSION_OF works stay two canonical works and the relation is recorded (336 milliseconds)
+[info] - coauthor edges: exact set, canonical order, summed weights, inclusive years, capped works (1 second, 542 milliseconds)
+[info] - dropped pairs: one identity self-pair and one year-less pair, counted and never emitted (170 milliseconds)
+[info] - metrics: giant oversize team counts in P, T, M but not C or W, with a visible gap (326 milliseconds)
+[info] - metrics: single-author paper counts P with C = T = M = 0 and no bridge score (0 milliseconds)
+[info] - metrics: every researcher-window row matches the hand-derived P, C, T, M, W (1 millisecond)
+[info] - bridge score equals 1 - sum (k_is / k_i)^2 recomputed from written communities and edges (678 milliseconds)
+[info] - windows: inclusive boundaries, overlapping windows, and an empty window (336 milliseconds)
+[info] - paths: cap boundary, depth exceeded, self, not connected, unknown, not in window (802 milliseconds)
+[info] - sampled path-length estimates per window, including the empty window (192 milliseconds)
+[info] - temporal comparisons state unequal-length, overlapping, and gap limitations (457 milliseconds)
+[info] - rejects: malformed, provenance-less, conflicting, and dangling records counted by reason (780 milliseconds)
+[info] - run metrics record convergence of every iterative algorithm, including LPA (8 milliseconds)
+[info] - a rerun of the same configuration is ALREADY_COMPLETE and rewrites nothing (208 milliseconds)
+01:46:44 WARN DAGScheduler: Broadcasting large task binary with size 1047.4 KiB
+01:46:46 WARN DAGScheduler: Broadcasting large task binary with size 1042.2 KiB
+01:47:06 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 247309 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:06 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 247066 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:06 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 245595 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:06 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 244635 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:06 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242327 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:06 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 239840 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:06 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 239661 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 205990 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 208950 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 212138 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 215272 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 217435 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 217465 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 231444 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 231639 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 229174 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 221844 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 221733 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 222260 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 211432 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 211956 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 208716 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 208785 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 209984 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 210138 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 210500 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 211345 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 212007 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 215088 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:47:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 215118 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - shuffled input lines in several part files give the same logical outputs (1 minute, 9 seconds)
+[info] CoauthorContextBoundAdversarialSpec:
+01:47:43 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:43 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:43 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:43 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:43 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:44 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:44 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:44 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:44 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:44 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - counters: four giant teams in one split (5, 6, 40, 41 authors above max 4) are counted (2 seconds, 263 milliseconds)
+[info] - a team of exactly max-team-size keeps its context; max + 1 and larger omit it (null) (4 milliseconds)
+[info] - an omitted-context member has the same size whatever the team size (bounded line size) (1 millisecond)
+[info] - work members of giant teams keep their full, linear author list (2 milliseconds)
+[info] - coauthor.shared_names is present only when both sides carry context (10 milliseconds)
+01:47:45 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:45 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:45 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:45 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:45 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:46 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:46 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:46 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:47 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:47 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - no mention family configured: no context is omitted, so the counters stay zero (2 seconds, 235 milliseconds)
+01:47:47 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:48 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:48 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:48 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:48 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:49 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:49 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:49 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:49 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:49 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - only teams at or below the bound: nothing omitted and every mention member has context (2 seconds, 213 milliseconds)
+[info] TextNormV2AdversarialSpec:
+[info] - the version string is hadoop-normalize-v2 (0 milliseconds)
+[info] - Greek polytonic breathings, accents, and diaeresis fold to the bare letter (0 milliseconds)
+[info] - iota subscript and adscript (ypogegrammeni, prosgegrammeni) fold to the bare vowel (0 milliseconds)
+[info] - final sigma: an upper-case surname normalizes like its mixed-case spelling (1 millisecond)
+[info] - final sigma: Greek initials normalize the same with or without a space after the dot (1 millisecond)
+[info] - Cyrillic й and ё keep their marks and stay distinct from и and е, in NFC and NFD (2 milliseconds)
+[info] - mixed Latin + Greek and Latin + Cyrillic names fold per script, letter by letter (0 milliseconds)
+[info] - combining marks with no base are dropped at the start, after spaces, and after digits (1 millisecond)
+[info] - other scripts keep marks: Devanagari, Hebrew, Arabic, and Japanese voiced kana (1 millisecond)
+[info] - idempotent and well-formed over a broad code-point sample in letter and mark contexts (794 milliseconds)
+[info] - deterministic and idempotent over 20000 seeded random mixed-script strings (443 milliseconds)
+[info] InputRootLocatorSpec:
+01:47:51 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:51 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:51 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:51 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:51 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - nested inputs given as files: locators are relative to their deepest common directory (1 second, 156 milliseconds)
+01:47:52 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:52 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:52 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:52 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:52 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - nested input directories: a file under both is read twice and both rejects are written (1 second, 138 milliseconds)
+01:47:53 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:53 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:53 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:53 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:53 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:54 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:54 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:54 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:55 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:55 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:55 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:55 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:55 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:56 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:56 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:57 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:57 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:57 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:57 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:57 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - one file given as a file, as its directory, with a trailing slash, and as a glob (4 seconds, 475 milliseconds)
+01:47:58 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:58 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:58 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:58 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:58 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - Unicode, space, and percent characters in directory and file names (1 second, 141 milliseconds)
+01:47:59 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:59 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:47:59 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:47:59 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:47:59 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:00 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:00 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:00 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:00 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:00 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:01 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:01 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:01 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:01 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:01 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - two inputs where one name is a string prefix of the other are told apart (3 seconds, 335 milliseconds)
+01:48:02 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:02 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:02 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:02 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:02 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:03 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:03 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:03 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:04 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:04 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:04 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:04 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:04 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:05 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:05 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:06 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:06 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:06 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:06 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:06 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:07 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:07 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:07 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:07 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:07 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:08 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:08 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:08 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:08 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:08 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:09 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:09 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:09 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:09 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:09 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:10 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:10 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:10 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:10 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:10 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:11 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:11 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:11 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:11 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:11 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:12 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:12 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:12 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:13 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:13 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:13 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:13 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:13 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:14 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:14 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:14 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:15 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:15 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:15 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:15 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - repeat runs of the same layout in different absolute roots are byte-identical (13 seconds, 434 milliseconds)
+[info] - pipeline locators: dblp and s2 rejects name their files below each job's input root (5 milliseconds)
+[info] - every job of the pipeline: counters reconcile with its reject and flag lines (6 milliseconds)
+[info] HadoopCoreWireContractSpec:
+[info] - hadoop-built WorkRecord (work-v2), mentions, team, pairs, candidates, profile round-trip (6 milliseconds)
+[info] - hadoop match candidates carry mechanical features only, keyed in order, no score (10 milliseconds)
+[info] - match candidate: NaN and infinite features are rejected on the wire (6 milliseconds)
+[info] - match candidate: swapped members, self-pair, and edited key are rejected (6 milliseconds)
+[info] - every new kind rejects absent, null, and wrong-version provenance (10 milliseconds)
+[info] - pair candidate: swapped positions, swapped mentions, impossible team size are rejected (4 milliseconds)
+[info] - mention team: reordered, duplicated, or miscounted mentions are rejected (5 milliseconds)
+[info] - source author profile: key, namespace, source, and ORCID tampering are rejected (14 milliseconds)
+[info] - MatchCandidateId: order-free, sensitive to type, family, key, and version; no self-pair (3 milliseconds)
+[info] - MentionId, VenueId, and SourceAuthorKey reject malformed inputs and normalize variants (4 milliseconds)
+[info] - S2 author profiles keep every DBLP person name and validate through the codec (7 milliseconds)
+[info] EntityPrologueRepair03Spec:
+01:48:16 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:16 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:16 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:16 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:16 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:17 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:17 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:17 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:19 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:20 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - DOCTYPE after leading PIs and a comment that holds a fake DOCTYPE (4 seconds, 320 milliseconds)
+01:48:20 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:20 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:20 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:20 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:20 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:21 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:21 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:21 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a single-quoted entity value holding '"' and ']>' does not end the subset (4 seconds, 287 milliseconds)
+01:48:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:24 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:24 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:25 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:25 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:26 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:26 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:26 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:27 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:27 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a parameter-entity reference in the subset is never expanded into a general entity (4 seconds, 307 milliseconds)
+01:48:29 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:29 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:29 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:29 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:29 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:30 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:30 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:30 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:33 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:34 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - duplicate declarations: an external or unsafe first declaration blocks a later safe one (6 seconds, 355 milliseconds)
+01:48:35 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:35 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:35 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:35 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:35 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:36 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:36 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:36 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:37 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:38 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a parameter entity named like a general entity does not block the general entity (3 seconds, 283 milliseconds)
+01:48:38 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:38 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:38 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:38 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:38 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:39 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:39 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:39 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:41 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:41 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - an unsafe first declaration in the internal subset beats a safe one in the DTD file (4 seconds, 237 milliseconds)
+01:48:43 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:43 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:43 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:43 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:43 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:44 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:44 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:44 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:46 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:46 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a conditional section in the internal subset declares nothing and hides no record (4 seconds, 283 milliseconds)
+01:48:47 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:47 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:47 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:47 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:47 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:48 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:48 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:48 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:49 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:49 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - an IGNORE section in the DTD file does not declare its entities (3 seconds, 249 milliseconds)
+01:48:50 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:50 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:50 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:50 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:50 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:51 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:51 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:51 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:53 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:53 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a DOCTYPE after the root element declares nothing; records using it are rejected (4 seconds, 260 milliseconds)
+01:48:54 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:54 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:54 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:54 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:54 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a prologue that ends exactly at dblp.max-prologue-bytes is read; entities apply (1 second, 112 milliseconds)
+01:48:55 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:55 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:55 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:56 WARN LocalJobRunner: job_local1924704377_0118
+java.lang.Exception: java.lang.IllegalArgumentException: file:/C:/Users/konum/Documents/scholarchain/tests/target/adversarial-runs/d10-bound-over10524596468713685845/in/e.xml: internal DTD subset does not end within the first 81 bytes
+	at org.apache.hadoop.mapred.LocalJobRunner$Job.runTasks(LocalJobRunner.java:492) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.LocalJobRunner$Job.run(LocalJobRunner.java:552) [hadoop-client-api-3.4.1.jar:?]
+Caused by: java.lang.IllegalArgumentException: file:/C:/Users/konum/Documents/scholarchain/tests/target/adversarial-runs/d10-bound-over10524596468713685845/in/e.xml: internal DTD subset does not end within the first 81 bytes
+	at scholarchain.hadoop.dblp.DblpExtractMapper.$anonfun$1(DblpExtractJob.scala:85) ~[classes/:?]
+	at scala.util.Either.fold(Either.scala:198) ~[scala-library-2.13.16.jar:?]
+	at scholarchain.hadoop.dblp.DblpExtractMapper.entities(DblpExtractJob.scala:85) ~[classes/:?]
+	at scholarchain.hadoop.dblp.DblpExtractMapper.setup(DblpExtractJob.scala:62) ~[classes/:?]
+	at org.apache.hadoop.mapreduce.Mapper.run(Mapper.java:142) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.MapTask.runNewMapper(MapTask.java:800) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.MapTask.run(MapTask.java:348) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.LocalJobRunner$Job$MapTaskRunnable.run(LocalJobRunner.java:271) ~[hadoop-client-api-3.4.1.jar:?]
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:539) ~[?:?]
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635) ~[?:?]
+	at java.base/java.lang.Thread.run(Thread.java:840) ~[?:?]
+[info] - a prologue one byte over dblp.max-prologue-bytes fails the job and writes no success (1 second, 87 milliseconds)
+01:48:57 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:57 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:57 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:57 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:57 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a file exactly dblp.max-prologue-bytes long that ends inside its prologue is rejected (1 second, 111 milliseconds)
+01:48:58 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:58 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:58 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:58 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:58 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a file one byte under the prologue bound that ends in its prologue is rejected (1 second, 101 milliseconds)
+[info] HotVenueKeySpec:
+01:48:59 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:48:59 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:48:59 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:48:59 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:00 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:00 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:00 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:00 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:00 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:00 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:01 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:01 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:01 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:01 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:02 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:02 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:02 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:02 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:02 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:03 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:03 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:03 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:03 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:03 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:04 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:04 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:04 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:04 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:04 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:04 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:05 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:05 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:05 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - one venue line, one conflict flag, and exact merged counts for the hot key (6 seconds, 644 milliseconds)
+[info] - record order and reducer count (1, 2, 3, 5) never change the venue, flag, or counts (2 milliseconds)
+[info] - EntityReducer gives the same bytes for 50 permutations of the hot key's 400 values (776 milliseconds)
+[info] HadoopOutputStrictDecodeSpec:
+01:49:06 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:06 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:06 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:06 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:06 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:07 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:07 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:07 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:08 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:08 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:08 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:08 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:08 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:09 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:09 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:10 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:10 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:10 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:10 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:10 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:11 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:11 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:11 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:11 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:11 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:12 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:12 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:12 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:12 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:12 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - the run produces every core output kind (so the check below covers all of them) (6 seconds, 678 milliseconds)
+[info] - every output kind is known: hadoop writes no output kind outside the contracts (1 millisecond)
+[info] - every core-kind line decodes strictly and equals core's encoding (no extra, none missing) (21 milliseconds)
+[info]   + blocking/blocks=11, blocking/oversize-blocks=11, dblp-extract/mentions=24, dblp-extract/rejects=1, dblp-extract/venues=3, dblp-extract/works=6, identifier-keys/identifier-groups=2, identifier-keys/oversize-identifier-groups=4, match-candidates/match-candidates=25, source-normalize/flags=1, source-normalize/institutions=2, source-normalize/mentions=20, source-normalize/profiles=11, source-normalize/topics=2, source-normalize/venues=2, source-normalize/works=9, team-pairs/oversize-teams=1, team-pairs/pairs=22, team-pairs/teams=15 
+[info] - core's strict decoding is really active on hadoop output: an added key is rejected (9 milliseconds)
+[info] - every hadoop-owned line round-trips through its own format (7 milliseconds)
+[info] - _RUN_INPUTS.json round-trips through hadoop-run-inputs-v1 with no extra key (1 millisecond)
+[info] DuplicateIdSpec:
+01:49:13 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:13 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:13 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:13 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:13 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:14 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:14 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:14 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:14 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:14 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:15 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:15 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:15 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:15 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:15 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a DBLP key duplicated across two input files is accepted once and counted as duplicate (3 seconds, 340 milliseconds)
+[info] - a conflicting DBLP duplicate rejects every version and accepts none (2 milliseconds)
+[info] - Crossref DOIs that differ only in case are one work key; different content conflicts (2 milliseconds)
+[info] - a malformed S2 -> DBLP link is dropped with a flag; the paper is kept (3 milliseconds)
+[info] - one DOI across four sources (case and resolver variants) forms one exact-ID group (3 milliseconds)
+[info] - S2 externalids.DBLP links S2 papers to the DBLP work by exact DBLP key (1 millisecond)
+[info] - identifier-keys: within-source collisions are flagged and counted, nothing merged (3 milliseconds)
+[info] CommonNameBlockingSpec:
+01:49:16 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:16 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:16 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:16 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:16 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:16 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - blocking: exact counters for blocks below, at, and above the cap (1 second, 95 milliseconds)
+[info] - blocking: blocks above the cap are reported with their true size and never emitted (5 milliseconds)
+01:49:17 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:17 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:17 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:18 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:18 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - match-candidates over the bounded blocks: k(k-1)/2 per block and nothing for common names (1 second, 138 milliseconds)
+[info] - a reducer keeps at most cap + 1 distinct values of a 200 000-value key, counts exact (271 milliseconds)
+01:49:19 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:19 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:19 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:19 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:20 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:20 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:20 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:20 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:21 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:21 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:21 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:21 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:21 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:21 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - the oversize report of a mixed-source block does not depend on input order or reducer count (3 seconds, 421 milliseconds)
+[info] DblpExtractMrAdversarialSpec:
+01:49:22 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:22 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:22 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:22 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:22 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - missing-field DBLP records: every input is accepted or rejected and the counters match (1 second, 139 milliseconds)
+01:49:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:23 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:23 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:23 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a UTF-8 BOM before the XML declaration does not lose or corrupt any record (1 second, 99 milliseconds)
+01:49:24 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:24 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:24 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:25 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:25 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - CRLF line ends: multi-line titles are collapsed and no carriage return reaches output (1 second, 118 milliseconds)
+01:49:26 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:26 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:26 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:26 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:26 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - invalid UTF-8 bytes in a record are never accepted as U+FFFD replacement characters (1 second, 122 milliseconds)
+01:49:27 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:27 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:27 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:27 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:27 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a file declared ISO-8859-1 is decoded as declared or rejected, never mis-decoded (1 second, 123 milliseconds)
+01:49:28 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:28 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:28 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:28 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:28 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - RECORD_TOO_LARGE: an oversized record is rejected with that reason and counted once (1 second, 125 milliseconds)
+01:49:29 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:29 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:29 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:29 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:29 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:30 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:30 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:30 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:32 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:32 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - tiny input splits (37 bytes) over an awkward file give the whole-file logical output (4 seconds, 253 milliseconds)
+[info] DblpEncodingAdversarialSpec:
+[info] - declaration in single quotes, mixed case, and extra whitespace selects ISO-8859-1 (2 milliseconds)
+[info] - no declaration means UTF-8; US-ASCII is supported; windows-1252 and EBCDIC are not (4 milliseconds)
+[info] - a UTF-8 byte-order mark with a different declared encoding is unsupported (2 milliseconds)
+[info] - UTF-16 and UTF-32 heads (with and without byte-order marks) are refused (20 milliseconds)
+[info] - strict UTF-8 decoding refuses overlong forms, surrogates, and code points above U+10FFFF (4 milliseconds)
+01:49:33 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:33 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:33 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:33 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:33 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - invalid UTF-8 sequences reject exactly their records with INVALID_ENCODING, no U+FFFD (1 second, 107 milliseconds)
+01:49:34 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:34 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:34 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:34 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:34 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:35 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:35 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:35 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:41 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:42 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:44 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:44 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:44 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:46 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:47 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:48 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:48 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:48 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:50 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:50 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - invalid bytes straddling split boundaries: every split size gives the same output (16 seconds, 731 milliseconds)
+01:49:51 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:51 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:51 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:51 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:51 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:52 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:52 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:52 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:49:57 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:58 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - an ISO-8859-1 file with 5-byte splits decodes every record as declared (8 seconds, 353 milliseconds)
+01:49:59 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:49:59 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:49:59 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:50:00 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:50:00 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a US-ASCII file with a byte above 0x7F rejects that record with INVALID_ENCODING (1 second, 118 milliseconds)
+01:50:01 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:50:01 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:50:01 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:50:01 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:50:01 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a UTF-8 BOM with an ISO-8859-1 declaration rejects every record as UNSUPPORTED_ENCODING (1 second, 122 milliseconds)
+01:50:02 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:50:02 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:50:02 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:50:02 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:50:02 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a windows-1252 declaration rejects every record as UNSUPPORTED_ENCODING, none decoded (1 second, 137 milliseconds)
+01:50:03 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:50:03 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:50:03 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:50:03 WARN LocalJobRunner: job_local724013755_0159
+java.lang.Exception: java.lang.IllegalArgumentException: file:/C:/Users/konum/Documents/scholarchain/tests/target/adversarial-runs/enc-utf166203790694929606859/wide.xml: the file is UTF-16 or UTF-32; the DBLP reader supports ASCII-compatible encodings only
+	at org.apache.hadoop.mapred.LocalJobRunner$Job.runTasks(LocalJobRunner.java:492) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.LocalJobRunner$Job.run(LocalJobRunner.java:552) [hadoop-client-api-3.4.1.jar:?]
+Caused by: java.lang.IllegalArgumentException: file:/C:/Users/konum/Documents/scholarchain/tests/target/adversarial-runs/enc-utf166203790694929606859/wide.xml: the file is UTF-16 or UTF-32; the DBLP reader supports ASCII-compatible encodings only
+	at scholarchain.hadoop.dblp.DblpExtractMapper.setup$$anonfun$2(DblpExtractJob.scala:59) ~[classes/:?]
+	at scala.util.Either.fold(Either.scala:198) ~[scala-library-2.13.16.jar:?]
+	at scholarchain.hadoop.dblp.DblpExtractMapper.setup(DblpExtractJob.scala:60) ~[classes/:?]
+	at org.apache.hadoop.mapreduce.Mapper.run(Mapper.java:142) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.MapTask.runNewMapper(MapTask.java:800) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.MapTask.run(MapTask.java:348) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.mapred.LocalJobRunner$Job$MapTaskRunnable.run(LocalJobRunner.java:271) ~[hadoop-client-api-3.4.1.jar:?]
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:539) ~[?:?]
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635) ~[?:?]
+	at java.base/java.lang.Thread.run(Thread.java:840) ~[?:?]
+[info] - a UTF-16 file fails the dblp-extract job instead of producing an empty success (1 second, 126 milliseconds)
+[info] SparkKnownGraphAdversarialSpec:
+01:50:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 272768 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 272551 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 270653 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 268097 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 264016 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 258486 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 257857 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:09 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 200148 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:09 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 200178 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - star K1,5: one component labelled by the hub, coreness 1, leaf-to-leaf path via the hub (4 seconds, 931 milliseconds)
+[info] - star K1,5: participation coefficient of the hub over five communities is exactly 0.8 (631 milliseconds)
+[info] - path P6: coreness 1, exact sampled path-length histogram, truncation at the depth cap (5 seconds, 752 milliseconds)
+01:50:19 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 236182 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:19 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 351099 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:20 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 350741 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:20 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 348315 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:20 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 339481 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:20 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 338886 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:20 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 331274 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:20 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 326056 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:20 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 270413 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:21 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 273966 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:21 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 277728 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:21 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 277758 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:24 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 272817 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:24 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 272597 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:24 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 210671 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:24 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 210254 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - path P6: a path of length exactly the depth cap is found; one level less is not (9 seconds, 19 milliseconds)
+01:50:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 306034 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 441603 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 441247 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 436107 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 423856 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 418607 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 413295 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 403876 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:29 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 298014 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:29 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 300712 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:29 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 303664 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:29 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 303694 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - cycle C6: coreness 2; opposite vertices tie-break to the smallest meeting vertex (4 seconds, 825 milliseconds)
+[info] - complete graph K5: one component, coreness 4, one LPA community, participation 0 (5 seconds, 566 milliseconds)
+[info] - two K4 cliques joined by vertex z: LPA communities, convergence trace, exact bridges (2 seconds, 467 milliseconds)
+01:50:42 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 272817 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:42 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 272600 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:42 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 270702 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:42 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 268284 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:42 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 265651 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:42 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 262418 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:42 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 259101 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:42 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 257960 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:43 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 216336 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:43 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 219434 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:43 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 222787 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:43 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 222817 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - two K4 cliques joined by vertex z: coreness 3 in the cliques, 2 for the bridge vertex (6 seconds, 145 milliseconds)
+[info] - LPA non-convergence under a too-small iteration cap is reported, not hidden (1 second, 556 milliseconds)
+01:50:53 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 306034 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:54 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 441535 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:54 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 440863 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:54 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 433500 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:54 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 423509 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:54 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 423017 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:54 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 403714 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:55 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 297915 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:55 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 300658 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:55 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 303610 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:55 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 303640 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - forest with isolated vertices: labels, coreness 0/1, no bridge row, no cross-graph mix (10 seconds, 609 milliseconds)
+01:50:59 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 272817 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:59 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 272738 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:59 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 270702 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:59 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 266083 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:59 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 264069 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:59 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 260097 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:50:59 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 257960 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:00 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 200191 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:00 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 200221 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - string order is UTF-8 byte order (core CanonicalOrder), not UTF-16 code-unit order (4 seconds, 293 milliseconds)
+01:51:02 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 272869 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:02 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 272652 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:02 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 270754 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:02 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 268336 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:02 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 265856 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:02 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 262470 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:02 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 257966 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:03 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 200231 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:03 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 200261 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - bidirectional BFS: three equal middle vertices tie-break to the smallest (3 seconds, 309 milliseconds)
+01:51:15 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 266943 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:15 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 480671 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:15 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 661163 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:15 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 660482 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:15 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 627047 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:15 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 626322 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:16 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 589347 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:16 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 440670 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:17 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 444180 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:17 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 447946 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:17 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 447976 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:34 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 266943 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:34 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 480671 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:34 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 661163 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:34 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 660482 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:35 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 630406 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:35 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 619169 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:35 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 589347 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:35 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 440670 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:36 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 444180 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:36 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 447946 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+01:51:36 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 447976 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - same results for reversed rows, swapped endpoints, other partitioning (33 seconds, 117 milliseconds)
+[info] RunInputsAdversarialSpec:
+[info] - the record holds relative input paths, snapshots, and the digest; no absolute path (37 milliseconds)
+[info] - the same inputs given in a different order are accepted and the record is unchanged (32 milliseconds)
+[info] - another output root and input root with the same layout write byte-identical records (45 milliseconds)
+[info] - documented residual: the same relative layout under another input root is accepted (44 milliseconds)
+[info] - a changed snapshot label fails before any job, naming the snapshots (31 milliseconds)
+[info] - an added, a removed, or a renamed input fails before any job, naming the inputs (38 milliseconds)
+[info] - each of the eight logical settings, changed alone, fails before any job (42 milliseconds)
+[info] - changing only reducer counts or the intermediate codec is accepted (27 milliseconds)
+[info] - a corrupted, truncated, empty, or foreign-version record fails before any job (45 milliseconds)
+[info] - a run directory with job output but no record is refused before any job (24 milliseconds)
+01:51:37 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:51:37 WARN JobResourceUploader: Hadoop command-line option parsing not performed. Implement the Tool interface and execute your application with ToolRunner to remedy this.
+01:51:37 WARN JobResourceUploader: No job jar file set.  User classes may not be found. See Job or Job#setJar(String).
+01:51:37 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+01:51:37 WARN MetricsSystemImpl: JobTracker metrics system already initialized!
+[info] - a completed stage is not skipped under different inputs: the rerun fails first (1 second, 110 milliseconds)
+[info] Run completed in 10 minutes, 22 seconds.
+[info] Total number of tests run: 293
+[info] Suites: completed 33, aborted 0
+[info] Tests: succeeded 293, failed 0, canceled 0, ignored 0, pending 0
+[info] All tests passed.
+[success] Total time: 631 s (0:10:31.0), completed Oct 14, 2026, 1:51:39 AM
+EXIT=0
+END=1791960699

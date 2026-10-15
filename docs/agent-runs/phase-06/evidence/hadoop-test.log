@@ -1,0 +1,297 @@
+START=1791954416
+[info] welcome to sbt 1.10.11 (Eclipse Adoptium Java 17.0.20.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project
+[info] loading settings for project root from build.sbt...
+[info] set current project to scholarchain (in build file:/C:/Users/konum/Documents/scholarchain/)
+[info] SourceNormalizersSpec:
+[info] - OpenAlex works: IDs, DOI, type, venue, ordered authorships, ORCID, institutions, topics (488 milliseconds)
+[info] - OpenAlex works: a malformed source ID keeps the venue name, drops the ID with a flag (5 milliseconds)
+[info] - Crossref works: DOI key, type, container title, date-parts year, names, ORCID (28 milliseconds)
+[info] - Semantic Scholar papers: corpus ID key, DOI and arXiv, DBLP key, venue, author IDs (39 milliseconds)
+[info] - numeric source IDs are exact below 2^53 and rejected at or above it, never rounded (8 milliseconds)
+[info] - Semantic Scholar papers: a malformed DBLP key is dropped with a flag (2 milliseconds)
+[info] - OpenAlex authors become valid source author profiles (73 milliseconds)
+[info] - Semantic Scholar authors keep ORCID and every DBLP person name (10 milliseconds)
+[info] - ORCID records: iD key, given + family name, employers (18 milliseconds)
+[info] - profile rejects: missing key, malformed key, no name, malformed ORCID is a flag (5 milliseconds)
+[info] - malformed JSON, missing keys, and wrongly typed fields are rejected with reasons (11 milliseconds)
+[info] - a malformed ORCID is dropped from the mention with a flag; the work is kept (5 milliseconds)
+SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
+SLF4J: Defaulting to no-operation (NOP) logger implementation
+SLF4J: See http://www.slf4j.org/codes.html#StaticLoggerBinder for further details.
+[info] CoauthorContextBoundSpec:
+[info] - a 5000-author work: mention members carry no coauthor context and stay linear in size (677 milliseconds)
+[info] - at or below the bound, every mention member carries its complete coauthor context (6 milliseconds)
+[info] - blocking MR on a 1000-author work bounds and counts the omitted context (5 seconds, 929 milliseconds)
+[info] InputRootSpec:
+[info] - the input root is the common directory of the inputs; locators are relative to it (49 milliseconds)
+[info] - dblp-extract: two files with the same base name keep both rejects; counters reconcile (2 seconds, 501 milliseconds)
+[info] - a file read twice (its directory and itself are inputs): every counted reject is written (1 second, 236 milliseconds)
+[info] DblpEntitiesSpec:
+[info] - character references that decode to '&' or '<' make an entity value unsafe (11 milliseconds)
+[info] - an entity spelled with '&#38;' is not declared, so using it rejects the record (18 milliseconds)
+[info] - the internal subset is found at byte level and decoded with the file's encoding (12 milliseconds)
+[info] BoundedGroupSpec:
+[info] - the kept sample of an oversize group does not depend on arrival order (211 milliseconds)
+[info] - a group of exactly cap distinct values is complete; duplicates are counted (2 milliseconds)
+[info] - the oversize report counts the sources of the order-independent sample (41 milliseconds)
+[info] - a flag on an accepted record is never counted as a schema failure (3 milliseconds)
+[info] PipelineRerunSpec:
+[info] - blocking writes no block: match-candidates is a zero-result stage and team-pairs runs (5 seconds, 56 milliseconds)
+[info] - match-candidates before blocking has completed fails with a clear message (43 milliseconds)
+[info] - the first run writes a root-independent run-inputs record; the same inputs skip (2 seconds, 379 milliseconds)
+[info] - a rerun with a changed snapshot label fails before any job (1 second, 281 milliseconds)
+[info] - a rerun with a changed input path fails before any job (1 second, 268 milliseconds)
+[info] - a rerun with a changed logical setting fails before any job (1 second, 293 milliseconds)
+[info] - a run directory with job output but no run-inputs record is refused (1 second, 182 milliseconds)
+[info] DblpEntitiesLexerSpec:
+[info] - a DOCTYPE inside a leading comment or PI is not the document's DOCTYPE (4 milliseconds)
+[info] - ']>' inside a quoted literal does not end the internal subset (1 millisecond)
+[info] - declarations inside comments, PIs, and parameter-entity literals are not declarations (1 millisecond)
+[info] - the first real declaration wins, even when it is not accepted (1 millisecond)
+[info] - prologue bound: undecidable head fails; unterminated whole file declares nothing (1 millisecond)
+[info] - through dblp-extract: a commented-out DOCTYPE does not supply the entities, any split (3 seconds, 390 milliseconds)
+[info] - readHead: a file of exactly the bound is whole; one byte more is not (3 milliseconds)
+[info] - internalSubset(stream): a file of exactly the bound that ends in its prologue (1 millisecond)
+[info] - through dblp-extract: a file of exactly the prologue bound is rejected, not failed (3 seconds, 567 milliseconds)
+[info] DblpRecordScannerSpec:
+[info] - reads the six records of the sample, each from '<' through its end tag (12 milliseconds)
+[info] - every two-way split point yields exactly the same records, each read once (1 second, 440 milliseconds)
+[info] - many small splits (1, 2, 7, 64, 100, 257, 1000 bytes) yield the same records (19 milliseconds)
+[info] - an unterminated record is returned incomplete and the next record is still found (2 milliseconds)
+[info] - a record that reaches the size bound is cut at exactly the bound; scanning resumes (2 milliseconds)
+[info] - end of input inside a record gives an incomplete record (2 milliseconds)
+[info] - only exact record element names followed by a delimiter start records (2 milliseconds)
+[info] - a record whose '<' lies in a later split is not read by this split (4 milliseconds)
+[info] - record-like text in comments, CDATA, PIs, and the DOCTYPE never becomes a record (5 milliseconds)
+[info] - an end tag with whitespace before '>' closes the record, also as the last record (2 milliseconds)
+[info] - every two-way split point, also inside comments and CDATA, gives the same records (135 milliseconds)
+[info] - three-way splits 1..9 bytes apart and one-byte splits give the same records (848 milliseconds)
+[info] - an oversize record is lexed through its real end: record-like text in its tail is ignored (37 milliseconds)
+[info] TestRegistrationSpec:
+[info] - the checker recognises a detached body and accepts an attached one (4 milliseconds)
+[info] - every test( call in modules/hadoop/src/test keeps its body brace on the same line (46 milliseconds)
+[info] - every suite registers exactly the tests its source declares (114 milliseconds)
+[info] MatchFeaturesSpec:
+[info] - initials compatibility is token-wise equality or a single-letter initial (1 millisecond)
+[info] - surname-initial blocking key: last token and first letter; one token gives none (2 milliseconds)
+[info] - blocking keys per family, including DOI and ORCID exact keys (5 milliseconds)
+[info] - work-work features: identifiers, title, year delta, venue, shared coauthor names (8 milliseconds)
+[info] - mention-mention features on a repeated author of one paper (2 milliseconds)
+[info] - source author IDs from different sources are not compared (5 milliseconds)
+[info] - a candidate is canonical, valid, carries no score, and its JSON is byte-deterministic (16 milliseconds)
+[info] - a self-pair is refused (4 milliseconds)
+[info] LocalPipelineSpec:
+LOCAL-PIPELINE-REPORT
+[
+  {
+    "job": "dblp-extract",
+    "outputDir": "file:/C:/Users/konum/Documents/scholarchain/modules/hadoop/target/test-runs/pipeline-a2575272244150636462/run=run_v1_aa2577283d060cc4d4153d33bb0d652c/dblp-extract",
+    "skipped": false,
+    "counters": {
+      "ACCEPTED_RECORDS": 5,
+      "CONFLICT_RECORDS": 0,
+      "DERIVED_ENTITIES_WRITTEN": 2,
+      "DERIVED_ENTITY_DUPLICATES_MERGED": 3,
+      "DUPLICATE_RECORDS": 0,
+      "EMITTED_PAIRS": 0,
+      "INPUT_RECORDS": 6,
+      "MENTIONS_WRITTEN": 11,
+      "MISSING_KEY_RECORDS": 0,
+      "OVERSIZE_AUTHOR_TEAMS": 0,
+      "OVERSIZE_BLOCKS": 0,
+      "REJECTED_RECORDS": 1,
+      "SCHEMA_FAILURE_RECORDS": 0,
+      "UNSUPPORTED_RECORDS": 1
+    }
+  },
+  {
+    "job": "source-normalize",
+    "outputDir": "file:/C:/Users/konum/Documents/scholarchain/modules/hadoop/target/test-runs/pipeline-a2575272244150636462/run=run_v1_aa2577283d060cc4d4153d33bb0d652c/source-normalize",
+    "skipped": false,
+    "counters": {
+      "ACCEPTED_RECORDS": 20,
+      "CONFLICT_RECORDS": 1,
+      "DERIVED_ENTITIES_WRITTEN": 6,
+      "DERIVED_ENTITY_DUPLICATES_MERGED": 4,
+      "DUPLICATE_RECORDS": 0,
+      "EMITTED_PAIRS": 0,
+      "FLAGGED_RECORDS": 1,
+      "INPUT_RECORDS": 20,
+      "MENTIONS_WRITTEN": 20,
+      "MISSING_KEY_RECORDS": 0,
+      "OVERSIZE_AUTHOR_TEAMS": 0,
+      "OVERSIZE_BLOCKS": 0,
+      "PROFILES_WRITTEN": 11,
+      "REJECTED_RECORDS": 0,
+      "SCHEMA_FAILURE_RECORDS": 0
+    }
+  },
+  {
+    "job": "identifier-keys",
+    "outputDir": "file:/C:/Users/konum/Documents/scholarchain/modules/hadoop/target/test-runs/pipeline-a2575272244150636462/run=run_v1_aa2577283d060cc4d4153d33bb0d652c/identifier-keys",
+    "skipped": false,
+    "counters": {
+      "ACCEPTED_RECORDS": 0,
+      "CONFLICT_RECORDS": 0,
+      "DUPLICATE_RECORDS": 0,
+      "EMITTED_PAIRS": 0,
+      "IDENTIFIER_GROUPS_WRITTEN": 6,
+      "IDENTIFIER_KEYS_EMITTED": 30,
+      "IDENTIFIER_SINGLETONS": 12,
+      "INPUT_RECORDS": 14,
+      "MISSING_KEY_RECORDS": 0,
+      "OVERSIZE_AUTHOR_TEAMS": 0,
+      "OVERSIZE_BLOCKS": 0,
+      "REJECTED_RECORDS": 0,
+      "SCHEMA_FAILURE_RECORDS": 0
+    }
+  },
+  {
+    "job": "blocking",
+    "outputDir": "file:/C:/Users/konum/Documents/scholarchain/modules/hadoop/target/test-runs/pipeline-a2575272244150636462/run=run_v1_aa2577283d060cc4d4153d33bb0d652c/blocking",
+    "skipped": false,
+    "counters": {
+      "ACCEPTED_RECORDS": 0,
+      "BLOCKS_WRITTEN": 22,
+      "BLOCK_KEYS_EMITTED": 105,
+      "BLOCK_SINGLETONS": 6,
+      "CONFLICT_RECORDS": 0,
+      "DUPLICATE_RECORDS": 0,
+      "EMITTED_PAIRS": 0,
+      "INPUT_RECORDS": 14,
+      "MISSING_KEY_RECORDS": 0,
+      "OVERSIZE_AUTHOR_TEAMS": 0,
+      "OVERSIZE_BLOCKS": 0,
+      "REJECTED_RECORDS": 0,
+      "SCHEMA_FAILURE_RECORDS": 0
+    }
+  },
+  {
+    "job": "match-candidates",
+    "outputDir": "file:/C:/Users/konum/Documents/scholarchain/modules/hadoop/target/test-runs/pipeline-a2575272244150636462/run=run_v1_aa2577283d060cc4d4153d33bb0d652c/match-candidates",
+    "skipped": false,
+    "counters": {
+      "ACCEPTED_RECORDS": 251,
+      "CONFLICT_RECORDS": 0,
+      "DUPLICATE_RECORDS": 0,
+      "EMITTED_PAIRS": 0,
+      "INPUT_RECORDS": 22,
+      "MATCH_CANDIDATES_GENERATED": 251,
+      "MATCH_CANDIDATES_WRITTEN": 251,
+      "MISSING_KEY_RECORDS": 0,
+      "OVERSIZE_AUTHOR_TEAMS": 0,
+      "OVERSIZE_BLOCKS": 0,
+      "REJECTED_RECORDS": 0,
+      "SCHEMA_FAILURE_RECORDS": 0
+    }
+  },
+  {
+    "job": "team-pairs",
+    "outputDir": "file:/C:/Users/konum/Documents/scholarchain/modules/hadoop/target/test-runs/pipeline-a2575272244150636462/run=run_v1_aa2577283d060cc4d4153d33bb0d652c/team-pairs",
+    "skipped": false,
+    "counters": {
+      "ACCEPTED_RECORDS": 22,
+      "CONFLICT_RECORDS": 0,
+      "DUPLICATE_RECORDS": 0,
+      "EMITTED_PAIRS": 22,
+      "INPUT_RECORDS": 14,
+      "MISSING_KEY_RECORDS": 0,
+      "OVERSIZE_AUTHOR_TEAMS": 0,
+      "OVERSIZE_BLOCKS": 0,
+      "PAIRS_SAME_SOURCE_AUTHOR": 1,
+      "PAIRS_WRITTEN": 22,
+      "REJECTED_RECORDS": 0,
+      "SCHEMA_FAILURE_RECORDS": 0,
+      "TEAMS_SINGLE_AUTHOR": 2,
+      "TEAMS_WRITTEN": 14
+    }
+  }
+]
+[info] - the sample pipeline runs six real MapReduce jobs with the expected counters (9 seconds, 449 milliseconds)
+[info] - every accepted record decodes through the core codec and carries full provenance (178 milliseconds)
+[info] - v2 work fields are filled from the sources (16 milliseconds)
+[info] - rejects and flags are visible, versioned, and carry run, snapshot, and input location (11 milliseconds)
+[info] - pairs carry positions; the repeated DBLP author is a pair with sameSourceAuthor = true (21 milliseconds)
+[info] - match candidates: mechanical features, no score or decision, exact-ID agreement visible (52 milliseconds)
+[info] - Unicode from DBLP entity references is written as UTF-8 (9 milliseconds)
+LOCAL-RUN-STATS maxTeamSize=3 largestPairExpansion=3 largestBlock=11 (mention-surname-initial: 'tamarind|b') blocks=22 matchCandidates=251 features=coauthor.shared_names,dblp_key.equal,doi.equal,initials.compatible,name.normalized.equal,orcid.equal,source_author_id.equal,title.normalized.equal,venue.id.equal,work.same,year.delta
+[info] - observed stage statistics (team size, pair expansion, blocking group, candidates) (108 milliseconds)
+[info] - a second run over the same inputs into a new root writes byte-identical output (9 seconds, 191 milliseconds)
+[info] - rerunning into the same output path skips completed jobs and changes nothing (179 milliseconds)
+[info] - a partial output directory without _SUCCESS is refused, not overwritten (40 milliseconds)
+[info] - DBLP read in many small splits gives the same logical output as whole-file reading (1 second, 189 milliseconds)
+[info] - team-pairs MR on hand-checkable teams of 1, 2, 3, 4, and an oversize 6 (1 second, 193 milliseconds)
+[info] - an oversize blocking group is counted and reported, never silently dropped (4 seconds, 652 milliseconds)
+[info] - match-candidates MR: duplicate block lines, bad lines, and blocks above the cap (1 second, 184 milliseconds)
+[info] - DBLP rejects through MapReduce: unterminated, undeclared entity, missing key, duplicates (1 second, 160 milliseconds)
+[info] - a missing required setting fails before any job starts and names the keys (19 milliseconds)
+[info] PairExpansionSpec:
+[info] - n(n-1)/2 for n = 0..6 and large n without overflow (5 milliseconds)
+[info] - a single-author paper yields no pair (2 milliseconds)
+[info] - a paper with no author yields no pair and no team (0 milliseconds)
+[info] - two authors: exactly the pair (1,2) (3 milliseconds)
+[info] - three authors: exactly (1,2), (1,3), (2,3) (3 milliseconds)
+[info] - five authors: all ten position pairs, each once (4 milliseconds)
+[info] - every pair is canonical, valid, and carries positions that follow its mentions (10 milliseconds)
+[info] - a missing year stays None on the pairs and the team (4 milliseconds)
+[info] - a repeated source author is emitted as a pair with sameSourceAuthor = true (16 milliseconds)
+[info] - sameSourceAuthor needs a non-empty, exactly equal source author key (5 milliseconds)
+[info] - the mention team lists every mention in position order and validates (5 milliseconds)
+[info] - a team above the maximum is reported with its pair count, not expanded; it keeps a team (10 milliseconds)
+[info] DblpParseSpec:
+[info] - the sample's internal DTD subset declares exactly its five entities (8 milliseconds)
+[info] - external, parameter, and markup-bearing entity declarations are ignored (1 millisecond)
+[info] - entity references, multi-line titles, and author order are decoded (2 milliseconds)
+[info] - an undeclared entity or an external entity reference fails the parse (2 milliseconds)
+[info] - a sample-shaped article becomes a valid WorkRecord with ordered mentions and a venue (10 milliseconds)
+[info] - ee and url lists keep every entry in source order; booktitle is the venue name (5 milliseconds)
+[info] - a key without a stream prefix keeps the venue name but gets no venue ID or Venue (7 milliseconds)
+[info] - a record without journal or booktitle has neither venue name nor venue ID (6 milliseconds)
+[info] - a missing year is kept as None, not defaulted (1 millisecond)
+[info] - reject reasons: missing key, unsupported type, no title, conflicting or malformed year (8 milliseconds)
+[info] - two different DOIs raise an IDENTIFIER_CONFLICT flag and leave doi empty (12 milliseconds)
+[info] - author orcid attributes: bare iD and orcid.org URLs are normalized into the mention (5 milliseconds)
+[info] - a malformed or empty orcid keeps the mention and raises a flag, not a reject (4 milliseconds)
+[info] - person records (www, person, homepages/ keys) never yield a venue ID or Venue (7 milliseconds)
+[info] - a proceedings record with editors only is accepted with zero author mentions (1 millisecond)
+[info] UnterminatedMarkupSpec:
+[info] - the reader returns unterminated top-level markup once, after the records, at every split (52 milliseconds)
+[info] - closed markup and markup open inside a record are not reported as unterminated (6 milliseconds)
+[info] - through dblp-extract: one UNTERMINATED_MARKUP reject, counted, identical for tiny splits (10 seconds, 157 milliseconds)
+[info] TextNormSpec:
+[info] - diacritics are removed and ligatures folded (1 millisecond)
+[info] - punctuation and whitespace runs collapse to single spaces (1 millisecond)
+[info] - DBLP homonym suffixes are removed only from the comparable form (0 milliseconds)
+[info] - normalization is deterministic and idempotent (2 milliseconds)
+[info] - the algorithm version is hadoop-normalize-v2 (0 milliseconds)
+[info] - default-ignorable characters are removed, not turned into token breaks (4 milliseconds)
+[info] - capital and small sharp s both become ss, and normalization stays idempotent (27 milliseconds)
+[info] - Latin and Greek diacritics are folded; marks of other scripts are kept (3 milliseconds)
+[info] - Greek tonos and dialytika are folded, precomposed or decomposed (2 milliseconds)
+[info] - Cyrillic short i and io keep their marks and stay distinct from i and ie (1 millisecond)
+[info] - Devanagari vowel signs are kept (1 millisecond)
+[info] - Greek final sigma folds to sigma, so spacing and case do not matter (repair-03, D13) (4 milliseconds)
+[info] - Greek normalization is idempotent (6 milliseconds)
+[info] DerivedEntityStreamingSpec:
+[info] - DistinctCount reads a million values in one pass and keeps only the distinct ones (235 milliseconds)
+[info] - DistinctCount of identical values is one value and the full count (8 milliseconds)
+[info] - 3000 works on one hot venue key: one venue, one conflict flag, same bytes in any order (6 seconds, 453 milliseconds)
+[info] DblpExtractEncodingSpec:
+[info] - invalid UTF-8 rejects its record with INVALID_ENCODING; no U+FFFD anywhere (1 second, 326 milliseconds)
+[info] - a file declared ISO-8859-1 is decoded as declared, also with tiny splits (2 seconds, 335 milliseconds)
+[info] - an unsupported declared encoding rejects every record with UNSUPPORTED_ENCODING (1 second, 145 milliseconds)
+[info] - comments, CDATA, and spaced end tags give the same works for whole-file and tiny splits (3 seconds, 347 milliseconds)
+[info] DblpEncodingSpec:
+[info] - UTF-8 is the default; declared UTF-8, US-ASCII, and ISO-8859-1 are supported (6 milliseconds)
+[info] - other declared encodings are unsupported (records rejected), wide ones fail the file (15 milliseconds)
+[info] - strict decoding rejects invalid bytes with their offset; nothing becomes U+FFFD (2 milliseconds)
+[info] Run completed in 1 minute, 29 seconds.
+[info] Total number of tests run: 135
+[info] Suites: completed 18, aborted 0
+[info] Tests: succeeded 135, failed 0, canceled 0, ignored 0, pending 0
+[info] All tests passed.
+[success] Total time: 95 s (0:01:35.0), completed Oct 14, 2026, 12:08:52 AM
+EXIT=0
+END=1791954532

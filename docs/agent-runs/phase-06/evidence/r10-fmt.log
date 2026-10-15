@@ -1,0 +1,13 @@
+[info] welcome to sbt 1.10.11 (Eclipse Adoptium Java 17.0.20.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project
+[info] loading settings for project root from build.sbt...
+[info] set current project to scholarchain (in build file:/C:/Users/konum/Documents/scholarchain/)
+[info] scalafmt: Formatting 2 Scala sources (C:\Users\konum\Documents\scholarchain\tests)...
+[error] org.scalafmt.sbt.ScalafmtSbtReporter$ScalafmtSbtError: scalafmt: C:\Users\konum\Documents\scholarchain\tests\contracts\scholarchain\tests\contracts\SparkErMatchPathContractSpec.scala:48: error: [dialect scala3] unclosed comment
+[error]   }
+[error]    ^ [C:\Users\konum\Documents\scholarchain\tests\contracts\scholarchain\tests\contracts\SparkErMatchPathContractSpec.scala]
+[error] (crossModuleTests / Compile / scalafmtOnly) org.scalafmt.sbt.ScalafmtSbtReporter$ScalafmtSbtError: scalafmt: C:\Users\konum\Documents\scholarchain\tests\contracts\scholarchain\tests\contracts\SparkErMatchPathContractSpec.scala:48: error: [dialect scala3] unclosed comment
+[error]   }
+[error]    ^ [C:\Users\konum\Documents\scholarchain\tests\contracts\scholarchain\tests\contracts\SparkErMatchPathContractSpec.scala]
+[error] Total time: 26 s, completed Oct 15, 2026, 1:40:31 AM

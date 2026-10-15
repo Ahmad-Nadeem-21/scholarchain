@@ -1,0 +1,45 @@
+1792051705
+[info] welcome to sbt 1.10.11 (Eclipse Adoptium Java 17.0.20.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project
+[info] loading settings for project root from build.sbt...
+[info] set current project to scholarchain (in build file:/C:/Users/konum/Documents/scholarchain/)
+[info] compiling 1 Scala source to C:\Users\konum\Documents\scholarchain\tests\target\scala-3.3.6\test-classes ...
+[info] done compiling
+[info] SparkDriverSafetySpec:
+[info] - every driver-side collection in modules/spark/src/main is allowlisted as bounded (449 milliseconds)
+[info] - every call excluded as proven Scala in modules/spark/src/main is pinned and reviewed (MAJ-1) (48 milliseconds)
+[info] - RunContext.scala `.take(limit)` is excluded by type context: its receiver is a Vector (9 milliseconds)
+[info] - no unbounded driver transfer API is used anywhere in modules/spark/src/main (57 milliseconds)
+[info] - MIN-B: no unreviewed import or export from a value in modules/spark/src/main (29 milliseconds)
+[info] - MIN-B: Anchors.scala `.reduce(_.unionByName(_))` is excluded: its receiver is a Scala Seq (3 milliseconds)
+[info] - graph algorithms collect nothing: only counts and emptiness checks reach the driver (3 milliseconds)
+[info] - detector: Dataset take, collect, first, head, tail are caught with and without parens (20 milliseconds)
+[info] - detector: a Dataset collect whose chain is split across lines is caught with its receiver (4 milliseconds)
+[info] - detector: an element taken out of a Scala collection is not a proven collection (4 milliseconds)
+[info] - detector: proven Scala collections, comments, and strings are not driver collections (6 milliseconds)
+[info] - Decoders.scala `v.take(...)` is excluded by type context: `v` is bound by ujson.Str (4 milliseconds)
+[info] - detector: a String bound by `case Some(ujson.Str(v)) =>` is excluded (Decoders shape) (21 milliseconds)
+[info] - detector: Dataset/RDD `v.take(MaxEchoedValue)` in the Decoders shape is still caught (17 milliseconds)
+[info] - MAJ-1 counter-example 1: a `case ujson.Str(v)` binding leaking past its case body (37 milliseconds)
+[info] - MAJ-1 counter-example 2: the nearest declaration wins across methods (3 milliseconds)
+[info] - MAJ-1 counter-example 3: a forward reference to a DataFrame member (3 milliseconds)
+[info] - pinned lists: stale entries, extra copies, and per-file totals fail both ways (5 milliseconds)
+[info] - NIT-2: a pinned file matches only at a `/` path boundary (0 milliseconds)
+[info] - MIN-1: Dataset actions in every lexical form are caught as driver collections (16 milliseconds)
+[info] - MIN-1: a keyword before the name declares it; that is not an infix call (3 milliseconds)
+[info] - MIN-1: every forbidden driver-transfer API is caught in every lexical form (7 milliseconds)
+[info] - MIN-B: Dataset and RDD reduce, fold, aggregate, treeAggregate, treeReduce are caught (18 milliseconds)
+[info] - MIN-B: a Scala Seq reduce in the Anchors shape outside the pinned file still fails (5 milliseconds)
+[info] - MIN-B: SparkPlan executeCollect, executeTake, executeToIterator are forbidden in all forms (7 milliseconds)
+[info] - MIN-B: a leading backticked infix call on a new line is caught with its receiver (12 milliseconds)
+[info] - MIN-B: imports and exports from a value are flagged; package imports are not (6 milliseconds)
+[info] - NIT-C: a misclassified Dataset `v.take` appended to the real Decoders.scala collides (214 milliseconds)
+[info] Run completed in 2 seconds, 658 milliseconds.
+[info] Total number of tests run: 28
+[info] Suites: completed 1, aborted 0
+[info] Tests: succeeded 28, failed 0, canceled 0, ignored 0, pending 0
+[info] All tests passed.
+[success] Total time: 36 s, completed Oct 15, 2026, 3:09:14 AM
+EXIT=0
+1792051755

@@ -1,0 +1,1346 @@
+diff -ruN -x target -x artifacts -x end-to-end tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala /c/Users/konum/Documents/scholarchain/tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala
+--- tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala	2026-10-12 19:05:57.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala	2026-10-14 18:36:55.366585900 -0500
+@@ -9,129 +9,726 @@
+ 
+ import scholarchain.tests.support.MrFixture
+ 
+-/** Phase 6 follow-up (test-engineer): static driver-safety guard over modules/spark/src/main.
++/** Static scan for driver-side collection calls (`.collect`, `.first`, `.head`, `.take`, `.tail`)
++  * in Scala sources, aware of the call's receiver (Phase 6 repair-05, review-report.md m6).
++  *
++  * How it works:
++  *   - Comments and the contents of string and character literals are blanked first (offsets and
++  *     line numbers are kept; code inside `${...}` interpolations stays code). The WHOLE joined
++  *     source is scanned with `\.(collect|first|head|take|tail)\b`, so a call without parentheses
++  *     (Scala 3 auto-application of `df.collect`) and a call whose receiver chain is split across
++  *     lines are both found.
++  *   - For each hit the receiver chain is read backwards from the dot (identifiers, `.` selections,
++  *     balanced `(...)`, `[...]`, `{...}` groups, across line breaks).
++  *   - A hit is excluded ONLY when the receiver is PROVEN to be a Scala collection or string from
++  *     its type context: the chain starts at a Scala-collection constructor (`Vector(...)`,
++  *     `Seq.empty`, ...), a string literal, or an explicit conversion (`.toVector`,
++  *     `.toIndexedSeq`, ...), or its root identifier's nearest declaration in the same file has an
++  *     explicit Scala-collection type (`x: Vector[...]`, `def f(): Seq[...]`) or is a `val` whose
++  *     right-hand side is itself proven (recursively, bounded depth); and every call after that
++  *     origin keeps a collection (`map`, `sortBy`, `take`, ...; never an element accessor such as
++  *     `head`). Anything not proven is treated as a Spark Dataset/RDD action (fail closed).
++  */
++object DriverCollectionScan:
++  final case class Call(
++      file: String,
++      line: Int,
++      method: String,
++      receiver: String,
++      chain: String,
++      scalaCollection: Boolean
++  )
++
++  private val Collecting = """\.(collect|first|head|take|tail)\b""".r
++  val Forbidden =
++    """\.(toLocalIterator|collectAsList|takeAsList|toPandas|show)\b|\.rdd\s*\.\s*collect\b""".r
++
++  private val ScalaTypes = Set(
++    "Vector",
++    "Seq",
++    "IndexedSeq",
++    "List",
++    "Set",
++    "Map",
++    "Array",
++    "Iterable",
++    "Option",
++    "ArrayBuffer",
++    "ListBuffer",
++    "String",
++    "Range"
++  )
++  private val Constructors =
++    Set("Vector", "Seq", "IndexedSeq", "List", "Set", "Map", "Array", "Iterable", "Option", "Some")
++  private val ConstructorMethods = Set("empty", "fill", "tabulate", "range", "from")
++  private val Conversions =
++    Set("toVector", "toSeq", "toList", "toIndexedSeq", "toSet", "toMap", "toArray", "toBuffer")
++  private val Preserving = Conversions ++ Set(
++    "map",
++    "flatMap",
++    "filter",
++    "filterNot",
++    "withFilter",
++    "collect",
++    "sortBy",
++    "sortWith",
++    "sorted",
++    "reverse",
++    "distinct",
++    "distinctBy",
++    "zipWithIndex",
++    "zip",
++    "take",
++    "takeWhile",
++    "takeRight",
++    "drop",
++    "dropWhile",
++    "dropRight",
++    "slice",
++    "view",
++    "flatten",
++    "tail",
++    "init",
++    "groupBy",
++    "keys",
++    "values",
++    "iterator",
++    "padTo",
++    "appended",
++    "prepended",
++    "concat",
++    "updated"
++  )
++  private val Keywords = Set(
++    "if",
++    "then",
++    "else",
++    "match",
++    "yield",
++    "do",
++    "return",
++    "val",
++    "var",
++    "def",
++    "case",
++    "new",
++    "while",
++    "for",
++    "try",
++    "catch",
++    "finally",
++    "throw",
++    "with",
++    "extends",
++    "using"
++  )
++
++  private def isIdent(c: Char): Boolean = c.isLetterOrDigit || c == '_' || c == '$'
++
++  // ------------------------------------------------------------------ literal and comment blanking
++
++  /** `src` with comments and literal contents replaced by spaces (newlines kept; quote characters
++    * kept; code inside `${...}` interpolations kept).
++    */
++  def strip(src: String): String =
++    val out = src.toCharArray.clone()
++    val n = src.length
++    def blank(i: Int): Unit = if i < n && out(i) != '\n' then out(i) = ' '
++
++    def blockComment(start: Int): Int =
++      var i = start + 2
++      var depth = 1
++      blank(start)
++      blank(start + 1)
++      while i < n && depth > 0 do
++        if src(i) == '/' && i + 1 < n && src(i + 1) == '*' then
++          depth += 1; blank(i); blank(i + 1); i += 2
++        else if src(i) == '*' && i + 1 < n && src(i + 1) == '/' then
++          depth -= 1; blank(i); blank(i + 1); i += 2
++        else
++          blank(i); i += 1
++      i
++
++    /** Scans a string literal whose opening quote is at `start`; returns the index after it. */
++    def string(start: Int, interp: Boolean): Int =
++      val triple = src.startsWith("\"\"\"", start)
++      var i = if triple then start + 3 else start + 1
++      var done = false
++      while i < n && !done do
++        val c = src(i)
++        if triple && src.startsWith("\"\"\"", i) then
++          var j = i + 3
++          while j < n && src(j) == '"' do j += 1
++          (i until j - 3).foreach(blank)
++          i = j
++          done = true
++        else if !triple && c == '"' then
++          i += 1; done = true
++        else if !triple && c == '\n' then done = true // unterminated: stop at the line end
++        else if !triple && !interp && c == '\\' then
++          blank(i); blank(i + 1); i += 2
++        else if interp && c == '$' && i + 1 < n && src(i + 1) == '{' then
++          blank(i); blank(i + 1)
++          val close = code(i + 2, inInterp = true)
++          blank(close)
++          i = close + 1
++        else if interp && c == '\\' then
++          blank(i); blank(i + 1); i += 2
++        else
++          blank(i); i += 1
++      i
++
++    /** Character literal at `i` (`'x'`, `'\n'`, `'A'`): its end index, or -1. */
++    def charLiteral(i: Int): Int =
++      if i + 2 < n && src(i + 1) != '\\' && src(i + 2) == '\'' then i + 3
++      else if i + 3 < n && src(i + 1) == '\\' then
++        val close = src.indexOf('\'', i + 3)
++        if close > 0 && close - i <= 8 then close + 1 else -1
++      else -1
++
++    /** Code from `start`; in an interpolation, returns the index of the closing `}`. */
++    def code(start: Int, inInterp: Boolean): Int =
++      var i = start
++      var depth = 0
++      var result = -1
++      while i < n && result < 0 do
++        val c = src(i)
++        if c == '/' && i + 1 < n && src(i + 1) == '/' then
++          while i < n && src(i) != '\n' do
++            blank(i); i += 1
++        else if c == '/' && i + 1 < n && src(i + 1) == '*' then i = blockComment(i)
++        else if c == '"' then i = string(i, interp = i > 0 && isIdent(src(i - 1)))
++        else if c == '\'' && charLiteral(i) > 0 then
++          val e = charLiteral(i)
++          (i + 1 until e - 1).foreach(blank)
++          i = e
++        else if inInterp && c == '{' then
++          depth += 1; i += 1
++        else if inInterp && c == '}' && depth == 0 then result = i
++        else if inInterp && c == '}' then
++          depth -= 1; i += 1
++        else i += 1
++      if result >= 0 then result else n
++
++    code(0, inInterp = false)
++    new String(out)
++
++  // ------------------------------------------------------------------ chain reading
++
++  /** One element of a receiver chain: an identifier (or literal/group root) and its argument
++    * groups.
++    */
++  final case class Seg(name: String, groups: Int, kind: String) // kind: ident | literal | group
++
++  private val Opens = Map(')' -> '(', ']' -> '[', '}' -> '{')
++  private val Closes = Map('(' -> ')', '[' -> ']', '{' -> '}')
++
++  private def openBack(s: String, close: Int): Int =
++    var depth = 0
++    var i = close
++    var found = -1
++    while i >= 0 && found < 0 do
++      val c = s(i)
++      if Opens.contains(c) then depth += 1
++      else if Closes.contains(c) then
++        depth -= 1
++        if depth == 0 then found = i
++      i -= 1
++    found
++
++  private def closeFwd(s: String, open: Int): Int =
++    var depth = 0
++    var i = open
++    var found = -1
++    while i < s.length && found < 0 do
++      val c = s(i)
++      if Closes.contains(c) then depth += 1
++      else if Opens.contains(c) then
++        depth -= 1
++        if depth == 0 then found = i
++      i += 1
++    found
++
++  private def wsBack(s: String, j: Int): Int =
++    var k = j
++    while k > 0 && s(k - 1).isWhitespace do k -= 1
++    k
++
++  /** Reads the chain that ends just before `end` (exclusive) backwards. Returns its start index and
++    * its segments in source order (empty when nothing can be read).
++    */
++  def chainBack(s: String, end: Int): (Int, Vector[Seg]) =
++    var j = end
++    var start = end
++    var segs = List.empty[Seg]
++    var go = true
++    while go do
++      var k = j
++      var groups = 0
++      var lastGroupBrace = false
++      var more = true
++      while more && k > 0 && Opens.contains(s(k - 1)) do
++        val o = openBack(s, k - 1)
++        if o < 0 then more = false
++        else
++          lastGroupBrace = s(k - 1) == '}'
++          groups += 1
++          k = o
++          // `xs.map { ... }`: a brace group may follow its method name after spaces.
++          if lastGroupBrace then
++            val w = wsBack(s, k)
++            if w > 0 && isIdent(s(w - 1)) then k = w
++      var name = ""
++      var kind = "group"
++      if k > 0 && isIdent(s(k - 1)) then
++        var b = k
++        while b > 0 && isIdent(s(b - 1)) do b -= 1
++        val word = s.substring(b, k)
++        if !Keywords.contains(word) then
++          name = word; kind = "ident"; k = b
++      else if k > 0 && s(k - 1) == '"' && groups == 0 then
++        val open = s.lastIndexOf('"', k - 2)
++        if open >= 0 then
++          var b = open
++          while b > 0 && isIdent(s(b - 1)) do b -= 1 // interpolator
++          name = "\"\""; kind = "literal"; k = b
++      if kind == "group" && groups == 0 then go = false
++      else
++        segs = Seg(name, groups, kind) :: segs
++        start = k
++        val w = wsBack(s, k)
++        if kind != "group" && w > 1 && s(w - 1) == '.' && s(w - 2) != '.' then j = wsBack(s, w - 1)
++        else go = false
++    (start, segs.toVector)
++
++  /** End index (exclusive) of the expression chain starting at `p0`, or -1 when it is not a plain
++    * chain that fills the rest of its line.
++    */
++  private def chainFwd(s: String, p0: Int): Int =
++    val n = s.length
++    def wsFwd(i: Int): Int =
++      var k = i
++      while k < n && s(k).isWhitespace do k += 1
++      k
++    var p = wsFwd(p0)
++    var end = -1
++    var go = true
++    while go do
++      var q = p
++      if q < n && s(q) == '"' then
++        val c = s.indexOf('"', q + 1)
++        q = if c < 0 then -1 else c + 1
++      else if q < n && isIdent(s(q)) then
++        val b = q
++        while q < n && isIdent(s(q)) do q += 1
++        if Keywords.contains(s.substring(b, q)) then q = -1
++      else if q < n && Closes.contains(s(q)) then
++        val c = closeFwd(s, q)
++        q = if c < 0 then -1 else c + 1
++      else q = -1
++      if q < 0 then go = false
++      else
++        var more = true
++        while more do
++          val r = if q < n && (s(q) == '(' || s(q) == '[') then q
++          else {
++            var t = q
++            while t < n && s(t) == ' ' do t += 1
++            if t < n && s(t) == '{' then t else -1
++          }
++          if r >= 0 then
++            val c = closeFwd(s, r)
++            if c < 0 then more = false else q = c + 1
++          else more = false
++        end = q
++        val r = wsFwd(q)
++        if r + 1 < n && s(r) == '.' && isIdent(s(r + 1)) then p = r + 1 else go = false
++    if end < 0 then -1
++    else
++      var t = end
++      while t < n && (s(t) == ' ' || s(t) == '\t' || s(t) == '\r') do t += 1
++      if t >= n || s(t) == '\n' || s(t) == '}' then end else -1
++
++  // ------------------------------------------------------------------ type context
++
++  private def typeHead(t: String): String =
++    t.trim.takeWhile(c => c != '[' && c != ' ').split('.').lastOption.getOrElse("")
++
++  private def isScalaType(t: String): Boolean = ScalaTypes.contains(typeHead(t))
++
++  /** Nearest declaration of `name` before `off`: Right(Some(type)) / Left(rhs start) for an untyped
++    * val, Right(None) for a declaration of unknown type, or None when there is none.
++    */
++  private def nearestDecl(s: String, name: String, off: Int): Option[Either[Int, Option[String]]] =
++    val q = java.util.regex.Pattern.quote(name)
++    val valDecl = s"""\\b(?:val|var)\\s+$q\\s*(?::\\s*([^=\\n]+?))?\\s*=(?![>=])""".r
++    val param =
++      s"""[(,]\\s*(?:val\\s+|var\\s+|using\\s+)?$q\\s*:\\s*([A-Za-z_][\\w.]*(?:\\[[^\\n]*?\\])?)""".r
++    val untyped = s"""(?:\\b$q\\s*=>|[(,]\\s*$q\\s*[,)]|\\bcase\\s+$q\\b|\\b$q\\s*<-)""".r
++    type D = (Int, Either[Int, Option[String]])
++    val vals: Vector[D] = valDecl.findAllMatchIn(s).filter(_.start < off).map { m =>
++      val d: Either[Int, Option[String]] =
++        if m.group(1) == null then Left(m.end) else Right(Some(m.group(1)))
++      (m.start, d)
++    }.toVector
++    val params: Vector[D] = param.findAllMatchIn(s).filter(_.start < off).map { m =>
++      val d: Either[Int, Option[String]] = Right(Some(m.group(1)))
++      (m.start, d)
++    }.toVector
++    val unknown: Vector[D] = untyped.findAllMatchIn(s).filter(_.start < off).map { m =>
++      val d: Either[Int, Option[String]] = Right(None)
++      (m.start, d)
++    }.toVector
++    (vals ++ params ++ unknown).sortBy(_._1).lastOption.map(_._2)
++
++  /** Return types of every `def name` in the file. */
++  private def defTypes(s: String, name: String): Vector[Option[String]] =
++    val q = java.util.regex.Pattern.quote(name)
++    s"""\\bdef\\s+$q\\b""".r.findAllMatchIn(s).map { m =>
++      var i = m.end
++      var more = true
++      while more do
++        while i < s.length && s(i) == ' ' do i += 1
++        if i < s.length && (s(i) == '(' || s(i) == '[') then
++          val c = closeFwd(s, i)
++          if c < 0 then more = false else i = c + 1
++        else more = false
++      while i < s.length && s(i) == ' ' do i += 1
++      if i < s.length && s(i) == ':' then
++        val eq = s.indexOf('=', i)
++        if eq < 0 then None else Some(s.substring(i + 1, eq))
++      else None
++    }.toVector
++
++  private def rootIsScala(s: String, root: Seg, off: Int, depth: Int): Boolean =
++    if depth > 6 then false
++    else if root.kind == "literal" then true
++    else if root.kind != "ident" then false
++    else
++      def viaDef: Boolean =
++        val ts = defTypes(s, root.name)
++        ts.nonEmpty && ts.forall(_.exists(isScalaType))
++      if root.groups > 0 then viaDef
++      else
++        nearestDecl(s, root.name, off) match
++          case Some(Right(Some(t))) => isScalaType(t)
++          case Some(Right(None)) => false
++          case Some(Left(rhs)) =>
++            val e = chainFwd(s, rhs)
++            e > 0 && {
++              val (st, segs) = chainBack(s, e)
++              segs.nonEmpty && isScalaChain(s, segs, st, depth + 1)
++            }
++          case None => viaDef
++
++  /** True when the value of the chain `segs` (starting at `off`) is proven a Scala collection. */
++  def isScalaChain(s: String, segs: Vector[Seg], off: Int, depth: Int = 0): Boolean =
++    if segs.isEmpty then false
++    else
++      val names = segs.map(_.name)
++      val conv = names.lastIndexWhere(Conversions.contains)
++      val origin =
++        if conv > 0 then Some(conv)
++        else
++          val root = segs.head
++          if root.kind == "ident" && Constructors.contains(root.name) && root.groups > 0 then
++            Some(0)
++          else if root.kind == "ident" && Constructors.contains(root.name) && segs.size > 1 &&
++            ConstructorMethods.contains(segs(1).name)
++          then Some(1)
++          else if rootIsScala(s, root, off, depth) then Some(0)
++          else None
++      origin.exists(o => names.drop(o + 1).forall(Preserving.contains))
++
++  // ------------------------------------------------------------------ scan
++
++  private def normalize(t: String): String = t.replaceAll("\\s+", " ").replace(" .", ".")
++
++  /** Every collecting call in one file's source. */
++  def scan(file: String, src: String): Vector[Call] =
++    val s = strip(src)
++    Collecting.findAllMatchIn(s).map { m =>
++      val dot = m.start
++      val (start, segs) = chainBack(s, wsBack(s, dot))
++      val receiverSegs = segs.takeWhile(_.groups == 0)
++      val receiver =
++        if segs.isEmpty then "<none>"
++        else if receiverSegs.isEmpty then "<expr>"
++        else receiverSegs.map(_.name).mkString(".")
++      val chain = if segs.isEmpty then m.matched else normalize(src.substring(start, m.end))
++      val line = src.substring(0, dot).count(_ == '\n') + 1
++      Call(file, line, m.group(1), receiver, chain, isScalaChain(s, segs, start))
++    }.toVector
++
++  def forbidden(file: String, src: String): Vector[String] =
++    val s = strip(src)
++    Forbidden.findAllMatchIn(s).map(m =>
++      s"$file:${src.substring(0, m.start).count(_ == '\n') + 1}: ${m.matched}"
++    ).toVector
++
++/** Phase 6 follow-up (test-engineer), receiver-aware since repair-05: static driver-safety guard
++  * over modules/spark/src/main.
+   *
+   * The module promises that nothing graph-sized reaches the driver (README, "Partitioning and
+   * shuffle boundaries"). Every driver-side collection in the production sources is listed here with
+-  * why it is bounded. A new `collect()` / `first()` / `take(` / `head()` / `tail(` call, or any
+-  * `toLocalIterator` / `collectAsList` / `takeAsList` / `toPandas` / `show(`, fails this test until
+-  * a reviewer has looked at it and the allowlist is extended (test-engineer owns this list).
++  * its file, receiver, the exact call chain, how many times it occurs in that file, and why its row
++  * count is bounded. A new or changed call fails this test until a reviewer has looked at it and
++  * the allowlist is extended (test-engineer owns this list).
+   */
+ class SparkDriverSafetySpec extends AnyFunSuite:
++  import DriverCollectionScan.*
++
+   private val mainRoot: Path = MrFixture.repoRoot.resolve("modules/spark/src/main/scala")
+ 
+-  /** (file suffix, line fragment, why it is bounded). */
+-  private val allowed: Vector[(String, String, String)] = Vector(
+-    (
++  /** One reviewed driver collection: file suffix, receiver, exact normalized chain (whitespace
++    * collapsed, receiver through the collecting method), occurrences in that file, row bound and
++    * why.
++    */
++  final case class Allowed(file: String, receiver: String, chain: String, count: Int, why: String)
++
++  private val allowed: Vector[Allowed] = Vector(
++    Allowed(
+       "io/Inputs.scala",
+-      ".agg(coalesce(sum(col(\"copies\") - 1), lit(0L))).first()",
+-      "global aggregate: one row"
++      "grouped",
++      """grouped.where(col("variants") === 1).agg(coalesce(sum(col("copies") - 1), lit(0L))).first""",
++      1,
++      "global aggregate without grouping: exactly one row"
+     ),
+-    (
++    Allowed(
+       "pipeline/CoauthorGraph.scala",
+-      "dropped.groupBy(\"dropReason\").count().collect()",
+-      "one row per drop reason (four reasons)"
++      "dropped",
++      """dropped.groupBy("dropReason").count().collect""",
++      1,
++      "one row per drop reason: at most 4 (the four literal reasons in CoauthorGraph's `when` chain)"
+     ),
+-    (
++    Allowed(
+       "pipeline/Identity.scala",
+-      "mentions.groupBy(\"resolutionStatus\").count().collect()",
+-      "one row per resolution status (five statuses)"
++      "mentions",
++      """mentions.groupBy("resolutionStatus").count().collect""",
++      1,
++      "one row per resolution status: at most 5 (the literal statuses Identity assigns)"
+     ),
+-    (
++    // NEW in repair-04 (M1 flag-and-audit). Rows = distinct (outcome, matchPath) pairs among
++    // internal disagreements. outcome is a decoded core MatchOutcome other than ACCEPTED (at most
++    // 3). matchPath is entity resolution's MatchPath (4 values), so 3 x 4 = 12 rows for
++    // well-formed input. Caveat recorded in the repair-05 report: Decoders.erDecision copies
++    // `matchPath` as a free string (io/Decoders.scala:166) without checking it against MatchPath,
++    // so the bound holds only while upstream writes valid match paths.
++    Allowed(
++      "pipeline/Identity.scala",
++      "internalDisagreements",
++      """internalDisagreements.groupBy("outcome", "matchPath").count().collect""",
++      1,
++      "one row per (non-ACCEPTED outcome, match path): at most 3 x 4 = 12 for valid ER input"
++    ),
++    // CHANGED in repair-04 (m7: one broadcast Hadoop configuration, hashing through `hash`).
++    // `all` is the driver-side Vector of input file paths already listed on the driver, so the
++    // collected rows are exactly one (path, hash) pair per input file: bounded by the input file
++    // count the driver already holds, never by record or graph size.
++    Allowed(
+       "pipeline/InputDigests.scala",
+-      ".map(f => (f, sha256(confMap, f))).collect()",
+-      "one (path, hash) pair per input file: bounded by the file count, not the data"
++      "spark.sparkContext",
++      """spark.sparkContext.parallelize(all, math.max(1, math.min(parallelism, all.size))).map(f => hash(f)).collect""",
++      1,
++      "one (path, hash) pair per input file in the driver-side list `all`"
+     ),
+-    (
++    Allowed(
+       "pipeline/PathStage.scala",
+-      "results.groupBy(\"status\").count().collect()",
+-      "one row per path status (five statuses)"
++      "results",
++      """results.groupBy("status").count().collect""",
++      1,
++      "one row per path status: at most 5 (FOUND, DEPTH_EXCEEDED, NOT_IN_WINDOW, NOT_CONNECTED, UNKNOWN_ENDPOINT)"
+     ),
+-    (
++    Allowed(
+       "pipeline/RunReport.scala",
+-      "analytics.windowSummary.orderBy(\"startYear\", \"endYear\").collect()",
++      "analytics.windowSummary",
++      """analytics.windowSummary.orderBy("startYear", "endYear").collect""",
++      1,
+       "one row per configured window"
+     ),
+-    (
++    Allowed(
++      "pipeline/RunReport.scala",
++      "analytics.metrics",
++      """analytics.metrics.groupBy("gk").agg(distAggs.head, distAggs.tail*).orderBy("gk").collect""",
++      1,
++      "metric distributions grouped by window: one row per configured window"
++    ),
++    Allowed(
+       "pipeline/RunReport.scala",
+-      ".orderBy(\"gk\").collect().map(rowJson)",
+-      "metric distributions: one row per window"
++      "analytics.communities",
++      """analytics.communities.groupBy(col("gk"), bucket.as("sizeAtLeast")).agg(count(lit(1)).as("communities")).orderBy("gk", "sizeAtLeast").collect""",
++      1,
++      "log2 size buckets per window: windows x log2(largest community size)"
+     ),
+-    (
++    Allowed(
+       "pipeline/RunReport.scala",
+-      ".orderBy(\"gk\", \"sizeAtLeast\").collect().map(rowJson)",
+-      "log2 size buckets per window (communities and components)"
++      "analytics.components",
++      """analytics.components.groupBy(col("gk"), bucket.as("sizeAtLeast")).agg(count(lit(1)).as("components")).orderBy("gk", "sizeAtLeast").collect""",
++      1,
++      "log2 size buckets per window: windows x log2(largest component size)"
+     ),
+-    (
++    Allowed(
+       "pipeline/RunReport.scala",
+-      ".orderBy(\"queryId\", \"gk\").collect().map(rowJson)",
+-      "configured benchmark queries x windows"
++      "paths.results",
++      """paths.results.select("queryId", "gk", "status", "length", "pathId").orderBy("queryId", "gk").collect""",
++      1,
++      "configured benchmark queries x configured windows"
+     ),
+-    (
++    Allowed(
+       "pipeline/RunReport.scala",
+-      "paths.lengthEstimates.orderBy(\"gk\").collect()",
+-      "one row per window"
++      "paths.lengthEstimates",
++      """paths.lengthEstimates.orderBy("gk").collect""",
++      1,
++      "one row per configured window"
+     ),
+-    (
++    Allowed(
+       "pipeline/Summaries.scala",
+-      "out.groupBy(\"documentType\").count().collect()",
+-      "one row per document type (five types)"
++      "out",
++      """out.groupBy("documentType").count().collect""",
++      1,
++      "one row per document type: at most 5 (the literal document types Summaries writes)"
+     )
+   )
+ 
+-  private val Collecting = """\.(collect|first|head|take|tail|takeAsList)\s*\(""".r
+-  private val Forbidden =
+-    """toLocalIterator|collectAsList|takeAsList|toPandas|\.show\s*\(|\.rdd\.collect""".r
+-
+-  private def sources: Vector[(String, Vector[String])] =
++  private lazy val sources: Vector[(String, String)] =
+     val s = Files.walk(mainRoot)
+     try
+       s.iterator.asScala.filter(_.toString.endsWith(".scala")).toVector.sortBy(_.toString).map {
+         p =>
+           mainRoot.relativize(p).toString.replace('\\', '/') ->
+-            new String(Files.readAllBytes(p), UTF_8).split("\n").toVector
++            new String(Files.readAllBytes(p), UTF_8).replace("\r\n", "\n")
+       }
+     finally s.close()
+ 
+-  /** Scala-collection calls that look like Dataset calls: `xs.head`, `.take(n)` on strings. */
+-  private def isScalaCollection(line: String): Boolean =
+-    line.contains("distAggs.head") || line.contains("distAggs.tail")
++  private lazy val calls: Vector[Call] = sources.flatMap((f, src) => scan(f, src))
++  private lazy val driverCalls: Vector[Call] = calls.filterNot(_.scalaCollection)
++
++  private def show(c: Call) = s"${c.file}:${c.line}: [${c.receiver}] ${c.chain}"
++
++  private def covers(a: Allowed, c: Call) =
++    c.file.endsWith(a.file) && c.receiver == a.receiver && c.chain == a.chain
+ 
+   test("every driver-side collection in modules/spark/src/main is allowlisted as bounded") {
+-    val found = sources.flatMap { (file, lines) =>
+-      lines.zipWithIndex.collect {
+-        case (l, i) if Collecting.findFirstIn(l).isDefined && !isScalaCollection(l) =>
+-          (file, i + 1, l.trim)
+-      }
+-    }
+-    assert(found.nonEmpty, s"no source found under $mainRoot")
+-    val unexpected = found.filterNot((file, _, l) =>
+-      allowed.exists((f, frag, _) => file.endsWith(f) && l.contains(frag))
+-    )
++    assert(sources.nonEmpty, s"no source found under $mainRoot")
++    assert(driverCalls.nonEmpty, "the scan found no driver collection at all")
++    val unexpected = driverCalls.filterNot(c => allowed.exists(covers(_, c)))
+     assert(
+       unexpected.isEmpty,
+-      unexpected.map((f, n, l) => s"$f:$n: $l").mkString("unreviewed driver collection: ", "; ", "")
++      unexpected.map(show).mkString("unreviewed driver collection: ", "; ", "")
+     )
+-    // Every allowlisted use still exists (a stale entry would hide a moved call).
+-    allowed.foreach { (f, frag, why) =>
++    // Each entry occurs exactly `count` times in its file (a stale entry would hide a moved call,
++    // a second copy of an allowed chain is a new, unreviewed call).
++    allowed.foreach { a =>
++      val n = driverCalls.count(covers(a, _))
+       assert(
+-        found.exists((file, _, l) => file.endsWith(f) && l.contains(frag)),
+-        s"$f: $frag ($why)"
++        n == a.count,
++        s"${a.file} [${a.receiver}] ${a.chain}: found $n, allowed ${a.count} (${a.why})"
+       )
+     }
++    // Count per file: the file's driver collections are exactly its allowlisted ones.
++    driverCalls.groupBy(_.file).foreach { (f, cs) =>
++      val expected = allowed.filter(a => f.endsWith(a.file)).map(_.count).sum
++      assert(cs.size == expected, s"$f: ${cs.size} driver collections, $expected allowlisted")
++    }
++  }
++
++  test("RunContext.scala `.take(limit)` is excluded by type context: its receiver is a Vector") {
++    val take = calls.filter(c => c.file.endsWith("pipeline/RunContext.scala") && c.method == "take")
++    assert(take.size == 1, take.map(show))
++    // `s` is `val s = snapshot()` and `def snapshot(): Vector[StageRow]`; `sortBy` keeps a Vector.
++    assert(take.head.receiver == "s" && take.head.chain.startsWith("s.sortBy("), show(take.head))
++    assert(take.head.scalaCollection, show(take.head))
+   }
+ 
+   test("no unbounded driver transfer API is used anywhere in modules/spark/src/main") {
+-    val hits = sources.flatMap((file, lines) =>
+-      lines.zipWithIndex.collect {
+-        case (l, i) if Forbidden.findFirstIn(l).isDefined => s"$file:${i + 1}: ${l.trim}"
+-      }
+-    )
++    val hits = sources.flatMap((f, src) => forbidden(f, src))
+     assert(hits.isEmpty, hits.mkString("; "))
+   }
+ 
+   test("graph algorithms collect nothing: only counts and emptiness checks reach the driver") {
+-    val (_, algo) = sources.find(_._1 == "scholarchain/spark/graph/Algorithms.scala").get
+-    val actions = algo.filter(l => Collecting.findFirstIn(l).isDefined)
+-    assert(actions.isEmpty, actions.mkString("; "))
++    val algo = driverCalls.filter(_.file == "scholarchain/spark/graph/Algorithms.scala")
++    assert(sources.exists(_._1 == "scholarchain/spark/graph/Algorithms.scala"))
++    assert(algo.isEmpty, algo.map(show).mkString("; "))
++  }
++
++  // ------------------------------------------------------------------ detector self-tests
++
++  private val synthetic: String =
++    """package x
++      |
++      |import org.apache.spark.sql.{DataFrame, SparkSession}
++      |
++      |object Probe:
++      |  def snapshot(): Vector[Int] = Vector(3, 1, 2)
++      |
++      |  def run(spark: SparkSession, df: DataFrame, limit: Int): Unit =
++      |    val a = df.take(5)
++      |    val b = df.collect()
++      |    val c = df.first()
++      |    val d = df.collect
++      |    val e = df
++      |      .where("x > 1")
++      |      .select("x")
++      |      .collect()
++      |    val f = df.head
++      |    val g = spark.read.parquet("p").tail(3)
++      |    val h = Vector(df).head.collect()
++      |    val rows = df.take(3).toVector
++      |    val i = rows.head
++      |    // df.collect() in a comment is not a call
++      |    val j = "df.collect() in a string is not a call"
++      |    val s = snapshot()
++      |    val listed = s.sortBy(x => -x)
++      |      .take(limit).sortBy(identity)
++      |    val k = Vector(1, 2).collect { case v if v > 1 => v }
++      |    val l = Seq.empty[Int].take(1)
++      |    val m = s"${df.first()} interpolated code is code"
++      |    val t = df
++      |    val n = t.take(1)
++      |""".stripMargin
++
++  private lazy val probe: Vector[Call] = scan("Probe.scala", synthetic)
++
++  test("detector: Dataset take, collect, first, head, tail are caught with and without parens") {
++    val caught = probe.filterNot(_.scalaCollection).map(c => (c.line, c.method)).toSet
++    assert(caught.contains((9, "take")), probe.map(show)) // df.take(5)
++    assert(caught.contains((10, "collect")), probe.map(show)) // df.collect()
++    assert(caught.contains((11, "first")), probe.map(show)) // df.first()
++    assert(caught.contains((12, "collect")), probe.map(show)) // df.collect (auto-application)
++    assert(caught.contains((17, "head")), probe.map(show)) // df.head
++    assert(caught.contains((18, "tail")), probe.map(show)) // spark.read.parquet(...).tail(3)
++    assert(caught.contains((20, "take")), probe.map(show)) // df.take(3).toVector
++    assert(caught.contains((29, "first")), probe.map(show)) // inside ${...}
++    assert(caught.contains((31, "take")), probe.map(show)) // t is a DataFrame alias
++  }
++
++  test(
++    "detector: a Dataset collect whose chain is split across lines is caught with its receiver"
++  ) {
++    val c = probe.find(_.line == 16).getOrElse(fail(probe.map(show).mkString("; ")))
++    assert(c.method == "collect" && !c.scalaCollection, show(c))
++    assert(c.receiver == "df", show(c))
++    assert(c.chain == """df.where("x > 1").select("x").collect""", show(c))
++  }
++
++  test("detector: an element taken out of a Scala collection is not a proven collection") {
++    val c = probe.filter(x => x.line == 19 && x.method == "collect")
++    assert(c.size == 1 && !c.head.scalaCollection, c.map(show)) // Vector(df).head.collect()
++  }
++
++  test("detector: proven Scala collections, comments, and strings are not driver collections") {
++    val excluded = probe.filter(_.scalaCollection).map(c => (c.line, c.method)).toSet
++    assert(
++      excluded == Set(
++        (19, "head"), // Vector(df).head: the receiver is a Vector constructor
++        (21, "head"), // rows = df.take(3).toVector
++        (26, "take"), // s = snapshot(): Vector[Int], then sortBy (split across lines)
++        (27, "collect"), // Vector(1, 2).collect { ... }
++        (28, "take") // Seq.empty[Int].take(1)
++      ),
++      probe.map(show)
++    )
++    assert(!probe.exists(c => c.line == 22 || c.line == 23), probe.map(show))
++    // Everything else the scan saw is a driver collection: nothing silently disappears.
++    assert(probe.size == excluded.size + 11, probe.map(show))
+   }
+diff -ruN -x target -x artifacts -x end-to-end tests/integration/scholarchain/tests/integration/SparkPipelineAdversarialSpec.scala /c/Users/konum/Documents/scholarchain/tests/integration/scholarchain/tests/integration/SparkPipelineAdversarialSpec.scala
+--- tests/integration/scholarchain/tests/integration/SparkPipelineAdversarialSpec.scala	2026-10-12 19:05:56.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/tests/integration/scholarchain/tests/integration/SparkPipelineAdversarialSpec.scala	2026-10-14 18:36:54.522499300 -0500
+@@ -7,7 +7,16 @@
+ import org.apache.spark.sql.functions.col
+ import org.scalatest.funsuite.AnyFunSuite
+ 
+-import scholarchain.core.ids.{CanonicalOrder, ContentHash, ResearcherId}
++import scholarchain.core.ids.{
++  AnchorKind,
++  CanonicalOrder,
++  CommunityId,
++  ComponentId,
++  ContentHash,
++  PathId,
++  ResearcherAnchor,
++  ResearcherId
++}
+ import scholarchain.core.json.WireCodec
+ import scholarchain.core.model.*
+ import scholarchain.er.model.MatchPath
+@@ -40,11 +49,18 @@
+   *  P14b   2014  B, D
+   *  P16    2011  D, H
+   *  P17    2012  H, J
+-  *  P18    2012  J, K
+-  *  P19    2011  B, D
++  *  P18    2012  J, K          J's mention here carries H's source key "Hal Hart" (contested)
++  *  P19    2011  B, D          ER REJECTED (probabilistic) B@P01 ~ B@P19 inside B's ACCEPTED chain
+   * }}}
+   * Windows 2010-2012 (W1), 2013-2015 (W2), 2014-2016 (W3, overlaps W2), 2020-2021 (W4, empty).
+   * query.max_path_depth = 3; representativeWorkLimit = 1.
++  *
++  * Researcher IDs are scheme v2 (`scr:v2:`, Phase 6 repair-04/05). Every expected ID is derived by
++  * the core contract (`ResearcherAnchor.assign` over the run's clusters, then
++  * `ResearcherId.anchored`; singletons also equal `ResearcherId.unlinked`), never pasted. The key
++  * "Hal Hart" is carried by two linked clusters (H and J), so it is contested over the whole run: H
++  * falls back to its smallest mention ID and J anchors on "Joy Jett". A's six mentions repeat one
++  * key, which must not contest itself.
+   */
+ class SparkPipelineAdversarialSpec extends AnyFunSuite:
+   private lazy val spark = SparkLocal.session
+@@ -115,13 +131,14 @@
+     work(P14b, Some(2014), Vector(sB, sD)),
+     work(P16, Some(2011), Vector(sD, sH)),
+     work(P17, Some(2012), Vector(sH, sJ)),
+-    work(P18, Some(2012), Vector(sJ, sK)),
++    work(P18, Some(2012), Vector(Slot("Joy Jett", "Hal Hart"), sK)),
+     work(P19, Some(2011), Vector(sB, sD))
+   )
+ 
+-  // Researchers: the core rule over each identity cluster's mentions.
+-  private val A = researcher(m(P01, 1), m(P02, 2), m(P03, 1), m(P04, 1), m(P05, 1), m(P07, 1))
+-  private val B = researcher(
++  // Identity clusters entity resolution ACCEPTED (the decisions below); every other mention is
++  // its own singleton cluster.
++  private val clA = Vector(m(P01, 1), m(P02, 2), m(P03, 1), m(P04, 1), m(P05, 1), m(P07, 1))
++  private val clB = Vector(
+     m(P01, 2),
+     m(P02, 1),
+     m(P03, 2),
+@@ -131,21 +148,33 @@
+     m(P14b, 1),
+     m(P19, 1)
+   )
+-  private val C = researcher(m(P05, 2))
+-  private val D = researcher(m(P14a, 2), m(P14b, 2), m(P16, 1), m(P19, 2))
+-  private val H = researcher(m(P16, 2), m(P17, 1))
+-  private val J = researcher(m(P17, 2), m(P18, 1))
+-  private val K = researcher(m(P18, 2))
+-  private val S = researcher(m(P06, 1))
+-  private val G = (1 to 29).map(i => researcher(m(P07, i + 1))).toVector
+-  private val F = (1 to 6).map(i => researcher(m(P08, i))).toVector
+-  private val X = researcher(m(P09, 1), m(P09, 2))
+-  private val Z1 = researcher(m(P10, 1))
+-  private val Z2 = researcher(m(P10, 2))
+-  private val U1 = researcher(m(P11, 1))
+-  private val U2 = researcher(m(P12, 1))
+-  private val U3 = researcher(m(P13, 1))
+-  private val Q = researcher(m(P11, 2), m(P12, 2), m(P13, 2))
++  private val clD = Vector(m(P14a, 2), m(P14b, 2), m(P16, 1), m(P19, 2))
++  private val clH = Vector(m(P16, 2), m(P17, 1))
++  private val clJ = Vector(m(P17, 2), m(P18, 1))
++  private val clX = Vector(m(P09, 1), m(P09, 2))
++  private val clQ = Vector(m(P11, 2), m(P12, 2), m(P13, 2))
++
++  // Researchers: the core anchor contract over the whole run (contested keys run-wide).
++  private val ident: Identities = identities(goodWorks, Vector(clA, clB, clD, clH, clJ, clX, clQ))
++  private def single(mentionId: String): String =
++    ResearcherId.unlinked(IdentityPolicy, mentionId).toOption.get
++  private val A = ident.idOf(clA.head)
++  private val B = ident.idOf(clB.head)
++  private val C = single(m(P05, 2))
++  private val D = ident.idOf(clD.head)
++  private val H = ident.idOf(clH.head)
++  private val J = ident.idOf(clJ.head)
++  private val K = single(m(P18, 2))
++  private val S = single(m(P06, 1))
++  private val G = (1 to 29).map(i => single(m(P07, i + 1))).toVector
++  private val F = (1 to 6).map(i => single(m(P08, i))).toVector
++  private val X = ident.idOf(clX.head)
++  private val Z1 = single(m(P10, 1))
++  private val Z2 = single(m(P10, 2))
++  private val U1 = single(m(P11, 1))
++  private val U2 = single(m(P12, 1))
++  private val U3 = single(m(P13, 1))
++  private val Q = ident.idOf(clQ.head)
+ 
+   private val MM = MatchCandidateType.MentionMention
+   private def accept(x: String, y: String) =
+@@ -166,6 +195,9 @@
+     accept(m(P09, 3), m(P14a, 1)),
+     accept(m(P14a, 1), m(P14b, 1)),
+     accept(m(P14b, 1), m(P19, 1)),
++    // M1 flag-and-audit: a probabilistic REJECTED pair inside B's ACCEPTED chain. The cluster is
++    // kept (never split) and the pair is surfaced as an internal disagreement.
++    decision(MM, m(P01, 2), m(P19, 1), MatchOutcome.Rejected, MatchPath.Probabilistic),
+     // D, H, J
+     accept(m(P14a, 2), m(P14b, 2)),
+     accept(m(P14b, 2), m(P16, 1)),
+@@ -322,13 +354,17 @@
+     assert(status(m(P09, 1)) == "LINKED" && status(m(P09, 2)) == "LINKED")
+   }
+ 
+-  test("UNRESOLVED and CONFLICT mentions are attributed only to their provisional identity") {
++  test("UNRESOLVED and CONFLICT mentions are attributed only to their own unlinked identity") {
+     val a = table("edges/authorship_records").collect()
+       .map(r => r.getAs[String]("mentionId") -> r).toMap
+     assert(a.size == 70)
+     Seq(m(P11, 1), m(P12, 1), m(P13, 1)).foreach { mid =>
+       assert(a(mid).getAs[String]("matchOutcome") == "UNRESOLVED", mid)
++      // Scheme v2 own singleton (core ResearcherId.unlinked); never the legacy v1 provisional ID,
++      // and never the identity of the key they share ("Alice Ames 0001").
+       assert(a(mid).getAs[String]("researcherId") ==
++        ResearcherId.unlinked(IdentityPolicy, mid).toOption.get)
++      assert(a(mid).getAs[String]("researcherId") !=
+         ResearcherId.provisional(IdentityPolicy, mid).toOption.get)
+     }
+     assert(a(m(P09, 2)).getAs[String]("matchOutcome") == "ACCEPTED")
+@@ -348,6 +384,91 @@
+     assert(rel.head.getAs[String]("outcome") == "REJECTED")
+   }
+ 
++  test("cross-module: Spark researcher IDs and anchors equal core ResearcherAnchor.assign") {
++    // Fixture sanity, through core only: the run exercises a contested key and a repeated key.
++    val hal = ResearcherAnchor.personKey(SourceType.Dblp, "Hal Hart").toOption.get
++    val ada = ResearcherAnchor.personKey(SourceType.Dblp, "Ada Ames").toOption.get
++    assert(ident.contested == Set(hal))
++    // H's only key is contested, so H falls back to one of its own mention IDs.
++    assert(ident.anchorOf(clH.head).kind == AnchorKind.Mention)
++    assert(clH.contains(ident.anchorOf(clH.head).key))
++    assert(ident.anchorOf(clA.head) == ResearcherAnchor(AnchorKind.PersonKey, ada))
++    assert(ident.anchorOf(clJ.head).kind == AnchorKind.PersonKey)
++    assert(ident.anchorOf(clJ.head).key != hal)
++    // Spark output: one row per expected cluster, with core's ID and core's anchor.
++    val rows = table("nodes/researchers").collect()
++    assert(rows.length == ident.ids.size)
++    val got = rows.map { r =>
++      r.getAs[String]("researcherId") ->
++        (r.getAs[String]("anchorKind"), r.getAs[String]("anchorKey"), strs(r, "mentionIds").toSet)
++    }.toMap
++    assert(got.keySet == ident.ids.toSet)
++    ident.anchorById.foreach { (id, a) =>
++      val (kind, key, mentions) = got(id)
++      assert(kind == a.kind.wire && key == a.key, s"anchor of $id")
++      assert(mentions == ident.membersById(id), s"members of $id")
++    }
++    val contested = table("identity/contested_person_keys").collect()
++      .map(r => r.getAs[String]("personKey") -> r.getAs[Long]("linkedClusters")).toMap
++    assert(contested == Map(hal -> 2L))
++  }
++
++  test("run invariant: no researcher ID is shared across clusters and no v1 ID is written") {
++    Seq(
++      "identity_researcher_id_not_anchored",
++      "identity_researcher_id_shared_by_clusters",
++      "researcher_id_not_anchored"
++    ).foreach(k => assert(run1.invariants.get(k).contains(0L), s"$k: ${run1.invariants.get(k)}"))
++    // Independently from the written tables: every mention's researcher is the one of its own
++    // expected cluster, so one ID never names two clusters ...
++    val byResearcher = table("nodes/author_mentions").select("mentionId", "researcherId").collect()
++      .groupMap(_.getString(1))(_.getString(0)).view.mapValues(_.toSet).toMap
++    assert(byResearcher == ident.membersById)
++    // ... and every researcher ID in every table that carries one is scheme v2 (no mixed run).
++    def ids(t: String, c: String): Vector[String] =
++      val df = table(t)
++      df.schema(c).dataType match
++        case _: org.apache.spark.sql.types.ArrayType =>
++          df.select(org.apache.spark.sql.functions.explode(col(c))).collect().map(_.getString(0))
++            .toVector
++        case _ => df.select(c).collect().map(_.getString(0)).toVector
++    val all = Seq(
++      "nodes/researchers" -> "researcherId",
++      "nodes/author_mentions" -> "researcherId",
++      "edges/authorship_records" -> "researcherId",
++      "edges/coauthor" -> "researcherA",
++      "edges/coauthor" -> "researcherB",
++      "teams/publication_teams" -> "researcherIds",
++      "metrics/researcher" -> "researcherId",
++      "components/members" -> "researcherId",
++      "communities/members" -> "researcherId",
++      "communities/members" -> "communitySeed",
++      "paths/results" -> "nodes",
++      "identity/internal_disagreements" -> "researcherId"
++    ).flatMap((t, c) => ids(t, c).map(t -> _))
++    assert(all.nonEmpty)
++    val bad = all.filterNot((_, id) => ResearcherId.isAnchored(id))
++    assert(bad.isEmpty, bad.take(5))
++    assert(!all.exists(_._2.startsWith("scr:v1:")))
++  }
++
++  test("M1 flag-and-audit: a REJECTED pair inside an ACCEPTED chain is surfaced, not split") {
++    val d = table("identity/internal_disagreements").collect()
++    assert(d.length == 1)
++    val (l, r) = pair(m(P01, 2), m(P19, 1))
++    assert(d.head.getAs[String]("leftId") == l && d.head.getAs[String]("rightId") == r)
++    assert(d.head.getAs[String]("outcome") == MatchOutcome.Rejected.wire)
++    assert(d.head.getAs[String]("matchPath") == MatchPath.Probabilistic.wire)
++    assert(d.head.getAs[String]("researcherId") == B)
++    val status = table("nodes/researchers").select("researcherId", "identityStatus").collect()
++      .map(x => x.getString(0) -> x.getString(1)).toMap
++    assert(status(B) == "LINKED_WITH_INTERNAL_DISAGREEMENT")
++    Seq(A, D, H, J, X, Q).foreach(x => assert(status(x) == "LINKED", x))
++    val counters = ujson.read(text("run/run-metrics.json"))("counters")
++    assert(counters("identity.internal_disagreements").num == 1.0)
++    assert(counters("identity.internal_disagreements.REJECTED.PROBABILISTIC").num == 1.0)
++  }
++
+   // ---------------------------------------------------------------------------------- graph
+ 
+   private type E = (String, String, String, Long, Int, Int, Vector[String])
+@@ -358,21 +479,9 @@
+     (for i <- F.indices; j <- (i + 1) until F.size yield e(win, F(i), F(j), 1, 2014, 2014, P08))
+       .toSet
+ 
+-  test(
+-    "coauthor edges: exact set, canonical order, summed weights, inclusive years, capped works"
+-  ) {
+-    val got: Set[E] = table("edges/coauthor").collect().map { r =>
+-      (
+-        r.getAs[String]("windowKey"),
+-        r.getAs[String]("researcherA"),
+-        r.getAs[String]("researcherB"),
+-        r.getAs[Long]("jointPublicationCount"),
+-        r.getAs[Int]("firstCollaborationYear"),
+-        r.getAs[Int]("lastCollaborationYear"),
+-        strs(r, "representativeWorkIds")
+-      )
+-    }.toSet
+-    val expected = Set(
++  /** Hand-derived coauthor edges of every window. */
++  private lazy val expectedEdges: Set[E] =
++    Set(
+       // W1: P01 (2010) and P02 (2012, reversed order) collapse into one edge of weight 2.
+       e(W1, A, B, 2, 2010, 2012, P01),
+       e(W1, B, D, 1, 2011, 2011, P19),
+@@ -390,6 +499,46 @@
+       e(W3, U2, Q, 1, 2016, 2016, P12),
+       e(W3, U3, Q, 1, 2016, 2016, P13)
+     ) ++ k6(W2) ++ k6(W3)
++
++  /** Hand-derived vertices (researchers with a dated publication) of every non-empty window. */
++  private lazy val expectedVertices: Map[String, Set[String]] = Map(
++    W1 -> (Set(A, B, D, H, J, K, S) ++ G),
++    W2 -> (Set(A, B, X, D, Z1, Z2) ++ F),
++    W3 -> (Set(B, D, X, Z1, Z2, U1, U2, U3, Q) ++ F)
++  )
++
++  /** Connected components of a window, computed here from the hand-derived edges and vertices. */
++  private def expectedComponents(win: String): Map[String, Set[String]] =
++    val adj = expectedEdges.toVector.filter(_._1 == win)
++      .flatMap(x => Vector(x._2 -> x._3, x._3 -> x._2)).groupMap(_._1)(_._2)
++    expectedVertices(win).map { v =>
++      var seen = Set(v)
++      var frontier = Set(v)
++      while frontier.nonEmpty do
++        frontier = frontier.flatMap(adj.getOrElse(_, Vector.empty)) -- seen
++        seen ++= frontier
++      v -> seen
++    }.toMap
++
++  private def yearWindow(win: String): YearWindow =
++    val years = win.split('-').map(_.toInt)
++    YearWindow(years(0), years(1))
++
++  test(
++    "coauthor edges: exact set, canonical order, summed weights, inclusive years, capped works"
++  ) {
++    val got: Set[E] = table("edges/coauthor").collect().map { r =>
++      (
++        r.getAs[String]("windowKey"),
++        r.getAs[String]("researcherA"),
++        r.getAs[String]("researcherB"),
++        r.getAs[Long]("jointPublicationCount"),
++        r.getAs[Int]("firstCollaborationYear"),
++        r.getAs[Int]("lastCollaborationYear"),
++        strs(r, "representativeWorkIds")
++      )
++    }.toSet
++    val expected = expectedEdges
+     assert(expected.size == 45)
+     assert(got.size == 45 && got == expected)
+     got.foreach(x => assert(CanonicalOrder.compare(x._2, x._3) < 0, x))
+@@ -542,6 +691,106 @@
+     assert(metrics.contains((W2, F.head)) && metrics.contains((W3, F.head)))
+   }
+ 
++  // ------------------------------------------------------------- cross-module graph IDs (m1)
++
++  test("cross-module: metrics componentId is core ComponentId.ofMembers of the component") {
++    expectedVertices.foreach { (win, vs) =>
++      assert(metrics.keySet.filter(_._1 == win).map(_._2) == vs, win)
++      val comps = expectedComponents(win)
++      vs.foreach { r =>
++        val want = ComponentId.ofMembers(yearWindow(win), GraphPolicy, comps(r)).toOption.get
++        assert(metrics((win, r)).getAs[String]("componentId") == want, s"$win $r")
++        assert(metrics((win, r)).getAs[Long]("componentSize") == comps(r).size.toLong, s"$win $r")
++      }
++    }
++    val summary = table("components/summary").collect()
++      .map(r => (r.getAs[String]("windowKey"), r.getAs[String]("componentId"))).toSet
++    val want = expectedVertices.keySet.flatMap(win =>
++      expectedComponents(win).values.toSet.map(ms =>
++        (win, ComponentId.ofMembers(yearWindow(win), GraphPolicy, ms).toOption.get)
++      )
++    )
++    assert(want.size == 31 + 3 + 4)
++    assert(summary == want)
++    val members = table("components/members").collect()
++      .map(r =>
++        (r.getAs[String]("windowKey"), r.getAs[String]("researcherId")) ->
++          r.getAs[String]("componentId")
++      ).toMap
++    assert(members.keySet == metrics.keySet)
++    members.foreach((k, id) => assert(metrics(k).getAs[String]("componentId") == id, k))
++  }
++
++  test("cross-module: metrics communityId is core CommunityId.of(window, policy, version, label)") {
++    val members = table("communities/members").collect()
++      .map(r =>
++        (r.getAs[String]("windowKey"), r.getAs[String]("researcherId")) ->
++          (r.getAs[String]("communityId"), r.getAs[String]("communitySeed"))
++      ).toMap
++    assert(members.keySet == metrics.keySet)
++    members.foreach { case ((win, r), (cid, seed)) =>
++      // The label is a researcher (vertex) of the same window graph.
++      assert(expectedVertices(win).contains(seed), s"$win $r seed $seed")
++      assert(
++        cid == CommunityId.of(yearWindow(win), GraphPolicy, MetricVersion, seed).toOption.get,
++        s"$win $r"
++      )
++      assert(metrics((win, r)).getAs[String]("communityId") == cid, s"$win $r")
++      assert(metrics((win, r)).getAs[String]("metricVersion") == MetricVersion, s"$win $r")
++    }
++    // A community lies inside one component (components are hand-derived above).
++    members.groupMap((k, v) => (k._1, v._1))((k, _) => k._2).foreach { case ((win, cid), rs) =>
++      val comps = expectedComponents(win)
++      assert(rs.map(comps).toSet.size == 1, s"$win $cid")
++    }
++    table("communities/summary").collect().foreach { r =>
++      val win = r.getAs[String]("windowKey")
++      assert(
++        r.getAs[String]("communityId") == CommunityId.of(
++          yearWindow(win),
++          GraphPolicy,
++          MetricVersion,
++          r.getAs[String]("communitySeed")
++        ).toOption.get,
++        win
++      )
++    }
++  }
++
++  test("cross-module: path evidence IDs are core PathId.of(window, policy, nodes)") {
++    val res = table("paths/results").collect()
++    assert(res.length == 24)
++    res.foreach { r =>
++      val win = r.getAs[String]("windowKey")
++      if r.isNullAt(r.fieldIndex("nodes")) then
++        assert(r.isNullAt(r.fieldIndex("pathId")), r)
++      else
++        assert(
++          r.getAs[String]("pathId") ==
++            PathId.of(yearWindow(win), GraphPolicy, strs(r, "nodes")).toOption.get,
++          r
++        )
++    }
++    val byQ = res.map(r =>
++      (r.getAs[String]("queryId"), r.getAs[String]("windowKey")) -> r.getAs[String]("pathId")
++    ).toMap
++    // Hand-derived nodes (see the paths test), IDs computed by core.
++    val cap = PathId.of(yearWindow(W1), GraphPolicy, Vector(B, D, H, J)).toOption.get
++    assert(byQ(("q-cap", W1)) == cap)
++    Seq(W1, W2, W3).foreach(x =>
++      assert(byQ(("q-self", x)) == PathId.of(yearWindow(x), GraphPolicy, Vector(D)).toOption.get, x)
++    )
++    Seq(W2, W3).foreach(x =>
++      assert(
++        byQ(("q-merged", x)) == PathId.of(yearWindow(x), GraphPolicy, Vector(X)).toOption.get,
++        x
++      )
++    )
++    // Hops cite the path they belong to.
++    val hopIds = table("paths/hops").select("pathId").distinct().collect().map(_.getString(0))
++    assert(hopIds.toSet == Set(cap))
++  }
++
+   // ---------------------------------------------------------------------------------- paths
+ 
+   test("paths: cap boundary, depth exceeded, self, not connected, unknown, not in window") {
+@@ -615,9 +864,20 @@
+     val a = ch((W1, A))
+     assert(a.getAs[Boolean]("inFrom") && a.getAs[Boolean]("inTo"))
+     assert(a.getAs[Double]("deltaP") == -2.0 && a.getAs[Double]("deltaM") == -28.0)
++    // m8 (repair-04): Q is in W3 but not in W4, so every delta is NULL (absent is not 0).
+     val q = ch((W3, Q))
+     assert(q.getAs[Boolean]("inFrom") && !q.getAs[Boolean]("inTo"))
+-    assert(q.getAs[Double]("deltaP") == -3.0)
++    assert(q.getAs[Long]("fromP") == 3L && q.isNullAt(q.fieldIndex("toP")))
++    Seq("deltaP", "deltaC", "deltaT", "deltaA", "deltaM", "deltaW").foreach { d =>
++      assert(q.isNullAt(q.fieldIndex(d)), s"$d of a researcher absent from the to-window")
++    }
++    // The reverse side: a researcher absent from the FROM window also has NULL deltas (X is in
++    // W2 and W3 but not in W1).
++    val x = ch((W1, X))
++    assert(!x.getAs[Boolean]("inFrom") && x.getAs[Boolean]("inTo"))
++    Seq("deltaP", "deltaC", "deltaT", "deltaA", "deltaM", "deltaW").foreach { d =>
++      assert(x.isNullAt(x.fieldIndex(d)), s"$d of a researcher absent from the from-window")
++    }
+   }
+ 
+   // ---------------------------------------------------------------------------------- rejects
+@@ -700,6 +960,8 @@
+       "edges/coauthor",
+       "edges/coauthor_support",
+       "edges/work_relations",
++      "identity/internal_disagreements",
++      "identity/contested_person_keys",
+       "graph/dropped_pairs",
+       "teams/publication_teams",
+       "metrics/researcher",
+diff -ruN -x target -x artifacts -x end-to-end tests/integration/scholarchain/tests/support/SparkPipelineFixture.scala /c/Users/konum/Documents/scholarchain/tests/integration/scholarchain/tests/support/SparkPipelineFixture.scala
+--- tests/integration/scholarchain/tests/support/SparkPipelineFixture.scala	2026-10-12 18:58:18.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/tests/integration/scholarchain/tests/support/SparkPipelineFixture.scala	2026-10-14 18:36:55.705695000 -0500
+@@ -6,7 +6,14 @@
+ import scala.util.Random
+ 
+ import scholarchain.core.config.{ConfigLoader, ConfigValues}
+-import scholarchain.core.ids.{CanonicalOrder, ContentHash, MentionId, ResearcherId}
++import scholarchain.core.ids.{
++  AnchorMention,
++  CanonicalOrder,
++  ContentHash,
++  MentionId,
++  ResearcherAnchor,
++  ResearcherId
++}
+ import scholarchain.core.json.WireCodec
+ import scholarchain.core.model.*
+ import scholarchain.er.ErVersions
+@@ -40,10 +47,74 @@
+   val IdentityPolicy = "identity-adv-v1"
+   val Venue = "dblp-venue:conf/adv"
+ 
++  val MetricVersion = "metrics-adv-v1"
++
+   def m(work: String, pos: Int): String = MentionId.of(work, pos).toOption.get
+ 
+-  def researcher(mentions: String*): String =
+-    ResearcherId.scholarchain(IdentityPolicy, mentions.toVector).toOption.get
++  /** Core anchor input of one mention: its ID, its WORK's source dataset (the person-key namespace,
++    * core anchor rule 1), and its source-native author ID.
++    */
++  def anchorMention(w: WorkRecord, a: AuthorMention): AnchorMention =
++    AnchorMention(a.mentionId, w.provenance.sourceDataset, a.sourceAuthorId)
++
++  /** Expected scheme-v2 identities of one whole run, derived ONLY through the core contract (Phase
++    * 6 repair-05; replaces the v1 `ResearcherId.scholarchain` helper).
++    *
++    * @param clusters
++    *   every identity cluster of the run, in a fixed order (each mention exactly once)
++    * @param anchors
++    *   `ResearcherAnchor.assign(clusters)`: contested keys counted over the whole run
++    * @param ids
++    *   `ResearcherId.anchored(IdentityPolicy, anchor)` per cluster
++    * @param contested
++    *   `ResearcherAnchor.contestedKeys(clusters)`
++    */
++  final case class Identities(
++      clusters: Vector[Vector[String]],
++      anchors: Vector[ResearcherAnchor],
++      ids: Vector[String],
++      contested: Set[String]
++  ):
++    private val byMention: Map[String, Int] =
++      clusters.zipWithIndex.flatMap((c, i) => c.map(_ -> i)).toMap
++
++    def idOf(mentionId: String): String = ids(byMention(mentionId))
++    def anchorOf(mentionId: String): ResearcherAnchor = anchors(byMention(mentionId))
++
++    /** Researcher ID -> the mention IDs of its cluster. */
++    def membersById: Map[String, Set[String]] = ids.zip(clusters.map(_.toSet)).toMap
++
++    /** Researcher ID -> its anchor. */
++    def anchorById: Map[String, ResearcherAnchor] = ids.zip(anchors).toMap
++
++  /** The core rule over every mention of `works`: the `linked` clusters as given (what entity
++    * resolution ACCEPTED), every other mention as its own singleton cluster. Singleton IDs are also
++    * checked against `ResearcherId.unlinked` (the core UNRESOLVED-authorship identity).
++    */
++  def identities(works: Vector[WorkRecord], linked: Vector[Vector[String]]): Identities =
++    val all = works.flatMap(w => w.authors.map(a => a.mentionId -> anchorMention(w, a)))
++    val byId = all.toMap
++    require(byId.size == all.size, "a mention ID occurs twice in the fixture works")
++    val listed = linked.flatten
++    require(listed.distinct.size == listed.size, "a mention is in two linked clusters")
++    require(listed.forall(byId.contains), "a linked cluster names an unknown mention")
++    val listedSet = listed.toSet
++    val singles = all.map(_._1).filterNot(listedSet).map(Vector(_))
++    val clusters = linked ++ singles
++    val input = clusters.map(_.map(byId))
++    val anchors =
++      ResearcherAnchor.assign(input).fold(e => throw new IllegalArgumentException(e), identity)
++    val ids = anchors.map(a =>
++      ResearcherId.anchored(
++        IdentityPolicy,
++        a
++      ).fold(e => throw new IllegalArgumentException(e), identity)
++    )
++    singles.zip(ids.drop(linked.size)).foreach { (c, id) =>
++      require(ResearcherId.unlinked(IdentityPolicy, c.head) == Right(id), s"singleton ${c.head}")
++    }
++    require(ids.distinct.size == ids.size, "two clusters received one researcher ID")
++    Identities(clusters, anchors, ids, ResearcherAnchor.contestedKeys(input))
+ 
+   /** One author slot: printed name, source author key, affiliation IDs. */
+   final case class Slot(name: String, key: String, affiliations: Vector[String] = Vector.empty)
+@@ -270,7 +341,7 @@
+       outputRoot = outputRoot.toString,
+       checkpointDir = root.resolve("checkpoints").toString,
+       shufflePartitions = 4,
+-      metricVersion = "metrics-adv-v1",
++      metricVersion = MetricVersion,
+       checkpointInterval = 2,
+       maxIdentityIterations = 30,
+       maxComponentIterations = 30,

@@ -1,0 +1,25 @@
+[info] welcome to sbt 1.10.11 (Eclipse Adoptium Java 17.0.20.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project
+[info] loading settings for project root from build.sbt...
+[info] set current project to scholarchain (in build file:/C:/Users/konum/Documents/scholarchain/)
+[info] compiling 1 Scala source to C:\Users\konum\Documents\scholarchain\tests\target\scala-3.3.6\test-classes ...
+[info] done compiling
+[info] SparkDriverSafetySpec:
+[info] - every driver-side collection in modules/spark/src/main is allowlisted as bounded (357 milliseconds)
+[info] - RunContext.scala `.take(limit)` is excluded by type context: its receiver is a Vector (30 milliseconds)
+[info] - no unbounded driver transfer API is used anywhere in modules/spark/src/main (21 milliseconds)
+[info] - graph algorithms collect nothing: only counts and emptiness checks reach the driver (3 milliseconds)
+[info] - detector: Dataset take, collect, first, head, tail are caught with and without parens (32 milliseconds)
+[info] - detector: a Dataset collect whose chain is split across lines is caught with its receiver (5 milliseconds)
+[info] - detector: an element taken out of a Scala collection is not a proven collection (1 millisecond)
+[info] - detector: proven Scala collections, comments, and strings are not driver collections (8 milliseconds)
+[info] - Decoders.scala `v.take(...)` is excluded by type context: `v` is bound by ujson.Str (3 milliseconds)
+[info] - detector: a String bound by `case Some(ujson.Str(v)) =>` is excluded (Decoders shape) (17 milliseconds)
+[info] - detector: Dataset/RDD `v.take(MaxEchoedValue)` in the Decoders shape is still caught (12 milliseconds)
+[info] Run completed in 2 seconds, 473 milliseconds.
+[info] Total number of tests run: 11
+[info] Suites: completed 1, aborted 0
+[info] Tests: succeeded 11, failed 0, canceled 0, ignored 0, pending 0
+[info] All tests passed.
+[success] Total time: 33 s, completed Oct 15, 2026, 12:25:20 AM

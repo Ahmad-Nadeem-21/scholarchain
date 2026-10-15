@@ -148,8 +148,9 @@ final case class WorkRecord(
   * author records (OpenAlex author, Semantic Scholar author, ORCID record, DBLP person).
   *
   * It is NOT a canonical researcher and carries no resolved identity. Entity resolution may use it
-  * as evidence; `profileKey` may serve as an identity anchor key (ResearcherId.scholarchain), but
-  * is never itself a researcher ID.
+  * as evidence; it is never itself a researcher ID. Researcher anchors (scheme `scr:v2:`) come from
+  * the mentions' own `sourceAuthorId` under ResearcherAnchor, not from profiles (the legacy
+  * `scr:v1:` ResearcherId.scholarchain took arbitrary anchor keys such as a `profileKey`).
   *
   * @param profileKey
   *   SourceAuthorKey.of(namespace, sourceAuthorId), for example `openalex-author:A0000000001`

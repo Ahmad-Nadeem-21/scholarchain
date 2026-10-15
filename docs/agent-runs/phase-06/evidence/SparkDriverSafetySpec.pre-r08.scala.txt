@@ -1,0 +1,734 @@
+package scholarchain.tests.adversarial
+
+import java.nio.charset.StandardCharsets.UTF_8
+import java.nio.file.{Files, Path}
+
+import scala.jdk.CollectionConverters.*
+
+import org.scalatest.funsuite.AnyFunSuite
+
+import scholarchain.tests.support.MrFixture
+
+/** Static scan for driver-side collection calls (`.collect`, `.first`, `.head`, `.take`, `.tail`)
+  * in Scala sources, aware of the call's receiver (Phase 6 repair-05, review-report.md m6).
+  *
+  * How it works:
+  *   - Comments and the contents of string and character literals are blanked first (offsets and
+  *     line numbers are kept; code inside `${...}` interpolations stays code). The WHOLE joined
+  *     source is scanned with `\.(collect|first|head|take|tail)\b`, so a call without parentheses
+  *     (Scala 3 auto-application of `df.collect`) and a call whose receiver chain is split across
+  *     lines are both found.
+  *   - For each hit the receiver chain is read backwards from the dot (identifiers, `.` selections,
+  *     balanced `(...)`, `[...]`, `{...}` groups, across line breaks).
+  *   - A hit is excluded ONLY when the receiver is PROVEN to be a Scala collection or string from
+  *     its type context: the chain starts at a Scala-collection constructor (`Vector(...)`,
+  *     `Seq.empty`, ...), a string literal, or an explicit conversion (`.toVector`,
+  *     `.toIndexedSeq`, ...), or its root identifier's nearest declaration in the same file has an
+  *     explicit Scala-collection type (`x: Vector[...]`, `def f(): Seq[...]`) or is a `val` whose
+  *     right-hand side is itself proven (recursively, bounded depth); and every call after that
+  *     origin keeps a collection (`map`, `sortBy`, `take`, ...; never an element accessor such as
+  *     `head`). Anything not proven is treated as a Spark Dataset/RDD action (fail closed).
+  */
+object DriverCollectionScan:
+  final case class Call(
+      file: String,
+      line: Int,
+      method: String,
+      receiver: String,
+      chain: String,
+      scalaCollection: Boolean
+  )
+
+  private val Collecting = """\.(collect|first|head|take|tail)\b""".r
+  val Forbidden =
+    """\.(toLocalIterator|collectAsList|takeAsList|toPandas|show)\b|\.rdd\s*\.\s*collect\b""".r
+
+  private val ScalaTypes = Set(
+    "Vector",
+    "Seq",
+    "IndexedSeq",
+    "List",
+    "Set",
+    "Map",
+    "Array",
+    "Iterable",
+    "Option",
+    "ArrayBuffer",
+    "ListBuffer",
+    "String",
+    "Range"
+  )
+  private val Constructors =
+    Set("Vector", "Seq", "IndexedSeq", "List", "Set", "Map", "Array", "Iterable", "Option", "Some")
+  private val ConstructorMethods = Set("empty", "fill", "tabulate", "range", "from")
+  private val Conversions =
+    Set("toVector", "toSeq", "toList", "toIndexedSeq", "toSet", "toMap", "toArray", "toBuffer")
+  private val Preserving = Conversions ++ Set(
+    "map",
+    "flatMap",
+    "filter",
+    "filterNot",
+    "withFilter",
+    "collect",
+    "sortBy",
+    "sortWith",
+    "sorted",
+    "reverse",
+    "distinct",
+    "distinctBy",
+    "zipWithIndex",
+    "zip",
+    "take",
+    "takeWhile",
+    "takeRight",
+    "drop",
+    "dropWhile",
+    "dropRight",
+    "slice",
+    "view",
+    "flatten",
+    "tail",
+    "init",
+    "groupBy",
+    "keys",
+    "values",
+    "iterator",
+    "padTo",
+    "appended",
+    "prepended",
+    "concat",
+    "updated"
+  )
+  private val Keywords = Set(
+    "if",
+    "then",
+    "else",
+    "match",
+    "yield",
+    "do",
+    "return",
+    "val",
+    "var",
+    "def",
+    "case",
+    "new",
+    "while",
+    "for",
+    "try",
+    "catch",
+    "finally",
+    "throw",
+    "with",
+    "extends",
+    "using"
+  )
+
+  private def isIdent(c: Char): Boolean = c.isLetterOrDigit || c == '_' || c == '$'
+
+  // ------------------------------------------------------------------ literal and comment blanking
+
+  /** `src` with comments and literal contents replaced by spaces (newlines kept; quote characters
+    * kept; code inside `${...}` interpolations kept).
+    */
+  def strip(src: String): String =
+    val out = src.toCharArray.clone()
+    val n = src.length
+    def blank(i: Int): Unit = if i < n && out(i) != '\n' then out(i) = ' '
+
+    def blockComment(start: Int): Int =
+      var i = start + 2
+      var depth = 1
+      blank(start)
+      blank(start + 1)
+      while i < n && depth > 0 do
+        if src(i) == '/' && i + 1 < n && src(i + 1) == '*' then
+          depth += 1; blank(i); blank(i + 1); i += 2
+        else if src(i) == '*' && i + 1 < n && src(i + 1) == '/' then
+          depth -= 1; blank(i); blank(i + 1); i += 2
+        else
+          blank(i); i += 1
+      i
+
+    /** Scans a string literal whose opening quote is at `start`; returns the index after it. */
+    def string(start: Int, interp: Boolean): Int =
+      val triple = src.startsWith("\"\"\"", start)
+      var i = if triple then start + 3 else start + 1
+      var done = false
+      while i < n && !done do
+        val c = src(i)
+        if triple && src.startsWith("\"\"\"", i) then
+          var j = i + 3
+          while j < n && src(j) == '"' do j += 1
+          (i until j - 3).foreach(blank)
+          i = j
+          done = true
+        else if !triple && c == '"' then
+          i += 1; done = true
+        else if !triple && c == '\n' then done = true // unterminated: stop at the line end
+        else if !triple && !interp && c == '\\' then
+          blank(i); blank(i + 1); i += 2
+        else if interp && c == '$' && i + 1 < n && src(i + 1) == '{' then
+          blank(i); blank(i + 1)
+          val close = code(i + 2, inInterp = true)
+          blank(close)
+          i = close + 1
+        else if interp && c == '\\' then
+          blank(i); blank(i + 1); i += 2
+        else
+          blank(i); i += 1
+      i
+
+    /** Character literal at `i` (`'x'`, `'\n'`, `'A'`): its end index, or -1. */
+    def charLiteral(i: Int): Int =
+      if i + 2 < n && src(i + 1) != '\\' && src(i + 2) == '\'' then i + 3
+      else if i + 3 < n && src(i + 1) == '\\' then
+        val close = src.indexOf('\'', i + 3)
+        if close > 0 && close - i <= 8 then close + 1 else -1
+      else -1
+
+    /** Code from `start`; in an interpolation, returns the index of the closing `}`. */
+    def code(start: Int, inInterp: Boolean): Int =
+      var i = start
+      var depth = 0
+      var result = -1
+      while i < n && result < 0 do
+        val c = src(i)
+        if c == '/' && i + 1 < n && src(i + 1) == '/' then
+          while i < n && src(i) != '\n' do
+            blank(i); i += 1
+        else if c == '/' && i + 1 < n && src(i + 1) == '*' then i = blockComment(i)
+        else if c == '"' then i = string(i, interp = i > 0 && isIdent(src(i - 1)))
+        else if c == '\'' && charLiteral(i) > 0 then
+          val e = charLiteral(i)
+          (i + 1 until e - 1).foreach(blank)
+          i = e
+        else if inInterp && c == '{' then
+          depth += 1; i += 1
+        else if inInterp && c == '}' && depth == 0 then result = i
+        else if inInterp && c == '}' then
+          depth -= 1; i += 1
+        else i += 1
+      if result >= 0 then result else n
+
+    code(0, inInterp = false)
+    new String(out)
+
+  // ------------------------------------------------------------------ chain reading
+
+  /** One element of a receiver chain: an identifier (or literal/group root) and its argument
+    * groups.
+    */
+  final case class Seg(name: String, groups: Int, kind: String) // kind: ident | literal | group
+
+  private val Opens = Map(')' -> '(', ']' -> '[', '}' -> '{')
+  private val Closes = Map('(' -> ')', '[' -> ']', '{' -> '}')
+
+  private def openBack(s: String, close: Int): Int =
+    var depth = 0
+    var i = close
+    var found = -1
+    while i >= 0 && found < 0 do
+      val c = s(i)
+      if Opens.contains(c) then depth += 1
+      else if Closes.contains(c) then
+        depth -= 1
+        if depth == 0 then found = i
+      i -= 1
+    found
+
+  private def closeFwd(s: String, open: Int): Int =
+    var depth = 0
+    var i = open
+    var found = -1
+    while i < s.length && found < 0 do
+      val c = s(i)
+      if Closes.contains(c) then depth += 1
+      else if Opens.contains(c) then
+        depth -= 1
+        if depth == 0 then found = i
+      i += 1
+    found
+
+  private def wsBack(s: String, j: Int): Int =
+    var k = j
+    while k > 0 && s(k - 1).isWhitespace do k -= 1
+    k
+
+  /** Reads the chain that ends just before `end` (exclusive) backwards. Returns its start index and
+    * its segments in source order (empty when nothing can be read).
+    */
+  def chainBack(s: String, end: Int): (Int, Vector[Seg]) =
+    var j = end
+    var start = end
+    var segs = List.empty[Seg]
+    var go = true
+    while go do
+      var k = j
+      var groups = 0
+      var lastGroupBrace = false
+      var more = true
+      while more && k > 0 && Opens.contains(s(k - 1)) do
+        val o = openBack(s, k - 1)
+        if o < 0 then more = false
+        else
+          lastGroupBrace = s(k - 1) == '}'
+          groups += 1
+          k = o
+          // `xs.map { ... }`: a brace group may follow its method name after spaces.
+          if lastGroupBrace then
+            val w = wsBack(s, k)
+            if w > 0 && isIdent(s(w - 1)) then k = w
+      var name = ""
+      var kind = "group"
+      if k > 0 && isIdent(s(k - 1)) then
+        var b = k
+        while b > 0 && isIdent(s(b - 1)) do b -= 1
+        val word = s.substring(b, k)
+        if !Keywords.contains(word) then
+          name = word; kind = "ident"; k = b
+      else if k > 0 && s(k - 1) == '"' && groups == 0 then
+        val open = s.lastIndexOf('"', k - 2)
+        if open >= 0 then
+          var b = open
+          while b > 0 && isIdent(s(b - 1)) do b -= 1 // interpolator
+          name = "\"\""; kind = "literal"; k = b
+      if kind == "group" && groups == 0 then go = false
+      else
+        segs = Seg(name, groups, kind) :: segs
+        start = k
+        val w = wsBack(s, k)
+        if kind != "group" && w > 1 && s(w - 1) == '.' && s(w - 2) != '.' then j = wsBack(s, w - 1)
+        else go = false
+    (start, segs.toVector)
+
+  /** End index (exclusive) of the expression chain starting at `p0`, or -1 when it is not a plain
+    * chain that fills the rest of its line.
+    */
+  private def chainFwd(s: String, p0: Int): Int =
+    val n = s.length
+    def wsFwd(i: Int): Int =
+      var k = i
+      while k < n && s(k).isWhitespace do k += 1
+      k
+    var p = wsFwd(p0)
+    var end = -1
+    var go = true
+    while go do
+      var q = p
+      if q < n && s(q) == '"' then
+        val c = s.indexOf('"', q + 1)
+        q = if c < 0 then -1 else c + 1
+      else if q < n && isIdent(s(q)) then
+        val b = q
+        while q < n && isIdent(s(q)) do q += 1
+        if Keywords.contains(s.substring(b, q)) then q = -1
+      else if q < n && Closes.contains(s(q)) then
+        val c = closeFwd(s, q)
+        q = if c < 0 then -1 else c + 1
+      else q = -1
+      if q < 0 then go = false
+      else
+        var more = true
+        while more do
+          val r = if q < n && (s(q) == '(' || s(q) == '[') then q
+          else {
+            var t = q
+            while t < n && s(t) == ' ' do t += 1
+            if t < n && s(t) == '{' then t else -1
+          }
+          if r >= 0 then
+            val c = closeFwd(s, r)
+            if c < 0 then more = false else q = c + 1
+          else more = false
+        end = q
+        val r = wsFwd(q)
+        if r + 1 < n && s(r) == '.' && isIdent(s(r + 1)) then p = r + 1 else go = false
+    if end < 0 then -1
+    else
+      var t = end
+      while t < n && (s(t) == ' ' || s(t) == '\t' || s(t) == '\r') do t += 1
+      if t >= n || s(t) == '\n' || s(t) == '}' then end else -1
+
+  // ------------------------------------------------------------------ type context
+
+  private def typeHead(t: String): String =
+    t.trim.takeWhile(c => c != '[' && c != ' ').split('.').lastOption.getOrElse("")
+
+  private def isScalaType(t: String): Boolean = ScalaTypes.contains(typeHead(t))
+
+  /** Nearest declaration of `name` before `off`: Right(Some(type)) / Left(rhs start) for an untyped
+    * val, Right(None) for a declaration of unknown type, or None when there is none.
+    */
+  private def nearestDecl(s: String, name: String, off: Int): Option[Either[Int, Option[String]]] =
+    val q = java.util.regex.Pattern.quote(name)
+    val valDecl = s"""\\b(?:val|var)\\s+$q\\s*(?::\\s*([^=\\n]+?))?\\s*=(?![>=])""".r
+    val param =
+      s"""[(,]\\s*(?:val\\s+|var\\s+|using\\s+)?$q\\s*:\\s*([A-Za-z_][\\w.]*(?:\\[[^\\n]*?\\])?)""".r
+    val untyped = s"""(?:\\b$q\\s*=>|[(,]\\s*$q\\s*[,)]|\\bcase\\s+$q\\b|\\b$q\\s*<-)""".r
+    type D = (Int, Either[Int, Option[String]])
+    val vals: Vector[D] = valDecl.findAllMatchIn(s).filter(_.start < off).map { m =>
+      val d: Either[Int, Option[String]] =
+        if m.group(1) == null then Left(m.end) else Right(Some(m.group(1)))
+      (m.start, d)
+    }.toVector
+    val params: Vector[D] = param.findAllMatchIn(s).filter(_.start < off).map { m =>
+      val d: Either[Int, Option[String]] = Right(Some(m.group(1)))
+      (m.start, d)
+    }.toVector
+    val unknown: Vector[D] = untyped.findAllMatchIn(s).filter(_.start < off).map { m =>
+      val d: Either[Int, Option[String]] = Right(None)
+      (m.start, d)
+    }.toVector
+    (vals ++ params ++ unknown).sortBy(_._1).lastOption.map(_._2)
+
+  /** Return types of every `def name` in the file. */
+  private def defTypes(s: String, name: String): Vector[Option[String]] =
+    val q = java.util.regex.Pattern.quote(name)
+    s"""\\bdef\\s+$q\\b""".r.findAllMatchIn(s).map { m =>
+      var i = m.end
+      var more = true
+      while more do
+        while i < s.length && s(i) == ' ' do i += 1
+        if i < s.length && (s(i) == '(' || s(i) == '[') then
+          val c = closeFwd(s, i)
+          if c < 0 then more = false else i = c + 1
+        else more = false
+      while i < s.length && s(i) == ' ' do i += 1
+      if i < s.length && s(i) == ':' then
+        val eq = s.indexOf('=', i)
+        if eq < 0 then None else Some(s.substring(i + 1, eq))
+      else None
+    }.toVector
+
+  private def rootIsScala(s: String, root: Seg, off: Int, depth: Int): Boolean =
+    if depth > 6 then false
+    else if root.kind == "literal" then true
+    else if root.kind != "ident" then false
+    else
+      def viaDef: Boolean =
+        val ts = defTypes(s, root.name)
+        ts.nonEmpty && ts.forall(_.exists(isScalaType))
+      if root.groups > 0 then viaDef
+      else
+        nearestDecl(s, root.name, off) match
+          case Some(Right(Some(t))) => isScalaType(t)
+          case Some(Right(None)) => false
+          case Some(Left(rhs)) =>
+            val e = chainFwd(s, rhs)
+            e > 0 && {
+              val (st, segs) = chainBack(s, e)
+              segs.nonEmpty && isScalaChain(s, segs, st, depth + 1)
+            }
+          case None => viaDef
+
+  /** True when the value of the chain `segs` (starting at `off`) is proven a Scala collection. */
+  def isScalaChain(s: String, segs: Vector[Seg], off: Int, depth: Int = 0): Boolean =
+    if segs.isEmpty then false
+    else
+      val names = segs.map(_.name)
+      val conv = names.lastIndexWhere(Conversions.contains)
+      val origin =
+        if conv > 0 then Some(conv)
+        else
+          val root = segs.head
+          if root.kind == "ident" && Constructors.contains(root.name) && root.groups > 0 then
+            Some(0)
+          else if root.kind == "ident" && Constructors.contains(root.name) && segs.size > 1 &&
+            ConstructorMethods.contains(segs(1).name)
+          then Some(1)
+          else if rootIsScala(s, root, off, depth) then Some(0)
+          else None
+      origin.exists(o => names.drop(o + 1).forall(Preserving.contains))
+
+  // ------------------------------------------------------------------ scan
+
+  private def normalize(t: String): String = t.replaceAll("\\s+", " ").replace(" .", ".")
+
+  /** Every collecting call in one file's source. */
+  def scan(file: String, src: String): Vector[Call] =
+    val s = strip(src)
+    Collecting.findAllMatchIn(s).map { m =>
+      val dot = m.start
+      val (start, segs) = chainBack(s, wsBack(s, dot))
+      val receiverSegs = segs.takeWhile(_.groups == 0)
+      val receiver =
+        if segs.isEmpty then "<none>"
+        else if receiverSegs.isEmpty then "<expr>"
+        else receiverSegs.map(_.name).mkString(".")
+      val chain = if segs.isEmpty then m.matched else normalize(src.substring(start, m.end))
+      val line = src.substring(0, dot).count(_ == '\n') + 1
+      Call(file, line, m.group(1), receiver, chain, isScalaChain(s, segs, start))
+    }.toVector
+
+  def forbidden(file: String, src: String): Vector[String] =
+    val s = strip(src)
+    Forbidden.findAllMatchIn(s).map(m =>
+      s"$file:${src.substring(0, m.start).count(_ == '\n') + 1}: ${m.matched}"
+    ).toVector
+
+/** Phase 6 follow-up (test-engineer), receiver-aware since repair-05: static driver-safety guard
+  * over modules/spark/src/main.
+  *
+  * The module promises that nothing graph-sized reaches the driver (README, "Partitioning and
+  * shuffle boundaries"). Every driver-side collection in the production sources is listed here with
+  * its file, receiver, the exact call chain, how many times it occurs in that file, and why its row
+  * count is bounded. A new or changed call fails this test until a reviewer has looked at it and
+  * the allowlist is extended (test-engineer owns this list).
+  */
+class SparkDriverSafetySpec extends AnyFunSuite:
+  import DriverCollectionScan.*
+
+  private val mainRoot: Path = MrFixture.repoRoot.resolve("modules/spark/src/main/scala")
+
+  /** One reviewed driver collection: file suffix, receiver, exact normalized chain (whitespace
+    * collapsed, receiver through the collecting method), occurrences in that file, row bound and
+    * why.
+    */
+  final case class Allowed(file: String, receiver: String, chain: String, count: Int, why: String)
+
+  private val allowed: Vector[Allowed] = Vector(
+    Allowed(
+      "io/Inputs.scala",
+      "grouped",
+      """grouped.where(col("variants") === 1).agg(coalesce(sum(col("copies") - 1), lit(0L))).first""",
+      1,
+      "global aggregate without grouping: exactly one row"
+    ),
+    Allowed(
+      "pipeline/CoauthorGraph.scala",
+      "dropped",
+      """dropped.groupBy("dropReason").count().collect""",
+      1,
+      "one row per drop reason: at most 4 (the four literal reasons in CoauthorGraph's `when` chain)"
+    ),
+    Allowed(
+      "pipeline/Identity.scala",
+      "mentions",
+      """mentions.groupBy("resolutionStatus").count().collect""",
+      1,
+      "one row per resolution status: at most 5 (the literal statuses Identity assigns)"
+    ),
+    // NEW in repair-04 (M1 flag-and-audit). Rows = distinct (outcome, matchPath) pairs among
+    // internal disagreements. outcome is a decoded core MatchOutcome other than ACCEPTED (at most
+    // 3). matchPath is entity resolution's MatchPath (4 values), so 3 x 4 = 12 rows for
+    // well-formed input. Caveat recorded in the repair-05 report: Decoders.erDecision copies
+    // `matchPath` as a free string (io/Decoders.scala:166) without checking it against MatchPath,
+    // so the bound holds only while upstream writes valid match paths.
+    Allowed(
+      "pipeline/Identity.scala",
+      "internalDisagreements",
+      """internalDisagreements.groupBy("outcome", "matchPath").count().collect""",
+      1,
+      "one row per (non-ACCEPTED outcome, match path): at most 3 x 4 = 12 for valid ER input"
+    ),
+    // CHANGED in repair-04 (m7: one broadcast Hadoop configuration, hashing through `hash`).
+    // `all` is the driver-side Vector of input file paths already listed on the driver, so the
+    // collected rows are exactly one (path, hash) pair per input file: bounded by the input file
+    // count the driver already holds, never by record or graph size.
+    Allowed(
+      "pipeline/InputDigests.scala",
+      "spark.sparkContext",
+      """spark.sparkContext.parallelize(all, math.max(1, math.min(parallelism, all.size))).map(f => hash(f)).collect""",
+      1,
+      "one (path, hash) pair per input file in the driver-side list `all`"
+    ),
+    Allowed(
+      "pipeline/PathStage.scala",
+      "results",
+      """results.groupBy("status").count().collect""",
+      1,
+      "one row per path status: at most 5 (FOUND, DEPTH_EXCEEDED, NOT_IN_WINDOW, NOT_CONNECTED, UNKNOWN_ENDPOINT)"
+    ),
+    Allowed(
+      "pipeline/RunReport.scala",
+      "analytics.windowSummary",
+      """analytics.windowSummary.orderBy("startYear", "endYear").collect""",
+      1,
+      "one row per configured window"
+    ),
+    Allowed(
+      "pipeline/RunReport.scala",
+      "analytics.metrics",
+      """analytics.metrics.groupBy("gk").agg(distAggs.head, distAggs.tail*).orderBy("gk").collect""",
+      1,
+      "metric distributions grouped by window: one row per configured window"
+    ),
+    Allowed(
+      "pipeline/RunReport.scala",
+      "analytics.communities",
+      """analytics.communities.groupBy(col("gk"), bucket.as("sizeAtLeast")).agg(count(lit(1)).as("communities")).orderBy("gk", "sizeAtLeast").collect""",
+      1,
+      "log2 size buckets per window: windows x log2(largest community size)"
+    ),
+    Allowed(
+      "pipeline/RunReport.scala",
+      "analytics.components",
+      """analytics.components.groupBy(col("gk"), bucket.as("sizeAtLeast")).agg(count(lit(1)).as("components")).orderBy("gk", "sizeAtLeast").collect""",
+      1,
+      "log2 size buckets per window: windows x log2(largest component size)"
+    ),
+    Allowed(
+      "pipeline/RunReport.scala",
+      "paths.results",
+      """paths.results.select("queryId", "gk", "status", "length", "pathId").orderBy("queryId", "gk").collect""",
+      1,
+      "configured benchmark queries x configured windows"
+    ),
+    Allowed(
+      "pipeline/RunReport.scala",
+      "paths.lengthEstimates",
+      """paths.lengthEstimates.orderBy("gk").collect""",
+      1,
+      "one row per configured window"
+    ),
+    Allowed(
+      "pipeline/Summaries.scala",
+      "out",
+      """out.groupBy("documentType").count().collect""",
+      1,
+      "one row per document type: at most 5 (the literal document types Summaries writes)"
+    )
+  )
+
+  private lazy val sources: Vector[(String, String)] =
+    val s = Files.walk(mainRoot)
+    try
+      s.iterator.asScala.filter(_.toString.endsWith(".scala")).toVector.sortBy(_.toString).map {
+        p =>
+          mainRoot.relativize(p).toString.replace('\\', '/') ->
+            new String(Files.readAllBytes(p), UTF_8).replace("\r\n", "\n")
+      }
+    finally s.close()
+
+  private lazy val calls: Vector[Call] = sources.flatMap((f, src) => scan(f, src))
+  private lazy val driverCalls: Vector[Call] = calls.filterNot(_.scalaCollection)
+
+  private def show(c: Call) = s"${c.file}:${c.line}: [${c.receiver}] ${c.chain}"
+
+  private def covers(a: Allowed, c: Call) =
+    c.file.endsWith(a.file) && c.receiver == a.receiver && c.chain == a.chain
+
+  test("every driver-side collection in modules/spark/src/main is allowlisted as bounded") {
+    assert(sources.nonEmpty, s"no source found under $mainRoot")
+    assert(driverCalls.nonEmpty, "the scan found no driver collection at all")
+    val unexpected = driverCalls.filterNot(c => allowed.exists(covers(_, c)))
+    assert(
+      unexpected.isEmpty,
+      unexpected.map(show).mkString("unreviewed driver collection: ", "; ", "")
+    )
+    // Each entry occurs exactly `count` times in its file (a stale entry would hide a moved call,
+    // a second copy of an allowed chain is a new, unreviewed call).
+    allowed.foreach { a =>
+      val n = driverCalls.count(covers(a, _))
+      assert(
+        n == a.count,
+        s"${a.file} [${a.receiver}] ${a.chain}: found $n, allowed ${a.count} (${a.why})"
+      )
+    }
+    // Count per file: the file's driver collections are exactly its allowlisted ones.
+    driverCalls.groupBy(_.file).foreach { (f, cs) =>
+      val expected = allowed.filter(a => f.endsWith(a.file)).map(_.count).sum
+      assert(cs.size == expected, s"$f: ${cs.size} driver collections, $expected allowlisted")
+    }
+  }
+
+  test("RunContext.scala `.take(limit)` is excluded by type context: its receiver is a Vector") {
+    val take = calls.filter(c => c.file.endsWith("pipeline/RunContext.scala") && c.method == "take")
+    assert(take.size == 1, take.map(show))
+    // `s` is `val s = snapshot()` and `def snapshot(): Vector[StageRow]`; `sortBy` keeps a Vector.
+    assert(take.head.receiver == "s" && take.head.chain.startsWith("s.sortBy("), show(take.head))
+    assert(take.head.scalaCollection, show(take.head))
+  }
+
+  test("no unbounded driver transfer API is used anywhere in modules/spark/src/main") {
+    val hits = sources.flatMap((f, src) => forbidden(f, src))
+    assert(hits.isEmpty, hits.mkString("; "))
+  }
+
+  test("graph algorithms collect nothing: only counts and emptiness checks reach the driver") {
+    val algo = driverCalls.filter(_.file == "scholarchain/spark/graph/Algorithms.scala")
+    assert(sources.exists(_._1 == "scholarchain/spark/graph/Algorithms.scala"))
+    assert(algo.isEmpty, algo.map(show).mkString("; "))
+  }
+
+  // ------------------------------------------------------------------ detector self-tests
+
+  private val synthetic: String =
+    """package x
+      |
+      |import org.apache.spark.sql.{DataFrame, SparkSession}
+      |
+      |object Probe:
+      |  def snapshot(): Vector[Int] = Vector(3, 1, 2)
+      |
+      |  def run(spark: SparkSession, df: DataFrame, limit: Int): Unit =
+      |    val a = df.take(5)
+      |    val b = df.collect()
+      |    val c = df.first()
+      |    val d = df.collect
+      |    val e = df
+      |      .where("x > 1")
+      |      .select("x")
+      |      .collect()
+      |    val f = df.head
+      |    val g = spark.read.parquet("p").tail(3)
+      |    val h = Vector(df).head.collect()
+      |    val rows = df.take(3).toVector
+      |    val i = rows.head
+      |    // df.collect() in a comment is not a call
+      |    val j = "df.collect() in a string is not a call"
+      |    val s = snapshot()
+      |    val listed = s.sortBy(x => -x)
+      |      .take(limit).sortBy(identity)
+      |    val k = Vector(1, 2).collect { case v if v > 1 => v }
+      |    val l = Seq.empty[Int].take(1)
+      |    val m = s"${df.first()} interpolated code is code"
+      |    val t = df
+      |    val n = t.take(1)
+      |""".stripMargin
+
+  private lazy val probe: Vector[Call] = scan("Probe.scala", synthetic)
+
+  test("detector: Dataset take, collect, first, head, tail are caught with and without parens") {
+    val caught = probe.filterNot(_.scalaCollection).map(c => (c.line, c.method)).toSet
+    assert(caught.contains((9, "take")), probe.map(show)) // df.take(5)
+    assert(caught.contains((10, "collect")), probe.map(show)) // df.collect()
+    assert(caught.contains((11, "first")), probe.map(show)) // df.first()
+    assert(caught.contains((12, "collect")), probe.map(show)) // df.collect (auto-application)
+    assert(caught.contains((17, "head")), probe.map(show)) // df.head
+    assert(caught.contains((18, "tail")), probe.map(show)) // spark.read.parquet(...).tail(3)
+    assert(caught.contains((20, "take")), probe.map(show)) // df.take(3).toVector
+    assert(caught.contains((29, "first")), probe.map(show)) // inside ${...}
+    assert(caught.contains((31, "take")), probe.map(show)) // t is a DataFrame alias
+  }
+
+  test(
+    "detector: a Dataset collect whose chain is split across lines is caught with its receiver"
+  ) {
+    val c = probe.find(_.line == 16).getOrElse(fail(probe.map(show).mkString("; ")))
+    assert(c.method == "collect" && !c.scalaCollection, show(c))
+    assert(c.receiver == "df", show(c))
+    assert(c.chain == """df.where("x > 1").select("x").collect""", show(c))
+  }
+
+  test("detector: an element taken out of a Scala collection is not a proven collection") {
+    val c = probe.filter(x => x.line == 19 && x.method == "collect")
+    assert(c.size == 1 && !c.head.scalaCollection, c.map(show)) // Vector(df).head.collect()
+  }
+
+  test("detector: proven Scala collections, comments, and strings are not driver collections") {
+    val excluded = probe.filter(_.scalaCollection).map(c => (c.line, c.method)).toSet
+    assert(
+      excluded == Set(
+        (19, "head"), // Vector(df).head: the receiver is a Vector constructor
+        (21, "head"), // rows = df.take(3).toVector
+        (26, "take"), // s = snapshot(): Vector[Int], then sortBy (split across lines)
+        (27, "collect"), // Vector(1, 2).collect { ... }
+        (28, "take") // Seq.empty[Int].take(1)
+      ),
+      probe.map(show)
+    )
+    assert(!probe.exists(c => c.line == 22 || c.line == 23), probe.map(show))
+    // Everything else the scan saw is a driver collection: nothing silently disappears.
+    assert(probe.size == excluded.size + 11, probe.map(show))
+  }

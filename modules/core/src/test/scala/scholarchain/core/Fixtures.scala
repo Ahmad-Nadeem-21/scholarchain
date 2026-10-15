@@ -335,13 +335,24 @@ object Fixtures:
     maximumCoauthorsOnOnePaper = 2,
     maximumTeamWorkIds = Vector(w1),
     weightedDegree = 4.0,
-    componentId = "cc:1",
-    communityId = Some("community:17"),
+    // researcher-metrics-v2: real core IDs, computed (never hand-typed). r1's component holds
+    // r1, r2, r3 (seed = smallest by CanonicalOrder); r1 labels its community.
+    componentId = ComponentId.ofMembers(window, "graph-v1", Vector(r1, r2, r3)).orFail,
+    communityId = Some(CommunityId.of(window, "graph-v1", "metrics-v1", r1).orFail),
     bridgeScore = Some(0.125),
     bridgeMethod = Some("approx-betweenness"),
     coreness = Some(2),
     metricVersion = "metrics-v1",
     provenance = prov(RecordKind.ResearcherMetrics, SourceType.Scholarchain, r1, Some("graph-v1"))
+  )
+
+  /** The superseded `researcher-metrics-v1` form (still readable): free-form, non-blank component
+    * and community IDs. Matches the historical frozen example wire/v1/researcher-metrics.json.
+    */
+  val metricsV1: ResearcherMetrics = metrics.copy(
+    componentId = "cc:1",
+    communityId = Some("community:17"),
+    provenance = metrics.provenance.copy(schemaVersion = SchemaVersions.ResearcherMetricsV1)
   )
 
   val venue: Venue = Venue(

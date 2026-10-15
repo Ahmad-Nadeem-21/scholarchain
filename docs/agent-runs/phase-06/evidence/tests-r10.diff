@@ -1,0 +1,695 @@
+diff -ruN -x target -x artifacts -x end-to-end tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala /c/Users/konum/Documents/scholarchain/tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala
+--- tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala	2026-10-15 00:24:15.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala	2026-10-15 01:40:31.783191000 -0500
+@@ -15,21 +15,32 @@
+   * How it works:
+   *   - Comments and the contents of string and character literals are blanked first (offsets and
+   *     line numbers are kept; code inside `${...}` interpolations stays code). The WHOLE joined
+-  *     source is scanned with `\.(collect|first|head|take|tail)\b`, so a call without parentheses
+-  *     (Scala 3 auto-application of `df.collect`) and a call whose receiver chain is split across
+-  *     lines are both found.
++  *     source is scanned, so a call without parentheses (Scala 3 auto-application of `df.collect`)
++  *     and a call whose receiver chain is split across lines are both found. Since repair-10
++  *     (review-report-04 MIN-1) a call is found in every lexical form: `.name`, `. name`,
++  *     `./* c */name`, a trailing dot with the name on the next line, a backticked `` .`name` ``,
++  *     and alphanumeric infix or postfix (`df take 5`, `df collect ()`; not after a keyword such as
++  *     `val` or `def`, which declares the name instead of calling it).
+   *   - For each hit the receiver chain is read backwards from the dot (identifiers, `.` selections,
+   *     balanced `(...)`, `[...]`, `{...}` groups, across line breaks).
+-  *   - A hit is excluded ONLY when the receiver is PROVEN to be a Scala collection or string from
+-  *     its type context: the chain starts at a Scala-collection constructor (`Vector(...)`,
+-  *     `Seq.empty`, ...), a string literal, or an explicit conversion (`.toVector`,
+-  *     `.toIndexedSeq`, ...), or its root identifier's nearest declaration in the same file has an
+-  *     explicit Scala-collection type (`x: Vector[...]`, `def f(): Seq[...]`) or is a `val` whose
+-  *     right-hand side is itself proven (recursively, bounded depth), or is a `case` pattern
+-  *     binding through a known single-field extractor whose field type is a Scala string or
+-  *     collection (`case Some(ujson.Str(v)) =>`, repair-08); and every call after that origin keeps
+-  *     a collection (`map`, `sortBy`, `take`, ...; never an element accessor such as `head`).
+-  *     Anything not proven is treated as a Spark Dataset/RDD action (fail closed).
++  *   - A heuristic type rule marks a hit "proven Scala" when the receiver looks like a Scala
++  *     collection or string: the chain starts at a Scala-collection constructor (`Vector(...)`,
++  *     `Seq.empty`, ...), a string literal, or an explicit conversion (`.toVector`, ...), or the
++  *     textually nearest declaration of its root identifier before the call has a Scala-collection
++  *     type, an untyped `val` with a proven right-hand side, or a `case ...ujson.Str(v) =>`
++  *     binding; and every later call keeps a collection.
++  *
++  * What is actually guaranteed (repair-10, review-report-04 MAJ-1). The type rule is NOT a proof:
++  * it ignores scope (a pattern binding leaking past its case body, the nearest declaration in
++  * another method, forward references, aliases, extensions), so on its own it can mistake a Dataset
++  * for a Scala collection. The guarantee therefore comes from two pinned, reviewed lists that
++  * `SparkDriverSafetySpec` checks both ways (no unlisted call, no stale entry, exact count per
++  * entry, exact total per file):
++  *   - every call the type rule does NOT mark as Scala is treated as a driver collection (fail
++  *     closed) and must match the reviewed allowlist of bounded driver collections;
++  *   - every call the type rule DOES mark as Scala must match the reviewed list of excluded calls,
++  *     each with a reason why its receiver is a Scala value. A new exclusion fails until a reviewer
++  *     has read it, whatever made the type rule accept it.
+   */
+ object DriverCollectionScan:
+   final case class Call(
+@@ -41,9 +52,61 @@
+       scalaCollection: Boolean
+   )
+ 
+-  private val Collecting = """\.(collect|first|head|take|tail)\b""".r
+-  val Forbidden =
+-    """\.(toLocalIterator|collectAsList|takeAsList|toPandas|show)\b|\.rdd\s*\.\s*collect\b""".r
++  /** One reviewed call: file suffix (matched at a `/` boundary), receiver, exact normalized chain,
++    * occurrences in that file, and why it is safe. Used for both reviewed lists.
++    */
++  final case class Pin(file: String, receiver: String, chain: String, count: Int, why: String)
++
++  /** The collecting methods whose receiver decides whether the call is safe. */
++  private val CollectingNames = "collect|first|head|take|tail"
++
++  /** Driver-transfer APIs that are never allowed, whatever the receiver (Spark 4.0.0, the pinned
++    * version: Dataset `toLocalIterator`, `collectAsList`, `takeAsList`, `show`; RDD and
++    * PairRDDFunctions `collectAsMap`, `countByValue`, `countByValueApprox`, `countByKey`,
++    * `countByKeyApprox`, `takeOrdered`, `takeSample`, `top`, `lookup`; AsyncRDDActions
++    * `collectAsync`, `takeAsync`; SparkContext `runJob`, `submitJob`, which return one result per
++    * partition to the driver; PySpark's `toPandas` for good measure). Longer names come first so
++    * that an alternation never stops at a prefix.
++    */
++  private val ForbiddenNames = Vector(
++    "toLocalIterator",
++    "collectAsList",
++    "takeAsList",
++    "toPandas",
++    "show",
++    "collectAsMap",
++    "collectAsync",
++    "countByValueApprox",
++    "countByValue",
++    "countByKeyApprox",
++    "countByKey",
++    "takeOrdered",
++    "takeSample",
++    "takeAsync",
++    "top",
++    "lookup",
++    "runJob",
++    "submitJob"
++  ).mkString("|")
++
++  /** Collection accumulators gather executor values on the driver without bound; a custom
++    * `AccumulatorV2` can do the same. Forbidden in any form.
++    */
++  private val ForbiddenBare =
++    """\b(?:CollectionAccumulator|collectionAccumulator|AccumulatorV2)\b""".r
++  private val RddCollect = """\.\s*rdd\s*\.\s*`?collect\b""".r
++
++  /** `.name`, with whitespace (blanked comments included, line breaks included) between the dot and
++    * the name, and an optional backticked name.
++    */
++  private def dotForm(names: String) = s"""\\.\\s*(?:`($names)`|($names)\\b)""".r
++
++  /** Alphanumeric infix or postfix: an operand end, spaces on the same line, the name, then an
++    * argument start or the line end. A keyword before the name (`val take`, `def head`) is filtered
++    * out in `hits`.
++    */
++  private def infixForm(names: String) =
++    s"""(?m)(?<=[\\w$$)\\]}`"])[ \\t]+(?:`($names)`|($names)\\b)(?=[ \\t]*(?:[\\w$$("'{\\[`-]|$$))""".r
+ 
+   private val ScalaTypes = Set(
+     "Vector",
+@@ -134,6 +197,35 @@
+     "using"
+   )
+ 
++  /** Words after which a name is declared or introduced, not called infix. */
++  private val InfixKeywords = Keywords ++ Set(
++    "end",
++    "lazy",
++    "override",
++    "private",
++    "protected",
++    "final",
++    "sealed",
++    "abstract",
++    "implicit",
++    "inline",
++    "opaque",
++    "transparent",
++    "type",
++    "class",
++    "object",
++    "trait",
++    "enum",
++    "package",
++    "import",
++    "export",
++    "given",
++    "extension",
++    "derives",
++    "infix",
++    "open"
++  )
++
+   private def isIdent(c: Char): Boolean = c.isLetterOrDigit || c == '_' || c == '$'
+ 
+   // ------------------------------------------------------------------ literal and comment blanking
+@@ -470,27 +562,93 @@
+ 
+   private def normalize(t: String): String = t.replaceAll("\\s+", " ").replace(" .", ".")
+ 
+-  /** Every collecting call in one file's source. */
++  /** One lexical call of a name in `names`: `at` is the dot (dot form) or the first space before
++    * the name (infix form); `end` is the index after the name (and its closing backtick).
++    */
++  private final case class Hit(at: Int, end: Int, method: String, infix: Boolean)
++
++  private def hits(s: String, names: String): Vector[Hit] =
++    def name(m: scala.util.matching.Regex.Match) = Option(m.group(1)).getOrElse(m.group(2))
++    val dots = dotForm(names).findAllMatchIn(s).map(m => Hit(m.start, m.end, name(m), false))
++    val infix = infixForm(names).findAllMatchIn(s).filter { m =>
++      var b = m.start
++      while b > 0 && isIdent(s(b - 1)) do b -= 1
++      !InfixKeywords.contains(s.substring(b, m.start))
++    }.map(m => Hit(m.start, m.end, name(m), true))
++    (dots ++ infix).toVector.sortBy(_.at)
++
++  private def lineOf(src: String, at: Int): Int = src.substring(0, at).count(_ == '\n') + 1
++
++  /** Every collecting call in one file's source. The chain is the normalized receiver chain, then
++    * `.` (dot form, whatever whitespace, comment, or backticks it was written with) or a single
++    * space (infix form), then the method name.
++    */
+   def scan(file: String, src: String): Vector[Call] =
+     val s = strip(src)
+-    Collecting.findAllMatchIn(s).map { m =>
+-      val dot = m.start
+-      val (start, segs) = chainBack(s, wsBack(s, dot))
++    hits(s, CollectingNames).map { h =>
++      val end = if h.infix then h.at else wsBack(s, h.at)
++      val (start, segs) = chainBack(s, end)
+       val receiverSegs = segs.takeWhile(_.groups == 0)
+       val receiver =
+         if segs.isEmpty then "<none>"
+         else if receiverSegs.isEmpty then "<expr>"
+         else receiverSegs.map(_.name).mkString(".")
+-      val chain = if segs.isEmpty then m.matched else normalize(src.substring(start, m.end))
+-      val line = src.substring(0, dot).count(_ == '\n') + 1
+-      Call(file, line, m.group(1), receiver, chain, isScalaChain(s, segs, start))
+-    }.toVector
++      val sep = if h.infix then " " else "."
++      val chain =
++        if segs.isEmpty then sep + h.method
++        else normalize(src.substring(start, end)) + sep + h.method
++      Call(file, lineOf(src, h.at), h.method, receiver, chain, isScalaChain(s, segs, start))
++    }
+ 
+   def forbidden(file: String, src: String): Vector[String] =
+     val s = strip(src)
+-    Forbidden.findAllMatchIn(s).map(m =>
+-      s"$file:${src.substring(0, m.start).count(_ == '\n') + 1}: ${m.matched}"
+-    ).toVector
++    val named = hits(s, ForbiddenNames).map(h => (h.at, normalize(s.substring(h.at, h.end)).trim))
++    val bare = (ForbiddenBare.findAllMatchIn(s) ++ RddCollect.findAllMatchIn(s))
++      .map(m => (m.start, normalize(m.matched))).toVector
++    (named ++ bare).sortBy(_._1).map((at, text) => s"$file:${lineOf(src, at)}: $text")
++
++  // ------------------------------------------------------------------ reviewed lists
++
++  /** `file` (relative to the source root, `/`-separated) is `pin` or ends with `/` + `pin`: a
++    * path-boundary suffix match, so `xpipeline/Identity.scala` never matches
++    * `pipeline/Identity.scala` (review-report-04 NIT-2).
++    */
++  def fileMatches(file: String, pin: String): Boolean = file == pin || file.endsWith("/" + pin)
++
++  def covers(p: Pin, c: Call): Boolean =
++    fileMatches(c.file, p.file) && c.receiver == p.receiver && c.chain == p.chain
++
++  def show(c: Call): String = s"${c.file}:${c.line}: [${c.receiver}] ${c.chain}"
++
++  /** Checks `calls` against one reviewed list both ways. Empty when every call matches an entry,
++    * every entry matches exactly `count` calls (0 is a stale entry), no entry is listed twice, and
++    * every file's call total equals the sum of its entries' counts.
++    */
++  def checkPinned(calls: Vector[Call], pins: Vector[Pin], what: String): Vector[String] =
++    val unlisted =
++      calls.filterNot(c => pins.exists(covers(_, c))).map(c => s"unreviewed $what: ${show(c)}")
++    val dupes = pins.groupBy(p => (p.file, p.receiver, p.chain)).collect {
++      case (k, ps) if ps.size > 1 => s"$what listed ${ps.size} times: $k"
++    }.toVector.sorted
++    val counts = pins.flatMap { p =>
++      val n = calls.count(covers(p, _))
++      Option.when(n != p.count)(
++        s"$what ${p.file} [${p.receiver}] ${p.chain}: found $n, listed ${p.count} (${p.why})"
++      )
++    }
++    val perFile = calls.groupBy(_.file).toVector.sortBy(_._1).flatMap { (f, cs) =>
++      val expected = pins.filter(p => fileMatches(f, p.file)).map(_.count).sum
++      Option.when(cs.size != expected)(s"$f: ${cs.size} ${what}s, $expected listed")
++    }
++    unlisted ++ dupes ++ counts ++ perFile
++
++  /** Both reviewed lists: calls the type rule leaves as driver collections against `allowed`, calls
++    * it marks as Scala against `excluded`.
++    */
++  def audit(calls: Vector[Call], allowed: Vector[Pin], excluded: Vector[Pin]): Vector[String] =
++    val (proven, driver) = calls.partition(_.scalaCollection)
++    checkPinned(driver, allowed, "driver collection") ++
++      checkPinned(proven, excluded, "proven-Scala exclusion")
+ 
+ /** Phase 6 follow-up (test-engineer), receiver-aware since repair-05: static driver-safety guard
+   * over modules/spark/src/main.
+@@ -510,7 +668,8 @@
+     * collapsed, receiver through the collecting method), occurrences in that file, row bound and
+     * why.
+     */
+-  final case class Allowed(file: String, receiver: String, chain: String, count: Int, why: String)
++  private type Allowed = Pin
++  private val Allowed = Pin
+ 
+   private val allowed: Vector[Allowed] = Vector(
+     Allowed(
+@@ -618,6 +777,71 @@
+     )
+   )
+ 
++  /** Phase 6 repair-10 (review-report-04 MAJ-1, human decision 1): every call in
++    * modules/spark/src/main that the type rule excludes as "proven Scala collection or String" is
++    * pinned here by (file, receiver, exact chain, count), with the reviewer's reason. Checked both
++    * ways like the allowlist: an exclusion not listed here fails, an entry that matches no
++    * exclusion fails (stale), counts and per-file totals must match. The type rule is a filter, not
++    * a proof; this list is the control. Each reason below was checked against the source.
++    */
++  private val excluded: Vector[Pin] = Vector(
++    // Decoders.matchPath: `case Some(ujson.Str(v)) =>` binds v to ujson.Str's only field,
++    // `value: String`; `v.take(MaxEchoedValue)` is StringOps.take on that String (echo cap of an
++    // unknown matchPath value). No other `v` is in scope in that case body.
++    Pin(
++      "io/Decoders.scala",
++      "v",
++      "v.take",
++      1,
++      "v is the String bound by `case Some(ujson.Str(v))` in matchPath; StringOps.take"
++    ),
++    // RunReport.rowJson: `r: Row` is ONE row already on the driver; `r.schema.fieldNames` is a
++    // Scala Array[String] of column names, `.toIndexedSeq.zipWithIndex` a Scala IndexedSeq;
++    // `.collect { case ... }` is the Scala partial-function map over the field names.
++    Pin(
++      "pipeline/RunReport.scala",
++      "r.schema.fieldNames.toIndexedSeq.zipWithIndex",
++      "r.schema.fieldNames.toIndexedSeq.zipWithIndex.collect",
++      1,
++      "field names of one driver-side Row: Array[String].toIndexedSeq, Scala collect"
++    ),
++    // RunReport: `val metricCols = Seq(...)` and `val distAggs = metricCols.flatMap(...)` is a
++    // Scala Seq[Column] of aggregate expressions; `.head` / `.tail` split it into the varargs of
++    // `agg(first, rest*)`. No data moves.
++    Pin(
++      "pipeline/RunReport.scala",
++      "distAggs",
++      "distAggs.head",
++      1,
++      "distAggs is a Scala Seq[Column] (metricCols.flatMap over a Seq literal); agg's first argument"
++    ),
++    Pin(
++      "pipeline/RunReport.scala",
++      "distAggs",
++      "distAggs.tail",
++      1,
++      "distAggs is a Scala Seq[Column] (metricCols.flatMap over a Seq literal); agg's varargs rest"
++    ),
++    // RunContext.toJson: `val s = snapshot()` with `def snapshot(): Vector[StageRow]` (stage
++    // metrics held by the listener); `sortBy` keeps a Vector; `.take(limit)` is Vector.take.
++    Pin(
++      "pipeline/RunContext.scala",
++      "s",
++      "s.sortBy(r => (-(r.shuffleReadBytes + r.shuffleWriteBytes), r.stageId)).take",
++      1,
++      "s = snapshot(): Vector[StageRow], sortBy keeps a Vector; Vector.take(limit)"
++    ),
++    // SparkJobSettings.EffectiveConfig.of: `Vector(g, b, q)` is a Scala Vector of three Eithers
++    // (config section results); `.collect { case Left(es) => es }` is the Scala partial map.
++    Pin(
++      "config/SparkJobSettings.scala",
++      "<expr>",
++      "Vector(g, b, q).collect",
++      1,
++      "Vector(...) constructor of three config Eithers; Scala collect"
++    )
++  )
++
+   private lazy val sources: Vector[(String, String)] =
+     val s = Files.walk(mainRoot)
+     try
+@@ -630,11 +854,7 @@
+ 
+   private lazy val calls: Vector[Call] = sources.flatMap((f, src) => scan(f, src))
+   private lazy val driverCalls: Vector[Call] = calls.filterNot(_.scalaCollection)
+-
+-  private def show(c: Call) = s"${c.file}:${c.line}: [${c.receiver}] ${c.chain}"
+-
+-  private def covers(a: Allowed, c: Call) =
+-    c.file.endsWith(a.file) && c.receiver == a.receiver && c.chain == a.chain
++  private lazy val provenCalls: Vector[Call] = calls.filter(_.scalaCollection)
+ 
+   test("every driver-side collection in modules/spark/src/main is allowlisted as bounded") {
+     assert(sources.nonEmpty, s"no source found under $mainRoot")
+@@ -655,11 +875,22 @@
+     }
+     // Count per file: the file's driver collections are exactly its allowlisted ones.
+     driverCalls.groupBy(_.file).foreach { (f, cs) =>
+-      val expected = allowed.filter(a => f.endsWith(a.file)).map(_.count).sum
++      val expected = allowed.filter(a => fileMatches(f, a.file)).map(_.count).sum
+       assert(cs.size == expected, s"$f: ${cs.size} driver collections, $expected allowlisted")
+     }
+   }
+ 
++  test(
++    "every call excluded as proven Scala in modules/spark/src/main is pinned and reviewed (MAJ-1)"
++  ) {
++    assert(provenCalls.nonEmpty, "the scan excluded nothing; the pinned list would be all stale")
++    val problems = checkPinned(provenCalls, excluded, "proven-Scala exclusion")
++    assert(problems.isEmpty, problems.mkString("; "))
++    // The whole production audit (both lists) is clean, and the two lists are exactly the scan.
++    assert(audit(calls, allowed, excluded).isEmpty, audit(calls, allowed, excluded).mkString("; "))
++    assert(calls.size == allowed.map(_.count).sum + excluded.map(_.count).sum, calls.map(show))
++  }
++
+   test("RunContext.scala `.take(limit)` is excluded by type context: its receiver is a Vector") {
+     val take = calls.filter(c => c.file.endsWith("pipeline/RunContext.scala") && c.method == "take")
+     assert(take.size == 1, take.map(show))
+@@ -860,3 +1091,268 @@
+     assert(takes.filter(_.scalaCollection).map(_.line) == Vector(12), echo.map(show))
+     assert(echo.forall(_.method == "take"), echo.map(show))
+   }
++
++  // ------------------------------------------------------------------ repair-10: MAJ-1 probes
++  //
++  // review-report-04 section 6.2, counter-examples 1-3. Each source holds a real Dataset action
++  // that the scope-blind type rule wrongly marks as a Scala collection. The precondition assertion
++  // documents that misclassification; the point of each test is that the pinned exclusion list
++  // (and the full audit with the production allowlist) still FAILS on it. Scanner input only.
++
++  private def lineWith(src: String, text: String): Int =
++    val i = src.linesIterator.indexWhere(_.contains(text))
++    assert(i >= 0, s"probe source has no line containing $text")
++    i + 1
++
++  private def assertPinnedListCatches(file: String, src: String, marker: String, method: String) =
++    val cs = scan(file, src)
++    val line = lineWith(src, marker)
++    val hit = cs.filter(c => c.line == line && c.method == method)
++    assert(hit.size == 1, cs.map(show))
++    // Precondition (MAJ-1): the type rule wrongly excludes this Dataset action as Scala.
++    assert(hit.head.scalaCollection, show(hit.head))
++    // The pinned exclusion list does not cover it, so the check fails, naming the call.
++    val pinned = checkPinned(cs.filter(_.scalaCollection), excluded, "proven-Scala exclusion")
++    assert(pinned.contains(s"unreviewed proven-Scala exclusion: ${show(hit.head)}"), pinned)
++    // And the full audit (both production lists) fails on the same call.
++    val all = audit(cs, allowed, excluded)
++    assert(all.contains(s"unreviewed proven-Scala exclusion: ${show(hit.head)}"), all)
++
++  private val leakCaseBinding: String =
++    """package z
++      |
++      |import org.apache.spark.sql.{Dataset, Row}
++      |
++      |object Leak1:
++      |  def f(v: Dataset[Row], o: ujson.Value): Array[Row] =
++      |    o match
++      |      case ujson.Str(v) => println(v.length)
++      |      case _ => ()
++      |    v.take(1000000)
++      |""".stripMargin
++
++  private val leakAcrossMethods: String =
++    """package z
++      |
++      |import org.apache.spark.sql.{DataFrame, Row, SparkSession}
++      |
++      |object Stage:
++      |  private lazy val rows: DataFrame = SparkSession.active.table("edges")
++      |  private def parse(o: ujson.Obj) = o.value.get("p") match
++      |    case Some(ujson.Str(rows)) => rows.trim
++      |    case _ => ""
++      |  def run(): Array[Row] = rows.collect()
++      |""".stripMargin
++
++  private val leakForwardReference: String =
++    """package z
++      |
++      |import org.apache.spark.sql.{DataFrame, Row, SparkSession}
++      |
++      |object Fwd:
++      |  def a(): Int =
++      |    val df = Vector(1, 2)
++      |    df.size
++      |  def run(): Array[Row] = df.collect()
++      |  lazy val df: DataFrame = SparkSession.active.table("edges")
++      |""".stripMargin
++
++  test("MAJ-1 counter-example 1: a `case ujson.Str(v)` binding leaking past its case body") {
++    assertPinnedListCatches("z/Leak1.scala", leakCaseBinding, "v.take(1000000)", "take")
++    // The review's literal text has `println(v)` in the case body. There the generic untyped rule
++    // happens to see `(v)` as a later binding of unknown type, so the call stays a driver
++    // collection; the probe above uses `println(v.length)` so that the type rule really does
++    // exclude it. Either way the audit with both production lists fails on the call.
++    val literal = leakCaseBinding.replace("println(v.length)", "println(v)")
++    val cs = scan("z/Leak1.scala", literal)
++    val line = lineWith(literal, "v.take(1000000)")
++    assert(cs.count(_.line == line) == 1, cs.map(show))
++    val all = audit(cs, allowed, excluded)
++    assert(all.exists(p => p.startsWith("unreviewed ") && p.contains("z/Leak1.scala:" + line)), all)
++  }
++
++  test("MAJ-1 counter-example 2: the nearest declaration wins across methods") {
++    assertPinnedListCatches("z/Stage.scala", leakAcrossMethods, "rows.collect()", "collect")
++  }
++
++  test("MAJ-1 counter-example 3: a forward reference to a DataFrame member") {
++    assertPinnedListCatches("z/Fwd.scala", leakForwardReference, "df.collect()", "collect")
++  }
++
++  test("pinned lists: stale entries, extra copies, and per-file totals fail both ways") {
++    val pin = Pin("pipeline/A.scala", "xs", "xs.take", 1, "probe")
++    val one = Call("scholarchain/spark/pipeline/A.scala", 3, "take", "xs", "xs.take", true)
++    assert(checkPinned(Vector(one), Vector(pin), "proven-Scala exclusion").isEmpty)
++    // Stale: the entry matches no call.
++    assert(
++      checkPinned(Vector.empty, Vector(pin), "proven-Scala exclusion") ==
++        Vector("proven-Scala exclusion pipeline/A.scala [xs] xs.take: found 0, listed 1 (probe)")
++    )
++    // A second copy of a pinned chain is a new, unreviewed call: count and file total both fail.
++    val two = Vector(one, one.copy(line = 9))
++    assert(
++      checkPinned(two, Vector(pin), "proven-Scala exclusion") == Vector(
++        "proven-Scala exclusion pipeline/A.scala [xs] xs.take: found 2, listed 1 (probe)",
++        "scholarchain/spark/pipeline/A.scala: 2 proven-Scala exclusions, 1 listed"
++      )
++    )
++    // The same entry twice is rejected even when the counts would add up.
++    assert(
++      checkPinned(two, Vector(pin, pin), "proven-Scala exclusion").exists(
++        _.startsWith("proven-Scala exclusion listed 2 times")
++      )
++    )
++    // audit routes a call by the type rule's verdict: an excluded call is not checked against the
++    // allowlist, and a driver call is not checked against the exclusion list.
++    assert(audit(Vector(one), Vector(pin), Vector.empty).nonEmpty)
++    assert(audit(Vector(one.copy(scalaCollection = false)), Vector.empty, Vector(pin)).nonEmpty)
++    assert(audit(Vector(one.copy(scalaCollection = false)), Vector(pin), Vector.empty).isEmpty)
++  }
++
++  // ------------------------------------------------------------------ repair-10: NIT-2
++
++  test("NIT-2: a pinned file matches only at a `/` path boundary") {
++    assert(fileMatches("scholarchain/spark/pipeline/Identity.scala", "pipeline/Identity.scala"))
++    assert(fileMatches("pipeline/Identity.scala", "pipeline/Identity.scala"))
++    assert(!fileMatches("scholarchain/spark/xpipeline/Identity.scala", "pipeline/Identity.scala"))
++    assert(!fileMatches("scholarchain/spark/pipeline/XIdentity.scala", "pipeline/Identity.scala"))
++    val pin = Pin("pipeline/Identity.scala", "m", "m.collect", 1, "probe")
++    val near =
++      Call("scholarchain/spark/xpipeline/Identity.scala", 1, "collect", "m", "m.collect", false)
++    assert(!covers(pin, near))
++    assert(covers(pin, near.copy(file = "scholarchain/spark/pipeline/Identity.scala")))
++    // In the per-file total too: the xpipeline call is unreviewed, the pin is stale, and the
++    // xpipeline file's total is 0 listed, not 1.
++    assert(
++      checkPinned(Vector(near), Vector(pin), "driver collection") == Vector(
++        "unreviewed driver collection: scholarchain/spark/xpipeline/Identity.scala:1: [m] m.collect",
++        "driver collection pipeline/Identity.scala [m] m.collect: found 0, listed 1 (probe)",
++        "scholarchain/spark/xpipeline/Identity.scala: 1 driver collections, 0 listed"
++      )
++    )
++  }
++
++  // ------------------------------------------------------------------ repair-10: MIN-1 lexical forms
++
++  /** Builds a probe source from snippets; returns the source and each snippet's first line. */
++  private def assemble(header: String, snippets: Vector[String]): (String, Vector[Int]) =
++    val headerLines = header.count(_ == '\n')
++    val starts = snippets.scanLeft(headerLines + 1)((l, s) => l + s.count(_ == '\n') + 1).init
++    (header + snippets.mkString("\n") + "\n", starts)
++
++  private val lexHeader =
++    """package w
++      |
++      |import org.apache.spark.sql.DataFrame
++      |
++      |object LexProbe:
++      |  def run(df: DataFrame): Unit =
++      |""".stripMargin
++
++  /** Each snippet holds one Dataset action written in a form the repair-05 regex missed. */
++  private val lexForms: Vector[(String, String, String)] = Vector(
++    ("    val a = df. collect()", "collect", "df.collect"), // space after the dot
++    ("    val b = df./* c */collect()", "collect", "df.collect"), // comment after the dot
++    ("    val c = df.\n      collect()", "collect", "df.collect"), // trailing dot, next line
++    ("    val d = df.\n      // note\n      first()", "first", "df.first"), // comment line between
++    ("    val e = df.`collect`()", "collect", "df.collect"), // backticked name
++    ("    val f = df.`take`(2)", "take", "df.take"), // backticked name
++    ("    val g = df take 5", "take", "df take"), // alphanumeric infix
++    ("    val h = df collect ()", "collect", "df collect"), // infix with a spaced unit argument
++    ("    val i = df head", "head", "df head"), // postfix
++    ("    val j = df tail 2", "tail", "df tail"), // infix
++    ("    val k = df `first` ()", "first", "df first") // backticked infix
++  )
++
++  test("MIN-1: Dataset actions in every lexical form are caught as driver collections") {
++    val (src, starts) = assemble(lexHeader, lexForms.map(_._1))
++    val cs = scan("w/LexProbe.scala", src)
++    assert(cs.size == lexForms.size, cs.map(show))
++    lexForms.zip(starts).foreach { case ((snippet, method, chain), line) =>
++      val c = cs.filter(_.line == line)
++      assert(c.size == 1, s"$snippet: ${cs.map(show)}")
++      assert(
++        c.head.method == method && c.head.receiver == "df" && c.head.chain == chain,
++        show(c.head)
++      )
++      assert(!c.head.scalaCollection, show(c.head))
++    }
++    // None of them is allowlisted, so the audit fails on every one.
++    val problems = audit(cs, allowed, excluded)
++    assert(
++      problems.count(
++        _.startsWith("unreviewed driver collection: w/LexProbe.scala:")
++      ) == lexForms.size,
++      problems
++    )
++  }
++
++  test("MIN-1: a keyword before the name declares it; that is not an infix call") {
++    val src =
++      """package w
++        |
++        |object NotCalls:
++        |  val take = 3
++        |  def head: Int = 1
++        |  private lazy val first = 2
++        |  def f(xs: List[Int]): Int = xs match
++        |    case first :: rest => first
++        |    case _ => 0
++        |  def g(c: Boolean): Int = if c then take else head
++        |  def tail(n: Int): Int = n
++        |  override def collect: Int = 0
++        |end NotCalls
++        |""".stripMargin
++    assert(scan("w/NotCalls.scala", src).isEmpty, scan("w/NotCalls.scala", src).map(show))
++    assert(forbidden("w/NotCalls.scala", src).isEmpty)
++  }
++
++  private val forbiddenHeader =
++    """package v
++      |
++      |object ForbiddenProbe:
++      |  def run(rdd: RDD[(String, Int)], df: DataFrame, sc: SparkContext): Unit =
++      |""".stripMargin
++
++  /** (snippet, flagged): every flagged snippet must give exactly one forbidden hit on its line. */
++  private val forbiddenForms: Vector[(String, Boolean)] = Vector(
++    ("    val a = rdd.collectAsMap()", true),
++    ("    val b = rdd.countByValue()", true),
++    ("    val c = rdd.countByKey()", true),
++    ("    val d = rdd.takeOrdered(3)", true),
++    ("    val e = rdd.top(3)", true),
++    ("    val f = rdd.takeSample(false, 3)", true),
++    ("    val g = rdd.lookup(\"k\")", true),
++    ("    val h = rdd.countByValueApprox(10L)", true),
++    ("    val i = rdd.countByKeyApprox(10L)", true),
++    ("    val j = rdd.collectAsync()", true),
++    ("    val k = rdd.takeAsync(3)", true),
++    ("    val l = sc.runJob(rdd, (it: Iterator[(String, Int)]) => it.size)", true),
++    ("    val m = sc.submitJob(rdd, p, ps, h, r)", true),
++    ("    val n = sc.collectionAccumulator[String](\"acc\")", true),
++    ("    val o = new CollectionAccumulator[String]", true),
++    ("    class Acc extends AccumulatorV2[Int, Int]", true),
++    ("    val p = df.toLocalIterator()", true),
++    ("    val q = df.collectAsList()", true),
++    ("    val r = df.takeAsList(3)", true),
++    ("    val s = df.show()", true),
++    ("    val t = df. collectAsMap()", true), // space after the dot
++    ("    val u = rdd./* c */countByValue()", true), // comment after the dot
++    ("    val v = rdd.\n      top(2)", true), // trailing dot
++    ("    val w = rdd.`takeOrdered`(2)", true), // backticked
++    ("    val x = rdd takeOrdered 2", true), // infix
++    ("    val y = rdd countByKey ()", true), // infix, spaced unit argument
++    ("    val z = df.rdd.collect()", true), // RDD collect
++    ("    // rdd.collectAsMap() in a comment", false),
++    ("    val s2 = \"rdd.top(3) in a string\"", false),
++    ("    val topK = 3", false), // a longer identifier is not `top`
++    ("    def lookup(k: String): Int = 0", false) // a declaration, not a call
++  )
++
++  test("MIN-1: every forbidden driver-transfer API is caught in every lexical form") {
++    val (src, starts) = assemble(forbiddenHeader, forbiddenForms.map(_._1))
++    val found = forbidden("v/ForbiddenProbe.scala", src)
++    val expected = forbiddenForms.zip(starts).collect { case ((_, true), l) => l }
++    val lines = found.map(_.stripPrefix("v/ForbiddenProbe.scala:").takeWhile(_ != ':').toInt)
++    assert(lines == expected, found.mkString("; "))
++  }
+diff -ruN -x target -x artifacts -x end-to-end tests/contracts/scholarchain/tests/contracts/SparkErMatchPathContractSpec.scala /c/Users/konum/Documents/scholarchain/tests/contracts/scholarchain/tests/contracts/SparkErMatchPathContractSpec.scala
+--- tests/contracts/scholarchain/tests/contracts/SparkErMatchPathContractSpec.scala	1969-12-31 18:00:00.000000000 -0600
++++ /c/Users/konum/Documents/scholarchain/tests/contracts/scholarchain/tests/contracts/SparkErMatchPathContractSpec.scala	2026-10-15 01:40:43.388088100 -0500
+@@ -0,0 +1,48 @@
++package scholarchain.tests.contracts
++
++import org.scalatest.funsuite.AnyFunSuite
++
++import scholarchain.er.model.MatchPath
++import scholarchain.spark.io.Decoders
++
++/** Phase 6 repair-10, review-report-04 MIN-4: Spark's hand-copied ER match-path sets are pinned to
++  * entity resolution's own enum.
++  *
++  * `sparkAnalytics` does not link `entityResolution` (CLAUDE.md boundary rule 2), so
++  * `Decoders.ErMatchPaths` and `Decoders.ErRulePaths` are copies of ER's `MatchPath` wire values.
++  * If ER adds, renames, or removes a path, Spark's decoder would reject every decision on it as
++  * `decode_failed` (dropping ACCEPTED links) while the run still ends COMPLETE. This suite fails
++  * instead. The tests tree may link both modules (build.sbt `crossModuleTests`).
++  */
++class SparkErMatchPathContractSpec extends AnyFunSuite:
++
++  private val erWires: Vector[String] = MatchPath.values.toVector.map(_.wire)
++
++  test("Decoders.ErMatchPaths is exactly ER's MatchPath wire set, each value once") {
++    assert(Decoders.ErMatchPaths.toSet == erWires.toSet, (Decoders.ErMatchPaths, erWires))
++    assert(Decoders.ErMatchPaths.distinct.size == Decoders.ErMatchPaths.size, Decoders.ErMatchPaths)
++    assert(Decoders.ErMatchPaths.size == MatchPath.values.length, Decoders.ErMatchPaths)
++  }
++
++  test("every Spark match path decodes through ER's own wire codec to a distinct MatchPath") {
++    // ER's ReadWriter is core WireEnum (exact wire match), the codec ER writes decisions with.
++    val decoded =
++      Decoders.ErMatchPaths.map(w => w -> upickle.default.read[MatchPath](ujson.Str(w)))
++    decoded.foreach((w, p) => assert(p.wire == w, (w, p)))
++    assert(decoded.map(_._2).toSet == MatchPath.values.toSet, decoded)
++  }
++
++  test("Decoders.ErRulePaths is exactly ER's identifier and deterministic-rule paths") {
++    // ER treats ExactId and DeterministicBibliographic as rule paths (a REJECTED decision on them
++    // is a cluster violation, Resolver.enforceComponents) and Probabilistic and LlmAdjudicated as
++    // the score-decided paths (Evaluator calibration). Named by enum case, so an ER rename breaks
++    // compilation here and a re-wiring breaks the assertion.
++    val erRule = Set(MatchPath.ExactId, MatchPath.DeterministicBibliographic).map(_.wire)
++    val erScored = Set(MatchPath.Probabilistic, MatchPath.LlmAdjudicated).map(_.wire)
++    assert(Decoders.ErRulePaths.toSet == erRule, Decoders.ErRulePaths)
++    assert(Decoders.ErRulePaths.distinct.size == Decoders.ErRulePaths.size, Decoders.ErRulePaths)
++    assert(Decoders.ErRulePaths.forall(Decoders.ErMatchPaths.contains), Decoders.ErRulePaths)
++    assert(Decoders.ErMatchPaths.toSet -- Decoders.ErRulePaths == erScored, Decoders.ErMatchPaths)
++    // The two ER groups partition the enum, so a new ER path must be classified here first.
++    assert(erRule ++ erScored == erWires.toSet && (erRule & erScored).isEmpty, erWires)
++  }

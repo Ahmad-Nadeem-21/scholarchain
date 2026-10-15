@@ -315,9 +315,12 @@ object Validators:
     // PROVISIONAL POLICY (Phase 3 repair-01, human-directed; open to revision in Phase 5 by
     // entity-resolution-engineer and human review):
     //   - REJECTED and CONFLICT never attribute authorship to any identity.
-    //   - UNRESOLVED attributes the mention only to its own provisional singleton identity,
-    //     ResearcherId.provisional(provenance.policyVersion, mentionId); never to an external
-    //     (orcid:, openalex:) or another cluster's scr: identity. This prevents a silent merge.
+    //   - UNRESOLVED attributes the mention only to its own singleton identity under
+    //     provenance.policyVersion: either the v2 ResearcherId.unlinked(policyVersion, mentionId)
+    //     (current) or the legacy v1 ResearcherId.provisional(policyVersion, mentionId)
+    //     (ResearcherId.isOwnSingleton; Phase 6 repair-01). Never an external (orcid:, openalex:)
+    //     identity, another mention's singleton, or a cluster's scr: identity. This prevents a
+    //     silent merge. A missing policyVersion is Inconsistent; a mismatch reports the v2 ID.
     private def outcomeErrors(a: AuthorshipRecord, path: String): Errs =
       a.matchOutcome match
         case MatchOutcome.Rejected | MatchOutcome.Conflict =>
@@ -327,16 +330,26 @@ object Validators:
             s"a ${a.matchOutcome.wire} match cannot attribute authorship"
           ))
         case MatchOutcome.Unresolved =>
-          val expected =
-            Option(a.provenance).flatMap(_.policyVersion) match
-              case None => Left("UNRESOLVED authorship needs provenance.policyVersion")
-              case Some(pv) => ResearcherId.provisional(pv, a.mentionId)
-          matches(
-            s"$path.researcherId",
-            expected,
-            a.researcherId,
-            "UNRESOLVED researcher ID (must be the mention's provisional identity)"
-          )
+          // Phase 6 repair-01: the mention's own singleton identity under either ID scheme,
+          // ResearcherId.unlinked (scr:v2, current) or ResearcherId.provisional (scr:v1, legacy).
+          val what = "UNRESOLVED researcher ID (must be the mention's own singleton identity)"
+          Option(a.provenance).flatMap(_.policyVersion) match
+            case None =>
+              matches(
+                s"$path.researcherId",
+                Left("UNRESOLVED authorship needs provenance.policyVersion"),
+                a.researcherId,
+                what
+              )
+            case Some(pv) if ResearcherId.isOwnSingleton(pv, a.mentionId, a.researcherId) =>
+              Vector.empty
+            case Some(pv) =>
+              matches(
+                s"$path.researcherId",
+                ResearcherId.unlinked(pv, a.mentionId),
+                a.researcherId,
+                what
+              )
         case _ => Vector.empty
 
   given Validator[PublicationTeam] with
@@ -606,8 +619,7 @@ object Validators:
           "works responsible for M_r are required when P_r > 0"
         ) ++
         all(s"$path.maximumTeamWorkIds", m.maximumTeamWorkIds)(work) ++
-        nonBlank(s"$path.componentId", m.componentId) ++
-        m.communityId.toVector.flatMap(nonBlank(s"$path.communityId", _)) ++
+        graphIdErrors(m, path) ++
         m.bridgeScore.toVector.flatMap(finite(s"$path.bridgeScore", _)) ++
         when(m.bridgeScore.isDefined != m.bridgeMethod.isDefined)(
           s"$path.bridgeMethod",
@@ -617,6 +629,23 @@ object Validators:
         m.bridgeMethod.toVector.flatMap(version(s"$path.bridgeMethod", _)) ++
         m.coreness.toVector.flatMap(c => nonNegative(s"$path.coreness", c.toLong)) ++
         version(s"$path.metricVersion", m.metricVersion)
+
+    /** `researcher-metrics-v2` (Phase 6 repair-02, review-02 m2): `componentId` must be a core
+      * ComponentId and `communityId`, when present, a core CommunityId. The superseded, still
+      * readable `researcher-metrics-v1` keeps its original rule (both only non-blank). Every other
+      * version gets the current rule (and is reported as unsupported by `provenance`).
+      */
+    private def graphIdErrors(m: ResearcherMetrics, path: String): Errs =
+      val legacyV1 = m.provenance != null &&
+        m.provenance.schemaVersion == SchemaVersions.ResearcherMetricsV1
+      if legacyV1 then
+        nonBlank(s"$path.componentId", m.componentId) ++
+          m.communityId.toVector.flatMap(nonBlank(s"$path.communityId", _))
+      else
+        id(s"$path.componentId", m.componentId, ComponentId.isValid, "component ID") ++
+          m.communityId.toVector.flatMap(c =>
+            id(s"$path.communityId", c, CommunityId.isValid, "community ID")
+          )
 
   given Validator[Venue] with
     def errors(v: Venue, path: String): Errs =

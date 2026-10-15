@@ -516,6 +516,35 @@ class ValidationSpec extends AnyFunSuite:
     )
   }
 
+  // Phase 6 repair-01: the scheme-v2 singleton identity (ResearcherId.unlinked) is also accepted.
+  test("authorship: UNRESOLVED with the mention's own scr:v2 unlinked identity is valid") {
+    val own = ResearcherId.unlinked("er-v1", authorship.mentionId).orFail
+    assert(own.startsWith("scr:v2:"))
+    assert(codes(authorship.copy(matchOutcome = MatchOutcome.Unresolved, researcherId = own))
+      .isEmpty)
+  }
+
+  test("authorship: UNRESOLVED with another mention's or a key-anchored scr:v2 ID is rejected") {
+    val other = ResearcherId.unlinked("er-v1", mention2.mentionId).orFail
+    rejectsWith(
+      authorship.copy(matchOutcome = MatchOutcome.Unresolved, researcherId = other),
+      ErrorCode.IdMismatch
+    )
+    val keyed = ResearcherId.anchored(
+      "er-v1",
+      ResearcherAnchor(AnchorKind.PersonKey, "dblp-person:Alda Quorvane")
+    ).orFail
+    rejectsWith(
+      authorship.copy(matchOutcome = MatchOutcome.Unresolved, researcherId = keyed),
+      ErrorCode.IdMismatch
+    )
+    val otherPolicy = ResearcherId.unlinked("er-v2", authorship.mentionId).orFail
+    rejectsWith(
+      authorship.copy(matchOutcome = MatchOutcome.Unresolved, researcherId = otherPolicy),
+      ErrorCode.IdMismatch
+    )
+  }
+
   // Finding 3 (Phase 3 repair-01): spec line 664 properties on COAUTHORED_WITH.
   test("COAUTHORED_WITH edges need every required property") {
     for key <- Seq("jointPublicationCount", "firstCollaborationYear", "lastCollaborationYear") do
@@ -560,6 +589,27 @@ class ValidationSpec extends AnyFunSuite:
     rejectsWith(metrics.copy(bridgeMethod = None), ErrorCode.Inconsistent)
     rejectsWith(metrics.copy(publicationCount = -1), ErrorCode.NegativeValue)
     rejectsWith(metrics.copy(weightedDegree = Double.PositiveInfinity), ErrorCode.NonFiniteNumber)
+  }
+
+  // Phase 6 repair-02 (review-02 m2, human decision: enforce the ID syntax in metrics-v2).
+  test("researcher-metrics-v2: component and community IDs must be core cmp:v1 / cmty:v1 IDs") {
+    assert(codes(metrics).isEmpty)
+    assert(codes(metrics.copy(communityId = None)).isEmpty)
+    for bad <- Seq("cc:1", "", "  ", "cmp:v1:short", "cmp:v2:" + "0" * 32, "cmty:v1:" + "0" * 32)
+    do rejectsWith(metrics.copy(componentId = bad), ErrorCode.MalformedId)
+    rejectsWith(metrics.copy(componentId = null), ErrorCode.MalformedId)
+    for bad <- Seq("community:17", "", "cmty:v1:ABC", "cmp:v1:" + "0" * 32) do
+      rejectsWith(metrics.copy(communityId = Some(bad)), ErrorCode.MalformedId)
+  }
+
+  test("researcher-metrics-v1 stays readable with its original rule: IDs only non-blank") {
+    assert(codes(metricsV1).isEmpty)
+    assert(codes(metricsV1.copy(componentId = metrics.componentId)).isEmpty)
+    rejectsWith(metricsV1.copy(componentId = " "), ErrorCode.BlankField)
+    rejectsWith(metricsV1.copy(communityId = Some("")), ErrorCode.BlankField)
+    assert(!codes(metricsV1.copy(componentId = "anything")).contains(ErrorCode.MalformedId))
+    val v0 = metricsV1.provenance.copy(schemaVersion = "researcher-metrics-v0")
+    rejectsWith(metricsV1.copy(provenance = v0), ErrorCode.UnsupportedSchemaVersion)
   }
 
   // ------------------------------------------------------------ evidence and answers

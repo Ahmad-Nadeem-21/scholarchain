@@ -1,0 +1,205 @@
+--- /c/Users/konum/AppData/Local/Temp/claude/C--Users-konum-Documents-scholarchain/777f8c95-a1b0-4f27-8dae-a739a8bae900/scratchpad/SparkDriverSafetySpec.pre-r08.scala	2026-10-15 00:20:49.646893900 -0500
++++ /c/Users/konum/Documents/scholarchain/tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala	2026-10-15 00:24:15.769070300 -0500
+@@ -25,9 +25,11 @@
+   *     `Seq.empty`, ...), a string literal, or an explicit conversion (`.toVector`,
+   *     `.toIndexedSeq`, ...), or its root identifier's nearest declaration in the same file has an
+   *     explicit Scala-collection type (`x: Vector[...]`, `def f(): Seq[...]`) or is a `val` whose
+-  *     right-hand side is itself proven (recursively, bounded depth); and every call after that
+-  *     origin keeps a collection (`map`, `sortBy`, `take`, ...; never an element accessor such as
+-  *     `head`). Anything not proven is treated as a Spark Dataset/RDD action (fail closed).
++  *     right-hand side is itself proven (recursively, bounded depth), or is a `case` pattern
++  *     binding through a known single-field extractor whose field type is a Scala string or
++  *     collection (`case Some(ujson.Str(v)) =>`, repair-08); and every call after that origin keeps
++  *     a collection (`map`, `sortBy`, `take`, ...; never an element accessor such as `head`).
++  *     Anything not proven is treated as a Spark Dataset/RDD action (fail closed).
+   */
+ object DriverCollectionScan:
+   final case class Call(
+@@ -58,6 +60,15 @@
+     "String",
+     "Range"
+   )
++
++  /** Single-field extractors whose field type is fixed by the library, so a name bound by
++    * `case ...X(name)... =>` has exactly that type. `ujson.Str` is `case class Str(value: String)`
++    * in ujson (the pinned uPickle JSON AST), so `case Some(ujson.Str(v)) =>` proves `v: String`.
++    * Only the fully qualified spelling counts, and only inside a `case` pattern (before its `=>`
++    * and before any guard `if`); a constructor call `ujson.Str(v)` in an expression or guard proves
++    * nothing (repair-08).
++    */
++  private val PatternExtractors: Map[String, String] = Map("ujson.Str" -> "String")
+   private val Constructors =
+     Set("Vector", "Seq", "IndexedSeq", "List", "Set", "Map", "Array", "Iterable", "Option", "Some")
+   private val ConstructorMethods = Set("empty", "fill", "tabulate", "range", "from")
+@@ -366,6 +377,20 @@
+       s"""[(,]\\s*(?:val\\s+|var\\s+|using\\s+)?$q\\s*:\\s*([A-Za-z_][\\w.]*(?:\\[[^\\n]*?\\])?)""".r
+     val untyped = s"""(?:\\b$q\\s*=>|[(,]\\s*$q\\s*[,)]|\\bcase\\s+$q\\b|\\b$q\\s*<-)""".r
+     type D = (Int, Either[Int, Option[String]])
++    // Pattern bindings through a known single-field extractor (repair-08): `case ...X(name)... =>`
++    // where X's only field has a known declared type. Each match is keyed by the position of the
++    // `(` before `name`, which is where the generic `untyped` rule also matches; that generic
++    // (unknown-type) match is dropped for exactly those positions and no other.
++    val extracted: Vector[D] = PatternExtractors.toVector.flatMap { (extractor, fieldType) =>
++      val ex = extractor.split('.').map(java.util.regex.Pattern.quote).mkString("\\s*\\.\\s*")
++      val pat =
++        s"""\\bcase\\b(?:(?!=>|\\bif\\b)[^\\n])*?(?<![\\w.$$])$ex\\s*(\\()\\s*$q\\s*\\)(?:(?!\\bif\\b)[^\\n])*?=>""".r
++      pat.findAllMatchIn(s).filter(_.start(1) < off).map { m =>
++        val d: Either[Int, Option[String]] = Right(Some(fieldType))
++        (m.start(1), d)
++      }
++    }
++    val extractedAt = extracted.map(_._1).toSet
+     val vals: Vector[D] = valDecl.findAllMatchIn(s).filter(_.start < off).map { m =>
+       val d: Either[Int, Option[String]] =
+         if m.group(1) == null then Left(m.end) else Right(Some(m.group(1)))
+@@ -375,11 +400,12 @@
+       val d: Either[Int, Option[String]] = Right(Some(m.group(1)))
+       (m.start, d)
+     }.toVector
+-    val unknown: Vector[D] = untyped.findAllMatchIn(s).filter(_.start < off).map { m =>
+-      val d: Either[Int, Option[String]] = Right(None)
+-      (m.start, d)
+-    }.toVector
+-    (vals ++ params ++ unknown).sortBy(_._1).lastOption.map(_._2)
++    val unknown: Vector[D] = untyped.findAllMatchIn(s)
++      .filter(m => m.start < off && !extractedAt.contains(m.start)).map { m =>
++        val d: Either[Int, Option[String]] = Right(None)
++        (m.start, d)
++      }.toVector
++    (vals ++ params ++ extracted ++ unknown).sortBy(_._1).lastOption.map(_._2)
+ 
+   /** Return types of every `def name` in the file. */
+   private def defTypes(s: String, name: String): Vector[Option[String]] =
+@@ -508,18 +534,20 @@
+       1,
+       "one row per resolution status: at most 5 (the literal statuses Identity assigns)"
+     ),
+-    // NEW in repair-04 (M1 flag-and-audit). Rows = distinct (outcome, matchPath) pairs among
+-    // internal disagreements. outcome is a decoded core MatchOutcome other than ACCEPTED (at most
+-    // 3). matchPath is entity resolution's MatchPath (4 values), so 3 x 4 = 12 rows for
+-    // well-formed input. Caveat recorded in the repair-05 report: Decoders.erDecision copies
+-    // `matchPath` as a free string (io/Decoders.scala:166) without checking it against MatchPath,
+-    // so the bound holds only while upstream writes valid match paths.
++    // NEW in repair-04 (M1 flag-and-audit), CHANGED in Phase 6 repair-08 (spark-engineer
++    // repair-06 rejects unknown ER match paths). Rows = distinct (outcome, matchPath) pairs among
++    // internal disagreements: outcome is a decoded core MatchOutcome other than ACCEPTED (at most
++    // 3) and matchPath is one of the 4 ER match paths (Decoders.ErMatchPaths), so at most
++    // 3 x 4 = 12 rows. The bound is now enforced, not assumed: Decoders.matchPath rejects any
++    // other value as decode_failed, and this chain filters again with isin(KnownPaths) before the
++    // groupBy. Tested by modules/spark/src/test/scala/scholarchain/spark/MatchPathRejectSpec.scala
++    // (18 distinct bad values; at most 12 rows; fixed counter names).
+     Allowed(
+       "pipeline/Identity.scala",
+       "internalDisagreements",
+-      """internalDisagreements.groupBy("outcome", "matchPath").count().collect""",
++      """internalDisagreements.where(col("matchPath").isin(KnownPaths*)).groupBy("outcome", "matchPath").count().collect""",
+       1,
+-      "one row per (non-ACCEPTED outcome, match path): at most 3 x 4 = 12 for valid ER input"
++      "one row per (non-ACCEPTED outcome, known match path): at most 3 x 4 = 12, enforced by isin(KnownPaths) and the decoder"
+     ),
+     // CHANGED in repair-04 (m7: one broadcast Hadoop configuration, hashing through `hash`).
+     // `all` is the driver-side Vector of input file paths already listed on the driver, so the
+@@ -732,3 +760,103 @@
+     // Everything else the scan saw is a driver collection: nothing silently disappears.
+     assert(probe.size == excluded.size + 11, probe.map(show))
+   }
++
++  // ------------------------------------------------------------------ repair-08: pattern bindings
++
++  test("Decoders.scala `v.take(...)` is excluded by type context: `v` is bound by ujson.Str") {
++    val take = calls.filter(c => c.file.endsWith("io/Decoders.scala") && c.method == "take")
++    assert(take.size == 1, take.map(show))
++    // `case Some(ujson.Str(v)) =>` binds `v: String` (ujson.Str is `case class Str(value: String)`).
++    assert(take.head.receiver == "v" && take.head.chain == "v.take", show(take.head))
++    assert(take.head.scalaCollection, show(take.head))
++  }
++
++  /** The `Decoders.scala:62` shape, `if v.<size> > Max then v.take(Max) ... else ...`, with `v`
++    * bound in different ways. Not compiled: it is scanner input only. Every case uses the same
++    * constant name as production (`MaxEchoedValue`), so no exclusion can come from the constant.
++    */
++  private val echoSynthetic: String =
++    """package y
++      |
++      |import org.apache.spark.rdd.RDD
++      |import org.apache.spark.sql.{Dataset, Row}
++      |
++      |object EchoProbe:
++      |  private val MaxEchoedValue = 200
++      |
++      |  def str(o: ujson.Obj): Either[String, String] =
++      |    o.value.get("p") match
++      |      case Some(ujson.Str(v)) =>
++      |        val shown = if v.length > MaxEchoedValue then v.take(MaxEchoedValue) + "..." else v
++      |        Left(shown)
++      |      case _ => Left("none")
++      |
++      |  def ds(v: Dataset[Row]): Any =
++      |    val shown = if v.count() > MaxEchoedValue then v.take(MaxEchoedValue) else Array.empty[Row]
++      |    shown
++      |
++      |  def rdd(n: Int): Any =
++      |    val v: RDD[String] = null
++      |    val shown = if v.count() > MaxEchoedValue then v.take(MaxEchoedValue) else Array.empty[String]
++      |    shown
++      |
++      |  def opt(o: Option[Dataset[Row]]): Any =
++      |    o match
++      |      case Some(v) => if v.count() > MaxEchoedValue then v.take(MaxEchoedValue) else Array.empty[Row]
++      |      case None => ()
++      |
++      |  def other(o: Any): Any =
++      |    o match
++      |      case Wrapper(v) => if v.count() > MaxEchoedValue then v.take(MaxEchoedValue) else Array.empty[Row]
++      |      case _ => ()
++      |
++      |  def shadow(o: ujson.Obj, d: Dataset[Row]): Any =
++      |    o.value.get("p") match
++      |      case Some(ujson.Str(v)) =>
++      |        val v = d
++      |        if v.count() > MaxEchoedValue then v.take(MaxEchoedValue) else Array.empty[Row]
++      |      case _ => ()
++      |
++      |  def expr(v: Dataset[Row]): Any =
++      |    val j = ujson.Str(v)
++      |    if v.count() > MaxEchoedValue then v.take(MaxEchoedValue) else Array.empty[Row]
++      |
++      |  def guard(o: Any, v: Dataset[Row]): Any =
++      |    o match
++      |      case _ if ujson.Str(v) != null => if v.count() > MaxEchoedValue then v.take(MaxEchoedValue) else Array.empty[Row]
++      |      case _ => ()
++      |
++      |  def unqualified(o: Any): Any =
++      |    o match
++      |      case Str(v) => if v.count() > MaxEchoedValue then v.take(MaxEchoedValue) else Array.empty[Row]
++      |      case _ => ()
++      |""".stripMargin
++
++  private lazy val echo: Vector[Call] = scan("EchoProbe.scala", echoSynthetic)
++
++  test("detector: a String bound by `case Some(ujson.Str(v)) =>` is excluded (Decoders shape)") {
++    val c = echo.filter(_.line == 12)
++    assert(c.size == 1, echo.map(show))
++    assert(
++      c.head.method == "take" && c.head.receiver == "v" && c.head.chain == "v.take",
++      show(c.head)
++    )
++    assert(c.head.scalaCollection, show(c.head))
++  }
++
++  test("detector: Dataset/RDD `v.take(MaxEchoedValue)` in the Decoders shape is still caught") {
++    val takes = echo.filter(_.method == "take")
++    val caught = takes.filterNot(_.scalaCollection).map(_.line).toSet
++    assert(caught.contains(17), echo.map(show)) // v: Dataset[Row] parameter
++    assert(caught.contains(22), echo.map(show)) // val v: RDD[String]
++    assert(caught.contains(27), echo.map(show)) // case Some(v): binding of unknown type
++    assert(caught.contains(32), echo.map(show)) // case Wrapper(v): extractor of unknown field type
++    assert(caught.contains(39), echo.map(show)) // nearer `val v = d` (Dataset) shadows ujson.Str(v)
++    assert(caught.contains(44), echo.map(show)) // ujson.Str(v) as an expression proves nothing
++    assert(caught.contains(48), echo.map(show)) // ujson.Str(v) inside a case guard proves nothing
++    assert(caught.contains(53), echo.map(show)) // unqualified Str(v) is not the known extractor
++    // Exactly one take in the whole probe is excluded: the proven String on line 12.
++    assert(takes.size == 9, echo.map(show))
++    assert(takes.filter(_.scalaCollection).map(_.line) == Vector(12), echo.map(show))
++    assert(echo.forall(_.method == "take"), echo.map(show))
++  }

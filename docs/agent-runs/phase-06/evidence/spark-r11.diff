@@ -1,0 +1,22 @@
+--- /c/Users/konum/AppData/Local/Temp/claude/C--Users-konum-Documents-scholarchain/777f8c95-a1b0-4f27-8dae-a739a8bae900/scratchpad/Udfs.pre-r11.scala	2026-10-15 02:39:29.082749900 -0500
++++ /c/Users/konum/Documents/scholarchain/modules/spark/src/main/scala/scholarchain/spark/common/Udfs.scala	2026-10-15 02:40:00.786077300 -0500
+@@ -95,12 +95,15 @@
+     StringType
+   )
+ 
+-  /** ChunkId.of(entityId, sourceVersion, documentType, None, textHash), or NULL. */
++  /** ChunkId.of(entityId, formatVersion, documentType, None, textHash), or NULL. `formatVersion`
++    * fills core `ChunkId.of`'s source-version slot, into which Summaries passes
++    * `Summaries.FormatVersion` (D-02). Summaries is the only caller.
++    */
+   val chunkId: UserDefinedFunction = udf(
+     new UDF4[String, String, String, String, String] {
+-      def call(entity: String, sourceVersion: String, docType: String, hash: String): String =
+-        if entity == null || sourceVersion == null || docType == null || hash == null then null
+-        else ChunkId.of(entity, sourceVersion, docType, None, hash).fold(_ => null, identity)
++      def call(entity: String, formatVersion: String, docType: String, hash: String): String =
++        if entity == null || formatVersion == null || docType == null || hash == null then null
++        else ChunkId.of(entity, formatVersion, docType, None, hash).fold(_ => null, identity)
+     },
+     StringType
+   )

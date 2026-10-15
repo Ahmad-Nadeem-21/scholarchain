@@ -1,0 +1,737 @@
+diff -ruN -x target -x artifacts -x end-to-end tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala /c/Users/konum/Documents/scholarchain/tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala
+--- tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala	2026-10-15 01:40:31.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala	2026-10-15 03:08:01.670485600 -0500
+@@ -41,6 +41,15 @@
+   *   - every call the type rule DOES mark as Scala must match the reviewed list of excluded calls,
+   *     each with a reason why its receiver is a Scala value. A new exclusion fails until a reviewer
+   *     has read it, whatever made the type rule accept it.
++  *
++  * Accepted residual risk (review-report-05 NIT-A; human decision D-03 item 2). An exclusion that
++  * is already pinned still passes when an edit changes what its receiver means (for example, the
++  * `v` in `Decoders.matchPath` becomes a Dataset parameter) while the file, receiver, exact chain
++  * and count stay identical. The same holds for an allowlisted entry. Reviewers must therefore
++  * re-check every pinned and allowlisted entry of a file whenever that file changes. The files with
++  * pinned exclusions are `io/Decoders.scala`, `pipeline/RunReport.scala`,
++  * `pipeline/RunContext.scala`, `config/SparkJobSettings.scala`, `pipeline/Anchors.scala` and
++  * `pipeline/Export.scala` (under modules/spark/src/main/scala/scholarchain/spark/).
+   */
+ object DriverCollectionScan:
+   final case class Call(
+@@ -57,16 +66,24 @@
+     */
+   final case class Pin(file: String, receiver: String, chain: String, count: Int, why: String)
+ 
+-  /** The collecting methods whose receiver decides whether the call is safe. */
+-  private val CollectingNames = "collect|first|head|take|tail"
++  /** The collecting methods whose receiver decides whether the call is safe. Since repair-12
++    * (review-report-05 MIN-B) this includes the driver-returning RDD and Dataset actions `reduce`,
++    * `fold`, `aggregate`, `treeAggregate` and `treeReduce`: an unproven receiver fails closed
++    * against the allowlist, and a receiver the type rule proves to be a Scala value must match the
++    * pinned exclusion list (for example the Scala `Seq[DataFrame].reduce` in `Anchors.scala`).
++    */
++  private val CollectingNames =
++    "collect|first|head|take|tail|treeAggregate|treeReduce|aggregate|reduce|fold"
+ 
+   /** Driver-transfer APIs that are never allowed, whatever the receiver (Spark 4.0.0, the pinned
+     * version: Dataset `toLocalIterator`, `collectAsList`, `takeAsList`, `show`; RDD and
+     * PairRDDFunctions `collectAsMap`, `countByValue`, `countByValueApprox`, `countByKey`,
+     * `countByKeyApprox`, `takeOrdered`, `takeSample`, `top`, `lookup`; AsyncRDDActions
+     * `collectAsync`, `takeAsync`; SparkContext `runJob`, `submitJob`, which return one result per
+-    * partition to the driver; PySpark's `toPandas` for good measure). Longer names come first so
+-    * that an alternation never stops at a prefix.
++    * partition to the driver; PySpark's `toPandas` for good measure; since repair-12,
++    * review-report-05 MIN-B, the physical-plan actions `SparkPlan.executeCollect`, `executeTake`,
++    * `executeToIterator` and their siblings `executeCollectPublic`, `executeCollectIterator`,
++    * `executeTail`). Longer names come first so that an alternation never stops at a prefix.
+     */
+   private val ForbiddenNames = Vector(
+     "toLocalIterator",
+@@ -86,7 +103,13 @@
+     "top",
+     "lookup",
+     "runJob",
+-    "submitJob"
++    "submitJob",
++    "executeCollectIterator",
++    "executeCollectPublic",
++    "executeCollect",
++    "executeToIterator",
++    "executeTake",
++    "executeTail"
+   ).mkString("|")
+ 
+   /** Collection accumulators gather executor values on the driver without bound; a custom
+@@ -108,6 +131,22 @@
+   private def infixForm(names: String) =
+     s"""(?m)(?<=[\\w$$)\\]}`"])[ \\t]+(?:`($names)`|($names)\\b)(?=[ \\t]*(?:[\\w$$("'{\\[`-]|$$))""".r
+ 
++  /** Leading infix (repair-12, review-report-05 MIN-B): a line that starts with a backticked name
++    * followed by spaces and an operand. Scala 3 reads it as an infix call on the expression that
++    * ends the previous line (`val x = df` then `` `take` 5 ``). The receiver chain is read back
++    * from the end of the previous non-blank line, across blank and comment-only lines.
++    */
++  private def leadingForm(names: String) = s"""(?m)^[ \\t]*`($names)`(?=[ \\t]+\\S)""".r
++
++  /** Root packages a Spark source may import from (repair-12, review-report-05 MIN-B). An `import`
++    * or `export` whose first path element is a lowercase (or backticked) name outside this set
++    * imports the members of a VALUE (`import df.*` then a bare `collect()`, or
++    * `import df.{collect as grab}` then `grab()`), which the call scan cannot see. Such imports are
++    * flagged by `valueImports` and fail unless they are listed and reviewed.
++    */
++  val PackageRoots: Set[String] =
++    Set("scala", "java", "javax", "org", "scholarchain", "upickle", "ujson")
++
+   private val ScalaTypes = Set(
+     "Vector",
+     "Seq",
+@@ -575,7 +614,13 @@
+       while b > 0 && isIdent(s(b - 1)) do b -= 1
+       !InfixKeywords.contains(s.substring(b, m.start))
+     }.map(m => Hit(m.start, m.end, name(m), true))
+-    (dots ++ infix).toVector.sortBy(_.at)
++    // Leading infix: the hit starts at the end of the previous non-blank line. A previous line
++    // ending in `.` is the trailing-dot form, already found by `dotForm`.
++    val leading = leadingForm(names).findAllMatchIn(s).flatMap { m =>
++      val at = wsBack(s, m.start)
++      Option.when(!(at > 0 && s(at - 1) == '.'))(Hit(at, m.end, m.group(1), true))
++    }
++    (dots ++ infix ++ leading).toVector.sortBy(_.at)
+ 
+   private def lineOf(src: String, at: Int): Int = src.substring(0, at).count(_ == '\n') + 1
+ 
+@@ -607,6 +652,52 @@
+       .map(m => (m.start, normalize(m.matched))).toVector
+     (named ++ bare).sortBy(_._1).map((at, text) => s"$file:${lineOf(src, at)}: $text")
+ 
++  /** Splits an import clause on commas outside braces. */
++  private def selectors(clause: String): Vector[String] =
++    val out = Vector.newBuilder[String]
++    var depth = 0
++    var from = 0
++    clause.indices.foreach { i =>
++      clause(i) match
++        case '{' => depth += 1
++        case '}' => depth -= 1
++        case ',' if depth == 0 =>
++          out += clause.substring(from, i); from = i + 1
++        case _ => ()
++    }
++    out += clause.substring(from)
++    out.result()
++
++  /** Every `import` or `export` selector whose root is a lowercase or backticked name outside
++    * `PackageRoots`, as `file:line: import <selector>` (comments and strings are blanked first). A
++    * clause runs to `;`, to an unmatched `}`, or to a line end that does not follow a comma.
++    */
++  def valueImports(file: String, src: String): Vector[String] =
++    val s = strip(src)
++    """\b(import|export)\b""".r.findAllMatchIn(s).toVector.flatMap { m =>
++      var i = m.end
++      var depth = 0
++      var done = false
++      val b = new StringBuilder
++      while i < s.length && !done do
++        val c = s(i)
++        if c == '{' then depth += 1
++        else if c == '}' then depth -= 1
++        if depth < 0 || (depth == 0 && c == ';') then done = true
++        else if depth == 0 && c == '\n' && !b.toString.trim.endsWith(",") then done = true
++        else
++          b += c; i += 1
++      selectors(b.toString).flatMap { sel =>
++        val t = sel.trim
++        val ticked = t.startsWith("`")
++        val root = if ticked then t.slice(1, t.indexOf('`', 1)) else t.takeWhile(isIdent)
++        val valueLike = ticked || (root.nonEmpty && !root.head.isUpper)
++        Option.when(t.nonEmpty && valueLike && !PackageRoots.contains(root))(
++          s"$file:${lineOf(src, m.start)}: ${m.group(1)} ${normalize(t)}"
++        )
++      }
++    }
++
+   // ------------------------------------------------------------------ reviewed lists
+ 
+   /** `file` (relative to the source root, `/`-separated) is `pin` or ends with `/` + `pin`: a
+@@ -774,6 +865,92 @@
+       """out.groupBy("documentType").count().collect""",
+       1,
+       "one row per document type: at most 5 (the literal document types Summaries writes)"
++    ),
++    // NEW in repair-12 (review-report-05 MIN-B: `fold` is now a receiver-typed collecting name).
++    // None of the entries below is a driver collection. Each receiver is the `Either` that a core
++    // ID or validation function returns, and the type rule cannot prove it is a Scala value, so
++    // the call fails closed and is listed here after review. `Either.fold` maps one Left or Right
++    // to one value. In Udfs it runs inside a UDF's `call` on one row's inputs. No Spark action
++    // runs, and no data reaches the driver. Each core signature was checked against
++    // modules/core/src/main/scala/scholarchain/core/ids/StableIds.scala.
++    Allowed(
++      "common/Udfs.scala",
++      "CanonicalOrder",
++      "CanonicalOrder.pair(x, y).fold",
++      1,
++      "not an action: core CanonicalOrder.pair returns Either[String, (String, String)]; Either.fold per UDF row"
++    ),
++    Allowed(
++      "common/Udfs.scala",
++      "CoauthorEdgeId",
++      "CoauthorEdgeId.of(a, b, YearWindow(start.intValue, end.intValue), policy).fold",
++      1,
++      "not an action: core CoauthorEdgeId.of returns an Either; Either.fold per UDF row"
++    ),
++    Allowed(
++      "common/Udfs.scala",
++      "GraphEdgeId",
++      "GraphEdgeId.of(t, from, to, policy, seq(evidence)).fold",
++      1,
++      "not an action: core GraphEdgeId.of returns an Either; Either.fold per UDF row"
++    ),
++    Allowed(
++      "common/Udfs.scala",
++      "ChunkId",
++      "ChunkId.of(entity, formatVersion, docType, None, hash).fold",
++      1,
++      "not an action: core ChunkId.of returns an Either; Either.fold per UDF row"
++    ),
++    Allowed(
++      "common/Udfs.scala",
++      "ResearcherAnchor",
++      "ResearcherAnchor.choose(raw(keys), raw(mentions)).fold",
++      1,
++      "not an action: core ResearcherAnchor.choose returns an Either; Either.fold per UDF row"
++    ),
++    Allowed(
++      "common/Udfs.scala",
++      "ResearcherId",
++      "ResearcherId.ofCluster(policy, raw(keys), raw(mentions)).fold",
++      1,
++      "not an action: core ResearcherId.ofCluster returns an Either; Either.fold per UDF row"
++    ),
++    Allowed(
++      "common/Udfs.scala",
++      "ResearcherId",
++      "ResearcherId.unlinked(policy, mentionId).fold",
++      1,
++      "not an action: core ResearcherId.unlinked returns Either[String, String]; Either.fold per UDF row"
++    ),
++    Allowed(
++      "common/Udfs.scala",
++      "ComponentId",
++      "ComponentId.of(window(start, end), policy, seed).fold",
++      1,
++      "not an action: core ComponentId.of returns an Either; Either.fold per UDF row"
++    ),
++    Allowed(
++      "common/Udfs.scala",
++      "CommunityId",
++      "CommunityId.of(window(start, end), policy, metric, label).fold",
++      1,
++      "not an action: core CommunityId.of returns an Either; Either.fold per UDF row"
++    ),
++    Allowed(
++      "common/Udfs.scala",
++      "PathId",
++      "PathId.of(window(start, end), policy, raw(nodes)).fold",
++      1,
++      "not an action: core PathId.of returns an Either; Either.fold per UDF row"
++    ),
++    // CoreValidation.check: `val r: Either[Vector[ValidationError], Any] = kind match ...` is the
++    // result of decoding ONE JSON string (WireCodec.decode); `r.fold(errs, _ => null)`.
++    Allowed(
++      "io/Decoders.scala",
++      "r",
++      "r.fold",
++      1,
++      "not an action: r is the explicitly typed Either[Vector[ValidationError], Any] of one decode"
+     )
+   )
+ 
+@@ -783,6 +960,13 @@
+     * ways like the allowlist: an exclusion not listed here fails, an entry that matches no
+     * exclusion fails (stale), counts and per-file totals must match. The type rule is a filter, not
+     * a proof; this list is the control. Each reason below was checked against the source.
++    *
++    * Accepted residual risk (review-report-05 NIT-A, D-03 item 2): an entry here still passes if
++    * its receiver changes meaning while file, receiver, chain and count stay identical. Whenever
++    * one of the pinned files changes, re-check its entries below against the new source. The pinned
++    * files are io/Decoders.scala, pipeline/RunReport.scala, pipeline/RunContext.scala,
++    * config/SparkJobSettings.scala, pipeline/Anchors.scala and pipeline/Export.scala. The NIT-C
++    * test shows the boundary: a second, colliding call is caught ("found 2, listed 1").
+     */
+   private val excluded: Vector[Pin] = Vector(
+     // Decoders.matchPath: `case Some(ujson.Str(v)) =>` binds v to ujson.Str's only field,
+@@ -839,6 +1023,45 @@
+       "Vector(g, b, q).collect",
+       1,
+       "Vector(...) constructor of three config Eithers; Scala collect"
++    ),
++    // NEW in repair-12 (review-report-05 MIN-B: `reduce` and `fold` are now receiver-typed
++    // collecting names).
++    // Anchors.nonAnchored: `def nonAnchored(sources: Seq[(DataFrame, String)])`; `sources.map`
++    // keeps a Scala Seq[DataFrame] (one projection per (frame, column) pair given by the caller);
++    // `.reduce(_.unionByName(_))` is Scala Seq.reduce, building ONE union plan on the driver. It
++    // is not Dataset.reduce or RDD.reduce, and no data moves.
++    Pin(
++      "pipeline/Anchors.scala",
++      "sources",
++      """sources.map { (df, c) => df.schema(c).dataType match case _: org.apache.spark.sql.types.ArrayType => df.select(explode(col(c)).as("id")) case _ => df.select(col(c).as("id")) }.reduce""",
++      1,
++      "sources is a Scala Seq[(DataFrame, String)] parameter; Seq.reduce(_.unionByName(_)) unions plans, not an action"
++    ),
++    // Decoders (ER decision encoding): `def opt(x: Option[String]): ujson.Value =
++    // x.fold(ujson.Null)(ujson.Str(_))`, Option.fold on one driver- or row-local value.
++    Pin(
++      "io/Decoders.scala",
++      "x",
++      "x.fold",
++      1,
++      "x is the Option[String] parameter of the local def opt; Option.fold"
++    ),
++    // Export.toJson: `def opt(o: Option[String]): ujson.Value = o.fold(ujson.Null)(ujson.Str(_))`.
++    Pin(
++      "pipeline/Export.scala",
++      "o",
++      "o.fold",
++      1,
++      "o is the Option[String] parameter of the local def opt; Option.fold"
++    ),
++    // RunContext.provenance: `policy: Option[String]` parameter;
++    // `policy.fold(lit(null).cast("string"))(lit(_))` picks one Column expression. No data moves.
++    Pin(
++      "pipeline/RunContext.scala",
++      "policy",
++      "policy.fold",
++      1,
++      "policy is the Option[String] parameter of provenance; Option.fold to a literal Column"
+     )
+   )
+ 
+@@ -904,6 +1127,31 @@
+     assert(hits.isEmpty, hits.mkString("; "))
+   }
+ 
++  /** Reviewed imports from a value (see `DriverCollectionScan.PackageRoots`). Empty: no Spark main
++    * source imports or exports the members of a value. A new one fails until it is reviewed and
++    * listed here as its exact `file:line: import <selector>` text.
++    */
++  private val reviewedValueImports: Vector[String] = Vector.empty
++
++  test("MIN-B: no unreviewed import or export from a value in modules/spark/src/main") {
++    val found = sources.flatMap((f, src) => valueImports(f, src))
++    assert(found == reviewedValueImports, found.mkString("; "))
++  }
++
++  test(
++    "MIN-B: Anchors.scala `.reduce(_.unionByName(_))` is excluded: its receiver is a Scala Seq"
++  ) {
++    val r = calls.filter(c => c.file.endsWith("pipeline/Anchors.scala") && c.method == "reduce")
++    assert(r.size == 1, r.map(show))
++    // `def nonAnchored(sources: Seq[(DataFrame, String)])`; `map` keeps a Seq; Seq.reduce unions
++    // the per-column DataFrames into one plan on the driver. No data moves.
++    assert(r.head.receiver == "sources", show(r.head))
++    assert(r.head.chain.startsWith("sources.map { (df, c) =>"), show(r.head))
++    assert(r.head.chain.endsWith("}.reduce"), show(r.head))
++    assert(r.head.scalaCollection, show(r.head))
++    assert(excluded.exists(covers(_, r.head)), show(r.head))
++  }
++
+   test("graph algorithms collect nothing: only counts and emptiness checks reach the driver") {
+     val algo = driverCalls.filter(_.file == "scholarchain/spark/graph/Algorithms.scala")
+     assert(sources.exists(_._1 == "scholarchain/spark/graph/Algorithms.scala"))
+@@ -1356,3 +1604,284 @@
+     val lines = found.map(_.stripPrefix("v/ForbiddenProbe.scala:").takeWhile(_ != ':').toInt)
+     assert(lines == expected, found.mkString("; "))
+   }
++
++  // ------------------------------------------------------------------ repair-12: MIN-B
++
++  private val reduceHeader =
++    """package u
++      |
++      |import org.apache.spark.rdd.RDD
++      |import org.apache.spark.sql.{DataFrame, Dataset}
++      |
++      |object ReduceProbe:
++      |""".stripMargin
++
++  /** (snippet, method, receiver, chain). Every receiver is a Dataset or an RDD. */
++  private val reduceForms: Vector[(String, String, String, String)] = Vector(
++    // Exactly the Anchors.scala:111 shape, with a Dataset receiver instead of a Scala Seq.
++    (
++      "  def a(sources: Dataset[DataFrame]): DataFrame = sources.reduce(_.unionByName(_))",
++      "reduce",
++      "sources",
++      "sources.reduce"
++    ),
++    // The Anchors.scala:106-111 shape (`map { ... }.reduce`) over an RDD.
++    (
++      "  def b(sources: RDD[(DataFrame, String)]): DataFrame =\n    sources.map { (df, c) =>\n      df.select(c)\n    }.reduce(_.unionByName(_))",
++      "reduce",
++      "sources",
++      "sources.map { (df, c) => df.select(c) }.reduce"
++    ),
++    ("  def c(rows: RDD[Int]): Int = rows.fold(0)(_ + _)", "fold", "rows", "rows.fold"),
++    ("  def d(rows: Dataset[Int]): Int = rows.reduce(_ + _)", "reduce", "rows", "rows.reduce"),
++    (
++      "  def e(rows: RDD[Int]): Int = rows.aggregate(0)(_ + _, _ + _)",
++      "aggregate",
++      "rows",
++      "rows.aggregate"
++    ),
++    (
++      "  def f(rows: RDD[Int]): Int = rows.treeAggregate(0)(_ + _, _ + _)",
++      "treeAggregate",
++      "rows",
++      "rows.treeAggregate"
++    ),
++    (
++      "  def g(rows: RDD[Int]): Int = rows.treeReduce(_ + _)",
++      "treeReduce",
++      "rows",
++      "rows.treeReduce"
++    ),
++    ("  def h(rows: RDD[Int]): Int = rows.`fold`(0)(_ + _)", "fold", "rows", "rows.fold"),
++    ("  def i(rows: RDD[Int]): Int = rows reduce (_ + _)", "reduce", "rows", "rows reduce"),
++    (
++      "  def j(rows: RDD[Int]): Int = rows.\n    aggregate(0)(_ + _, _ + _)",
++      "aggregate",
++      "rows",
++      "rows.aggregate"
++    )
++  )
++
++  test("MIN-B: Dataset and RDD reduce, fold, aggregate, treeAggregate, treeReduce are caught") {
++    val (src, starts) = assemble(reduceHeader, reduceForms.map(_._1))
++    val cs = scan("u/ReduceProbe.scala", src)
++    assert(cs.size == reduceForms.size, cs.map(show))
++    reduceForms.zip(starts).foreach { case ((snippet, method, receiver, chain), first) =>
++      val c = cs.filter(x => x.line >= first && x.line < first + snippet.count(_ == '\n') + 1)
++      assert(c.size == 1, s"$snippet: ${cs.map(show)}")
++      assert(
++        c.head.method == method && c.head.receiver == receiver && c.head.chain == chain,
++        show(c.head)
++      )
++      // A driver collection, not a proven Scala value: it must match the allowlist, and does not.
++      assert(!c.head.scalaCollection, show(c.head))
++    }
++    val problems = audit(cs, allowed, excluded)
++    assert(
++      problems.count(_.startsWith("unreviewed driver collection: u/ReduceProbe.scala:")) ==
++        reduceForms.size,
++      problems
++    )
++  }
++
++  test("MIN-B: a Scala Seq reduce in the Anchors shape outside the pinned file still fails") {
++    // The type rule proves this receiver a Scala Seq, as in Anchors.scala; the pinned entry is for
++    // pipeline/Anchors.scala only, so the same call anywhere else is an unreviewed exclusion.
++    val src =
++      """package u
++        |
++        |import org.apache.spark.sql.DataFrame
++        |
++        |object SeqReduce:
++        |  def nonAnchored(sources: Seq[(DataFrame, String)]): DataFrame =
++        |    sources.map { (df, c) =>
++        |      df.select(c)
++        |    }.reduce(_.unionByName(_))
++        |""".stripMargin
++    val cs = scan("u/pipeline/SeqReduce.scala", src)
++    assert(cs.size == 1 && cs.head.method == "reduce" && cs.head.scalaCollection, cs.map(show))
++    val problems = audit(cs, allowed, excluded)
++    assert(problems.contains(s"unreviewed proven-Scala exclusion: ${show(cs.head)}"), problems)
++  }
++
++  private val executeHeader =
++    """package t
++      |
++      |object ExecuteProbe:
++      |  def run(plan: SparkPlan): Unit =
++      |""".stripMargin
++
++  /** (snippet, flagged): every flagged snippet must give exactly one forbidden hit on its line. */
++  private val executeForms: Vector[(String, Boolean)] = Vector(
++    ("    val a = plan.executeCollect()", true),
++    ("    val b = plan.executeTake(3)", true),
++    ("    val c = plan.executeToIterator()", true),
++    ("    val d = plan. executeCollect()", true), // space after the dot
++    ("    val e = plan./* c */executeTake(2)", true), // comment after the dot
++    ("    val f = plan.\n      executeToIterator()", true), // trailing dot
++    ("    val g = plan.`executeCollect`()", true), // backticked
++    ("    val h = plan.`executeToIterator`()", true), // backticked
++    ("    val i = plan executeTake 2", true), // infix
++    ("    val j = plan executeToIterator ()", true), // infix, spaced unit argument
++    ("    val k = plan `executeCollect` ()", true), // backticked infix
++    ("    val l = plan\n      `executeTake` 2", true), // leading backticked infix
++    ("    val m = plan.executeCollectPublic()", true),
++    ("    val n = plan.executeTail(1)", true),
++    ("    // plan.executeCollect() in a comment", false),
++    ("    val s = \"plan.executeTake(3) in a string\"", false),
++    ("    val executeCollectCount = 3", false), // a longer identifier
++    ("    def executeTake(n: Int): Int = n", false) // a declaration, not a call
++  )
++
++  test(
++    "MIN-B: SparkPlan executeCollect, executeTake, executeToIterator are forbidden in all forms"
++  ) {
++    val (src, starts) = assemble(executeHeader, executeForms.map(_._1))
++    val found = forbidden("t/ExecuteProbe.scala", src)
++    val expected = executeForms.zip(starts).collect { case ((_, true), l) => l }
++    val lines = found.map(_.stripPrefix("t/ExecuteProbe.scala:").takeWhile(_ != ':').toInt)
++    assert(lines == expected, found.mkString("; "))
++    // Not a collecting name: the call scan does not double-report them.
++    assert(scan("t/ExecuteProbe.scala", src).isEmpty, scan("t/ExecuteProbe.scala", src).map(show))
++  }
++
++  test("MIN-B: a leading backticked infix call on a new line is caught with its receiver") {
++    val snippets = Vector(
++      ("    val a = df\n      `take` 5", "take", "df take"),
++      (
++        "    val b = df.where(\"x > 1\")\n      `collect` ()",
++        "collect",
++        """df.where("x > 1") collect"""
++      ),
++      ("    val c = df\n      // a comment line\n\n      `first` ()", "first", "df first"),
++      ("    val d = df\n      `reduce` ((x, y) => x)", "reduce", "df reduce"),
++      ("    val e = df.\n      `head`(2)", "head", "df.head") // trailing dot: the dot form, once
++    )
++    val (src, starts) = assemble(lexHeader, snippets.map(_._1))
++    val cs = scan("w/LeadingProbe.scala", src)
++    assert(cs.size == snippets.size, cs.map(show))
++    snippets.zip(starts).foreach { case ((snippet, method, chain), line) =>
++      val c = cs.filter(_.line == line)
++      assert(c.size == 1, s"$snippet: ${cs.map(show)}")
++      assert(
++        c.head.method == method && c.head.receiver == "df" && c.head.chain == chain,
++        show(c.head)
++      )
++      assert(!c.head.scalaCollection, show(c.head))
++    }
++    val problems = audit(cs, allowed, excluded)
++    assert(
++      problems.count(_.startsWith("unreviewed driver collection: w/LeadingProbe.scala:")) ==
++        snippets.size,
++      problems
++    )
++    // A backticked name that does not start a line, or has no operand after it, is not this form.
++    val notLeading =
++      """package w
++        |
++        |object NotLeading:
++        |  def f(x: Int): Int = x match
++        |    case `take` => 1
++        |    case _ => 0
++        |  val take = 1
++        |  val y =
++        |    `take`
++        |""".stripMargin
++    assert(scan("w/NotLeading.scala", notLeading).isEmpty)
++  }
++
++  test("MIN-B: imports and exports from a value are flagged; package imports are not") {
++    val src =
++      """package w
++        |
++        |import org.apache.spark.sql.{DataFrame, SparkSession}
++        |import scala.jdk.CollectionConverters.*
++        |import Helpers.*
++        |
++        |object ImportProbe:
++        |  def a(df: DataFrame): Unit =
++        |    import df.*
++        |    val rows = collect()
++        |  def b(df: DataFrame): Unit =
++        |    import df.{collect as grab}
++        |    val rows = grab()
++        |  def c(df: DataFrame): Unit =
++        |    import org.apache.spark.sql.functions.col, df.{take as t}
++        |    t(5)
++        |  def d(df: DataFrame): Unit = { import df.*; first() }
++        |  def e(df: DataFrame): Unit =
++        |    import `df`.head
++        |  def f(spark: SparkSession): Unit =
++        |    import spark.implicits.*
++        |  class E(df: DataFrame):
++        |    export df.*
++        |  // import df.* in a comment
++        |  val s = "import df.* in a string"
++        |""".stripMargin
++    assert(
++      valueImports("w/ImportProbe.scala", src) == Vector(
++        "w/ImportProbe.scala:9: import df.*",
++        "w/ImportProbe.scala:12: import df.{collect as grab}",
++        "w/ImportProbe.scala:15: import df.{take as t}",
++        "w/ImportProbe.scala:17: import df.*",
++        "w/ImportProbe.scala:19: import `df`.head",
++        "w/ImportProbe.scala:21: import spark.implicits.*",
++        "w/ImportProbe.scala:23: export df.*"
++      ),
++      valueImports("w/ImportProbe.scala", src)
++    )
++    // The bare calls after such an import have no receiver for the call scan to read: only the
++    // import check catches them.
++    val bare = scan("w/ImportProbe.scala", src).map(_.line).toSet
++    assert(!bare.contains(10) && !bare.contains(13) && !bare.contains(16), bare)
++  }
++
++  // ------------------------------------------------------------------ repair-12: NIT-C
++
++  test("NIT-C: a misclassified Dataset `v.take` appended to the real Decoders.scala collides") {
++    val (file, real) = sources.find((f, _) => fileMatches(f, "io/Decoders.scala")).getOrElse(
++      fail(s"io/Decoders.scala not found under $mainRoot")
++    )
++    // The pinned files named in the NIT-A residual-risk notes (object and list docs) are exactly
++    // the files of the pinned list; a new pinned file must be added to both notes.
++    assert(
++      excluded.map(_.file).toSet == Set(
++        "io/Decoders.scala",
++        "pipeline/RunReport.scala",
++        "pipeline/RunContext.scala",
++        "config/SparkJobSettings.scala",
++        "pipeline/Anchors.scala",
++        "pipeline/Export.scala"
++      ),
++      excluded.map(_.file).distinct
++    )
++    val pins = excluded.filter(p => fileMatches(file, p.file))
++    val pin = pins.find(p => p.receiver == "v" && p.chain == "v.take").getOrElse(fail("no v pin"))
++    // Baseline: the real file matches its pinned entries exactly.
++    assert(checkPinned(scan(file, real).filter(_.scalaCollection), pins, "x").isEmpty)
++    // A Dataset `v` shadowed by an earlier `case ujson.Str(v)` binding (MAJ-1 counter-example 1):
++    // the scope-blind type rule proves the Dataset action a String, with the pinned key.
++    val appended = real + """
++      |object DecodersNitCProbe:
++      |  def leak(v: org.apache.spark.sql.Dataset[org.apache.spark.sql.Row], o: ujson.Value): Any =
++      |    o match
++      |      case ujson.Str(v) => println(v.length)
++      |      case _ => ()
++      |    v.take(1000000)
++      |""".stripMargin
++    val cs = scan(file, appended)
++    val added = cs.filter(_.line > real.count(_ == '\n'))
++    assert(added.size == 1, added.map(show))
++    assert(added.head.receiver == "v" && added.head.chain == "v.take", show(added.head))
++    assert(added.head.scalaCollection, show(added.head)) // precondition: misclassified
++    val listed = pins.map(_.count).sum
++    val want = Vector(
++      s"proven-Scala exclusion io/Decoders.scala [v] v.take: found 2, listed 1 (${pin.why})",
++      s"$file: ${listed + 1} proven-Scala exclusions, $listed listed"
++    )
++    assert(checkPinned(cs.filter(_.scalaCollection), pins, "proven-Scala exclusion") == want)
++    // The full production audit (every source, both lists) with this one file changed reports
++    // exactly the count mismatch and the per-file total, and nothing else.
++    val all = sources.flatMap((f, src) => scan(f, if f == file then appended else src))
++    assert(audit(all, allowed, excluded) == want, audit(all, allowed, excluded))
++  }
+diff -ruN -x target -x artifacts -x end-to-end tests/integration/scholarchain/tests/integration/SparkPipelineAdversarialSpec.scala /c/Users/konum/Documents/scholarchain/tests/integration/scholarchain/tests/integration/SparkPipelineAdversarialSpec.scala
+--- tests/integration/scholarchain/tests/integration/SparkPipelineAdversarialSpec.scala	2026-10-14 18:36:54.000000000 -0500
++++ /c/Users/konum/Documents/scholarchain/tests/integration/scholarchain/tests/integration/SparkPipelineAdversarialSpec.scala	2026-10-15 03:04:49.131715300 -0500
+@@ -10,6 +10,7 @@
+ import scholarchain.core.ids.{
+   AnchorKind,
+   CanonicalOrder,
++  ChunkId,
+   CommunityId,
+   ComponentId,
+   ContentHash,
+@@ -23,6 +24,7 @@
+ import scholarchain.hadoop.teams.PairExpansion
+ import scholarchain.spark.{RunOutcome, SparkAnalytics}
+ import scholarchain.spark.config.{EffectiveConfig, PathQuery}
++import scholarchain.spark.pipeline.Summaries
+ import scholarchain.tests.support.{MrFixture, SparkLocal, SparkPipelineFixture}
+ import scholarchain.tests.support.SparkPipelineFixture.*
+ 
+@@ -946,7 +948,11 @@
+   test("shuffled input lines in several part files give the same logical outputs") {
+     val run2 = SparkAnalytics.run(spark, cfg2)
+     assert(run2.status == "COMPLETE" && run2.runId != run1.runId)
+-    val volatile = Set("provenance", "runId", "source", "snapshot", "summaryId", "sourceVersion")
++    // review-report-05 MIN-C (D-02): summaryId is NOT volatile. It depends only on the entity, the
++    // document type, the summary format version and the text, so the same text in a shuffled,
++    // re-partitioned input keeps its key. sourceVersion (metadata) digests the input files and
++    // stays volatile.
++    val volatile = Set("provenance", "runId", "source", "snapshot", "sourceVersion")
+     def rows(o: RunOutcome, t: String) =
+       val df = table(t, o)
+       df.drop(df.columns.filter(volatile.contains).toIndexedSeq*).collect().map(_.toString)
+@@ -978,6 +984,7 @@
+       "temporal/changes",
+       "temporal/comparisons",
+       "windows/summary",
++      "semantic/summaries", // with summaryId (MIN-C)
+       "rejects"
+     ).foreach { t =>
+       val (x, y) = (rows(run1, t), rows(run2, t))
+@@ -989,3 +996,72 @@
+         .collect().map(_.toString).sorted.toVector
+     assert(texts(run1) == texts(run2))
+   }
++
++  test("summaryId: stable across snapshots for identical text, new when the text changes (D-02)") {
++    // review-report-05 MIN-C, cross-module. A third run over the same fixture under a different
++    // snapshot label, with one source title changed (P03). Documents whose text is unchanged keep
++    // their summaryId across the two snapshots; documents whose text changed get a new one. Every
++    // key is derived here through core (ChunkId over the entity ID, Spark's summary format
++    // version, the document type and the core ContentHash of the text) and through Spark's own
++    // helper, never pasted.
++    val _ = run1
++    val retitled = work(P03, Some(2013), Vector(sA, sB), "Retitled P03 for MIN-C")
++    val base = lines
++    // Precondition: works line 3 is P03 as the main fixture encodes it.
++    assert(base.works(2) == WireCodec.encode(goodWorks(2)) && goodWorks(2).workId == P03)
++    val changed = base.copy(works = base.works.updated(2, WireCodec.encode(retitled)))
++    val settings3 = SparkPipelineFixture
++      .write(root.resolve("in3"), root.resolve("out3"), changed, queries)
++      .copy(snapshot = Snapshot + "-2")
++    assert(settings3.snapshot != Snapshot)
++    val cfg3 = EffectiveConfig.of(settings3, coreConfig(Windows, MaxDepth)).toOption.get
++    val run3 = SparkAnalytics.run(spark, cfg3)
++    assert(run3.status == "COMPLETE", run3.invariants.filter(_._2 > 0))
++    assert(run3.invariants.get("summary_id_duplicate").contains(0L))
++
++    def docs(o: RunOutcome): Map[(String, String, Option[String]), (String, String)] =
++      table(
++        "semantic/summaries",
++        o
++      ).select("documentType", "entityId", "windowKey", "summaryId", "text")
++        .collect().map(r =>
++          (r.getString(0), r.getString(1), Option(r.getString(2))) -> (
++            r.getString(3),
++            r.getString(4)
++          )
++        ).toMap
++    val (a, b) = (docs(run1), docs(run3))
++    assert(a.nonEmpty && a.keySet == b.keySet, (a.keySet diff b.keySet, b.keySet diff a.keySet))
++
++    def derived(k: (String, String, Option[String]), text: String): String =
++      val viaCore =
++        ChunkId.of(k._2, Summaries.FormatVersion, k._1, None, ContentHash.of(text)).toOption.get
++      val viaSpark = Summaries.summaryId(k._2, k._1, ContentHash.of(text)).toOption.get
++      assert(viaCore == viaSpark, k)
++      viaCore
++
++    var same = 0
++    var differ = 0
++    a.foreach { case (k, (id1, text1)) =>
++      val (id3, text3) = b(k)
++      assert(id1 == derived(k, text1), k)
++      assert(id3 == derived(k, text3), k)
++      if text1 == text3 then
++        same += 1
++        assert(id3 == id1, s"identical text, different snapshot, new key: $k")
++      else
++        differ += 1
++        assert(id3 != id1, s"changed text kept its key: $k")
++    }
++    // Both branches are exercised: most documents are unchanged, and the retitled P03 paper
++    // document (at least) changed.
++    assert(same > 0 && differ > 0, (same, differ))
++    val p03 = b.collect { case (k, (_, t)) if k._1 == "paper" && t.contains("Retitled P03") => k }
++    assert(p03.size == 1, b.keys.filter(_._1 == "paper"))
++    assert(!a(p03.head)._2.contains("Retitled P03"))
++    // Snapshot is metadata only: the provenance of run3's rows carries the new label.
++    assert(
++      table("semantic/summaries", run3).where(col("provenance.snapshot") =!= settings3.snapshot)
++        .count() == 0L
++    )
++  }

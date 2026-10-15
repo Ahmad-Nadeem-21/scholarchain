@@ -1,0 +1,203 @@
+package scholarchain.spark.pipeline
+
+import java.nio.charset.StandardCharsets.UTF_8
+
+import scala.collection.mutable
+
+import org.apache.hadoop.conf.Configuration
+import org.apache.hadoop.fs.{FileSystem, Path}
+import org.apache.spark.sql.{DataFrame, SparkSession}
+import org.apache.spark.sql.functions.*
+
+/** One written table and what each store loader needs to know about it. */
+final case class TableEntry(
+    name: String,
+    path: String,
+    rowCount: Long,
+    partitionColumns: Vector[String],
+    schemaVersion: String,
+    targets: Vector[String],
+    role: String,
+    label: Option[String],
+    idColumn: Option[String],
+    fromColumn: Option[String],
+    toColumn: Option[String]
+):
+  def toJson: ujson.Value =
+    def opt(o: Option[String]): ujson.Value = o.fold(ujson.Null)(ujson.Str(_))
+    ujson.Obj(
+      "name" -> name,
+      "path" -> path,
+      "format" -> "parquet",
+      "rowCount" -> ujson.Num(rowCount.toDouble),
+      "partitionColumns" -> ujson.Arr.from(partitionColumns.map(ujson.Str(_))),
+      "schemaVersion" -> schemaVersion,
+      "role" -> role,
+      "label" -> opt(label),
+      "idColumn" -> opt(idColumn),
+      "fromColumn" -> opt(fromColumn),
+      "toColumn" -> opt(toColumn)
+    )
+
+/** Writes Parquet tables under the run directory and small JSON artifacts through the Hadoop
+  * FileSystem API (local, HDFS, or S3 alike). Tables are never overwritten: a run directory is
+  * written once (`errorifexists`); see SparkAnalytics for the run-level guard.
+  */
+final class Exporter(spark: SparkSession, val outputDir: String):
+  val tables: mutable.ArrayBuffer[TableEntry] = mutable.ArrayBuffer.empty
+
+  /** `gk` (the internal window key) is exported as `windowKey`. */
+  def write(
+      name: String,
+      df: DataFrame,
+      schemaVersion: String,
+      targets: Vector[String],
+      role: String,
+      windowed: Boolean = false,
+      label: Option[String] = None,
+      idColumn: Option[String] = None,
+      fromColumn: Option[String] = None,
+      toColumn: Option[String] = None
+  ): TableEntry =
+    val path = s"$outputDir/$name"
+    val out = if df.columns.contains("gk") then df.withColumnRenamed("gk", "windowKey") else df
+    // An empty partitioned write leaves no Parquet file (no schema to read back), so an empty
+    // table is written unpartitioned as one schema-only file; `windowKey` stays a column and the
+    // manifest lists no partition column for it.
+    val n = out.count()
+    val partitioned = windowed && n > 0
+    val writer = (if n == 0 then out.coalesce(1) else out).write.mode("errorifexists")
+    if partitioned then writer.partitionBy("windowKey").parquet(path) else writer.parquet(path)
+    val e = TableEntry(
+      name,
+      name,
+      n,
+      if partitioned then Vector("windowKey") else Vector.empty,
+      schemaVersion,
+      targets,
+      role,
+      label,
+      idColumn,
+      fromColumn,
+      toColumn
+    )
+    tables += e
+    e
+
+  def writeText(relative: String, text: String): String =
+    Exporter.writeText(spark.sparkContext.hadoopConfiguration, s"$outputDir/$relative", text)
+    relative
+
+object Exporter:
+  def writeText(conf: Configuration, uri: String, text: String): Unit =
+    val p = new Path(uri)
+    val fs = p.getFileSystem(conf)
+    val out = fs.create(p, false)
+    try out.write(text.getBytes(UTF_8))
+    finally out.close()
+
+  def readText(conf: Configuration, uri: String): String =
+    val p = new Path(uri)
+    val fs = p.getFileSystem(conf)
+    val in = fs.open(p)
+    try new String(in.readAllBytes(), UTF_8)
+    finally in.close()
+
+  def exists(conf: Configuration, uri: String): Boolean =
+    val p = new Path(uri)
+    p.getFileSystem(conf).exists(p)
+
+  def fs(conf: Configuration, uri: String): FileSystem = new Path(uri).getFileSystem(conf)
+
+/** Load manifests: what each store loader (storage-engineer, `modules/storage`) should load from
+  * this run. They are manifests only; this module contains no store client.
+  *
+  * Every manifest carries the run status and the completion-marker requirement (review m4): a
+  * loader may load the listed tables only when `runStatus` is COMPLETE AND the file named by
+  * `completionMarker` exists in `outputRoot`. A run with invariant failures still writes its
+  * manifests (for diagnosis) with `runStatus` COMPLETED_WITH_INVARIANT_FAILURES and
+  * `loadable: false`, and it never writes the marker.
+  */
+object LoadManifests:
+  val Version = "spark-load-manifest-v1"
+  val Complete = "COMPLETE"
+  val LoadRule: String =
+    "load only when runStatus is COMPLETE and the completion marker exists in outputRoot"
+
+  /** The status and marker fields every manifest carries. */
+  def statusFields(runStatus: String, marker: String): Seq[(String, ujson.Value)] = Seq(
+    "runStatus" -> ujson.Str(runStatus),
+    "loadable" -> ujson.Bool(runStatus == Complete),
+    "completionMarker" -> ujson.Str(marker),
+    "requiresCompletionMarker" -> ujson.True,
+    "loadRule" -> ujson.Str(LoadRule)
+  )
+
+  def of(
+      target: String,
+      runId: String,
+      outputDir: String,
+      tables: Vector[TableEntry],
+      extra: ujson.Obj,
+      runStatus: String,
+      marker: String
+  ): String =
+    val base = ujson.Obj(
+      "manifestVersion" -> Version,
+      "target" -> target,
+      "runId" -> runId,
+      "outputRoot" -> outputDir,
+      "tables" -> ujson.Arr.from(tables.filter(_.targets.contains(target)).map(_.toJson))
+    )
+    statusFields(runStatus, marker).foreach((k, v) => base(k) = v)
+    extra.value.foreach((k, v) => base(k) = v)
+    ujson.write(base, indent = 2) + "\n"
+
+/** Graph edges between node tables, as Neptune-ready edge rows. Each edge ID is core GraphEdgeId of
+  * (edge type, from, to, graph policy, evidence IDs). An edge whose endpoint is not a node of this
+  * run is rejected and counted (integrity check), never written.
+  */
+object GraphEdges:
+  import scholarchain.spark.common.Udfs
+
+  def build(
+      ctx: RunContext,
+      edgeType: String,
+      rows: DataFrame,
+      fromNodes: DataFrame,
+      toNodes: DataFrame
+  ): DataFrame =
+    val withIds = rows.withColumn(
+      "edgeId",
+      Udfs.graphEdgeId(
+        lit(edgeType),
+        col("fromId"),
+        col("toId"),
+        lit(ctx.graphPolicy),
+        col("evidenceIds")
+      )
+    )
+    val fromOk =
+      withIds.join(fromNodes.select(col("nodeId").as("fromId")), Seq("fromId"), "left_semi")
+    val ok = fromOk.join(toNodes.select(col("nodeId").as("toId")), Seq("toId"), "left_semi")
+      .transform(ctx.cut)
+    val bad = withIds.join(ok.select("fromId", "toId"), Seq("fromId", "toId"), "left_anti")
+    val n = ctx.rejectRows(
+      bad,
+      "export",
+      s"${edgeType.toLowerCase}_endpoint_missing",
+      edgeType,
+      concat_ws("|", col("fromId"), col("toId")),
+      lit("an endpoint is not a node of this run")
+    )
+    ctx.count(s"export.edges.$edgeType.endpoint_missing", n)
+    ctx.invariant("edge_id_underivable", ok.where(col("edgeId").isNull).count())
+    ok.withColumn("edgeType", lit(edgeType))
+      .withColumn(
+        "provenance",
+        ctx.provenance(
+          element_at(col("evidenceIds"), 1),
+          "spark-graph-edge-v1",
+          Some(ctx.graphPolicy)
+        )
+      )
