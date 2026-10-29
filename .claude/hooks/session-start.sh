@@ -5,12 +5,6 @@
 # current phase folder, last ratified phase commit, and test-marker freshness.
 # Read-only: it never writes repository files and never touches the marker.
 #
-# Optional (human opt-in): with SCHOLARCHAIN_WARM_SBT=1 in the environment, it
-# starts an sbt server in the background so `sbt --client check` reuses a warm
-# JVM. Only opt in if every agent and the human use `sbt --client ...` for the
-# session: a plain `sbt -batch ...` started next to the server compiles into
-# the same target/ directories. Stop the server with `sbt --client shutdown`.
-#
 # Never blocks: always exits 0.
 
 set -u
@@ -37,14 +31,4 @@ echo "- Latest phase evidence folder: ${phase:-none}"
 echo "- Last ratified phase commit: ${last:-none found}"
 echo "- Test marker: ${marker}. Run sbt check before reporting COMPLETE."
 echo "- Inner loop: prefer the Metals MCP tools (compile-module, test) over cold sbt runs; sbt check is still the definition of done."
-
-if [ "${SCHOLARCHAIN_WARM_SBT:-0}" = "1" ] && command -v sbt >/dev/null 2>&1; then
-  if [ ! -f project/target/active.json ]; then
-    nohup sbt --client about >/dev/null 2>&1 </dev/null &
-    disown 2>/dev/null || true
-    echo "- sbt server: starting in the background (SCHOLARCHAIN_WARM_SBT=1). Use sbt --client <task> this session."
-  else
-    echo "- sbt server: already running. Use sbt --client <task> this session."
-  fi
-fi
 exit 0
