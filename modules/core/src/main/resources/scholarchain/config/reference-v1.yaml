@@ -2,14 +2,21 @@
 # Owner: domain-engineer (modules/core). Format: the strict YAML subset documented in
 # scholarchain.core.config.YamlSubset (block mappings and scalars only).
 #
-# This file declares every key and gives NO deployment values. Every bucket, endpoint,
+# This file declares every key and gives NO deployment values except three safe defaults:
+# environment (dev), run.scope (bounded, the safe small scope), and graph.max_windows (64, the
+# cap on the number of graph windows; Phase 7 D-06 a). Every bucket, endpoint,
 # threshold, model ID, account ID, graph window, and bridge parameter is null here and must be
 # supplied by a deployment file (named by SCHOLARCHAIN_CONFIG_FILE) or by the environment
 # variable listed next to the key. Precedence, lowest to highest: this file, the file named by
 # SCHOLARCHAIN_CONFIG_FILE, environment variables. No key holds a secret.
+# Values: only surrounding ASCII spaces are removed; a control or other non-printable character
+# anywhere in a value is an error (scholarchain.core.config.ConfigText), never stripped.
 config_version: 1
 
 environment: dev                      # SCHOLARCHAIN_ENV (dev or staging)
+
+run:
+  scope: bounded                      # SCHOLARCHAIN_RUN_SCOPE (exactly bounded or full; D-04 m2)
 
 aws:
   region: null                        # SCHOLARCHAIN_AWS_REGION
@@ -19,6 +26,10 @@ storage:
   raw_bucket: null                    # SCHOLARCHAIN_RAW_BUCKET (datasets/dataset-manifest.yaml)
   curated_bucket: null                # SCHOLARCHAIN_CURATED_BUCKET
   artifact_bucket: null               # SCHOLARCHAIN_ARTIFACT_BUCKET
+  # Maximum rejected records (decode, metadata, embed or put) a vector load may have and still
+  # advance the shared current-run pointer. Integer in [0, 100] (storage retains at most 100 decode
+  # rejects). 0 = fail closed. The real threshold is a human decision in Phase 14.
+  vector_max_rejects: 0               # SCHOLARCHAIN_VECTOR_MAX_REJECTS
 
 stores:
   neptune_endpoint: null              # SCHOLARCHAIN_NEPTUNE_ENDPOINT
@@ -28,6 +39,7 @@ stores:
 
 graph:
   windows: null                       # SCHOLARCHAIN_GRAPH_WINDOWS, e.g. "YYYY-YYYY,YYYY-YYYY"
+  max_windows: 64                     # SCHOLARCHAIN_GRAPH_MAX_WINDOWS, in [1, 1024]
   policy_version: null                # SCHOLARCHAIN_GRAPH_POLICY_VERSION
 
 identity:
@@ -45,6 +57,9 @@ bridge:
 
 models:
   embedding_model_id: null            # SCHOLARCHAIN_EMBEDDING_MODEL_ID
+  embedding_model_version: null       # SCHOLARCHAIN_EMBEDDING_MODEL_VERSION
+  embedding_dimension: null           # SCHOLARCHAIN_EMBEDDING_DIMENSION, in [1, 4096] (S3 Vectors limit)
+  embedding_distance_metric: null     # SCHOLARCHAIN_EMBEDDING_DISTANCE_METRIC (cosine or euclidean)
   synthesis_model_id: null            # SCHOLARCHAIN_SYNTHESIS_MODEL_ID
 
 query:

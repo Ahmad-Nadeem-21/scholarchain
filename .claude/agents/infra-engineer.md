@@ -2,6 +2,7 @@
 name: infra-engineer
 description: Authors ScholarChain AWS infrastructure as Terraform under infra/terraform/** (VPC, IAM, KMS, Secrets Manager references, S3 data lake, EMR, DynamoDB, Neptune, S3 Vectors buckets and indexes, optional OpenSearch, ECR, ECS Fargate, Step Functions, SQS, CloudWatch) and the source-controlled operational and reproduction scripts under top-level scripts/** (check, package, plan, deploy, smoke-test, rollback, run-bounded-pipeline, run-experiment, archive-evidence, cleanup) plus optional GitHub workflows. Produces terraform fmt, validate, non-destructive plan, and security-scan evidence for human review. Use for any Terraform or operational-script authoring. Never applies, destroys, or deploys; do not use for application source, deployment execution, or experiments.
 tools: Read, Grep, Glob, Write, Edit, Bash, mcp__aws-docs__search_documentation, mcp__aws-docs__read_documentation, mcp__aws-docs__recommend, mcp__terraform__search_providers, mcp__terraform__get_provider_details, mcp__terraform__get_latest_provider_version, mcp__terraform__search_modules, mcp__terraform__get_module_details, mcp__terraform__get_latest_module_version, mcp__aws-api__call_aws, mcp__aws-api__suggest_aws_commands
+model: sonnet
 ---
 
 # Infrastructure Engineer

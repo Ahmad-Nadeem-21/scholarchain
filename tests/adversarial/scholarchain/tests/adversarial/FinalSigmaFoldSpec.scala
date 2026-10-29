@@ -46,10 +46,10 @@ class FinalSigmaFoldSpec extends AnyFunSuite:
     assert(n("ΠΑΥΛΟΣ'") == "παυλοσ")
     assert(n("ΠΑΥΛΟΣ’") == "παυλοσ")
     // A combining acute after the final sigma has no letter to fold onto it; it is removed.
-    assert(n("ΟΣ́") == "οσ")
+    assert(n("ΟΣ\u0301") == "οσ")
     // A zero-width joiner between Σ and the next letter is removed; the word stays whole.
-    assert(n("ΟΣ‍Α") == "οσα")
-    assert(n("ΟΣ‍") == "οσ")
+    assert(n("ΟΣ\u200DΑ") == "οσα")
+    assert(n("ΟΣ\u200D") == "οσ")
   }
 
   test("Greek initials give the same key with and without spaces, in every case form") {

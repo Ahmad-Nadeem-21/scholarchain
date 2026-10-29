@@ -132,7 +132,13 @@ object SparkPipelineFixture:
       Some(ContentHash.of(rec))
     )
 
-  def work(id: String, year: Option[Int], slots: Vector[Slot], title: String = ""): WorkRecord =
+  def work(
+      id: String,
+      year: Option[Int],
+      slots: Vector[Slot],
+      title: String = "",
+      topicIds: Vector[String] = Vector.empty
+  ): WorkRecord =
     val ds = if id.startsWith("openalex:") then SourceType.OpenAlex else SourceType.Dblp
     val rec = id.dropWhile(_ != ':').drop(1)
     val t = if title.isEmpty then s"Title of $rec" else title
@@ -166,7 +172,7 @@ object SparkPipelineFixture:
       Vector.empty,
       Map.empty,
       authors,
-      Vector.empty,
+      topicIds,
       None,
       prov(ds, rec, RecordKind.Work)
     )
@@ -284,8 +290,26 @@ object SparkPipelineFixture:
     Files.write(dir.resolve("_SUCCESS"), Array.emptyByteArray)
     dir
 
-  def coreConfig(windows: String, maxPathDepth: Int): ConfigValues =
-    val env = Map(
+  /** Core configuration through the real core loader (reference layer plus environment layer).
+    * `extraEnv` adds or overrides environment variables, e.g. `SCHOLARCHAIN_RUN_SCOPE` (Phase 7,
+    * D-04 m2); without it `run.scope` comes from the reference default (`bounded`).
+    */
+  def coreConfig(
+      windows: String,
+      maxPathDepth: Int,
+      extraEnv: Map[String, String] = Map.empty
+  ): ConfigValues =
+    coreConfigEither(windows, maxPathDepth, extraEnv) match
+      case Right(v) => v
+      case Left(es) => throw new IllegalArgumentException(es.mkString("; "))
+
+  /** As coreConfig, but returns the loader's errors instead of throwing. */
+  def coreConfigEither(
+      windows: String,
+      maxPathDepth: Int,
+      extraEnv: Map[String, String]
+  ): Either[Vector[scholarchain.core.config.ConfigError], ConfigValues] =
+    val base = Map(
       "SCHOLARCHAIN_GRAPH_WINDOWS" -> windows,
       "SCHOLARCHAIN_GRAPH_POLICY_VERSION" -> GraphPolicy,
       "SCHOLARCHAIN_IDENTITY_POLICY_VERSION" -> IdentityPolicy,
@@ -296,9 +320,7 @@ object SparkPipelineFixture:
       "SCHOLARCHAIN_QUERY_MAX_VECTOR_LIMIT" -> "100",
       "SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH" -> maxPathDepth.toString
     )
-    ConfigLoader.load(env, ConfigLoader.readReference().toOption.get, None) match
-      case Right(v) => v
-      case Left(es) => throw new IllegalArgumentException(es.mkString("; "))
+    ConfigLoader.load(base ++ extraEnv, ConfigLoader.readReference().toOption.get, None)
 
   /** Lays the inputs out under `root` and returns job settings that point at them. */
   def write(
@@ -352,8 +374,15 @@ object SparkPipelineFixture:
       pathSampleSources = 100,
       pathSampleSeed = 7L,
       pathSampleMaxDepth = 10,
-      summaryTopK = 2
+      summaryTopK = 2,
+      // spark-job-settings-v2 limits (Phase 7 D-06 b): spark-engineer's recommended values.
+      maxPathQueries = RecommendedMaxPathQueries,
+      maxInputFiles = RecommendedMaxInputFiles
     )
+
+  /** spark-engineer's recommended per-run limits (repair-02-spark.md, NIT-3). */
+  val RecommendedMaxPathQueries: Int = 100
+  val RecommendedMaxInputFiles: Int = 10000
 
   /** Every file under `dir` with its size and modification time (for "nothing rewritten"). */
   def fileStates(dir: Path): Map[String, (Long, Long)] =

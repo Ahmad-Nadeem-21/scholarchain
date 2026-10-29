@@ -6,7 +6,7 @@ import org.apache.hadoop.fs.Path as HPath
 import org.apache.spark.sql.{DataFrame, SparkSession}
 import org.apache.spark.sql.functions.*
 
-import scholarchain.core.config.ConfigLoader
+import scholarchain.core.config.{ConfigError, ConfigLoader, ConfigValues}
 import scholarchain.core.ids.RunId
 import scholarchain.core.json.WireCodec
 import scholarchain.core.model.{RecordKind, RunManifest, SchemaVersions}
@@ -33,7 +33,7 @@ final case class RunOutcome(
   *
   * {{{
   * spark-submit --class scholarchain.spark.SparkAnalytics scholarchain-spark-analytics-<v>.jar \
-  *   --settings <uri of spark-job-settings-v1 JSON>
+  *   --settings <uri of spark-job-settings-v2 JSON>
   * }}}
   * Core configuration (graph windows, graph and identity policy versions, bridge parameters,
   * maximum path depth) comes from the core contract: the classpath reference layer, the file named
@@ -55,16 +55,11 @@ object SparkAnalytics:
         val spark = SparkSession.builder().appName("scholarchain-spark-analytics").getOrCreate()
         try
           val text = Exporter.readText(spark.sparkContext.hadoopConfiguration, settingsUri)
-          val outcome =
-            for
-              job <- SparkJobSettings.parse(text)
-              values <- ConfigLoader.loadFromSystem().left.map(_.map(_.toString))
-              cfg <- EffectiveConfig.of(job, values)
-            yield run(spark, cfg)
-          outcome match
+          val result =
+            runConfigured(text, ConfigLoader.loadFromSystem(), cfg => runChecked(spark, cfg))
+          result match
             case Left(errs) =>
               System.err.println(errs.mkString("configuration errors:\n  ", "\n  ", ""))
-              2
             case Right(o) =>
               println(ujson.write(
                 ujson.Obj(
@@ -75,7 +70,7 @@ object SparkAnalytics:
                 ),
                 indent = 2
               ))
-              o.exitCode
+          exitCode(result)
         finally spark.stop()
       catch
         case NonFatal(e) =>
@@ -83,14 +78,77 @@ object SparkAnalytics:
           1
     sys.exit(code)
 
+  /** Exit code of a ConfigurationError: the job refused to start (nothing written). */
+  val ConfigurationErrorExit: Int = 2
+
+  /** The composition `main` runs (Phase 7 review N3: a testable seam). It resolves the whole
+    * configuration (`configure`) and calls `execute` ONLY when that is a Right; a configuration
+    * Left is returned as is and `execute` is never called, so nothing is read or written. `main`
+    * passes `cfg => runChecked(spark, cfg)` as `execute`; tests pass the same, wrapped to record
+    * whether it ran. A Left from `execute` (a limit found while listing inputs) is also returned.
+    */
+  def runConfigured(
+      settingsText: String,
+      values: => Either[Vector[ConfigError], ConfigValues],
+      execute: EffectiveConfig => Either[Vector[String], RunOutcome]
+  ): Either[Vector[String], RunOutcome] =
+    configure(settingsText, values).flatMap(execute)
+
+  /** Process exit code of a `runConfigured` result: a Left is a configuration error (exit 2,
+    * nothing written); a Right is the run's own exit code (RunOutcome.exitCode).
+    */
+  def exitCode(result: Either[Vector[String], RunOutcome]): Int = result match
+    case Left(_) => ConfigurationErrorExit
+    case Right(o) => o.exitCode
+
+  /** Resolves the whole run configuration at job start, before any input is read or any output is
+    * written: the Spark job settings (including the `maxPathQueries` limit), the core configuration
+    * layers, and the core sections the job reads (graph with the `graph.max_windows` cap, bridge,
+    * query bounds, and the run scope `run.scope`, D-04 m2), plus the core value check over every
+    * key (`Settings.checkAllValues`). Any error is a Left, which `runConfigured` returns without
+    * running the job (exit 2); nothing is defaulted here. `values` is by-name so the core layers
+    * are loaded only after the settings parse.
+    */
+  def configure(
+      settingsText: String,
+      values: => Either[Vector[ConfigError], ConfigValues]
+  ): Either[Vector[String], EffectiveConfig] =
+    for
+      job <- SparkJobSettings.parse(settingsText)
+      v <- values.left.map(_.map(_.toString))
+      cfg <- EffectiveConfig.of(job, v)
+    yield cfg
+
   def runDirName(runId: String): String = "run=" + runId.replace(':', '_')
 
-  /** Runs every stage. Never deletes or overwrites: an existing run directory with the completion
-    * marker is reported as already complete; one without it is refused for a human to inspect.
+  /** Lists the inputs and enforces the per-run input file limit (`maxInputFiles`, Phase 6 backlog
+    * NIT-3) BEFORE the run ID, the run directory or the checkpoint directory exists; over the limit
+    * is a Left (configuration error, exit 2, nothing written). Within it, runs every stage (`run`).
+    */
+  def runChecked(spark: SparkSession, cfg: EffectiveConfig): Either[Vector[String], RunOutcome] =
+    InputDigests.list(
+      spark.sparkContext.hadoopConfiguration,
+      cfg.job.inputs.all,
+      cfg.job.maxInputFiles
+    ).map(listed => runListed(spark, cfg, listed))
+
+  /** Runs every stage (`runChecked` without the Either). Never deletes or overwrites: an existing
+    * run directory with the completion marker is reported as already complete; one without it is
+    * refused for a human to inspect. Inputs over `maxInputFiles` throw IllegalArgumentException
+    * before anything is written; `main` uses `runChecked`, which reports them as exit 2 instead.
     */
   def run(spark: SparkSession, cfg: EffectiveConfig): RunOutcome =
+    runChecked(spark, cfg) match
+      case Right(o) => o
+      case Left(es) => throw new IllegalArgumentException(es.mkString("; "))
+
+  private def runListed(
+      spark: SparkSession,
+      cfg: EffectiveConfig,
+      listed: Vector[InputDigests.Listed]
+  ): RunOutcome =
     val job = cfg.job
-    val inputs = InputDigests.compute(spark, job.inputs.all, job.snapshot, job.shufflePartitions)
+    val inputs = InputDigests.compute(spark, listed, job.snapshot, job.shufflePartitions)
     val manifest = RunManifest(
       manifestVersion = SchemaVersions.RunManifest,
       stage = Stage,
@@ -119,7 +177,8 @@ object SparkAnalytics:
       runId,
       outputDir,
       checkpointRoot,
-      InputDigests.summarySourceVersion(cfg.digest, inputs)
+      // The scope-free digest (D-02): run scope is run identity, never summary metadata or key.
+      InputDigests.summarySourceVersion(cfg.summaryConfigDigest, inputs)
     )
     val sc = spark.sparkContext
     // Session settings this run changes are restored afterwards, and the listener is removed, so
@@ -432,7 +491,7 @@ object SparkAnalytics:
       "edges/coauthor_support",
       graph.support,
       "spark-coauthor-support-v1",
-      S,
+      N,
       "evidence",
       windowed = true,
       idColumn = Some("edgeId")
@@ -581,7 +640,7 @@ object SparkAnalytics:
     ex.write(
       "semantic/summaries",
       summaries,
-      "spark-semantic-summary-v1",
+      Summaries.SchemaVersion,
       Vector("s3vectors", "s3"),
       "document",
       idColumn = Some("summaryId")

@@ -37,7 +37,12 @@
       "Bash(shellcheck .claude/hooks/guard-selftest.sh)",
       "Bash(bash .claude/hooks/validate-agent-files.sh)",
       "Bash(python3 -m json.tool .claude/settings.json)",
-      "Bash(python3 -m json.tool .mcp.json)"
+      "Bash(python3 -m json.tool .mcp.json)",
+      "Bash(bash -n .claude/hooks/session-start.sh)",
+      "Bash(bash -n .claude/hooks/notify.sh)",
+      "Bash(shellcheck .claude/hooks/session-start.sh)",
+      "Bash(shellcheck .claude/hooks/notify.sh)",
+      "Bash(bash .claude/hooks/verify-tests-ran.sh --check)"
     ],
     "deny": [
       "PowerShell",
@@ -249,6 +254,29 @@
             "type": "command",
             "command": "bash -c 'h=\"$CLAUDE_PROJECT_DIR/.claude/hooks/verify-tests-ran.sh\"; t=$(mktemp) && tr -d \"\\r\" < \"$h\" > \"$t\" && [ -s \"$t\" ] && bash \"$t\"; rc=$?; rm -f \"$t\"; c=\"${TMPDIR:-/tmp}/scholarchain-stop-wrapper-failures\"; if [ \"$rc\" -eq 0 ] || [ \"$rc\" -eq 2 ]; then rm -f \"$c\"; exit \"$rc\"; fi; n=$(cat \"$c\" 2>/dev/null | tr -cd 0-9); n=$(( ${n:-0} + 1 )); if [ \"$n\" -gt 3 ]; then rm -f \"$c\"; printf \"{\\\"systemMessage\\\": \\\"verify-tests-ran.sh could not run (exit %s) for 3 consecutive stops; stop released. Do NOT accept a COMPLETE report: the orchestrator checks the marker itself (CLAUDE.md, Definition of done).\\\"}\\n\" \"$rc\"; exit 0; fi; echo \"$n\" > \"$c\"; echo \"STOP REFUSED: verify-tests-ran.sh could not run (exit $rc: missing, unreadable, or crashed). Failing closed (wrapper refusal $n of 3). End with STATUS: BLOCKED-ON naming factory-engineer.\" >&2; exit 2'",
             "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'h=\"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh\"; t=$(mktemp) && tr -d \"\\r\" < \"$h\" > \"$t\" && [ -s \"$t\" ] && timeout -k 2 25 bash \"$t\"; rm -f \"$t\"; exit 0'",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'h=\"$CLAUDE_PROJECT_DIR/.claude/hooks/notify.sh\"; t=$(mktemp) && tr -d \"\\r\" < \"$h\" > \"$t\" && [ -s \"$t\" ] && timeout -k 2 25 bash \"$t\"; rm -f \"$t\"; exit 0'",
+            "timeout": 30
           }
         ]
       }

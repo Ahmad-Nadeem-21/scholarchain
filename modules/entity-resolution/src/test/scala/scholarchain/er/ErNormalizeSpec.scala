@@ -7,6 +7,10 @@ import scholarchain.er.normalize.{ErNormalize, PersonName}
 class ErNormalizeSpec extends AnyFunSuite:
   import ErNormalize.*
 
+  // Default-ignorable fixtures built from code points (Phase 7 Q-c), never written as literals.
+  private val Zwsp = new String(Character.toChars(0x200b)) // ZERO WIDTH SPACE (Cf)
+  private val Shy = new String(Character.toChars(0x00ad)) // SOFT HYPHEN (Cf)
+
   test(
     "text equals the ratified hadoop-normalize-v2 results (Latin and Greek folded, final sigma)"
   ) {
@@ -22,7 +26,12 @@ class ErNormalizeSpec extends AnyFunSuite:
   test("text keeps Cyrillic and Devanagari marks and removes default-ignorables") {
     assert(text("Йордан") == "йордан" && text("Йордан") != text("Иордан"))
     assert(text("कोमल") != text("कमल"))
-    assert(text("Ze​ro­Width") == "zerowidth")
+    val zeroWidth = "Ze" + Zwsp + "ro" + Shy + "Width"
+    assert(
+      zeroWidth.codePoints.toArray.toVector ==
+        Vector(0x5a, 0x65, 0x200b, 0x72, 0x6f, 0xad, 0x57, 0x69, 0x64, 0x74, 0x68)
+    )
+    assert(text(zeroWidth) == "zerowidth")
   }
 
   test("text is idempotent") {

@@ -163,8 +163,33 @@ class SparkUpstreamWireContractSpec extends AnyFunSuite:
     pathSampleSources = 5,
     pathSampleSeed = 1L,
     pathSampleMaxDepth = 4,
-    summaryTopK = 3
+    summaryTopK = 3,
+    maxPathQueries = RecommendedMaxPathQueries,
+    maxInputFiles = RecommendedMaxInputFiles
   )
+
+  test("job settings v2: either limit missing, or a v1 settingsVersion, is refused") {
+    val json = upickle.default.write(job)
+    assert(SparkJobSettings.parse(json) == Right(job))
+    Seq("maxPathQueries", "maxInputFiles").foreach { k =>
+      val got = SparkJobSettings.parse(edit(json)(_.obj.remove(k)))
+      assert(got.isLeft, s"settings without $k parsed as $got")
+      assert(got.left.toOption.get.exists(_.contains(k)), (k, got))
+    }
+    // A complete v1 file (v1 had no limits): both refusals hold, it can never parse.
+    val v1 = edit(json) { v =>
+      v("settingsVersion") = ujson.Str("spark-job-settings-v1")
+      v.obj.remove("maxPathQueries")
+      v.obj.remove("maxInputFiles")
+    }
+    assert(SparkJobSettings.parse(v1).isLeft)
+    // The version check alone: a v1 label on otherwise valid v2 content is still refused.
+    val relabelled = edit(json)(_("settingsVersion") = ujson.Str("spark-job-settings-v1"))
+    assert(
+      SparkJobSettings.parse(relabelled) ==
+        Left(Vector("settingsVersion must be spark-job-settings-v2"))
+    )
+  }
 
   test("job settings: unknown keys, zero caps, blank endpoints, duplicates are refused") {
     val json = upickle.default.write(job)

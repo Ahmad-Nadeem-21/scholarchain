@@ -1,7 +1,8 @@
 ---
 name: dependency-updater
 description: Maintains version values in the ScholarChain approved dependency version ledger (project/Versions.scala, an explicit carve-out from build-engineer's project/*; build-engineer creates it once in Phase 2 and hands it off) - patch and minor bumps of Scala, sbt plugins, uPickle, test framework, AWS SDK, Hadoop, Spark, and other pinned libraries - with sbt check and vulnerability review. Use for security patches, routine version-only upgrades, and dependency update reports. Do not use for adding or removing dependencies, changing scopes, modules, or build structure (build-engineer), major upgrades without human approval, application code changes needed by an upgrade (module owner), or Terraform provider versions (infra-engineer).
-tools: Read, Grep, Glob, Edit, Bash
+tools: Read, Grep, Glob, Edit, Bash, mcp__context7__resolve-library-id, mcp__context7__query-docs
+model: sonnet
 ---
 
 # Dependency Updater

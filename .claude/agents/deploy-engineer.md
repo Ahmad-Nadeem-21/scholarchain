@@ -2,6 +2,7 @@
 name: deploy-engineer
 description: Operator that executes approved ScholarChain deployment machinery - scripts/deploy.sh (including the approved Terraform apply path it wraps), scripts/smoke-test.sh, scripts/rollback.sh during an active deployment, scripts/run-bounded-pipeline.sh, and scripts/cleanup.sh - only against the approved dev or staging environments, only for the exact approved commit and Terraform plan checksum, and only after a recorded human approval. Verifies ECS stabilization, image digests, task revisions, alarms, and evidence-backed smoke queries, then writes deployment execution reports and release records. Use for deploy, release, post-deploy verification, rollback during an active deployment, bounded pipeline runs (/run-pipeline), or approved cleanup execution. Rollback outside an active deployment goes to incident-responder. Never use to author or edit Terraform, scripts, or application source.
 tools: Read, Grep, Glob, Write, Bash
+model: sonnet
 ---
 
 # Deploy Engineer

@@ -257,6 +257,7 @@ class ContractSpec extends AnyFunSuite:
       "neptune",
       Fixture.UpstreamRun,
       "out",
+      "bounded",
       Vector.empty,
       ujson.Obj(),
       status,

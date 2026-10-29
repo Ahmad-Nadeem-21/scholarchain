@@ -160,6 +160,58 @@ object SourceAuthorNamespace:
   given ReadWriter[SourceAuthorNamespace] =
     WireEnum.readWriter("SourceAuthorNamespace", values, _.wire)
 
+/** Scope of a pipeline run (Phase 6 decision D-04 item 2, "m2, run scope").
+  *
+  * `Bounded` is a bounded sample run; `Full` is a full-corpus run. The two never share a load
+  * target (Phase 7 D-05, extending D-04 m2): every one of the four loaders (S3 Vectors, Neptune,
+  * DynamoDB, S3) records the pair (runScope, environment) on its target (vector index, graph,
+  * tables, prefix) when it creates it, and refuses any run whose pair differs from the recorded
+  * one. Bounded and full runs therefore never share an S3 Vectors index, a Neptune graph, DynamoDB
+  * tables, or S3 load outputs. The wire strings are frozen, lowercase, and matched exactly by
+  * `parse` and the JSON codec: any other spelling (a different case, surrounding whitespace of any
+  * kind, a look-alike letter) is rejected, never mapped to a default. Configuration key `run.scope`
+  * (env `SCHOLARCHAIN_RUN_SCOPE`) supplies the value; the configuration reader first removes
+  * leading and trailing ASCII spaces (U+0020) only, and rejects a value containing any control or
+  * other non-printable character (scholarchain.core.config.ConfigText) instead of stripping it; see
+  * scholarchain.core.config.Settings.runScope.
+  *
+  * RunScope is run metadata. It is never part of any stable entity, edge, chunk or summary ID or
+  * key (D-02: such keys must not include configuration-derived values). It is part of the run ID
+  * (through the configuration digest), and therefore of run-scoped keys such as a run record keyed
+  * by run ID and run output or checkpoint paths (Phase 7 D-09, m3 wording).
+  */
+enum RunScope(val wire: String):
+  case Bounded extends RunScope("bounded")
+  case Full extends RunScope("full")
+
+object RunScope:
+  given ReadWriter[RunScope] = WireEnum.readWriter("RunScope", values, _.wire)
+
+  /** Exact parse of the wire string. No trimming, no case folding, no default. */
+  def parse(s: String): Either[String, RunScope] = WireEnum.parse("RunScope", values, _.wire)(s)
+
+  /** The frozen wire string. */
+  def render(scope: RunScope): String = scope.wire
+
+/** Distance metric of an embedding index (Phase 7 D-39 item 4 Q1). A closed set: S3 Vectors offers
+  * exactly these two and the choice is immutable once an index exists. Wire values are frozen,
+  * lowercase, and matched exactly by `parse` and the JSON codec: any other spelling (a different
+  * case, surrounding whitespace, a look-alike letter) is rejected, never mapped to a default.
+  * Configuration key `models.embedding_distance_metric` (env
+  * `SCHOLARCHAIN_EMBEDDING_DISTANCE_METRIC`) supplies the value.
+  */
+enum EmbeddingDistanceMetric(val wire: String):
+  case Cosine extends EmbeddingDistanceMetric("cosine")
+  case Euclidean extends EmbeddingDistanceMetric("euclidean")
+
+object EmbeddingDistanceMetric:
+  given ReadWriter[EmbeddingDistanceMetric] =
+    WireEnum.readWriter("EmbeddingDistanceMetric", values, _.wire)
+
+  /** Exact parse of the wire string. No trimming, no case folding, no default. */
+  def parse(s: String): Either[String, EmbeddingDistanceMetric] =
+    WireEnum.parse("EmbeddingDistanceMetric", values, _.wire)(s)
+
 /** Graph node classes (spec, research graph model). */
 enum NodeType(val wire: String):
   case Researcher extends NodeType("Researcher")

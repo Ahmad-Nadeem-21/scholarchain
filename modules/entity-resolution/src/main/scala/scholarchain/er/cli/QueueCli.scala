@@ -101,7 +101,7 @@ object QueueCli:
           l.policy.normalizerVersion,
           ErVersions.Blocking,
           ErVersions.QueueSplit,
-          a.get("snapshot").getOrElse(""),
+          l.snapshot,
           a.get("code-version").getOrElse(""),
           Map(
             "works" -> ErIo.digest(works),

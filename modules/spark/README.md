@@ -8,7 +8,7 @@ Entry point:
 
 ```
 spark-submit --class scholarchain.spark.SparkAnalytics scholarchain-spark-analytics-<v>.jar \
-  --settings <uri of a spark-job-settings-v1 JSON file>
+  --settings <uri of a spark-job-settings-v2 JSON file>
 ```
 
 Configuration has two parts, and nothing is defaulted in code:
@@ -17,22 +17,72 @@ Configuration has two parts, and nothing is defaulted in code:
   `identity.policy_version`, `bridge.algorithm` (must be `participation-coefficient-v1`),
   `bridge.sample_size` and `bridge.random_seed` (unused by this exact measure, so recorded in
   run metrics but not part of the config digest), `query.max_path_depth` (benchmark path depth
-  cap);
-- job settings (`SparkJobSettings`, `spark-job-settings-v1`): input paths, output root,
+  cap), `graph.max_windows` (cap on the number of `graph.windows`, reference default 64, at
+  most 1024; enforced by core), `run.scope` (`bounded` or `full`, D-04 m2; read once at job
+  start). A missing `run.scope` takes the core reference default `bounded` (no deployment file or
+  environment value needed); only an explicit null, a blank environment value, a value that is not
+  exactly `bounded` or `full`, or a value with a control or other non-printable character is a
+  configuration error (exit 2, nothing written). Every core key, including keys this job never
+  reads, is checked for non-printable characters at job start (`Settings.checkAllValues`); a hit
+  is a configuration error too;
+- job settings (`SparkJobSettings`, `spark-job-settings-v2`): input paths, output root,
   checkpoint directory, shuffle partitions, iteration caps, checkpoint interval, representative
   work cap, benchmark path queries, path-length sample size/seed/depth, summary top-k, metric
-  version (also the community-ID metric version), snapshot label, code version, attempt.
+  version (also the community-ID metric version), snapshot label, code version, attempt, and the
+  limits `maxPathQueries` and `maxInputFiles` (v2; a v1 file is refused).
+
+Limits (Phase 6 backlog NIT-3). Each is a configured value, so the driver-side lists named in the
+driver-collection allowlist have hard bounds; exceeding one is a configuration error (exit 2)
+before any output, run directory, or checkpoint directory exists:
+
+| Limit | Where | Range | Recommended | Bounds |
+|---|---|---|---|---|
+| `maxPathQueries` | job settings | 1 to 1000 | 100 | `pathQueries` entries; with the window cap, the path results in run metrics (queries x windows) and the broadcast query table |
+| `maxInputFiles` | job settings | 1 to 100000 | 10000 | input files over all configured input paths of one run together (per run, so it bounds the driver's total file list and the (path, hash) pairs collected for the run manifest); listing stops at the first file past the limit |
+| `graph.max_windows` | core config | 1 to 1024 | 64 (reference default) | `graph.windows`; every per-window collected aggregate |
+
+`maxInputFiles` is per run rather than per input because the driver-side quantity it bounds is the
+run's whole file list. The recommended values leave wide room: the module test fixture uses 4
+queries and 11 input files. All three limits are recorded in `run-metrics.json` under
+`operationalSettings` (`job.maxPathQueries`, `job.maxInputFiles`, `core.graph.max_windows`) and
+are not part of the config digest: a run within them computes the same rows whatever their values,
+and a run beyond them writes nothing.
 
 Config digest and run ID (review m5): the run manifest's `configDigest` covers the LOGICAL
 configuration only, every value that can change an output row. Location and performance settings
-(`outputRoot`, `checkpointDir`, `shufflePartitions`, `checkpointInterval`) and the unused bridge
+(`outputRoot`, `checkpointDir`, `shufflePartitions`, `checkpointInterval`), the limits above, and
+the unused bridge
 sample size and seed are excluded and recorded in `run-metrics.json` under
 `operationalSettings`. Changing only those keeps the run ID (a run into another output root is
 the same logical run). `attempt` and `codeVersion` are run-manifest fields: they change the run
 ID through the manifest and are not repeated in the digest.
 
-Exit codes: 0 complete (or already complete), 1 failure, 2 configuration error or refused partial
-output, 3 complete with invariant failures (no completion marker is written).
+Input paths ARE part of run identity. `configDigest` and `summaryConfigDigest` both include the
+configured input paths (`job.inputs`) and the snapshot label (`job.snapshot`), and the run ID
+also hashes each manifest input's URI, snapshot and content digest. So moving the same input
+bytes to another location changes `configDigest`, `summaryConfigDigest`, the run ID and the
+summary source version (`sourceVersion`), while `summaryId` is unaffected (D-02). Content-only
+identity is an open backlog decision before Phase 12 (Phase 7 decisions.md D-14 item 2).
+
+| Value | Includes | Excludes |
+|---|---|---|
+| `configDigest` | logical job settings incl. `job.inputs` paths, `job.snapshot`, `job.settingsVersion`, `job.metricVersion`; core `graph.windows`, `graph.policy_version`, `identity.policy_version`, `bridge.algorithm`, `query.max_path_depth` (bridge sample size/seed only for a sampled measure); `core.run.scope` | operational keys (`outputRoot`, `checkpointDir`, `shufflePartitions`, `checkpointInterval`, `maxPathQueries`, `maxInputFiles`, `graph.max_windows`); bridge sample size and seed when the measure is exact (the implemented one is); `codeVersion`; `attempt`; input content digests |
+| `summaryConfigDigest` | the same as `configDigest` minus `core.run.scope` | as `configDigest`, plus `run.scope` |
+| summary source version | `summaryConfigDigest` (so the configured input paths and `job.snapshot`); each input's rendered input snapshot `<snapshot>#<kind>` and its content digest | operational keys (as above); bridge sample size and seed for an exact measure; `codeVersion`; `attempt`; `run.scope`; the input URI and source dataset are not hashed directly (the configured paths are already inside `summaryConfigDigest`) |
+| run ID | manifest version, stage, `codeVersion`, `configDigest` (so `run.scope` and the configured input paths), policy version (`graph.policy_version`), `attempt`, the input count, and each input's source dataset, rendered input snapshot `<snapshot>#<kind>`, URI and content digest (`sha256`): the run ID DOES include input content digests and URIs | operational keys (`outputRoot`, `checkpointDir`, `shufflePartitions`, `checkpointInterval`, `maxPathQueries`, `maxInputFiles`, `graph.max_windows`); bridge sample size and seed when the measure is exact (the implemented one is) |
+
+Run scope (Phase 7): `run.scope` is part of `configDigest` (as `core.run.scope`), so a bounded
+and a full run of the same inputs and settings get different run IDs and different run
+directories, and neither is mistaken for the other as ALREADY_COMPLETE. It is NOT part of the
+summary source version: that uses `summaryConfigDigest`, the same canonical JSON without
+`run.scope` (recorded in `run-metrics.json`), so `sourceVersion` and `summaryId` are identical
+for bounded and full runs of the same inputs at the same configured paths (D-02).
+
+Exit codes: 0 complete (or already complete), 1 failure, 2 configuration error (including an
+exceeded limit) or refused partial output, 3 complete with invariant failures (no completion
+marker is written). `main` delegates to `SparkAnalytics.runConfigured(settingsText, values,
+execute)`, which calls `execute` (the job) only on a valid configuration, and maps the result to
+the exit code with `SparkAnalytics.exitCode`.
 
 ## Inputs (data contracts)
 
@@ -185,6 +235,24 @@ carries `runStatus`, `loadable`, `completionMarker`, and `requiresCompletionMark
 loads only when `runStatus` is COMPLETE and the marker exists (review m4). An existing run
 directory is never overwritten.
 
+Manifest format `spark-load-manifest-v3` (human decision D-26 item 4). Against v2, only
+`neptune.json` changed in content: its `tables` now also list `edges/coauthor_support` (role
+`evidence`: an evidence/reference table behind the COAUTHORED_WITH evidence pointer, not loaded as
+nodes or edges; it stays listed in `s3.json` with the identical entry), and it carries the
+top-level `runFiles` object `{runManifest: "run/run-manifest.json", runMetrics:
+"run/run-metrics.json"}`, the same shape and values as `s3.json`. `s3.json`, `s3vectors.json` and
+`dynamodb.json` differ from v2 only in the `manifestVersion` string. The version is bumped because
+the storage readers reject unknown top-level fields and pin the exact Neptune table set. No stable
+ID, run ID, summaryId, or table content changed.
+
+Every load manifest (format `spark-load-manifest-v3`) also carries the top-level `runScope`
+(`bounded` or `full`) and `runScopeRule` (human decision D-05), and the DynamoDB run record has a
+`runScope` attribute. Each loader refuses a run whose `runScope` does not match the scope recorded
+on its target: bounded and full runs never share a Neptune graph, DynamoDB tables, an S3 Vectors
+index, or an S3 load target. runScope is never part of any stable entity, edge, chunk or summary ID or key; it IS part of
+the run ID (via configDigest), and therefore of run-scoped keys such as DynamoDB {runId} and
+output/checkpoint paths. The run record's key is `runId` alone.
+
 Every exported table, including `rejects`, carries a `provenance` struct (source dataset, source
 record ID, snapshot, run ID, schema version, policy version). Pass-through records
 (`nodes/{source_works, author_mentions, venues, institutions, topics}`, `edges/work_relations`)
@@ -208,9 +276,18 @@ repair-09):
   appear in researcher-profile and community text, so a `metricVersion` change re-keys those
   documents through their text (the `metricVersion` column itself is never a key field).
 - Metadata, not key: `sourceVersion`
-  (`ssv:v1:<digest of the logical config and the input content digests>#<window or all-years>`),
-  `metricVersion`, and `evidenceIds`. They are columns of `semantic/summaries` and listed in the
-  s3vectors manifest's `metadataColumns`; a loader overwrites them on every load.
+  (`ssv:v1:<digest of the logical config without run.scope and the input content
+  digests>#<window or all-years>`), `metricVersion`, `evidenceIds`, `runId`, and `snapshotId`
+  (D-04 m1). They are columns of every `semantic/summaries` record (schema
+  `spark-semantic-summary-v2`) and are listed in the s3vectors manifest's
+  `overwrittenMetadataColumns`; a loader overwrites them on every load, also when it reuses an
+  embedding. `documentType`, `entityId`, and `windowKey` are `keyBoundMetadataColumns` (fixed by
+  the key). `metadataColumns` lists both groups.
+- `load-manifests/s3vectors.json` (manifest format `spark-load-manifest-v3`) also carries the
+  top-level `runScope` (`bounded` or `full`; the loader keeps one index per (runScope,
+  environment)), `snapshotId` (the job's snapshot label), and `snapshotIdRule`: `snapshotId` is
+  provenance only, never identity or a key (D-05). Neither, nor `runId` or `sourceVersion`, is
+  part of any key.
 - The window is not a key field. Every per-window document (researcher-profile, community,
   collaboration-path) names its window in its text, and windows are distinct, so keys stay
   unique per row; paper and topic documents have no window. The invariant
@@ -245,7 +322,9 @@ path-length histogram), `pipeline/AnchorSpec` (known identity graph: Spark ancho
 IDs equal core `ResearcherAnchor.assign`, contested and normalized-equal keys, keyless clusters,
 singletons, run-wide contest, v1 and shared-ID checks), `ContractSpec` (settings, config digest,
 decoders, core validation delegation incl. researcher-metrics v1/v2, stage-list cap, manifest
-status, temporal limitations), and `PipelineSpec` (end-to-end local Spark run over
+status, temporal limitations), `RunScopeSpec` (run scope, `main`'s composition never running
+the job on a configuration error, manifest scope fields), `LimitsSpec` (the three limits at and
+past their bounds), and `PipelineSpec` (end-to-end local Spark run over
 `testkit/Fixture` with hand-derived expectations: core graph IDs, internal-disagreement audit,
 provenance on every table, delimited source text, null temporal deltas, checkpoint cleanup,
 session restore, rerun guard with file states, determinism).

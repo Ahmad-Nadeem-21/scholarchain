@@ -113,6 +113,13 @@ lazy val sparkSql =
 
 lazy val slf4jApi = "org.slf4j" % "slf4j-api" % Versions.slf4j
 
+// AWS SDK v2 store clients (D-13 item 2). Used only by the storage project (CLAUDE.md rule 4).
+lazy val awsS3 = "software.amazon.awssdk" % "s3" % Versions.awsSdk
+lazy val awsDynamoDb = "software.amazon.awssdk" % "dynamodb" % Versions.awsSdk
+lazy val awsS3Vectors = "software.amazon.awssdk" % "s3vectors" % Versions.awsSdk
+lazy val awsNeptuneData = "software.amazon.awssdk" % "neptunedata" % Versions.awsSdk
+lazy val awsApacheClient = "software.amazon.awssdk" % "apache-client" % Versions.awsSdk
+
 // Fat-jar packaging shared by job and service artifacts. Provided dependencies are left out.
 lazy val packagingSettings = Seq(
   assembly / assemblyJarName := s"scholarchain-${name.value}-${version.value}.jar",
@@ -170,7 +177,15 @@ lazy val storage = (project in file("modules/storage"))
   .settings(commonSettings)
   .settings(
     name := "storage",
-    libraryDependencies += slf4jApi
+    libraryDependencies ++= Seq(
+      slf4jApi,
+      awsS3,
+      awsDynamoDb,
+      awsS3Vectors,
+      awsNeptuneData,
+      // The synchronous HTTP client is needed only when the clients run.
+      awsApacheClient % Runtime
+    )
   )
 
 lazy val rag = (project in file("modules/rag"))

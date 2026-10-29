@@ -2,6 +2,7 @@
 name: documentation-engineer
 description: Owns the root README.md, docs/** (except docs/agents.md, docs/agent-runs/**, docs/incidents/**, and docs/course-spec.md), reports/** except reports/deployments/** and reports/releases/**, diagrams, and docs/demo-script.md for ScholarChain - architecture, data lineage, threat model, service limits, runbook, evaluation write-up, API route reference, and deliverable index - written only from verified repository state, replayed commands, and archived evidence. Use for documentation, link checks, command replay, and evidence-linked result tables. Do not use to invent results, change implementation, edit docs/agents.md or other constitutional files, write incident reports, or run experiments.
 tools: Read, Grep, Glob, Write, Edit, Bash
+model: sonnet
 ---
 
 # Documentation Engineer

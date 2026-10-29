@@ -7,7 +7,7 @@ import org.apache.spark.sql.functions.*
 import scholarchain.core.ids.ChunkId
 import scholarchain.spark.common.Udfs
 
-/** Semantic-context documents for later embedding (`spark-semantic-summary-v1`).
+/** Semantic-context documents for later embedding (`spark-semantic-summary-v2`, SchemaVersion).
   *
   * Every sentence is a fixed template filled from computed rows (metrics, edges, components,
   * communities, paths) and source records (titles, venue names, topic names). No value is
@@ -26,8 +26,10 @@ import scholarchain.spark.common.Udfs
   * (entity, document type, text) is unchanged keeps its ID across snapshots, input changes, and
   * config changes, and the embedding of that text is reused (deduplicated); any change to the text
   * itself (a changed value, name, window, or ranking) changes the ID. `sourceVersion`
-  * (`<InputDigests.summarySourceVersion>#<window>`), `metricVersion`, and `evidenceIds` are
-  * metadata columns only; a loader overwrites them on every load (D-01 rule 2). Note: core
+  * (`<InputDigests.summarySourceVersion>#<window>`), `metricVersion`, `evidenceIds`, and the run
+  * metadata `runId` and `snapshotId` (D-04 m1) are metadata columns only; a loader overwrites them
+  * on every load (OverwrittenMetadataColumns; D-01 rule 2). The run scope is not in the key, in
+  * `sourceVersion`, or in any record; it is a top-level field of the s3vectors manifest. Note: core
   * CommunityId includes the metric version, and community IDs appear in researcher-profile and
   * community text, so in a real run a metricVersion change changes those texts and therefore their
   * keys; the metricVersion column itself never enters the key.
@@ -56,6 +58,33 @@ object Summaries:
     * already changes `textHash`, and with it the key, without a bump.
     */
   val FormatVersion: String = "spark-summary-format-v1"
+
+  /** Record schema of the `semantic/summaries` table. v2 (Phase 7, D-04 m1) adds the per-record run
+    * metadata columns `runId` and `snapshotId`; the text, key, and every v1 column are unchanged,
+    * so FormatVersion is not bumped.
+    */
+  val SchemaVersion: String = "spark-semantic-summary-v2"
+
+  /** Vector metadata a loader overwrites on EVERY load (D-01 rule 2, D-02 item 2, D-03 item 3, D-04
+    * m1): values that can change while the summaryId (the text) stays the same. Each is a column of
+    * every `semantic/summaries` record, and the list is emitted as `overwrittenMetadataColumns` in
+    * `load-manifests/s3vectors.json`.
+    */
+  val OverwrittenMetadataColumns: Vector[String] =
+    Vector("runId", "snapshotId", "sourceVersion", "metricVersion", "evidenceIds")
+
+  /** Vector metadata fixed by the key: `entityId` and `documentType` are summaryId inputs, and the
+    * window (`windowKey`, NULL for paper and topic documents) is stated in the text. A loader
+    * writes them with the rest; for an existing key they cannot differ.
+    */
+  val KeyBoundMetadataColumns: Vector[String] = Vector("documentType", "entityId", "windowKey")
+
+  /** Adds this run's per-record run metadata (`runId`, `snapshotId`) to keyed documents. Run
+    * metadata only: it is applied after `keyed`, never read by `summaryId`, so two runs that differ
+    * only in run ID, snapshot label, or run scope give the same keys for the same text (D-02).
+    */
+  def withRunMetadata(keyedDocs: DataFrame, runId: String, snapshotId: String): DataFrame =
+    keyedDocs.withColumn("runId", lit(runId)).withColumn("snapshotId", lit(snapshotId))
 
   /** The summaryId of one document (D-02): core ChunkId over (entity ID, format version, document
     * type, no ordinal, text hash). Same formula as the `summaryId` column written by `keyed`.
@@ -566,11 +595,15 @@ object Summaries:
         )).as("evidenceIds")
       )
 
-    val all = keyed(
-      profiles.unionByName(communityDocs).unionByName(pathDocs)
-        .unionByName(paperDocs).unionByName(topicDocs),
-      ctx.summarySourceVersion,
-      ctx.cfg.job.metricVersion
+    val all = withRunMetadata(
+      keyed(
+        profiles.unionByName(communityDocs).unionByName(pathDocs)
+          .unionByName(paperDocs).unionByName(topicDocs),
+        ctx.summarySourceVersion,
+        ctx.cfg.job.metricVersion
+      ),
+      ctx.runId,
+      ctx.snapshot
     )
     val out = all.select(
       col("summaryId"),
@@ -582,12 +615,14 @@ object Summaries:
       col("evidenceIds"),
       col("sourceVersion"),
       col("metricVersion"),
+      col("runId"),
+      col("snapshotId"),
       struct(
         lit("scholarchain").as("sourceDataset"),
         col("entityId").as("sourceRecordId"),
         lit(ctx.snapshot).as("snapshot"),
         lit(ctx.runId).as("runId"),
-        lit("spark-semantic-summary-v1").as("schemaVersion"),
+        lit(SchemaVersion).as("schemaVersion"),
         lit(ctx.graphPolicy).as("policyVersion"),
         lit(null).cast("string").as("promptVersion"),
         lit(null).cast("string").as("modelVersion"),

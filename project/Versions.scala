@@ -31,6 +31,9 @@ object Versions {
   val logback = "1.5.18"
   val hadoop = "3.4.1"
   val spark = "4.0.0"
+  // AWS SDK for Java v2 (s3, dynamodb, s3vectors, neptunedata, apache-client). New dependency
+  // approved in D-13 item 2; Maven Central release 2026-09-29 20:54.
+  val awsSdk = "2.55.8"
 
   // Container runtime base image (passed to docker/services/Dockerfile by dockerLocal).
   val javaRuntimeImage = "eclipse-temurin:17.0.16_8-jre-noble"

@@ -2,6 +2,7 @@
 name: experiment-engineer
 description: Owns experiments/** and load-tests/** - ScholarChain experiment manifests, load generators, raw metric collectors, immutable raw results, and reproducible derived plots and tables. Use to design or run Hadoop and Spark baseline and burst runs, EMR managed-scaling observation, SQS embedding-backlog drain, ECS query-load concurrency sweeps (p50/p95/p99), graph-only vs S3-Vectors-only vs fused retrieval comparisons, failure-and-recovery exercises, and the Phase 16 evaluation suite (entity-resolution, graph correctness, retrieval, groundedness, factory metrics). Runs experiments only through the approved scripts/run-experiment.sh (authored by infra-engineer). Do not use to tune production algorithms, author Terraform or scripts under scripts/**, deploy, or write final documentation.
 tools: Read, Grep, Glob, Write, Edit, Bash
+model: sonnet
 ---
 
 # Experiment Engineer

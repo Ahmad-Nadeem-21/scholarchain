@@ -12,6 +12,9 @@ class ResearcherAnchorSpec extends AnyFunSuite:
   import Fixtures.*
 
   private val Pv = "id-v1"
+  // Built from code points, so this source holds no literal non-ASCII space (Phase 7 D-09, m1).
+  private val Nbsp = new String(Character.toChars(0xa0)) // U+00A0 NO-BREAK SPACE
+  private val EmSpace = new String(Character.toChars(0x2003)) // U+2003 EM SPACE
   private def m(n: Int): String = MentionId.of(w1, n).orFail
   private val ms: Vector[String] = (1 to 6).map(m).toVector
   private val smallestMention: String = ms.reduce((a, b) =>
@@ -83,7 +86,7 @@ class ResearcherAnchorSpec extends AnyFunSuite:
   test("person keys: Unicode NFC and white-space runs normalize; case and homonym number stay") {
     val nfc = key(SourceType.Dblp, "Zoë Ångström-Vœl 0001")
     val nfd = key(SourceType.Dblp, "Zoë Ångström-Vœl 0001")
-    val spaced = key(SourceType.Dblp, " Zoë\t Ångström-Vœl  0001 ")
+    val spaced = key(SourceType.Dblp, Nbsp + "Zoë\t" + Nbsp + "Ångström-Vœl  0001" + EmSpace)
     assert(nfc == nfd && nfc == spaced)
     assert(nfc == "dblp-person:Zoë Ångström-Vœl 0001")
     assert(ResearcherAnchor.isPersonKey(nfc))
@@ -221,7 +224,7 @@ class ResearcherAnchorSpec extends AnyFunSuite:
     val c = Vector(
       am(1, Dblp, Some("Pell Ruskin 0002")),
       am(2, Dblp, Some(" Pell  Ruskin 0002")),
-      am(3, Dblp, Some("Pell Ruskin 0002 ")),
+      am(3, Dblp, Some("Pell" + Nbsp + "Ruskin 0002 ")),
       am(4, Dblp, Some("Pell Ruskin 0002"))
     )
     assert(c.flatMap(x => x.sourceAuthorId.map(ResearcherAnchor.personKey(Dblp, _).orFail))

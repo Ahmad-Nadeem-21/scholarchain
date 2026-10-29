@@ -3,7 +3,7 @@ package scholarchain.core
 import org.scalatest.funsuite.AnyFunSuite
 
 import scholarchain.core.config.*
-import scholarchain.core.model.YearWindow
+import scholarchain.core.model.{RunScope, YearWindow}
 
 /** Configuration contract tests. All values below are fictional test placeholders. */
 class ConfigSpec extends AnyFunSuite:
@@ -69,12 +69,14 @@ class ConfigSpec extends AnyFunSuite:
   }
 
   test(
-    "reference file hardcodes no deployment value: everything except version and environment is null"
+    "reference file hardcodes no deployment value: only version, environment, scope, window cap"
   ) {
     val pairs = YamlSubset.parse(reference, "reference").fold(es => fail(es.mkString), identity)
     val withValues = pairs.collect { case (k, Some(_)) => k }.toSet
     assert(withValues == ConfigContract.ReferenceValueAllowed)
     assert(pairs.toMap.apply("environment") == Some("dev"))
+    assert(pairs.toMap.apply("run.scope") == Some("bounded"))
+    assert(pairs.toMap.apply("graph.max_windows") == Some("64"))
   }
 
   test("every contract key has a distinct SCHOLARCHAIN_ environment variable") {
@@ -116,7 +118,8 @@ class ConfigSpec extends AnyFunSuite:
         Right(GraphSettings(
           Vector(YearWindow(2000, 2010), YearWindow(2011, 2020)),
           "graph-test-v1",
-          "id-test-v1"
+          "id-test-v1",
+          64
         ))
     )
     assert(Settings.matching(v) == Right(MatchSettings("er-test-v1", 0.9, 0.2)))
@@ -139,6 +142,63 @@ class ConfigSpec extends AnyFunSuite:
     assert(errs.exists(_.message.contains("SCHOLARCHAIN_RAW_BUCKET")))
     assert(Settings.models(v).isLeft && Settings.bridge(v).isLeft && Settings.graph(v).isLeft)
     assert(Settings.environment(v) == Right(DeploymentEnvironment.Dev))
+  }
+
+  // ------------------------------------------------------------ run scope (D-04 m2)
+
+  private def scopeFile(value: String): Option[String] =
+    Some(s"config_version: 1\nrun:\n  scope: $value\n")
+
+  test("run scope key is run.scope with environment variable SCHOLARCHAIN_RUN_SCOPE") {
+    val k = ConfigContract.byName("run.scope")
+    assert(k.envVar == "SCHOLARCHAIN_RUN_SCOPE")
+    assert(k.required)
+  }
+
+  test("run scope defaults to bounded from the reference file, not from code") {
+    val v = values(file = None)
+    assert(v.get("run.scope") == Some("bounded"))
+    assert(v.source("run.scope") == Some(ConfigSource.Reference))
+    assert(Settings.runScope(v) == Right(RunScope.Bounded))
+    // A reference layer without a value gives no scope at all: the default lives only in the file.
+    val noDefault = reference.replace("scope: bounded", "scope: null")
+    assert(noDefault != reference)
+    val nv = ConfigLoader.load(Map.empty, noDefault, None).fold(es => fail(es.mkString), identity)
+    val errs = Settings.runScope(nv).left.toOption.get
+    assert(errs.map(_.key) == Vector("run.scope"))
+    assert(errs.head.message.contains("SCHOLARCHAIN_RUN_SCOPE"))
+  }
+
+  test("run scope precedence: environment over file over reference") {
+    val fromFile = values(file = scopeFile("full"))
+    assert(fromFile.source("run.scope") == Some(ConfigSource.File))
+    assert(Settings.runScope(fromFile) == Right(RunScope.Full))
+
+    val fromEnv = values(Map("SCHOLARCHAIN_RUN_SCOPE" -> "bounded"), scopeFile("full"))
+    assert(fromEnv.source("run.scope") == Some(ConfigSource.Environment))
+    assert(Settings.runScope(fromEnv) == Right(RunScope.Bounded))
+
+    val envOnly = values(Map("SCHOLARCHAIN_RUN_SCOPE" -> "full"), None)
+    assert(Settings.runScope(envOnly) == Right(RunScope.Full))
+  }
+
+  test("run scope rejects unknown and wrong-case values from env and file, never defaulting") {
+    val bad = Vector("Bounded", "BOUNDED", "Full", "FULL", "partial", "sample", "full-run")
+    bad.foreach { b =>
+      val fromEnv = Settings.runScope(values(Map("SCHOLARCHAIN_RUN_SCOPE" -> b), None))
+      assert(fromEnv.left.exists(_.exists(e => e.key == "run.scope" && e.message.contains(b))), b)
+      assert(Settings.runScope(values(file = scopeFile(b))).isLeft, s"file accepted '$b'")
+    }
+  }
+
+  test("run scope rejects blank and null values instead of falling back to the default") {
+    assert(load(Map("SCHOLARCHAIN_RUN_SCOPE" -> "  "), None).isLeft)
+    assert(load(Map("SCHOLARCHAIN_RUN_SCOPE" -> ""), None).isLeft)
+    val emptyInFile = values(file = scopeFile("\"\""))
+    assert(Settings.runScope(emptyInFile).isLeft)
+    val nullInFile = values(file = scopeFile("null"))
+    assert(nullInFile.get("run.scope") == None)
+    assert(Settings.runScope(nullInFile).isLeft)
   }
 
   // ------------------------------------------------------------ rejection

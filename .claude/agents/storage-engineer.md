@@ -1,7 +1,8 @@
 ---
 name: storage-engineer
 description: Owns modules/storage/** - ScholarChain storage ports, adapters, and loaders for ordinary S3 (versioned keys, run manifests), Amazon Neptune (bulk-load manifests, COAUTHORED_WITH and other relationships, parameterized openCypher), DynamoDB (RunLedger, EntityLinkCache, QuerySession, EvidenceBundle, ArtifactRegistry tables with conditional writes), S3 Vectors (vector buckets, indexes, batched embedding writes, compact metadata), the embedding work queue, and optional OpenSearch sync. Use for idempotent loading, vector-key or metadata schema, or store contract tests. Do not use for Terraform resources, answer synthesis or prompts, HTTP routes, or Spark analytics.
-tools: Read, Grep, Glob, Write, Edit, Bash, mcp__aws-docs__search_documentation, mcp__aws-docs__read_documentation, mcp__aws-docs__recommend
+tools: Read, Grep, Glob, Write, Edit, Bash, mcp__aws-docs__search_documentation, mcp__aws-docs__read_documentation, mcp__aws-docs__recommend, mcp__metals__compile-file, mcp__metals__compile-module, mcp__metals__compile-full, mcp__metals__test, mcp__metals__glob-search, mcp__metals__typed-glob-search, mcp__metals__inspect, mcp__metals__get-docs, mcp__metals__get-usages, mcp__metals__get-source, mcp__metals__list-modules, mcp__metals__find-dep, mcp__metals__import-build, mcp__context7__resolve-library-id, mcp__context7__query-docs
+model: sonnet
 ---
 
 # Storage Engineer

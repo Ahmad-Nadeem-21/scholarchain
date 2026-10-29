@@ -139,6 +139,33 @@ class SummaryKeySpec extends AnyFunSuite:
       oldKey(Bob, ssvC, Early, "researcher-profile", "x"))
   }
 
+  test("run metadata (runId, snapshotId) is per-record metadata and never changes the key") {
+    // Phase 7 (D-04 m1, D-02): two runs that differ only in run ID and snapshot label (and run
+    // scope, which is not a record column at all) give identical summaryIds, textHashes and
+    // sourceVersions for identical text; only the two run-metadata columns differ.
+    def recs(runId: String, snap: String) =
+      Summaries.withRunMetadata(Summaries.keyed(base, ssvA, "metrics-v1"), runId, snap)
+        .select("documentType", "entityId", "gk", "summaryId", "textHash", "runId", "snapshotId")
+        .collect().map(r =>
+          (r.getString(0), r.getString(1), r.getString(2)) ->
+            (r.getString(3), r.getString(4), r.getString(5), r.getString(6))
+        ).toMap
+    val a = recs("run:v1:" + "a" * 32, "snap-bounded")
+    val b = recs("run:v1:" + "b" * 32, "snap-full")
+    assert(a.size == 4 && a.keySet == b.keySet)
+    a.foreach { case (k, (id, hash, run, snap)) =>
+      val (id2, hash2, run2, snap2) = b(k)
+      assert(id2 == id && hash2 == hash, k)
+      assert(id == Summaries.summaryId(k._2, k._1, hash).toOption.get, k)
+      assert(run == "run:v1:" + "a" * 32 && run2 == "run:v1:" + "b" * 32, k)
+      assert(snap == "snap-bounded" && snap2 == "snap-full", k)
+    }
+    // The run-metadata columns are exactly the two the manifest names besides the D-02 metadata.
+    assert(Summaries.OverwrittenMetadataColumns ==
+      Vector("runId", "snapshotId", "sourceVersion", "metricVersion", "evidenceIds"))
+    assert(Summaries.SchemaVersion == "spark-semantic-summary-v2")
+  }
+
   test("a summaryFormatVersion bump changes every key") {
     val v1 = keys(Summaries.keyed(base, ssvA, "metrics-v1"))
     val v2 = keys(Summaries.keyed(base, ssvA, "metrics-v1", "spark-summary-format-v2"))

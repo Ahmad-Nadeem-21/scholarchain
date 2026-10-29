@@ -4,6 +4,7 @@ import java.nio.file.{Path, Paths}
 
 import upickle.default.ReadWriter
 
+import scholarchain.core.ids.SnapshotLabel
 import scholarchain.core.model.{MatchCandidate, MatchOutcome, SourceAuthorProfile, WorkRecord}
 import scholarchain.core.validation.Validators.given
 import scholarchain.er.adjudication.{Adjudicator, InMemoryAdjudicationCache, PromptTemplate}
@@ -35,7 +36,8 @@ object ErCli:
       policy: MatchPolicy,
       runId: String,
       decidedAt: String,
-      inputErrors: Vector[String]
+      inputErrors: Vector[String],
+      snapshot: String
   )
 
   /** The policy named by `--policy <version>` (classpath) or `--policy-file <path>`. One of them is
@@ -49,6 +51,16 @@ object ErCli:
         a.req("policy").left.map(_ => "missing --policy (or --policy-file)")
           .flatMap(v => MatchPolicy.fromResource(v).left.map(_.mkString("; ")))
 
+  /** `--snapshot`, checked with the shared core rule `SnapshotLabel.parse` (Phase 7 D-13 item 3): a
+    * plain label (ASCII, `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`), returned unchanged. A `+` snapshot-set
+    * label, whitespace, control, format, or non-ASCII characters, leading punctuation, or more than
+    * 64 characters are a usage error (exit 1 in every ER CLI), reported before any output is
+    * written. The message shows the value only escaped (printable ASCII). The value stays the plain
+    * label in `RunInput.snapshot`, so run IDs are unchanged.
+    */
+  def snapshotOf(a: Args): Either[String, String] =
+    a.req("snapshot").flatMap(s => SnapshotLabel.parse(s).left.map(e => s"--snapshot: $e"))
+
   /** Loads policy, records, and candidates; derives the run ID. Record-level decode errors are
     * collected and reported (and make the tool exit non-zero), never skipped silently. No input
     * path may point into a gold-label directory.
@@ -58,7 +70,7 @@ object ErCli:
       works <- a.safePath("works")
       profiles <- a.safePath("profiles")
       cands <- a.safePath("candidates")
-      snapshot <- a.req("snapshot")
+      snapshot <- snapshotOf(a)
       code <- a.req("code-version")
       decidedAt <- a.req("decided-at")
       _ <- scala.util.Try(java.time.Instant.parse(decidedAt)).toEither.left
@@ -81,7 +93,7 @@ object ErCli:
         ),
         attempt
       )
-      Loaded(ctx, cs, policy, ErRun.runId(m), decidedAt, wErr ++ pErr ++ cErr)
+      Loaded(ctx, cs, policy, ErRun.runId(m), decidedAt, wErr ++ pErr ++ cErr, snapshot)
 
   /** A resolver with LLM adjudication disabled: the CLI has no model client (no live calls). */
   def resolver(l: Loaded): Either[String, Resolver] =

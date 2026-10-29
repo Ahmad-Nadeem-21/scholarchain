@@ -8,7 +8,8 @@ import org.apache.hadoop.fs.Path
 import org.apache.spark.broadcast.Broadcast
 import org.apache.spark.sql.SparkSession
 
-import scholarchain.core.ids.Digest
+import scholarchain.core.config.ConfigText
+import scholarchain.core.ids.{Digest, InputKind, InputSnapshot}
 import scholarchain.core.model.{RunInput, SourceType}
 
 /** A Hadoop Configuration that can be broadcast (Configuration itself is not Serializable). It is
@@ -62,7 +63,11 @@ object InputDigests:
     val n = p.getName
     !n.startsWith("_") && !n.startsWith(".")
 
-  def files(conf: Configuration, root: String): Vector[String] =
+  /** The visible files under `root`, sorted. Listing stops once `stopAfter` files are found, so the
+    * result never holds more than `stopAfter` names (the caller treats a full result as possibly
+    * truncated).
+    */
+  def files(conf: Configuration, root: String, stopAfter: Int): Vector[String] =
     val p = new Path(root)
     val fs = p.getFileSystem(conf)
     if !fs.exists(p) then throw new IllegalArgumentException(s"input path does not exist: $root")
@@ -71,13 +76,63 @@ object InputDigests:
     else
       val it = fs.listFiles(p, true)
       val out = Vector.newBuilder[String]
-      while it.hasNext do
+      var found = 0
+      while found < stopAfter && it.hasNext do
         val f = it.next().getPath
         // Skip hidden files and anything under a hidden directory.
         val rel = f.toString.stripPrefix(st.getPath.toString)
         if visible(f) && !rel.split("/").exists(s => s.startsWith("_") || s.startsWith("."))
-        then out += f.toString
+        then
+          out += f.toString
+          found += 1
       out.result().sorted
+
+  /** One configured input with its listed files: (input kind, configured path, files). */
+  type Listed = (InputKind, String, Vector[String])
+
+  /** The core InputKind of a Spark input kind string (InputPaths.all), by exact core parse
+    * (`InputKind.parse`, case-sensitive wire value). There is no default: an unmapped kind is a
+    * Left, which `list` reports before any file is listed or the run ID exists (Phase 7 D-13 item
+    * 1). InputSnapshotRenderSpec checks that InputPaths.all uses exactly the InputKind wire values.
+    */
+  def inputKind(kind: String): Either[String, InputKind] =
+    InputKind.parse(kind).left.map(e =>
+      s"inputs: unmapped input kind ${ConfigText.escape(kind)}: $e"
+    )
+
+  /** Lists the files of every configured input and enforces the per-run file limit
+    * (SparkJobSettings.maxInputFiles, Phase 6 backlog NIT-3). The limit counts files over all
+    * configured paths together, as listed (a file reachable from two configured paths counts
+    * twice), so it bounds both the driver-side file list and the (path, hash) pairs `compute`
+    * collects. Listing stops at the first file past the limit: the driver never holds more than
+    * `maxFiles + 1` names. Over the limit is a Left (a configuration error, exit 2); it is checked
+    * before the run ID exists, so nothing is written.
+    */
+  def list(
+      conf: Configuration,
+      inputs: Vector[(String, String)],
+      maxFiles: Int
+  ): Either[Vector[String], Vector[Listed]] =
+    val unmapped = inputs.map(_._1).distinct.flatMap(k => inputKind(k).left.toOption)
+    if unmapped.nonEmpty then Left(unmapped)
+    else
+      val out = Vector.newBuilder[Listed]
+      var total = 0
+      var overAt: Option[String] = None
+      val it = inputs.iterator
+      while overAt.isEmpty && it.hasNext do
+        val (kind, root) = it.next()
+        val fs = files(conf, root, maxFiles - total + 1)
+        total += fs.size
+        if total > maxFiles then overAt = Some(s"inputs.$kind $root")
+        else out += ((inputKind(kind).toOption.get, root, fs))
+      overAt match
+        case Some(at) =>
+          Left(Vector(
+            s"inputs: more than maxInputFiles = $maxFiles input files (limit passed while " +
+              s"listing $at)"
+          ))
+        case None => Right(out.result())
 
   /** The task function for one run: a FileHasher over a broadcast of the driver's configuration.
     */
@@ -85,14 +140,14 @@ object InputDigests:
     val hconf = spark.sparkContext.hadoopConfiguration
     FileHasher(spark.sparkContext.broadcast(SerializableHadoopConf(new Configuration(hconf))))
 
+  /** Digests of the inputs `list` returned (so at most `maxInputFiles` files in total). */
   def compute(
       spark: SparkSession,
-      inputs: Vector[(String, String)],
+      listed: Vector[Listed],
       snapshot: String,
       parallelism: Int
   ): Vector[RunInput] =
     val hconf = spark.sparkContext.hadoopConfiguration
-    val listed = inputs.map((kind, root) => (kind, root, files(hconf, root)))
     val all = listed.flatMap(_._3).distinct
     val hashes: Map[String, String] =
       if all.isEmpty then Map.empty
@@ -106,14 +161,24 @@ object InputDigests:
       val qualified = rootPath.getFileSystem(hconf).makeQualified(rootPath).toString
       val lines = fs.map(f => s"${f.stripPrefix(qualified).stripPrefix("/")}\t${hashes(f)}")
       val digest = "sha256:" + Digest.sha256Hex(lines.mkString("\n").getBytes("UTF-8"))
-      RunInput(SourceType.Scholarchain, s"$snapshot#$kind", root, digest)
+      // Core render (D-13 item 1): byte-identical to the former `s"$snapshot#$kind"`, because
+      // `kind` is InputKind.parse of that same wire string (InputSnapshotRenderSpec).
+      RunInput(SourceType.Scholarchain, InputSnapshot.render(snapshot, kind), root, digest)
     }
 
   /** Source version of the semantic summaries (review m5): `ssv:v1:` + Digest.fields over the
-    * logical config digest and each input's (snapshot label, content digest), sorted. It is not the
-    * run ID: it does not change with the code version, the attempt, input locations, or operational
-    * settings. It changes with any logical config change (including the metric version) and with
-    * any change to any input file's content or name, or to the snapshot label.
+    * logical config digest WITHOUT the run scope (EffectiveConfig.summaryConfigDigest, Phase 7) and
+    * each input's (rendered input snapshot `<label>#<kind>`, content digest), sorted, as the lines
+    * `<RunInput.snapshot>\t<RunInput.sha256>`. It is not the run ID: it does not change with the
+    * code version, the attempt, the run scope, or the operational settings
+    * (EffectiveConfig.OperationalJobKeys: output root, checkpoint directory and interval, shuffle
+    * partitions, limits). It changes with any logical config change (including the metric version),
+    * with any change to any input file's content or relative name, or to the snapshot label (the
+    * `<label>` part of each rendered input snapshot), AND with any change to the configured input
+    * paths: summaryConfigDigest includes the `job.inputs` section, so moving the same input bytes
+    * to another location gives a new value (and a new run ID); summaryId is unaffected (D-02).
+    * Content-only identity is an open backlog decision before Phase 12 (Phase 7 decisions.md D-14
+    * item 2).
     *
     * It is metadata only (human decision D-02, Phase 6 repair-09): written per row as the
     * `sourceVersion` column (`<this>#<window>`) and in run metrics, and overwritten by the loader

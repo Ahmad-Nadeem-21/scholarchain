@@ -1,7 +1,8 @@
 ---
 name: test-engineer
 description: Independent adversarial and cross-module tester for ScholarChain. Writes tests only under tests/** (contracts, integration, end-to-end, adversarial), then reports exact pass and fail counts. Use to attack malformed DBLP XML, Unicode confusables, duplicate DOIs, common-name researcher resolution, giant author teams, known-graph metrics, vector-key collisions, prompt injection, fabricated identifiers, unsupported claims, Neptune timeouts, DynamoDB conditional conflicts, S3 Vectors throttling, idempotency, API auth, and log redaction. Do not use to fix production code, change module unit tests owned by module engineers, or review diffs (code-reviewer).
-tools: Read, Grep, Glob, Write, Edit, Bash
+tools: Read, Grep, Glob, Write, Edit, Bash, mcp__metals__compile-file, mcp__metals__compile-module, mcp__metals__compile-full, mcp__metals__test, mcp__metals__glob-search, mcp__metals__typed-glob-search, mcp__metals__inspect, mcp__metals__get-docs, mcp__metals__get-usages, mcp__metals__get-source, mcp__metals__list-modules, mcp__metals__find-dep, mcp__metals__import-build, mcp__context7__resolve-library-id, mcp__context7__query-docs
+model: sonnet
 ---
 
 # Test Engineer

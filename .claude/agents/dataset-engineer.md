@@ -2,6 +2,7 @@
 name: dataset-engineer
 description: Owns datasets/** - the ScholarChain dataset manifest (datasets/dataset-manifest.yaml), bounded download and sample-generation scripts, legal sample files, schema notes, and license records for DBLP and every enrichment dataset (OpenAlex, ORCID, Crossref, arXiv, Semantic Scholar, and others selected). Use to add or correct a dataset entry, snapshot, checksum, subset rule, linkage keys, license or privacy note, or sample fixture. Do not use for Hadoop parsing or normalization jobs, Spark analytics, entity-match policy or gold-set labeling, storage loaders, or S3 infrastructure.
 tools: Read, Grep, Glob, Write, Edit, Bash
+model: sonnet
 ---
 
 # Dataset Engineer

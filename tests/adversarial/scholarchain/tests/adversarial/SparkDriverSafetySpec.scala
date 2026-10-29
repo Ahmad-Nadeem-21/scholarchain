@@ -83,9 +83,13 @@ object DriverCollectionScan:
     * partition to the driver; PySpark's `toPandas` for good measure; since repair-12,
     * review-report-05 MIN-B, the physical-plan actions `SparkPlan.executeCollect`, `executeTake`,
     * `executeToIterator` and their siblings `executeCollectPublic`, `executeCollectIterator`,
-    * `executeTail`). Longer names come first so that an alternation never stops at a prefix.
+    * `executeTail`; since Phase 7 (Phase 6 backlog, review-report-06 unverified question 2, human
+    * decision 2026-10-15) the DeveloperApi `SparkContext.runApproximateJob`, which returns a
+    * driver-side result combined from per-partition results by an evaluator). Longer names come
+    * first so that an alternation never stops at a prefix.
     */
   private val ForbiddenNames = Vector(
+    "runApproximateJob",
     "toLocalIterator",
     "collectAsList",
     "takeAsList",
@@ -803,12 +807,19 @@ class SparkDriverSafetySpec extends AnyFunSuite:
     // `all` is the driver-side Vector of input file paths already listed on the driver, so the
     // collected rows are exactly one (path, hash) pair per input file: bounded by the input file
     // count the driver already holds, never by record or graph size.
+    // NIT-A re-check (Phase 7 repair round, test-engineer, after spark-engineer repair-02 NIT-3):
+    // `compute` now takes `listed: Vector[Listed]`, the Right of `InputDigests.list(conf, inputs,
+    // maxFiles)`, and `all = listed.flatMap(_._3).distinct`. `list` stops listing at the first
+    // file past `maxInputFiles` (SparkJobSettings, in [1, 100000]) and returns a Left instead
+    // (exit 2, before the run ID exists), so the bound is now a HARD per-run bound:
+    // all.size <= maxInputFiles. Same receiver, chain and count; the pin stands, and the bound is
+    // tested end to end in tests/integration SparkPipelineAdversarialSpec ("maxInputFiles").
     Allowed(
       "pipeline/InputDigests.scala",
       "spark.sparkContext",
       """spark.sparkContext.parallelize(all, math.max(1, math.min(parallelism, all.size))).map(f => hash(f)).collect""",
       1,
-      "one (path, hash) pair per input file in the driver-side list `all`"
+      "one (path, hash) pair per input file in the driver-side list `all`, at most maxInputFiles"
     ),
     Allowed(
       "pipeline/PathStage.scala",
@@ -1017,6 +1028,17 @@ class SparkDriverSafetySpec extends AnyFunSuite:
     ),
     // SparkJobSettings.EffectiveConfig.of: `Vector(g, b, q)` is a Scala Vector of three Eithers
     // (config section results); `.collect { case Left(es) => es }` is the Scala partial map.
+    // NIT-A re-check (Phase 7 Step 1b, test-engineer): EffectiveConfig.of now also reads the run
+    // scope (`val scope = Settings.runScope(values).left.map(fmt)`), but `scope` is NOT in this
+    // Vector: its errors come from a `scope match` into `scopeErrs`, appended after `.flatten`.
+    // `Vector(g, b, q)` is still exactly the graph, bridge and query-bounds Eithers (all
+    // `Either[Vector[String], _]` from core Settings), so the pin and its count of 1 stand.
+    // NIT-A re-check (Phase 7 repair round, after spark-engineer repair-02): EffectiveConfig.of
+    // now also runs the core value check over every key (`Settings.checkAllValues(values) match`
+    // into `hygieneErrs`). Like the scope, it sits OUTSIDE `Vector(g, b, q)`: the expression is
+    // `(Vector(g, b, q).collect { case Left(es) => es }.flatten ++ scopeErrs ++ hygieneErrs)
+    // .distinct`, and `distinct` is not a collecting name. SparkJobSettings.validate's new limit
+    // checks add no collecting call. The pin and its count of 1 stand.
     Pin(
       "config/SparkJobSettings.scala",
       "<expr>",
@@ -1112,6 +1134,100 @@ class SparkDriverSafetySpec extends AnyFunSuite:
     // The whole production audit (both lists) is clean, and the two lists are exactly the scan.
     assert(audit(calls, allowed, excluded).isEmpty, audit(calls, allowed, excluded).mkString("; "))
     assert(calls.size == allowed.map(_.count).sum + excluded.map(_.count).sum, calls.map(show))
+  }
+
+  // ------------------------------------------------------------------ Phase 7: n4 (non-actions)
+
+  private val NotAnAction = "not an action:"
+
+  /** Top-level objects of core's StableIds.scala (the core ID functions a receiver may name). */
+  private lazy val coreIdObjects: Set[String] =
+    val p = MrFixture.repoRoot.resolve(
+      "modules/core/src/main/scala/scholarchain/core/ids/StableIds.scala"
+    )
+    val src = new String(Files.readAllBytes(p), UTF_8)
+    """(?m)^object (\w+)""".r.findAllMatchIn(src).map(_.group(1)).toSet
+
+  /** review-report-06 n4: the mechanical rule for allowlist entries whose reason starts with
+    * `not an action:`. Each must call `fold` (Either.fold or Option.fold, which map one value) on a
+    * receiver that is EITHER a core ID object (a top-level object of core StableIds.scala, imported
+    * from `scholarchain.core.ids` and not redeclared in that file) whose chain starts with that
+    * object, OR a name declared in that file with an explicit `Either[` or `Option[` type. An RDD
+    * `fold` (a real action) or any other method can then not hide under the prefix.
+    */
+  def nonActionProblems(
+      entries: Vector[Pin],
+      coreObjects: Set[String],
+      sourceOf: String => Option[String]
+  ): Vector[String] =
+    entries.filter(_.why.startsWith(NotAnAction)).flatMap { p =>
+      val src = sourceOf(p.file).getOrElse("")
+      val name = java.util.regex.Pattern.quote(p.receiver)
+      val core = coreObjects.contains(p.receiver) && p.chain.startsWith(p.receiver + ".") &&
+        src.contains("import scholarchain.core.ids") &&
+        !s"""(?m)^\\s*(?:private\\s+)?(?:object|class|val|def)\\s+$name\\b""".r.findFirstIn(src)
+          .isDefined
+      val typed =
+        s"""\\b$name\\s*:\\s*(?:Either|Option)\\[""".r.findFirstIn(src).isDefined
+      Vector(
+        Option.when(sourceOf(p.file).isEmpty)(s"${p.file}: no such source"),
+        Option.when(
+          !p.chain.endsWith(".fold")
+        )(s"${p.file} [${p.receiver}] ${p.chain}: not a fold"),
+        Option.when(!core && !typed)(
+          s"${p.file} [${p.receiver}] ${p.chain}: receiver is neither a core ID object nor " +
+            "explicitly typed Either or Option"
+        )
+      ).flatten
+    }
+
+  private def sourceOf(file: String): Option[String] =
+    sources.find((f, _) => fileMatches(f, file)).map(_._2)
+
+  test("n4: every `not an action:` allowlist entry is an Either or Option fold (mechanical rule)") {
+    val marked = allowed.filter(_.why.startsWith(NotAnAction))
+    // The Phase 6 repair-12 entries: nine core-ID folds in Udfs.scala and the typed `r` in
+    // Decoders.scala. A new entry is checked by the same rule.
+    assert(marked.size == 11, marked.map(_.chain))
+    assert(coreIdObjects.contains("ChunkId") && coreIdObjects.contains("CanonicalOrder"))
+    val problems = nonActionProblems(allowed, coreIdObjects, sourceOf)
+    assert(problems.isEmpty, problems.mkString("; "))
+  }
+
+  test("n4: the non-action rule rejects an RDD fold, another method, and an untyped receiver") {
+    val src = Map(
+      "pipeline/X.scala" -> (
+        "import scholarchain.core.ids.*\nobject X:\n" +
+          "  def f(rows: RDD[Int], e: Either[String, Int]) =\n" +
+          "    rows.fold(0)(_ + _); e.fold(_ => 0, identity); ChunkId.of(a).collect\n"
+      ),
+      "pipeline/Shadow.scala" ->
+        "import scholarchain.core.ids.*\nobject ChunkId:\n  def of(x: Any): Any = x\n"
+    )
+    def why(s: String) = s"$NotAnAction probe $s"
+    val entries = Vector(
+      Pin("pipeline/X.scala", "rows", "rows.fold", 1, why("RDD fold")),
+      Pin("pipeline/X.scala", "e", "e.fold", 1, why("typed Either")),
+      Pin("pipeline/X.scala", "ChunkId", "ChunkId.of(a).collect", 1, why("collect")),
+      Pin("pipeline/X.scala", "ChunkId", "ChunkId.of(a).fold", 1, why("core object")),
+      Pin("pipeline/Shadow.scala", "ChunkId", "ChunkId.of(a).fold", 1, why("shadowed object")),
+      Pin("pipeline/Missing.scala", "e", "e.fold", 1, why("no file")),
+      Pin("pipeline/X.scala", "rows", "rows.fold", 1, "bounded: a reason without the prefix")
+    )
+    val got = nonActionProblems(entries, Set("ChunkId"), src.get)
+    assert(
+      got == Vector(
+        "pipeline/X.scala [rows] rows.fold: receiver is neither a core ID object nor explicitly " +
+          "typed Either or Option",
+        "pipeline/X.scala [ChunkId] ChunkId.of(a).collect: not a fold",
+        "pipeline/Shadow.scala [ChunkId] ChunkId.of(a).fold: receiver is neither a core ID " +
+          "object nor explicitly typed Either or Option",
+        "pipeline/Missing.scala: no such source",
+        "pipeline/Missing.scala [e] e.fold: receiver is neither a core ID object nor explicitly " +
+          "typed Either or Option"
+      ),
+      got
+    )
   }
 
   test("RunContext.scala `.take(limit)` is excluded by type context: its receiver is a Vector") {
@@ -1577,6 +1693,11 @@ class SparkDriverSafetySpec extends AnyFunSuite:
     ("    val k = rdd.takeAsync(3)", true),
     ("    val l = sc.runJob(rdd, (it: Iterator[(String, Int)]) => it.size)", true),
     ("    val m = sc.submitJob(rdd, p, ps, h, r)", true),
+    // Phase 7 (Phase 6 backlog): SparkContext.runApproximateJob, in the dot and infix forms.
+    ("    val m2 = sc.runApproximateJob(rdd, f, ev, 1000L)", true),
+    ("    val m3 = sc.\n      runApproximateJob(rdd, f, ev, 1000L)", true),
+    ("    val m4 = sc runApproximateJob (rdd, f, ev, 1000L)", true),
+    ("    val runApproximateJobs = 0", false), // a longer identifier is not the API
     ("    val n = sc.collectionAccumulator[String](\"acc\")", true),
     ("    val o = new CollectionAccumulator[String]", true),
     ("    class Acc extends AccumulatorV2[Int, Int]", true),
@@ -1607,6 +1728,12 @@ class SparkDriverSafetySpec extends AnyFunSuite:
 
   // ------------------------------------------------------------------ repair-12: MIN-B
 
+  /** The pinned Anchors.nonAnchored chain (the only pin in pipeline/Anchors.scala). */
+  private lazy val AnchorsChain: String =
+    excluded.filter(_.file == "pipeline/Anchors.scala") match
+      case Vector(p) => p.chain
+      case ps => fail(s"expected exactly one Anchors pin, found ${ps.size}")
+
   private val reduceHeader =
     """package u
       |
@@ -1618,7 +1745,9 @@ class SparkDriverSafetySpec extends AnyFunSuite:
 
   /** (snippet, method, receiver, chain). Every receiver is a Dataset or an RDD. */
   private val reduceForms: Vector[(String, String, String, String)] = Vector(
-    // Exactly the Anchors.scala:111 shape, with a Dataset receiver instead of a Scala Seq.
+    // A plain Dataset `reduce(_.unionByName(_))`: only the final step of the Anchors shape, on a
+    // Dataset receiver (Phase 7, review-report-06 n1: corrected comment). The full `map { ... }
+    // .reduce` shape on a Dataset is form `k` below; over an RDD it is form `b`.
     (
       "  def a(sources: Dataset[DataFrame]): DataFrame = sources.reduce(_.unionByName(_))",
       "reduce",
@@ -1659,6 +1788,21 @@ class SparkDriverSafetySpec extends AnyFunSuite:
       "aggregate",
       "rows",
       "rows.aggregate"
+    ),
+    // Phase 7 (review-report-06 n1): EXACTLY the Anchors.nonAnchored `map { ... }.reduce` text,
+    // with a `Dataset[(DataFrame, String)]` receiver instead of the Scala Seq parameter. Its
+    // normalized chain equals the pinned Anchors chain character for character; only the
+    // receiver's declared type differs.
+    (
+      "  def k(sources: Dataset[(DataFrame, String)]): DataFrame =\n" +
+        "    sources.map { (df, c) =>\n" +
+        "      df.schema(c).dataType match\n" +
+        "        case _: org.apache.spark.sql.types.ArrayType => df.select(explode(col(c)).as(\"id\"))\n" +
+        "        case _ => df.select(col(c).as(\"id\"))\n" +
+        "    }.reduce(_.unionByName(_))",
+      "reduce",
+      "sources",
+      AnchorsChain
     )
   )
 
@@ -1702,6 +1846,40 @@ class SparkDriverSafetySpec extends AnyFunSuite:
     assert(cs.size == 1 && cs.head.method == "reduce" && cs.head.scalaCollection, cs.map(show))
     val problems = audit(cs, allowed, excluded)
     assert(problems.contains(s"unreviewed proven-Scala exclusion: ${show(cs.head)}"), problems)
+  }
+
+  test("n1: the Anchors `map { ... }.reduce` on a Dataset, inside the real Anchors.scala, fails") {
+    // review-report-06 n1, the case the Phase 6 work order asked about: the pinned Anchors text,
+    // same file, same receiver name, same normalized chain as the pin, but the receiver is a
+    // Dataset parameter. The type rule must not prove it Scala, so it is an (unlisted) driver
+    // collection, and the audit names it, although an identical chain is pinned as an exclusion.
+    val (file, real) = sources.find((f, _) => fileMatches(f, "pipeline/Anchors.scala"))
+      .getOrElse(fail(s"pipeline/Anchors.scala not found under $mainRoot"))
+    val k = reduceForms.last
+    assert(k._4 == AnchorsChain)
+    val appended = real + "\nobject AnchorsN1Probe:\n" + k._1 + "\n"
+    val cs = scan(file, appended)
+    val added = cs.filter(_.line > real.count(_ == '\n') + 1)
+    assert(added.size == 1, added.map(show))
+    val c = added.head
+    assert(c.method == "reduce" && c.receiver == "sources" && c.chain == AnchorsChain, show(c))
+    assert(!c.scalaCollection, show(c))
+    // The real call in the same file is still the pinned Scala Seq exclusion.
+    assert(checkPinned(
+      scan(file, real).filter(_.scalaCollection),
+      excluded.filter(p =>
+        fileMatches(file, p.file)
+      ),
+      "x"
+    ).isEmpty)
+    val all = sources.flatMap((f, src) => scan(f, if f == file then appended else src))
+    assert(
+      audit(all, allowed, excluded) == Vector(
+        s"unreviewed driver collection: ${show(c)}",
+        s"$file: 1 driver collections, 0 listed"
+      ),
+      audit(all, allowed, excluded)
+    )
   }
 
   private val executeHeader =
@@ -1836,16 +2014,42 @@ class SparkDriverSafetySpec extends AnyFunSuite:
     assert(!bare.contains(10) && !bare.contains(13) && !bare.contains(16), bare)
   }
 
-  // ------------------------------------------------------------------ repair-12: NIT-C
+  // ------------------------------------------------------------------ Phase 7: n2 (NIT-A notes)
 
-  test("NIT-C: a misclassified Dataset `v.take` appended to the real Decoders.scala collides") {
-    val (file, real) = sources.find((f, _) => fileMatches(f, "io/Decoders.scala")).getOrElse(
-      fail(s"io/Decoders.scala not found under $mainRoot")
+  /** This spec's own source text (the NIT-A residual-risk notes live in its scaladoc). */
+  private lazy val ownSource: String =
+    val p = MrFixture.repoRoot.resolve(
+      "tests/adversarial/scholarchain/tests/adversarial/SparkDriverSafetySpec.scala"
     )
-    // The pinned files named in the NIT-A residual-risk notes (object and list docs) are exactly
-    // the files of the pinned list; a new pinned file must be added to both notes.
+    new String(Files.readAllBytes(p), UTF_8).replace("\r\n", "\n")
+
+  // Split so that this definition is not itself found as a note in the spec's own source.
+  private val NoteStart = "Accepted residual risk (" + "review-report-05 NIT-A"
+  private val PinnedFileName = """\b(?:[a-z]+/)+[A-Z]\w*\.scala\b""".r
+
+  /** The file names each NIT-A note lists: one set per note, in source order. A note runs from its
+    * opening words to the end of its scaladoc (the next `*` `/`).
+    */
+  def noteFileSets(src: String): Vector[Set[String]] =
+    Iterator.iterate(src.indexOf(NoteStart))(i => src.indexOf(NoteStart, i + 1))
+      .takeWhile(_ >= 0).map { i =>
+        val end = src.indexOf("*/", i)
+        val note = src.substring(i, if end < 0 then src.length else end)
+        PinnedFileName.findAllIn(note).toSet
+      }.toVector
+
+  test("NIT-A: the pinned files named in both residual-risk notes are exactly the pinned list's") {
+    // review-report-06 n2: derived from this spec's own doc text, not from a copied literal. A
+    // new pinned file (or a file dropped from the list) fails here until BOTH notes name it.
+    val sets = noteFileSets(ownSource)
+    assert(sets.size == 2, s"expected the object note and the list note, found ${sets.size}")
+    val pinnedFiles = excluded.map(_.file).toSet
+    sets.zipWithIndex.foreach { (s, i) =>
+      assert(s == pinnedFiles, s"note ${i + 1} names $s; the pinned list has $pinnedFiles")
+    }
+    // The set itself, as reviewed in Phase 6 repair-12 and re-checked in Phase 7.
     assert(
-      excluded.map(_.file).toSet == Set(
+      pinnedFiles == Set(
         "io/Decoders.scala",
         "pipeline/RunReport.scala",
         "pipeline/RunContext.scala",
@@ -1855,6 +2059,27 @@ class SparkDriverSafetySpec extends AnyFunSuite:
       ),
       excluded.map(_.file).distinct
     )
+  }
+
+  test("NIT-A: the note parser sees a file missing from one note, or a third note") {
+    val pinned = "a/B.scala and pipeline/C.scala"
+    val doc1 = s"/** $NoteStart). The files are $pinned. */"
+    val doc2 = s"/** $NoteStart). The pinned files are a/B.scala. */"
+    assert(noteFileSets(doc1 + "\n" + doc1) == Vector.fill(2)(Set("a/B.scala", "pipeline/C.scala")))
+    assert(noteFileSets(doc1 + "\n" + doc2)(1) == Set("a/B.scala"))
+    assert(noteFileSets(doc1 + doc1 + doc2).size == 3)
+    // Text after the note's scaladoc is not part of it.
+    assert(noteFileSets(doc2 + " x/Y.scala") == Vector(Set("a/B.scala")))
+  }
+
+  // ------------------------------------------------------------------ repair-12: NIT-C
+
+  test("NIT-C: a misclassified Dataset `v.take` appended to the real Decoders.scala collides") {
+    val (file, real) = sources.find((f, _) => fileMatches(f, "io/Decoders.scala")).getOrElse(
+      fail(s"io/Decoders.scala not found under $mainRoot")
+    )
+    // The pinned-files check that used to sit here is its own NIT-A test since Phase 7
+    // (review-report-06 n2): "NIT-A: the pinned files named in both residual-risk notes ...".
     val pins = excluded.filter(p => fileMatches(file, p.file))
     val pin = pins.find(p => p.receiver == "v" && p.chain == "v.take").getOrElse(fail("no v pin"))
     // Baseline: the real file matches its pinned entries exactly.

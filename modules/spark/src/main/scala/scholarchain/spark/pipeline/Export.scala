@@ -117,12 +117,41 @@ object Exporter:
   * `completionMarker` exists in `outputRoot`. A run with invariant failures still writes its
   * manifests (for diagnosis) with `runStatus` COMPLETED_WITH_INVARIANT_FAILURES and
   * `loadable: false`, and it never writes the marker.
+  *
+  * Every manifest also carries the run scope (human decision D-05): `runScope` (`bounded` or
+  * `full`, core `run.scope`) and `runScopeRule`. Each loader refuses a run whose `runScope` does
+  * not match the scope recorded on its target, so bounded and full runs never share a Neptune
+  * graph, DynamoDB tables, an S3 Vectors index, or an S3 load target. runScope is never part of any
+  * stable entity, edge, chunk or summary ID or key; it IS part of the run ID (via configDigest),
+  * and therefore of run-scoped keys such as DynamoDB {runId} and output/checkpoint paths (D-02,
+  * D-09 item 4).
   */
 object LoadManifests:
-  val Version = "spark-load-manifest-v1"
+  /** Version of the load-manifest format. v3 (Phase 7, human decision D-26 item 4) changes the
+    * `neptune` manifest only: its table set now also lists `edges/coauthor_support` (role
+    * `evidence`, an evidence/reference table that is not loaded as nodes or edges; it stays listed
+    * for `s3` too), and it carries the top-level `runFiles` object (`runManifest`, `runMetrics`),
+    * the same shape and values as in `s3.json`. The `s3`, `s3vectors` and `dynamodb` manifests are
+    * byte-identical to v2 except for the version string. v2 (Phase 7, D-04 m1 and m2, D-05): every
+    * manifest adds the top-level `runScope` and `runScopeRule` (and the dynamodb run record a
+    * `runScope` attribute); the s3vectors manifest also adds `snapshotId`, `snapshotIdRule`,
+    * `overwrittenMetadataColumns`, `keyBoundMetadataColumns`, and `metadataRule`
+    * (S3VectorsManifest), and its table records add `runId` and `snapshotId` columns. The version
+    * is bumped because the storage readers reject unknown top-level fields and pin the exact
+    * neptune table set, so a v2 reader cannot read the v3 neptune manifest.
+    */
+  val Version = "spark-load-manifest-v3"
   val Complete = "COMPLETE"
   val LoadRule: String =
     "load only when runStatus is COMPLETE and the completion marker exists in outputRoot"
+
+  /** The run-scope rule every manifest states (D-05). */
+  val RunScopeRule: String =
+    "Refuse this run unless its runScope equals the runScope recorded on the target (Neptune " +
+      "graph, DynamoDB tables, S3 Vectors index, S3 load target); bounded and full runs never " +
+      "share a target. runScope is never part of any stable entity, edge, chunk or summary ID " +
+      "or key; it IS part of the run ID (via configDigest), and therefore of run-scoped keys " +
+      "such as DynamoDB {runId} and output/checkpoint paths."
 
   /** The status and marker fields every manifest carries. */
   def statusFields(runStatus: String, marker: String): Seq[(String, ujson.Value)] = Seq(
@@ -133,10 +162,17 @@ object LoadManifests:
     "loadRule" -> ujson.Str(LoadRule)
   )
 
+  /** The run-scope fields every manifest carries (D-05). `runScope` is the core wire string. */
+  def scopeFields(runScope: String): Seq[(String, ujson.Value)] = Seq(
+    "runScope" -> ujson.Str(runScope),
+    "runScopeRule" -> ujson.Str(RunScopeRule)
+  )
+
   def of(
       target: String,
       runId: String,
       outputDir: String,
+      runScope: String,
       tables: Vector[TableEntry],
       extra: ujson.Obj,
       runStatus: String,
@@ -149,6 +185,7 @@ object LoadManifests:
       "outputRoot" -> outputDir,
       "tables" -> ujson.Arr.from(tables.filter(_.targets.contains(target)).map(_.toJson))
     )
+    scopeFields(runScope).foreach((k, v) => base(k) = v)
     statusFields(runStatus, marker).foreach((k, v) => base(k) = v)
     extra.value.foreach((k, v) => base(k) = v)
     ujson.write(base, indent = 2) + "\n"

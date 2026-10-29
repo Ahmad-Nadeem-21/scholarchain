@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
 
 import org.apache.spark.sql.{DataFrame, Row}
+import org.apache.spark.sql.functions as SF
 import org.apache.spark.sql.functions.col
 import org.scalatest.funsuite.AnyFunSuite
 
@@ -112,7 +113,7 @@ class SparkPipelineAdversarialSpec extends AnyFunSuite:
   private val sQ = slot("Quinn Quay")
   private val UKey = "Alice Ames 0001"
   private val NameNfc = "Ålice Ames"
-  private val NameNfd = "Ålice Ames"
+  private val NameNfd = "A\u030Alice Ames"
   private val NameCyrillic = "Аlice Ames"
 
   private val goodWorks: Vector[WorkRecord] = Vector(
@@ -305,6 +306,10 @@ class SparkPipelineAdversarialSpec extends AnyFunSuite:
     EffectiveConfig.of(s, coreConfig(Windows, MaxDepth)).toOption.get
   private lazy val run1: RunOutcome = SparkAnalytics.run(spark, cfg1)
 
+  // Phase 7 (D-04 m1): run2 also runs under a different snapshot label, so the per-record
+  // `snapshotId` column really differs between run1 and run2 and the volatile handling of it is
+  // exercised, not satisfied by coincidence.
+  private val Snapshot2 = Snapshot + "-shuffled"
   private lazy val cfg2: EffectiveConfig =
     val s = SparkPipelineFixture.write(
       root.resolve("in2"),
@@ -313,13 +318,39 @@ class SparkPipelineAdversarialSpec extends AnyFunSuite:
       queries,
       parts = 3,
       seed = Some(20261012L)
-    )
+    ).copy(snapshot = Snapshot2)
     EffectiveConfig.of(s, coreConfig(Windows, MaxDepth)).toOption.get
 
   private def table(name: String, o: RunOutcome = run1): DataFrame =
     spark.read.parquet(s"${o.outputDir}/$name")
-  private def text(name: String): String =
-    new String(Files.readAllBytes(Path.of(run1.outputDir).resolve(name)), UTF_8)
+  private def text(name: String): String = textOf(run1, name)
+  private def textOf(o: RunOutcome, name: String): String =
+    new String(Files.readAllBytes(Path.of(o.outputDir).resolve(name)), UTF_8)
+  private def s3vectors(o: RunOutcome): ujson.Value =
+    ujson.read(textOf(o, "load-manifests/s3vectors.json"))
+  private def manifestOf(o: RunOutcome, target: String): ujson.Value =
+    ujson.read(textOf(o, s"load-manifests/$target.json"))
+
+  /** The four load manifests (D-05: every one carries `runScope` and `runScopeRule`). */
+  private val ManifestTargets = Vector("neptune", "s3", "s3vectors", "dynamodb")
+
+  /** The D-05 refusal rule as Spark writes it (spark-load-manifest-v3), quoted here so that a
+    * changed rule text fails as a contract change.
+    */
+  private val ScopeRule =
+    "Refuse this run unless its runScope equals the runScope recorded on the target (Neptune " +
+      "graph, DynamoDB tables, S3 Vectors index, S3 load target); bounded and full runs never " +
+      "share a target. runScope is never part of any stable entity, edge, chunk or summary ID " +
+      "or key; it IS part of the run ID (via configDigest), and therefore of run-scoped keys " +
+      "such as DynamoDB {runId} and output/checkpoint paths."
+
+  /** The pre-D-09 wording, which wrongly claimed runScope is never part of any ID; it must not
+    * reappear in any manifest.
+    */
+  private val RetiredScopePhrase = "never part of any key or ID"
+  private val OverwrittenCols =
+    Vector("runId", "snapshotId", "sourceVersion", "metricVersion", "evidenceIds")
+  private val KeyBoundCols = Vector("documentType", "entityId", "windowKey")
   private def pair(x: String, y: String) =
     if CanonicalOrder.compare(x, y) < 0 then (x, y) else (y, x)
   private def strs(r: Row, c: String): Vector[String] =
@@ -951,42 +982,19 @@ class SparkPipelineAdversarialSpec extends AnyFunSuite:
     // review-report-05 MIN-C (D-02): summaryId is NOT volatile. It depends only on the entity, the
     // document type, the summary format version and the text, so the same text in a shuffled,
     // re-partitioned input keeps its key. sourceVersion (metadata) digests the input files and
-    // stays volatile.
-    val volatile = Set("provenance", "runId", "source", "snapshot", "sourceVersion")
+    // stays volatile. Phase 7 (D-04 m1): `snapshotId` is per-record run metadata like `runId`;
+    // run2 uses another snapshot label (Snapshot2), so it differs for real and must be dropped.
+    assert(cfg2.job.snapshot == Snapshot2 && cfg1.job.snapshot == Snapshot)
+    def snapIds(o: RunOutcome) =
+      table("semantic/summaries", o).select("snapshotId").distinct().collect()
+        .map(_.getString(0)).toSet
+    assert(snapIds(run1) == Set(Snapshot) && snapIds(run2) == Set(Snapshot2))
+    val volatile = Set("provenance", "runId", "source", "snapshot", "snapshotId", "sourceVersion")
     def rows(o: RunOutcome, t: String) =
       val df = table(t, o)
       df.drop(df.columns.filter(volatile.contains).toIndexedSeq*).collect().map(_.toString)
         .sorted.toVector
-    Seq(
-      "nodes/researchers",
-      "nodes/author_mentions",
-      "nodes/works",
-      "edges/authorship_records",
-      "edges/authored",
-      "edges/coauthor",
-      "edges/coauthor_support",
-      "edges/work_relations",
-      "identity/internal_disagreements",
-      "identity/contested_person_keys",
-      "graph/dropped_pairs",
-      "teams/publication_teams",
-      "metrics/researcher",
-      "metrics/researcher_works",
-      "components/members",
-      "components/summary",
-      "communities/members",
-      "communities/summary",
-      "communities/cross_edges",
-      "paths/results",
-      "paths/hops",
-      "paths/length_histogram",
-      "paths/length_estimates",
-      "temporal/changes",
-      "temporal/comparisons",
-      "windows/summary",
-      "semantic/summaries", // with summaryId (MIN-C)
-      "rejects"
-    ).foreach { t =>
+    LogicalTables.foreach { t =>
       val (x, y) = (rows(run1, t), rows(run2, t))
       assert(x.nonEmpty || t == "edges/affiliated_with", t)
       assert(x == y, t)
@@ -996,6 +1004,40 @@ class SparkPipelineAdversarialSpec extends AnyFunSuite:
         .collect().map(_.toString).sorted.toVector
     assert(texts(run1) == texts(run2))
   }
+
+  /** Every logical output table: equal across runs whose inputs are logically equal, once the
+    * volatile run-metadata columns are dropped.
+    */
+  private val LogicalTables: Seq[String] = Seq(
+    "nodes/researchers",
+    "nodes/author_mentions",
+    "nodes/works",
+    "edges/authorship_records",
+    "edges/authored",
+    "edges/coauthor",
+    "edges/coauthor_support",
+    "edges/work_relations",
+    "identity/internal_disagreements",
+    "identity/contested_person_keys",
+    "graph/dropped_pairs",
+    "teams/publication_teams",
+    "metrics/researcher",
+    "metrics/researcher_works",
+    "components/members",
+    "components/summary",
+    "communities/members",
+    "communities/summary",
+    "communities/cross_edges",
+    "paths/results",
+    "paths/hops",
+    "paths/length_histogram",
+    "paths/length_estimates",
+    "temporal/changes",
+    "temporal/comparisons",
+    "windows/summary",
+    "semantic/summaries", // with summaryId (MIN-C)
+    "rejects"
+  )
 
   test("summaryId: stable across snapshots for identical text, new when the text changes (D-02)") {
     // review-report-05 MIN-C, cross-module. A third run over the same fixture under a different
@@ -1064,4 +1106,398 @@ class SparkPipelineAdversarialSpec extends AnyFunSuite:
       table("semantic/summaries", run3).where(col("provenance.snapshot") =!= settings3.snapshot)
         .count() == 0L
     )
+
+    // Phase 7 (D-04 m1): run3's per-record run metadata is run3's own, on every record (no NULL),
+    // and its s3vectors manifest declares it as overwritten metadata under the new snapshot.
+    val s3 = table("semantic/summaries", run3)
+    assert(s3.count() == b.size.toLong)
+    assert(s3.where(col("runId").isNull || col("runId") =!= run3.runId).count() == 0L)
+    assert(
+      s3.where(col("snapshotId").isNull || col("snapshotId") =!= settings3.snapshot).count() == 0L
+    )
+    val man3 = s3vectors(run3)
+    assert(man3("manifestVersion").str == "spark-load-manifest-v3")
+    assert(man3("runId").str == run3.runId)
+    assert(man3("runScope").str == "bounded") // reference default: no SCHOLARCHAIN_RUN_SCOPE
+    assert(man3("snapshotId").str == settings3.snapshot)
+    assert(man3("snapshotIdRule").str.contains("provenance only, never identity or a key"))
+    // D-05: all four manifests of run3 carry the run scope and its refusal rule.
+    ManifestTargets.foreach { t =>
+      val j = manifestOf(run3, t)
+      assert(j("runScope").str == "bounded" && j("runScopeRule").str == ScopeRule, t)
+      assert(!j("runScopeRule").str.contains(RetiredScopePhrase), t)
+      assert(j("runId").str == run3.runId, t)
+    }
+    assert(man3("overwrittenMetadataColumns").arr.map(_.str).toVector == OverwrittenCols)
+    // What a loader must overwrite really changed for an unchanged key: for a document whose text
+    // (so whose summaryId) is the same in run1 and run3, runId and snapshotId differ.
+    def meta(o: RunOutcome) =
+      table("semantic/summaries", o).select("summaryId", "runId", "snapshotId").collect()
+        .map(r => r.getString(0) -> (r.getString(1), r.getString(2))).toMap
+    val (m1, m3) = (meta(run1), meta(run3))
+    val shared = m1.keySet intersect m3.keySet
+    assert(shared.size == same, (shared.size, same))
+    shared.foreach { id =>
+      assert(m1(id) == (run1.runId, Snapshot), id)
+      assert(m3(id) == (run3.runId, settings3.snapshot), id)
+    }
+  }
+
+  // ---------------------------------------------------------------------------------- run scope
+
+  // Phase 7 Step 1b follow-up (test-engineer), human decision D-04 m1/m2, D-02. The same inputs
+  // and the same job settings as run1 (same input dirs, same output root, same snapshot label);
+  // only `run.scope` differs, set through the real core loader's environment layer
+  // (SCHOLARCHAIN_RUN_SCOPE=full). run1 itself has no SCHOLARCHAIN_RUN_SCOPE: the reference
+  // default `bounded` applies.
+  private val FullEnv = Map("SCHOLARCHAIN_RUN_SCOPE" -> "full")
+  private lazy val cfgFull: EffectiveConfig =
+    EffectiveConfig.of(cfg1.job, coreConfig(Windows, MaxDepth, FullEnv)).toOption.get
+  private lazy val runFull: RunOutcome =
+    val _ = run1 // the bounded run exists first, in the same output root
+    SparkAnalytics.run(spark, cfgFull)
+
+  test("run scope: a full run of the bounded run's inputs gets its own run ID and directory") {
+    assert(cfg1.runScope == RunScope.Bounded && cfgFull.runScope == RunScope.Full)
+    assert(cfgFull.job == cfg1.job, "only the run scope may differ")
+    assert(cfgFull.digest != cfg1.digest)
+    assert(cfgFull.summaryConfigDigest == cfg1.summaryConfigDigest)
+    val boundedDir = Path.of(run1.outputDir)
+    val before = fileStates(boundedDir)
+    val full = runFull
+    // Not ALREADY_COMPLETE under the bounded run's ID: scope is run identity.
+    assert(full.status == "COMPLETE" && full.exitCode == 0, full.invariants.filter(_._2 > 0))
+    assert(full.runId != run1.runId)
+    assert(full.outputDir != run1.outputDir)
+    assert(!full.outputDir.startsWith(run1.outputDir) && !run1.outputDir.startsWith(full.outputDir))
+    // The full run neither rewrote nor added a file inside the bounded run's directory.
+    assert(fileStates(boundedDir) == before)
+    // Each run's records and manifest carry its own run ID.
+    Seq(run1, full).foreach { o =>
+      assert(s3vectors(o)("runId").str == o.runId)
+      assert(table("semantic/summaries", o).where(col("runId") =!= o.runId).count() == 0L)
+    }
+    // A rerun of the full configuration is ALREADY_COMPLETE under the FULL run's ID.
+    val again = SparkAnalytics.run(spark, cfgFull)
+    assert(again.status == "ALREADY_COMPLETE" && again.runId == full.runId)
+  }
+
+  test("run scope is in no key: bounded and full runs give identical rows and summaryIds") {
+    // Same inputs, same snapshot label: only the run ID (and provenance, which holds it) differs.
+    // sourceVersion is NOT dropped: the scope must not reach it (summaryConfigDigest, D-02).
+    val volatile = Set("provenance", "runId")
+    def rows(o: RunOutcome, t: String) =
+      val df = table(t, o)
+      df.drop(df.columns.filter(volatile.contains).toIndexedSeq*).collect().map(_.toString)
+        .sorted.toVector
+    LogicalTables.foreach { t =>
+      val (x, y) = (rows(run1, t), rows(runFull, t))
+      assert(x.nonEmpty || t == "edges/affiliated_with", t)
+      assert(x == y, t)
+    }
+    type Doc = (String, String, Option[String])
+    def docs(o: RunOutcome): Map[Doc, (String, String, String, String)] =
+      table("semantic/summaries", o)
+        .select(
+          "documentType",
+          "entityId",
+          "windowKey",
+          "summaryId",
+          "text",
+          "sourceVersion",
+          "snapshotId"
+        )
+        .collect().map(r =>
+          (r.getString(0), r.getString(1), Option(r.getString(2))) ->
+            (r.getString(3), r.getString(4), r.getString(5), r.getString(6))
+        ).toMap
+    val (b, f) = (docs(run1), docs(runFull))
+    assert(b.nonEmpty && b.keySet == f.keySet, (b.keySet diff f.keySet, f.keySet diff b.keySet))
+    b.foreach { case (k, (id, txt, sv, snap)) =>
+      val (idF, txtF, svF, snapF) = f(k)
+      assert(idF == id, s"summaryId depends on the run scope: $k")
+      assert(txtF == txt, k)
+      assert(svF == sv, s"sourceVersion depends on the run scope: $k")
+      assert(snap == Snapshot && snapF == Snapshot, k)
+      // The key is the core derivation over (entity, type, text) only.
+      val derived =
+        ChunkId.of(k._2, Summaries.FormatVersion, k._1, None, ContentHash.of(txt)).toOption.get
+      assert(id == derived, k)
+    }
+    def metrics(o: RunOutcome) = ujson.read(textOf(o, "run/run-metrics.json"))
+    val (mb, mf) = (metrics(run1), metrics(runFull))
+    assert(mb("summarySourceVersion").str == mf("summarySourceVersion").str)
+    assert(mb("summaryConfigDigest").str == mf("summaryConfigDigest").str)
+    assert(mb("configDigest").str != mf("configDigest").str)
+  }
+
+  test("manifest runScope is exactly a core RunScope wire string and parses with RunScope.parse") {
+    assert(RunScope.values.map(_.wire).toVector == Vector("bounded", "full"))
+    Seq(run1 -> RunScope.Bounded, runFull -> RunScope.Full).foreach { (o, scope) =>
+      val j = s3vectors(o)
+      val s = j("runScope").str
+      assert(s == scope.wire && s == RunScope.render(scope), (o.runId, s))
+      assert(RunScope.parse(s) == Right(scope), s)
+      assert(j("manifestVersion").str == "spark-load-manifest-v3")
+      // `snapshotId` is an s3vectors field only (D-05); the other three manifests are checked
+      // for its absence in the D-05 test below.
+      assert(j("snapshotId").str == Snapshot)
+      assert(j("runStatus").str == "COMPLETE" && j("loadable").bool)
+      // Run metrics record the same scope as the manifest.
+      assert(ujson.read(textOf(o, "run/run-metrics.json"))("runScope").str == s)
+    }
+    // The two scopes never share a manifest value, so a loader keyed on (runScope, environment)
+    // can tell them apart.
+    assert(s3vectors(run1)("runScope").str != s3vectors(runFull)("runScope").str)
+  }
+
+  test("D-05: all four manifests carry runScope and the rule; DynamoDB keys on runId only") {
+    Seq(run1 -> RunScope.Bounded, runFull -> RunScope.Full).foreach { (o, scope) =>
+      ManifestTargets.foreach { t =>
+        val j = manifestOf(o, t)
+        assert(j("target").str == t && j("manifestVersion").str == "spark-load-manifest-v3", t)
+        assert(j("runId").str == o.runId, t)
+        assert(j("runScope").str == scope.wire, (t, j("runScope")))
+        assert(RunScope.parse(j("runScope").str) == Right(scope), t)
+        assert(j("runScopeRule").str == ScopeRule, t)
+        assert(!j("runScopeRule").str.contains(RetiredScopePhrase), t)
+        // snapshotId and its rule are s3vectors fields only (provenance, never identity or a key).
+        val snapFields = Set("snapshotId", "snapshotIdRule").intersect(j.obj.keySet.toSet)
+        if t == "s3vectors" then
+          assert(snapFields == Set("snapshotId", "snapshotIdRule"), t)
+          assert(j("snapshotId").str == Snapshot)
+          assert(j("snapshotIdRule").str.contains("provenance only, never identity or a key"))
+        else assert(snapFields.isEmpty, (t, snapFields))
+        // runScope is never a per-table field or a column a loader keys on.
+        j.obj.get("tables").foreach(_.arr.foreach { e =>
+          assert(!e.obj.contains("runScope"), (t, e))
+          assert(!e.obj.get("idColumn").contains(ujson.Str("runScope")), (t, e))
+        })
+      }
+      // The DynamoDB run record: key {runId} only, runScope an attribute, conditional write.
+      val items = manifestOf(o, "dynamodb")("items").arr
+      val records = items.filter(_("role").str == "run-record")
+      assert(records.size == 1, items)
+      val rec = records.head
+      assert(rec("key").obj.keySet.toSet == Set("runId") && rec("key")("runId").str == o.runId)
+      assert(rec("attributes")("runScope").str == scope.wire)
+      assert(rec("attributes")("status").str == "COMPLETE")
+      assert(rec("condition").str == "attribute_not_exists(runId)")
+      assert(!rec("key").obj.contains("runScope"))
+    }
+    // A loader comparing a target's recorded scope with the manifest sees different values for
+    // the two runs in every manifest.
+    ManifestTargets.foreach(t =>
+      assert(manifestOf(run1, t)("runScope").str != manifestOf(runFull, t)("runScope").str, t)
+    )
+  }
+
+  // ------------------------------------------------------------------ limits (NIT-3, D-06 b)
+
+  /** Visible input files under the configured inputs, counted HERE from the directory tree
+    * (independent of InputDigests): regular files whose name and every directory below the
+    * configured path do not start with `_` or `.` (Hadoop `_SUCCESS`, `.crc` are skipped).
+    */
+  private def visibleFiles(roots: Vector[String]): Int =
+    import scala.jdk.CollectionConverters.*
+    roots.map { r =>
+      val root = Path.of(r)
+      val s = Files.walk(root)
+      try
+        s.iterator.asScala.filter(Files.isRegularFile(_)).count { p =>
+          root.relativize(p).iterator.asScala.forall { seg =>
+            val n = seg.toString
+            !n.startsWith("_") && !n.startsWith(".")
+          }
+        }
+      finally s.close()
+    }.sum
+
+  test("maxInputFiles through main's seam: the exact count runs, one fewer exits 2, no output") {
+    val _ = run1
+    val roots = cfg1.job.inputs.all.map(_._2)
+    val n = visibleFiles(roots)
+    // Hand count: works, teams, pairs, oversize-teams, venues (one part file each, parts = 1) and
+    // the ER decisions file; `_SUCCESS` markers are not inputs.
+    assert(n == 6, n)
+    val env = coreConfigEither(Windows, MaxDepth, Map.empty)
+    val dir = Path.of(run1.outputDir)
+    val before = fileStates(dir)
+    var executed = 0
+    def execute(c: EffectiveConfig) =
+      executed += 1
+      SparkAnalytics.runChecked(spark, c)
+
+    // At the limit: listing passes and the job runs; it finds run1's directory complete.
+    val atLimit = cfg1.job.copy(maxInputFiles = n)
+    val ok = SparkAnalytics.runConfigured(upickle.default.write(atLimit), env, execute)
+    assert(executed == 1)
+    assert(ok.map(o => (o.status, o.runId)) == Right(("ALREADY_COMPLETE", run1.runId)), ok)
+    assert(SparkAnalytics.exitCode(ok) == 0)
+    assert(fileStates(dir) == before)
+
+    // One fewer, into fresh output and checkpoint locations (operational keys: same run ID).
+    val out = root.resolve("out-limit-files")
+    val ckpt = root.resolve("ckpt-limit-files")
+    val under = cfg1.job.copy(
+      maxInputFiles = n - 1,
+      outputRoot = out.toString,
+      checkpointDir = ckpt.toString
+    )
+    val refused = SparkAnalytics.runConfigured(upickle.default.write(under), env, execute)
+    assert(executed == 2, "the limit is found by the job's listing, after configuration")
+    assert(SparkAnalytics.exitCode(refused) == 2, refused)
+    val errs = refused.left.toOption.getOrElse(fail(s"over the limit ran: $refused"))
+    assert(errs.size == 1 && errs.head.startsWith(s"inputs: more than maxInputFiles = ${n - 1} "))
+    // The last configured input with a file (er-decisions) is the one that passes the limit.
+    assert(errs.head.contains("inputs.er-decisions"), errs)
+    assert(!Files.exists(out) && !Files.exists(ckpt), (out, ckpt))
+    assert(fileStates(dir) == before)
+  }
+
+  test("maxInputFiles counts files over every input together (three part files per input)") {
+    // cfg2 lays each input out in three part files: 5 Hadoop kinds x 3 + ER x 3 = 18.
+    val roots = cfg2.job.inputs.all.map(_._2)
+    val n = visibleFiles(roots)
+    assert(n == 18, n)
+    val env = coreConfigEither(Windows, MaxDepth, Map.empty)
+    // n - 3 is passed while listing the 6th input (er-decisions holds files 16-18): the count is
+    // per run, not per input path (each input alone holds only 3).
+    Seq(n - 1 -> "inputs.er-decisions", n - 3 -> "inputs.er-decisions", 3 -> "inputs.teams")
+      .foreach { (limit, at) =>
+        val out = root.resolve(s"out-limit-$limit")
+        val ckpt = root.resolve(s"ckpt-limit-$limit")
+        val s = cfg2.job.copy(
+          maxInputFiles = limit,
+          outputRoot = out.toString,
+          checkpointDir = ckpt.toString
+        )
+        val r = SparkAnalytics.runConfigured(
+          upickle.default.write(s),
+          env,
+          c => SparkAnalytics.runChecked(spark, c)
+        )
+        assert(SparkAnalytics.exitCode(r) == 2, (limit, r))
+        val errs = r.left.toOption.getOrElse(fail(s"limit $limit ran: $r"))
+        assert(errs.size == 1 && errs.head.contains(at), (limit, errs))
+        assert(!Files.exists(out) && !Files.exists(ckpt), limit)
+      }
+  }
+
+  test("maxPathQueries through main's seam: the exact count runs, one fewer exits 2 unrun") {
+    val _ = run1
+    val env = coreConfigEither(Windows, MaxDepth, Map.empty)
+    val q = cfg1.job.pathQueries.size
+    assert(q == queries.size && q == 6)
+    var executed = 0
+    def execute(c: EffectiveConfig) =
+      executed += 1
+      SparkAnalytics.runChecked(spark, c)
+    val dir = Path.of(run1.outputDir)
+    val before = fileStates(dir)
+    val ok = SparkAnalytics.runConfigured(
+      upickle.default.write(cfg1.job.copy(maxPathQueries = q)),
+      env,
+      execute
+    )
+    assert(executed == 1)
+    assert(ok.map(o => (o.status, o.runId)) == Right(("ALREADY_COMPLETE", run1.runId)), ok)
+    val out = root.resolve("out-limit-queries")
+    val ckpt = root.resolve("ckpt-limit-queries")
+    val refused = SparkAnalytics.runConfigured(
+      upickle.default.write(
+        cfg1.job.copy(
+          maxPathQueries = q - 1,
+          outputRoot = out.toString,
+          checkpointDir = ckpt.toString
+        )
+      ),
+      env,
+      execute
+    )
+    // A settings error: found before the core layers or the job (execute is not called).
+    assert(executed == 1, "the job ran on a path-query limit error")
+    assert(refused == Left(Vector(s"pathQueries: $q queries exceed maxPathQueries = ${q - 1}")))
+    assert(SparkAnalytics.exitCode(refused) == 2)
+    assert(!Files.exists(out) && !Files.exists(ckpt))
+    assert(fileStates(dir) == before)
+  }
+
+  test("every manifest metadata column is a column of every summaries record, non-null") {
+    Seq(run1, runFull).foreach { o =>
+      val j = s3vectors(o)
+      val keyBound = j("keyBoundMetadataColumns").arr.map(_.str).toVector
+      val overwritten = j("overwrittenMetadataColumns").arr.map(_.str).toVector
+      assert(keyBound == KeyBoundCols && overwritten == OverwrittenCols)
+      assert(j("metadataColumns").arr.map(_.str).toVector == keyBound ++ overwritten)
+      assert(keyBound.toSet.intersect(overwritten.toSet).isEmpty)
+      // The key and the text are not metadata, and the run scope is no per-record column.
+      Seq(j("keyColumn").str, j("textColumn").str, "runScope").foreach(c =>
+        assert(!(keyBound ++ overwritten).contains(c), c)
+      )
+      // The loader finds the table through the manifest, as a real loader does.
+      val entries = j("tables").arr.filter(_("name").str == "semantic/summaries")
+      assert(entries.size == 1, j("tables"))
+      val e = entries.head
+      assert(e("schemaVersion").str == "spark-semantic-summary-v2")
+      assert(e("idColumn").str == "summaryId" && e("partitionColumns").arr.isEmpty)
+      val df = spark.read.parquet(s"${j("outputRoot").str}/${e("path").str}")
+      val n = df.count()
+      assert(n > 0 && e("rowCount").num.toLong == n)
+      assert(!df.columns.contains("runScope"))
+      (keyBound ++ overwritten).foreach(c => assert(df.columns.contains(c), (c, df.columns.toSeq)))
+      // Documented rule: windowKey is NULL exactly for paper and topic documents.
+      (keyBound ++ overwritten).filter(_ != "windowKey").foreach { c =>
+        assert(df.where(col(c).isNull).count() == 0L, s"NULL $c in ${o.runId}")
+      }
+      Seq("documentType", "entityId", "runId", "snapshotId", "sourceVersion", "metricVersion")
+        .foreach(c =>
+          assert(
+            df.where(SF.trim(col(c)) === "")
+              .count() == 0L,
+            s"blank $c"
+          )
+        )
+      val unwindowed = col("documentType").isin("paper", "topic")
+      assert(df.where(col("windowKey").isNull && !unwindowed).count() == 0L)
+      assert(df.where(col("windowKey").isNotNull && unwindowed).count() == 0L)
+      // Both branches of the rule are exercised by this fixture.
+      assert(df.where(unwindowed).count() > 0L && df.where(!unwindowed).count() > 0L)
+      // Each document lists the IDs it was built from: non-empty, no NULL element.
+      assert(df.where(SF.size(col("evidenceIds")) === 0).count() == 0L)
+      assert(df.where(SF.expr("exists(evidenceIds, x -> x IS NULL)"))
+        .count() == 0L)
+      // Overwritten values are this run's: run ID, snapshot, metric version, and the source
+      // version `<summarySourceVersion>#<window or all-years>` from run metrics.
+      val ssv = ujson.read(textOf(o, "run/run-metrics.json"))("summarySourceVersion").str
+      assert(df.where(col("runId") =!= o.runId).count() == 0L)
+      assert(df.where(col("snapshotId") =!= j("snapshotId").str).count() == 0L)
+      assert(df.where(col("metricVersion") =!= MetricVersion).count() == 0L)
+      val expectedSv = SF.concat(
+        SF.lit(ssv + "#"),
+        SF.coalesce(
+          col("windowKey"),
+          SF.lit("all-years")
+        )
+      )
+      assert(df.where(col("sourceVersion") =!= expectedSv).count() == 0L)
+    }
+  }
+
+  test("an explicit bounded scope, and a padded ' full ', name the same runs as before") {
+    val explicitBounded = EffectiveConfig
+      .of(cfg1.job, coreConfig(Windows, MaxDepth, Map("SCHOLARCHAIN_RUN_SCOPE" -> "bounded")))
+      .toOption.get
+    assert(explicitBounded.digest == cfg1.digest, "the config source must not change run identity")
+    val dir = Path.of(run1.outputDir)
+    val before = fileStates(dir)
+    val again = SparkAnalytics.run(spark, explicitBounded)
+    assert(again.status == "ALREADY_COMPLETE" && again.runId == run1.runId)
+    assert(fileStates(dir) == before)
+    // The loader strips leading and trailing U+0020 only (core rule since Phase 7 D-06 a), so
+    // " full " is the full scope, not a third one.
+    val padded = EffectiveConfig
+      .of(cfg1.job, coreConfig(Windows, MaxDepth, Map("SCHOLARCHAIN_RUN_SCOPE" -> " full ")))
+      .toOption.get
+    assert(padded.runScope == RunScope.Full && padded.digest == cfgFull.digest)
   }

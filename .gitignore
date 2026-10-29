@@ -15,10 +15,17 @@ target/
 # sbt, Metals, Bloop, and editor outputs
 project/project/
 project/metals.sbt
+project/project/metals.sbt
 .metals/
 .bloop/
 .vscode/
 .scala-build/
+
+# Generated Spark job artifacts (D-06 c)
+modules/spark/artifacts/
+
+# Spark local dirs created by tests/** runs (D-09 item 7)
+tests/artifacts/
 
 # Terraform working directories and state (generated; state is also secret-denied)
 .terraform/

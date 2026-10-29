@@ -71,12 +71,12 @@ class TextNormV2AdversarialSpec extends AnyFunSuite:
   }
 
   test("combining marks with no base are dropped at the start, after spaces, and after digits") {
-    assert(n("́Ivan") == "ivan")
-    assert(n("̆̈") == "")
-    assert(n(" ̈й") == "й")
-    assert(n("2́ 3") == "2 3")
-    assert(n("̆й") == "й")
-    assert(n("​́ё") == "ё")
+    assert(n("\u0301Ivan") == "ivan")
+    assert(n("\u0306\u0308") == "")
+    assert(n(" \u0308й") == "й")
+    assert(n("2\u0301 3") == "2 3")
+    assert(n("\u0306й") == "й")
+    assert(n("\u200B\u0301ё") == "ё")
   }
 
   test("other scripts keep marks: Devanagari, Hebrew, Arabic, and Japanese voiced kana") {
@@ -99,7 +99,14 @@ class TextNormV2AdversarialSpec extends AnyFunSuite:
     val bad = Vector.newBuilder[String]
     sampleCodePoints.foreach { cp =>
       val c = new String(Character.toChars(cp))
-      Vector(c, "A" + c + "́", "Ж" + c + "̆", "Σ" + c, c + "Σ " + c, "ά" + c + "é").foreach {
+      Vector(
+        c,
+        "A" + c + "\u0301",
+        "Ж" + c + "\u0306",
+        "Σ" + c,
+        c + "Σ " + c,
+        "ά" + c + "é"
+      ).foreach {
         s =>
           val once = n(s)
           val twice = n(once)
@@ -116,7 +123,8 @@ class TextNormV2AdversarialSpec extends AnyFunSuite:
   }
 
   test("deterministic and idempotent over 20000 seeded random mixed-script strings") {
-    val pool = "aAéÉßẞıİøŁœ ΣσςάΆᾳῼ ЙйЁёИи जकोम ガｶﾞ 王 ́̆̈ͅ​‍­-.'’,0١"
+    val pool =
+      "aAéÉßẞıİøŁœ ΣσςάΆᾳῼ ЙйЁёИи जकोम ガｶﾞ 王 \u0301\u0306\u0308\u0345\u200B\u200D\u00AD-.'’,0١"
     val cps = pool.codePoints().toArray
     val rnd = new scala.util.Random(42L)
     val bad = (1 to 20000).flatMap { _ =>

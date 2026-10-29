@@ -266,7 +266,7 @@ class SparkKnownGraphAdversarialSpec extends AnyFunSuite:
   test("string order is UTF-8 byte order (core CanonicalOrder), not UTF-16 code-unit order") {
     // U+E000 is EE 80 80 in UTF-8; U+1D49C (a surrogate pair D835 DC9C in UTF-16) is F0 9D 92 9C.
     // UTF-8 order puts U+E000 first; Java String.compareTo would put U+1D49C first.
-    val pua = ""
+    val pua = "\uE000"
     val astral = "𝒜"
     assert(CanonicalOrder.compare(pua, astral) < 0 && pua.compareTo(astral) > 0)
     val (labels, _) =

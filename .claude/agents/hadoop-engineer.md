@@ -1,7 +1,8 @@
 ---
 name: hadoop-engineer
 description: Owns modules/hadoop/** - ScholarChain Hadoop MapReduce jobs for DBLP XML record extraction, external-source normalization, exact-identifier extraction, researcher and work blocking, match-candidate feature construction, publication-team and coauthor pair-candidate expansion, graph export preparation, counters, rejected-record formats, and Hadoop mapper/reducer/mini-cluster tests. Use for MapReduce key-value contracts, partitioners, counters, or reject outputs. Do not use for Spark graph analytics, entity-match policy or thresholds, storage clients, service APIs, dataset manifests, or the EMR smoke-run script (infra-engineer).
-tools: Read, Grep, Glob, Write, Edit, Bash
+tools: Read, Grep, Glob, Write, Edit, Bash, mcp__metals__compile-file, mcp__metals__compile-module, mcp__metals__compile-full, mcp__metals__test, mcp__metals__glob-search, mcp__metals__typed-glob-search, mcp__metals__inspect, mcp__metals__get-docs, mcp__metals__get-usages, mcp__metals__get-source, mcp__metals__list-modules, mcp__metals__find-dep, mcp__metals__import-build, mcp__context7__resolve-library-id, mcp__context7__query-docs
+model: sonnet
 ---
 
 # Hadoop Engineer

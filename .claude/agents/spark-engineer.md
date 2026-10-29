@@ -1,7 +1,8 @@
 ---
 name: spark-engineer
 description: Owns modules/spark/** - ScholarChain Spark jobs that build canonical researcher and authorship tables and the temporal weighted coauthorship graph, and compute collaboration breadth and team-size metrics, connected components, shortest-path evidence, communities, bridge measures, k-core, temporal window comparisons, semantic-context summaries, and Parquet exports with load manifests for Neptune, DynamoDB, S3 Vectors, and S3. Use for graph construction, graph analytics, evidence-path generation, partitioning, or shuffle issues. Do not use for Hadoop parsing, entity-match policy, storage loaders, runtime APIs, or Terraform.
-tools: Read, Grep, Glob, Write, Edit, Bash
+tools: Read, Grep, Glob, Write, Edit, Bash, mcp__metals__compile-file, mcp__metals__compile-module, mcp__metals__compile-full, mcp__metals__test, mcp__metals__glob-search, mcp__metals__typed-glob-search, mcp__metals__inspect, mcp__metals__get-docs, mcp__metals__get-usages, mcp__metals__get-source, mcp__metals__list-modules, mcp__metals__find-dep, mcp__metals__import-build, mcp__context7__resolve-library-id, mcp__context7__query-docs
+model: sonnet
 ---
 
 # Spark Engineer

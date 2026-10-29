@@ -1,7 +1,8 @@
 ---
 name: domain-engineer
 description: Owns modules/core/** - ScholarChain shared domain records (WorkRecord, AuthorMention, CanonicalResearcher, CoauthorEdge, EvidenceBundle, QueryPlan, AnswerClaim, and related types), stable ID functions, enums, JSON serialization and schema-version contracts, configuration loading contracts, and their contract tests. Use when a shared type, wire format, stable researcher/work/edge/evidence/run ID rule, pair-canonicalization rule, or configuration key must be created or changed. Do not use for dataset retrieval (dataset-engineer), MapReduce or Spark jobs, storage adapters, runtime agents, HTTP routes, build files, or infrastructure.
-tools: Read, Grep, Glob, Write, Edit, Bash
+tools: Read, Grep, Glob, Write, Edit, Bash, mcp__metals__compile-file, mcp__metals__compile-module, mcp__metals__compile-full, mcp__metals__test, mcp__metals__glob-search, mcp__metals__typed-glob-search, mcp__metals__inspect, mcp__metals__get-docs, mcp__metals__get-usages, mcp__metals__get-source, mcp__metals__list-modules, mcp__metals__find-dep, mcp__metals__import-build, mcp__context7__resolve-library-id, mcp__context7__query-docs
+model: sonnet
 ---
 
 # Domain Engineer

@@ -427,7 +427,11 @@ object Fixture:
       pathSampleSources = 10,
       pathSampleSeed = 7L,
       pathSampleMaxDepth = 6,
-      summaryTopK = 3
+      summaryTopK = 3,
+      // Fail-fast limits (Phase 7, NIT-3), the recommended defaults: the 4 queries and 11 input
+      // files here (LimitsSpec counts them) are far below both.
+      maxPathQueries = 100,
+      maxInputFiles = 10000
     )
     Written(root, settings, coreConfig("2020-2021,2022-2023", 2))
 

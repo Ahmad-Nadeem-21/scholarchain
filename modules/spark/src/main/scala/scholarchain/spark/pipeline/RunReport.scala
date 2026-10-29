@@ -89,6 +89,8 @@ object RunReport:
       "identityPolicyVersion" -> ctx.identityPolicy,
       "metricVersion" -> ctx.cfg.job.metricVersion,
       "configDigest" -> ctx.cfg.digest,
+      "summaryConfigDigest" -> ctx.cfg.summaryConfigDigest,
+      "runScope" -> ctx.cfg.runScope.wire,
       "runStatus" -> runStatus,
       "operationalSettings" -> ctx.cfg.operationalJson,
       "summarySourceVersion" -> ctx.summarySourceVersion,
@@ -153,12 +155,17 @@ object RunReport:
         "neptune",
         ctx.runId,
         ex.outputDir,
+        ctx.cfg.runScope.wire,
         tables,
         ujson.Obj(
           "note" -> ("Node tables carry `label` and `idColumn`; edge tables carry `label`, " +
             "`idColumn`, `fromColumn`, `toColumn`; node-properties tables attach per-window " +
             "properties to existing nodes by `idColumn` and `windowKey`. COAUTHORED_WITH is " +
-            "undirected; `researcherA` sorts before `researcherB` (core CanonicalOrder).")
+            "undirected; `researcherA` sorts before `researcherB` (core CanonicalOrder). " +
+            "Tables with role `evidence` (edges/coauthor_support) are evidence/reference " +
+            "tables behind the COAUTHORED_WITH evidence pointer: they are not loaded as nodes " +
+            "or edges. `runFiles` names the run manifest and run metrics, as in s3.json."),
+          "runFiles" -> runFiles
         ),
         runStatus,
         completionMarker
@@ -170,27 +177,9 @@ object RunReport:
         "s3vectors",
         ctx.runId,
         ex.outputDir,
+        ctx.cfg.runScope.wire,
         tables,
-        ujson.Obj(
-          "keyColumn" -> "summaryId",
-          "keyFormula" ->
-            "core ChunkId.of(entityId, summaryFormatVersion, documentType, None, textHash)",
-          "summaryFormatVersion" -> Summaries.FormatVersion,
-          "textColumn" -> "text",
-          "textHashColumn" -> "textHash",
-          "metadataColumns" -> ujson.Arr(
-            "documentType",
-            "entityId",
-            "windowKey",
-            "evidenceIds",
-            "sourceVersion",
-            "metricVersion"
-          ),
-          "embeddingModel" -> ujson.Null,
-          "note" -> ("Embeddings are not computed here; the embedding model is chosen by rag. " +
-            "The key identifies the summary text only (D-02); metadataColumns are metadata, " +
-            "overwritten on every load.")
-        ),
+        S3VectorsManifest.fields(ctx.snapshot),
         runStatus,
         completionMarker
       )
@@ -201,6 +190,7 @@ object RunReport:
         "s3",
         ctx.runId,
         ex.outputDir,
+        ctx.cfg.runScope.wire,
         tables,
         ujson.Obj("runFiles" -> runFiles),
         runStatus,
@@ -219,6 +209,8 @@ object RunReport:
           "attributes" -> ujson.Obj(
             "stage" -> "spark-analytics",
             "status" -> runStatus,
+            // D-05: the run table records the scope; never part of the key (runId only).
+            "runScope" -> ctx.cfg.runScope.wire,
             "codeVersion" -> manifest.codeVersion,
             "configDigest" -> manifest.configDigest,
             "graphPolicyVersion" -> ctx.graphPolicy,
@@ -231,5 +223,57 @@ object RunReport:
         )
       )
     )
+    LoadManifests.scopeFields(ctx.cfg.runScope.wire).foreach((k, v) => dynamo(k) = v)
     LoadManifests.statusFields(runStatus, completionMarker).foreach((k, v) => dynamo(k) = v)
     ex.writeText("load-manifests/dynamodb.json", ujson.write(dynamo, indent = 2) + "\n")
+
+/** The s3vectors-specific fields of `load-manifests/s3vectors.json` (the vector loader contract,
+  * human decisions D-01 to D-05). Besides the common manifest fields (LoadManifests.of: version,
+  * target, runId, outputRoot, `runScope` and `runScopeRule`, tables, run status, completion
+  * marker):
+  *
+  *   - (common) `runScope`: `bounded` or `full` (core `run.scope`, D-04 m2, D-05). The loader keeps
+  *     one index per (runScope, environment) and refuses a run whose pair does not match the
+  *     index's pair; the environment comes from the loader's own deployment config, not from here.
+  *   - `snapshotId`: the run's snapshot label (SparkJobSettings.snapshot), the same value as every
+  *     record's `snapshotId` column and `provenance.snapshot` (D-04 m1). Provenance only, never
+  *     identity or a key (D-05); `snapshotIdRule` states it.
+  *   - `keyColumn` / `keyFormula` / `summaryFormatVersion`: the key (D-02). Never recomputed.
+  *   - `metadataColumns`: every vector metadata column = `keyBoundMetadataColumns` ++
+  *     `overwrittenMetadataColumns`; each is a column of every record of the listed table.
+  *   - `overwrittenMetadataColumns`: overwritten on EVERY load, also for an existing key whose
+  *     embedding is reused (Summaries.OverwrittenMetadataColumns).
+  */
+object S3VectorsManifest:
+  val MetadataRule: String =
+    "For an existing summaryId, re-embedding may be skipped (when the embedding model and version " +
+      "are unchanged) but every overwrittenMetadataColumns value is ALWAYS overwritten; never skip " +
+      "a record because its key exists. The key is never recomputed or altered."
+
+  /** D-05: what a loader may do with `snapshotId` (top level and per record). */
+  val SnapshotIdRule: String =
+    "snapshotId is the run's snapshot label (provenance.snapshot): provenance only, never " +
+      "identity or a key; it is overwritten on every load like the other run metadata."
+
+  /** The s3vectors-only fields; `runScope` is a common field of every manifest (LoadManifests). */
+  def fields(snapshotId: String): ujson.Obj =
+    def arr(xs: Vector[String]) = ujson.Arr.from(xs.map(ujson.Str(_)))
+    ujson.Obj(
+      "snapshotId" -> snapshotId,
+      "snapshotIdRule" -> SnapshotIdRule,
+      "keyColumn" -> "summaryId",
+      "keyFormula" ->
+        "core ChunkId.of(entityId, summaryFormatVersion, documentType, None, textHash)",
+      "summaryFormatVersion" -> Summaries.FormatVersion,
+      "textColumn" -> "text",
+      "textHashColumn" -> "textHash",
+      "metadataColumns" ->
+        arr(Summaries.KeyBoundMetadataColumns ++ Summaries.OverwrittenMetadataColumns),
+      "keyBoundMetadataColumns" -> arr(Summaries.KeyBoundMetadataColumns),
+      "overwrittenMetadataColumns" -> arr(Summaries.OverwrittenMetadataColumns),
+      "metadataRule" -> MetadataRule,
+      "embeddingModel" -> ujson.Null,
+      "note" -> ("Embeddings are not computed here; the embedding model is chosen by rag. " +
+        "The key identifies the summary text only (D-02). runScope, runId, snapshotId, and " +
+        "sourceVersion are never part of the key.")
+    )

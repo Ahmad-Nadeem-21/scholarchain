@@ -144,8 +144,9 @@ class StableIdsSpec extends AnyFunSuite:
   // ------------------------------------------------------------ pairs and edges
 
   test("canonical order is UTF-8 byte order (code-point order), not UTF-16 order") {
-    val bmpMax = "￿"
-    val supplementary = "𐀀" // U+10000
+    // Built from code points, so this source holds no literal noncharacter (Phase 7 D-09, m1).
+    val bmpMax = new String(Character.toChars(0xffff)) // U+FFFF (noncharacter, Cn)
+    val supplementary = new String(Character.toChars(0x10000)) // U+10000
     assert(bmpMax.compareTo(supplementary) > 0) // Java's UTF-16 order disagrees
     assert(CanonicalOrder.compare(bmpMax, supplementary) < 0)
     assert(CanonicalOrder.compare("a", "ab") < 0)

@@ -1,7 +1,8 @@
 ---
 name: entity-resolution-engineer
 description: Owns modules/entity-resolution/** - ScholarChain researcher and work entity resolution - exact-identifier rules (DOI, arXiv, ORCID, OpenAlex, Semantic Scholar), name and title normalization, match features, blocking keys, the versioned scoring policy with accept/reject/unresolved thresholds, conflict detection, bounded LLM adjudication with abstain, calibration tools, match decision schemas, and gold-set precision/recall/F1 evaluation. Use for over-merging or splitting researchers, threshold changes, or match-policy review. Do not use for Hadoop blocking-job mechanics, Spark graph analytics, runtime answer synthesis, dataset acquisition, or infrastructure.
-tools: Read, Grep, Glob, Write, Edit, Bash
+tools: Read, Grep, Glob, Write, Edit, Bash, mcp__metals__compile-file, mcp__metals__compile-module, mcp__metals__compile-full, mcp__metals__test, mcp__metals__glob-search, mcp__metals__typed-glob-search, mcp__metals__inspect, mcp__metals__get-docs, mcp__metals__get-usages, mcp__metals__get-source, mcp__metals__list-modules, mcp__metals__find-dep, mcp__metals__import-build, mcp__context7__resolve-library-id, mcp__context7__query-docs
+model: sonnet
 ---
 
 # Entity Resolution Engineer

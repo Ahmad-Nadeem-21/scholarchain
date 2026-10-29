@@ -188,13 +188,20 @@ object BuildPolicy {
         )
     }
 
+  /** The two files Metals regenerates ("auto-generated ... enables sbt-bloop") with its own tool
+    * version. Gitignored; exempt from the literal scan by exact path only (decision D-08).
+    */
+  val metalsGeneratedFiles: Set[String] =
+    Set("./project/metals.sbt", "./project/project/metals.sbt")
+
   /** Build definitions scanned for literals: every .sbt file, and project-level .scala files except
-    * the ledger.
+    * the ledger. The exact Metals-generated paths in `metalsGeneratedFiles` are skipped.
     */
   def buildDefinitionFiles(root: File): Seq[(String, File)] =
     markerSources(root).filter { case (path, _) =>
-      path.endsWith(".sbt") ||
-      (path.matches("""\./project/[^/]+\.scala""") && path != "./project/Versions.scala")
+      !metalsGeneratedFiles(path) &&
+      (path.endsWith(".sbt") ||
+        (path.matches("""\./project/[^/]+\.scala""") && path != "./project/Versions.scala"))
     }
 
   private def sha256Hex(bytes: Array[Byte]): String =

@@ -37,9 +37,9 @@ class UnicodeNormalizationSpec extends AnyFunSuite:
   }
 
   test("stacked combining marks are all removed; a name of marks only is empty") {
-    assert(n("à́̂̃b") == "ab")
-    assert(n("é") == n("é"))
-    assert(n("́̂") == "")
+    assert(n("a\u0300\u0301\u0302\u0303b") == "ab")
+    assert(n("e\u0301") == n("é"))
+    assert(n("\u0301\u0302") == "")
   }
 
   test("Cyrillic and Greek look-alikes are not merged with Latin names") {
@@ -87,12 +87,12 @@ class UnicodeNormalizationSpec extends AnyFunSuite:
   test("zero-width and other default-ignorable characters do not split a name into tokens") {
     val plain = n("Alda Quorvane")
     val hidden = Vector(
-      "Al​da Quorvane", // ZERO WIDTH SPACE
-      "Al‌da Quorvane", // ZERO WIDTH NON-JOINER
-      "Al‍da Quorvane", // ZERO WIDTH JOINER
-      "Al⁠da Quorvane", // WORD JOINER
-      "Al﻿da Quorvane", // ZERO WIDTH NO-BREAK SPACE (BOM)
-      "Al­da Quorvane" // SOFT HYPHEN
+      "Al\u200Bda Quorvane", // ZERO WIDTH SPACE
+      "Al\u200Cda Quorvane", // ZERO WIDTH NON-JOINER
+      "Al\u200Dda Quorvane", // ZERO WIDTH JOINER
+      "Al\u2060da Quorvane", // WORD JOINER
+      "Al\uFEFFda Quorvane", // ZERO WIDTH NO-BREAK SPACE (BOM)
+      "Al\u00ADda Quorvane" // SOFT HYPHEN
     )
     val differing = hidden.filter(h => n(h) != plain).map(h => h -> n(h))
     assert(differing.isEmpty, s"invisible characters changed the normalized name: $differing")
@@ -118,7 +118,7 @@ class UnicodeNormalizationSpec extends AnyFunSuite:
   }
 
   test("normalization is deterministic across threads and repeated calls") {
-    val s = "Zoë Аlda 王 ​ Øx ẞ́"
+    val s = "Zoë Аlda 王 \u200B Øx ẞ\u0301"
     val expected = n(s)
     val results = (1 to 8).map { _ =>
       val t = new Thread(() => (1 to 2000).foreach(_ => assert(n(s) == expected)))

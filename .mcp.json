@@ -57,6 +57,28 @@
         "FASTMCP_LOG_LEVEL": "ERROR",
         "AWS_DOCUMENTATION_PARTITION": "aws"
       }
+    },
+    "metals": {
+      "type": "stdio",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "metals-mcp",
+        "--workspace",
+        ".",
+        "--transport",
+        "stdio"
+      ]
+    },
+    "context7": {
+      "type": "stdio",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@upstash/context7-mcp@4.4.4"
+      ]
     }
   }
 }

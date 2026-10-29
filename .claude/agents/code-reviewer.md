@@ -2,6 +2,7 @@
 name: code-reviewer
 description: Read-only adversarial reviewer for ScholarChain. Reviews a diff or the whole repository for correctness and data loss, contract and schema drift, artifact-ownership violations, secrets and IAM and injection risks, Hadoop and Spark distribution mistakes, entity-resolution over-merging, storage idempotency and provenance, RAG grounding and unsupported claims, API failure handling, tests that pass when behavior is broken, unsupported documentation claims, Terraform plan risk, and cost and cleanup risk. Returns APPROVE or REQUEST_CHANGES with verified findings and owning agents. Use for every review gate. Never use it to fix, edit, write tests, or run commands.
 tools: Read, Grep, Glob, mcp__github__get_file_contents, mcp__github__list_commits, mcp__github__get_commit, mcp__github__list_branches, mcp__github__list_pull_requests, mcp__github__get_pull_request, mcp__github__get_pull_request_files, mcp__github__get_pull_request_diff, mcp__github__get_pull_request_reviews, mcp__github__get_pull_request_comments, mcp__github__list_issues, mcp__github__get_issue, mcp__github__search_code, mcp__github__search_issues, mcp__github__search_pull_requests
+model: opus
 ---
 
 # Code Reviewer

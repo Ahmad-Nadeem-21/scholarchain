@@ -111,6 +111,30 @@ class EnumWireSpec extends AnyFunSuite:
     assert(scala.util.Try(read[MatchCandidateType]("\"WORK_MENTION\"")).isFailure)
   }
 
+  test("run scope (D-04 m2) is frozen as exactly bounded and full, lowercase") {
+    assert(RunScope.values.map(_.wire).toVector == Vector("bounded", "full"))
+    assert(RunScope.values.toVector.map(RunScope.render) == Vector("bounded", "full"))
+  }
+
+  test("run scope round-trips through JSON and through parse and render") {
+    RunScope.values.foreach { s =>
+      assert(read[RunScope](write(s)) == s)
+      assert(RunScope.parse(RunScope.render(s)) == Right(s))
+    }
+    assert(write(RunScope.Bounded) == "\"bounded\"")
+    assert(write(RunScope.Full) == "\"full\"")
+    assert(read[RunScope]("\"full\"") == RunScope.Full)
+  }
+
+  test("run scope rejects unknown, blank, padded, and differently-cased values") {
+    val bad = Vector("", " ", "Bounded", "BOUNDED", "Full", "FULL", " full", "full ", "partial")
+    bad.foreach { b =>
+      assert(RunScope.parse(b).isLeft, s"parse accepted '$b'")
+      assert(scala.util.Try(read[RunScope](write(b))).isFailure, s"JSON accepted '$b'")
+    }
+    assert(RunScope.parse("Full").left.exists(_.contains("unknown RunScope wire value 'Full'")))
+  }
+
   test("enums encode as their wire string and reject unknown values") {
     assert(write(MatchOutcome.Unresolved) == "\"UNRESOLVED\"")
     assert(read[CollaborationMetric]("\"K_CORE\"") == CollaborationMetric.KCore)

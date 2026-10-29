@@ -15,7 +15,7 @@ import scholarchain.spark.testkit.Frames
   *
   * Clusters (label: mentions as (work source, sourceAuthorId)):
   * {{{
-  *   C1 linked : dblp "Pell Ruskin 0002", dblp " Pell  Ruskin 0002" (normalized-equal: one key,
+  *   C1 linked : dblp "Pell Ruskin 0002", dblp " Pell<nbsp> Ruskin 0002" (normalized-equal: one key,
   *               never contested by itself), openalex "A123"
   *               -> keys {dblp-person:Pell Ruskin 0002, openalex-author:A123}; anchor dblp-person
   *   C2 linked : dblp "Ann Lee", openalex "https://openalex.org/a777"
@@ -32,6 +32,8 @@ import scholarchain.spark.testkit.Frames
   */
 class AnchorSpec extends AnyFunSuite:
   private val Policy = "identity-anchor-test-v1"
+  // U+00A0 (no-break space), built from its code point so the source holds no invisible literal.
+  private val Nbsp: String = new String(Character.toChars(0xa0))
   private def mid(work: Int, pos: Int): String =
     MentionId.of(f"dblp:conf/anchor/P$work%02d", pos).toOption.get
 
@@ -45,7 +47,7 @@ class AnchorSpec extends AnyFunSuite:
   /** (cluster label, mention ID, source dataset wire, sourceAuthorId) */
   private val rows: Vector[(String, String, String, Option[String])] = Vector(
     ("C1", mid(1, 1), "dblp", Some("Pell Ruskin 0002")),
-    ("C1", mid(2, 1), "dblp", Some(" Pell  Ruskin 0002")),
+    ("C1", mid(2, 1), "dblp", Some(" Pell" + Nbsp + " Ruskin 0002")),
     ("C1", mid(3, 1), "openalex", Some("A123")),
     ("C2", mid(4, 1), "dblp", Some("Ann Lee")),
     ("C2", mid(5, 1), "openalex", Some("https://openalex.org/a777")),

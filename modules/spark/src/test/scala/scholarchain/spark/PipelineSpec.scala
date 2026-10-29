@@ -22,11 +22,12 @@ import scholarchain.core.ids.{
   RunId
 }
 import scholarchain.core.json.WireCodec
-import scholarchain.core.model.{RunManifest, YearWindow}
+import scholarchain.core.model.{RunManifest, RunScope, YearWindow}
 import scholarchain.core.validation.Validators.given
 import scholarchain.spark.config.EffectiveConfig
 import scholarchain.spark.pipeline.{
   InputDigests,
+  LoadManifests,
   SerializableHadoopConf,
   StageMetricsListener,
   Summaries
@@ -511,7 +512,9 @@ class PipelineSpec extends AnyFunSuite:
     assert(metrics("windows").arr.map(_("key").str).toVector == Vector(Early, Late))
     assert(metrics("stageMetrics")("stages").num > 0)
     assert(metrics("summarySourceVersion").str ==
-      InputDigests.summarySourceVersion(cfg.digest, manifest.inputs))
+      InputDigests.summarySourceVersion(cfg.summaryConfigDigest, manifest.inputs))
+    assert(metrics("summaryConfigDigest").str == cfg.summaryConfigDigest)
+    assert(metrics("runScope").str == "bounded")
     assert(metrics("summaryFormatVersion").str == Summaries.FormatVersion)
     assert(metrics("operationalSettings")("job.outputRoot").str == written.settings.outputRoot)
     val neptune = ujson.read(text("load-manifests/neptune.json"))
@@ -521,11 +524,52 @@ class PipelineSpec extends AnyFunSuite:
     assert(vectors("tables").arr.map(_("name").str).toVector == Vector("semantic/summaries"))
     assert(vectors("keyColumn").str == "summaryId")
     assert(vectors("summaryFormatVersion").str == Summaries.FormatVersion)
-    assert(vectors("metadataColumns").arr.map(_.str).toSet ==
-      Set("documentType", "entityId", "windowKey", "evidenceIds", "sourceVersion", "metricVersion"))
+    assert(vectors("metadataColumns").arr.map(_.str).toSet == Set(
+      "documentType",
+      "entityId",
+      "windowKey",
+      "evidenceIds",
+      "sourceVersion",
+      "metricVersion",
+      "runId",
+      "snapshotId"
+    ))
+    // Phase 7 (D-04 m1, m2): run scope from core config (reference default bounded), the run's
+    // snapshot label, and the machine-readable list of always-overwritten metadata.
+    assert(vectors("manifestVersion").str == "spark-load-manifest-v3")
+    assert(vectors("runScope").str == "bounded")
+    assert(vectors("snapshotId").str == Snapshot)
+    assert(vectors("runId").str == outcome.runId)
+    assert(vectors("overwrittenMetadataColumns").arr.map(_.str).toVector ==
+      Vector("runId", "snapshotId", "sourceVersion", "metricVersion", "evidenceIds"))
     assert(ujson.read(text("load-manifests/dynamodb.json"))("items").arr.size == 1)
     assert(ujson.read(text("load-manifests/s3.json"))("tables").arr.size > 20)
     assert(text(SparkAnalytics.CompletionMarker).trim == outcome.runId)
+  }
+
+  test("D-26 item 4: neptune.json names coauthor_support (evidence) and the run files") {
+    val neptune = ujson.read(text("load-manifests/neptune.json"))
+    val s3 = ujson.read(text("load-manifests/s3.json"))
+    assert(neptune("manifestVersion").str == "spark-load-manifest-v3")
+    val support = neptune("tables").arr.find(_("name").str == "edges/coauthor_support").get
+    assert(support("path").str == "edges/coauthor_support")
+    assert(support("role").str == "evidence")
+    assert(support("label").isNull && support("fromColumn").isNull && support("toColumn").isNull)
+    assert(support("idColumn").str == "edgeId")
+    // The COAUTHORED_WITH edge table stays an edge; only evidence tables carry the evidence role.
+    val coauthor = neptune("tables").arr.find(_("name").str == "edges/coauthor").get
+    assert(coauthor("role").str == "edge" && coauthor("label").str == "COAUTHORED_WITH")
+    assert(neptune("tables").arr.filter(_("role").str == "evidence").map(_("name").str) ==
+      Vector("edges/coauthor_support"))
+    // Same representation as s3.json, and coauthor_support stays listed there with the same entry.
+    assert(neptune("runFiles") == ujson.Obj(
+      "runManifest" -> "run/run-manifest.json",
+      "runMetrics" -> "run/run-metrics.json"
+    ))
+    assert(neptune("runFiles") == s3("runFiles"))
+    assert(s3("tables").arr.find(_("name").str == "edges/coauthor_support").get == support)
+    // The named run files exist in the run directory.
+    Seq("run/run-manifest.json", "run/run-metrics.json").foreach(f => assert(text(f).nonEmpty, f))
   }
 
   test("every load manifest carries the run status and the completion-marker requirement") {
@@ -536,7 +580,15 @@ class PipelineSpec extends AnyFunSuite:
       assert(j("completionMarker").str == SparkAnalytics.CompletionMarker, t)
       assert(j("requiresCompletionMarker").bool, t)
       assert(j("loadRule").str.contains("completion marker"), t)
+      // D-05: every manifest carries the run scope and the refusal rule.
+      assert(j("runScope").str == "bounded", t)
+      assert(j("runScopeRule").str == LoadManifests.RunScopeRule, t)
     }
+    val record = ujson.read(text("load-manifests/dynamodb.json"))("items").arr
+      .find(_("role").str == "run-record").get
+    assert(record("attributes")("runScope").str == "bounded")
+    // runScope never enters a key: the run record's key is the run ID alone.
+    assert(record("key") == ujson.Obj("runId" -> outcome.runId))
   }
 
   test("run metrics: bounded stage list and the run-scoped checkpoint directory, deleted") {
@@ -611,8 +663,10 @@ class PipelineSpec extends AnyFunSuite:
     assert(StageMetricsListener.attached == 0)
     spark.conf.set("spark.sql.shuffle.partitions", "4")
     assert(second.status == "COMPLETE" && second.runId != outcome.runId)
+    // `runId` is a per-record run-metadata column of semantic/summaries (Phase 7, D-04 m1).
     def rows(dir: String, t: String) =
-      spark.read.parquet(s"$dir/$t").drop("provenance").collect().map(_.toString).sorted.toVector
+      spark.read.parquet(s"$dir/$t").drop("provenance", "runId").collect().map(_.toString)
+        .sorted.toVector
     Seq(
       "edges/coauthor",
       "metrics/researcher",
@@ -689,4 +743,83 @@ class PipelineSpec extends AnyFunSuite:
     assert(m2("summarySourceVersion").str != ujson.read(text("run/run-metrics.json"))(
       "summarySourceVersion"
     ).str)
+    // Run metadata follows each run (D-04 m1): same keys, other runId and snapshotId per record.
+    def runMeta(dir: String) =
+      spark.read.parquet(s"$dir/semantic/summaries").select("runId", "snapshotId").distinct()
+        .collect().map(r => (r.getString(0), r.getString(1))).toSet
+    assert(runMeta(outcome.outputDir) == Set((outcome.runId, Snapshot)))
+    assert(runMeta(second.outputDir) == Set((second.runId, "fixture-snap-2")))
+  }
+
+  test("every summary record carries every vector metadata column the s3vectors manifest names") {
+    val vectors = ujson.read(text("load-manifests/s3vectors.json"))
+    val overwritten = vectors("overwrittenMetadataColumns").arr.map(_.str).toVector
+    val all = vectors("metadataColumns").arr.map(_.str).toVector
+    val docs = table("semantic/summaries")
+    assert(docs.count() > 0L)
+    (all :+ vectors("keyColumn").str).foreach(c => assert(docs.columns.contains(c), c))
+    // Overwritten metadata is present on EVERY record (windowKey, key-bound, is NULL for paper
+    // and topic documents by design).
+    overwritten.foreach(c => assert(docs.where(col(c).isNull).count() == 0L, c))
+    assert(docs.where(col("runId") =!= outcome.runId).count() == 0L)
+    assert(docs.where(col("snapshotId") =!= vectors("snapshotId").str).count() == 0L)
+    assert(docs.where(col("snapshotId") =!= col("provenance.snapshot")).count() == 0L)
+    assert(docs.where(col("runId") =!= col("provenance.runId")).count() == 0L)
+    assert(docs.where(col("provenance.schemaVersion") =!= Summaries.SchemaVersion).count() == 0L)
+    // runScope is a manifest field only, never a record column.
+    assert(!docs.columns.contains("runScope"))
+  }
+
+  test("a full-scope run of the same inputs is a separate run with identical summary keys") {
+    // Phase 7 item 4 (D-04 m2, D-02). Same inputs, same settings, same output root; only core
+    // run.scope differs. Without the scope in the run identity this run would have the bounded
+    // run's ID and be reported ALREADY_COMPLETE (a bounded output passed off as a full run).
+    val _ = outcome
+    val full = cfg.copy(runScope = RunScope.Full)
+    assert(cfg.runScope == RunScope.Bounded)
+    assert(full.digest != cfg.digest && full.summaryConfigDigest == cfg.summaryConfigDigest)
+    val fullRun = SparkAnalytics.run(spark, full)
+    assert(fullRun.status == "COMPLETE", fullRun.invariants.filter(_._2 > 0))
+    assert(fullRun.runId != outcome.runId && fullRun.outputDir != outcome.outputDir)
+    def read(dir: String, f: String) =
+      ujson.read(new String(Files.readAllBytes(Path.of(dir).resolve(f)), UTF_8))
+    // D-05: all four load manifests and the DynamoDB run record carry each run's own scope.
+    Seq("neptune", "s3vectors", "s3", "dynamodb").foreach { t =>
+      assert(read(fullRun.outputDir, s"load-manifests/$t.json")("runScope").str == "full", t)
+      assert(read(outcome.outputDir, s"load-manifests/$t.json")("runScope").str == "bounded", t)
+    }
+    def runRecord(dir: String) = read(dir, "load-manifests/dynamodb.json")("items").arr
+      .find(_("role").str == "run-record").get
+    assert(runRecord(fullRun.outputDir)("attributes")("runScope").str == "full")
+    assert(runRecord(outcome.outputDir)("attributes")("runScope").str == "bounded")
+    assert(runRecord(fullRun.outputDir)("key") == ujson.Obj("runId" -> fullRun.runId))
+    assert(read(fullRun.outputDir, "run/run-metrics.json")("summarySourceVersion").str ==
+      read(outcome.outputDir, "run/run-metrics.json")("summarySourceVersion").str)
+    def docs(dir: String) =
+      spark.read.parquet(s"$dir/semantic/summaries")
+        .select(
+          "documentType",
+          "entityId",
+          "windowKey",
+          "summaryId",
+          "text",
+          "sourceVersion",
+          "metricVersion",
+          "runId",
+          "snapshotId"
+        )
+        .collect().map(r =>
+          (r.getString(0), r.getString(1), r.getString(2)) ->
+            (3 to 8).map(i => r.getString(i)).toVector
+        ).toMap
+    val (b, f) = (docs(outcome.outputDir), docs(fullRun.outputDir))
+    assert(b.nonEmpty && b.keySet == f.keySet)
+    b.foreach { case (k, xs) =>
+      val ys = f(k)
+      // xs = (summaryId, text, sourceVersion, metricVersion, runId, snapshotId). All identical
+      // except runId, which is each run's own.
+      assert(ys.slice(0, 4) == xs.slice(0, 4), k)
+      assert(ys(5) == xs(5) && xs(5) == Snapshot, k)
+      assert(xs(4) == outcome.runId && ys(4) == fullRun.runId, k)
+    }
   }

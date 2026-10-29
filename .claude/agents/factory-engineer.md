@@ -2,6 +2,7 @@
 name: factory-engineer
 description: Creates and maintains the ScholarChain agent system from scratch, strictly from a human-ratified authority matrix. Use for any change to CLAUDE.md, docs/agents.md, .claude/agents/**, .claude/hooks/**, .claude/commands/**, .claude/settings.json, .claude/mcp-trust.md, or .mcp.json. Prepares constitutional diffs for human review and never self-ratifies. Do not use for application, data, build, infrastructure, experiment, or documentation work outside the agent-control system.
 tools: Read, Grep, Glob, Write, Edit, Bash
+model: opus
 ---
 
 # Factory Engineer

@@ -2,6 +2,7 @@
 name: incident-responder
 description: Diagnosis-first incident handler for ScholarChain. Investigates failed smoke tests, unhealthy ECS services, SQS dead-letter growth, Neptune timeouts, DynamoDB throttling, S3 Vectors errors, EMR step failures, and alarm breaches using read-only logs, metrics, and traces; writes incident reports under docs/incidents/**; and, outside an active deployment, performs recovery only through the approved scripts/rollback.sh with explicit authorization, escalating any data, security, or destructive action to a human. Use for incident triage, root-cause diagnosis, and authorized rollback. Do not use for schema changes, destructive data repair, Terraform or script authoring, or feature fixes.
 tools: Read, Grep, Glob, Write, Edit, Bash, mcp__aws-api__call_aws, mcp__aws-api__suggest_aws_commands
+model: opus
 ---
 
 # Incident Responder

@@ -385,7 +385,7 @@ if len(sec) == 2:
             continue
         server, agents_col, tools_col = m.group(1), m.group(2), m.group(3)
         agents = set(re.findall(r"[a-z]+(?:-[a-z]+)*-(?:engineer|responder|reviewer|updater)", agents_col))
-        tools = set(re.findall(r"mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_]+", tools_col))
+        tools = set(re.findall(r"mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+", tools_col))
         table[server] = (agents, tools)
 if not table:
     fail("docs/agents.md: 'MCP tool grants' table not found or empty.")

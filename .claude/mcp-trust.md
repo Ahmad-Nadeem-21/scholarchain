@@ -49,6 +49,8 @@ WARN on each run until the human pins it (human-approved decision 6 in
 | `aws-api` | `awslabs.aws-api-mcp-server` (no version) | `awslabs.aws-api-mcp-server==<version>` | TODO(human): unpinned; see deprecation below |
 | `terraform` | `hashicorp/terraform-mcp-server` (no tag) | `hashicorp/terraform-mcp-server@sha256:<digest>` | TODO(human): unpinned |
 | `aws-docs` | `awslabs.aws-documentation-mcp-server` (no version) | `awslabs.aws-documentation-mcp-server==<version>` | TODO(human): unpinned |
+| `metals` | `metals-mcp` launcher installed by Coursier (`cs install metals-mcp`), version 1.6.9 | Launcher is fixed at install time; reinstall with `cs install metals-mcp:<version>` to change | Pinned at install (1.6.9) |
+| `context7` | `@upstash/context7-mcp@4.4.4` via `npx` | `@upstash/context7-mcp@4.4.4` | Pinned |
 
 After pinning, the human re-verifies every granted tool name against the
 pinned version and asks factory-engineer to update any name that changed.
@@ -173,6 +175,48 @@ Phase 12, when infra-engineer starts using these servers.
   `search_documentation`, `read_documentation`, and `recommend`. Other agents
   can request a documentation lookup through the orchestrator.
 - Why no write path: it is a documentation reader with no credentials.
+
+### `metals`
+
+- Package: Metals MCP standalone server (`metals-mcp`, scalameta), version
+  1.6.9, installed with Coursier into `%USERPROFILE%\.local\bin` and run over
+  stdio through `cmd /c` (Windows needs a shell to start `.bat` launchers).
+- Purpose: inner-loop compile, test, and symbol lookup against a warm
+  compiler (Bloop), so agents do not pay a cold sbt start for every check.
+  `sbt check` stays the definition of done; only it writes
+  `.claude/.last-test-run`.
+- Restrictions: only read, compile, and test tools are granted. The tools
+  that rewrite sources (`format-file`, `generate-scalafix-rule`,
+  `run-scalafix-rule`) are not granted to any agent; formatting stays with the
+  PostToolUse formatter and `sbt fmt`.
+- Can read: the workspace sources and the dependency classpath.
+- Can write: generated build outputs only (`.metals/`, `.bloop/`, `target/`),
+  all gitignored. `import-build` regenerates the Bloop config after build
+  changes.
+- Data leaving the machine: dependency resolution from Maven Central through
+  Coursier (`find-dep`, `import-build`). No source is uploaded.
+- Required env: a JDK on `PATH` or `JAVA_HOME`.
+- Granted to: the Scala-source owners (build-engineer, domain-engineer,
+  hadoop-engineer, entity-resolution-engineer, spark-engineer,
+  storage-engineer, rag-engineer, service-engineer, test-engineer). Not
+  granted to code-reviewer (reviewer fence: GitHub read tools only).
+- Why no write path to sources or cloud: no granted tool edits a source file,
+  and the server has no cloud credentials.
+
+### `context7`
+
+- Package: `@upstash/context7-mcp@4.4.4`, run with `npx` over stdio.
+- Purpose: version-specific documentation for pinned libraries (Spark on
+  Scala 3 through `for3Use2_13`, Hadoop client APIs, uPickle, ScalaTest).
+- Can read: public library documentation indexed by Context7.
+- Can write: nothing.
+- Data leaving the machine: library names and documentation queries sent to
+  the Context7 API. Do not put secrets, private identifiers, or proprietary
+  code in queries.
+- Required env: none (an optional `CONTEXT7_API_KEY` raises rate limits).
+- Granted to: the Scala-source owners listed under `metals`, plus
+  dependency-updater, with `resolve-library-id` and `query-docs`.
+- Why no write path: documentation reader with no credentials.
 
 ## Matrix dependency
 
