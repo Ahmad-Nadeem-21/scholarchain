@@ -95,7 +95,9 @@ final case class VectorLoadFailure(
     rejectedVectors: Int,
     at: Instant,
     pointerBefore: VectorPointerState,
-    pointerAfter: VectorPointerState
+    pointerAfter: VectorPointerState,
+    retries: Int = 0,
+    queueRedeliveries: Int = 0
 )
 
 /** A completed vector load: the shared pointer is, or already was, this run. */
@@ -106,7 +108,9 @@ final case class VectorLoadSuccess(
     rejectedVectors: Int,
     at: Instant,
     pointerBefore: VectorPointerState,
-    pointerAfter: VectorPointerState
+    pointerAfter: VectorPointerState,
+    retries: Int = 0,
+    queueRedeliveries: Int = 0
 )
 
 /** What a vector load has to tell the RunLedger (D-38 item 3, the pattern of D-33 and D-34 item 4).
@@ -175,6 +179,11 @@ final case class VectorLoadFailureNote(
   *   failed loads recorded for this run; never decreases
   * @param rejectedVectors
   *   vectors the latest recorded load did not write
+  * @param retries
+  *   transient faults the latest recorded load retried (store, embedder, queue and pointer calls;
+  *   Phase 8 D-04 item 5). Replaced by each recorded load, like `rejectedVectors`
+  * @param queueRedeliveries
+  *   embedding work messages the latest recorded load received for the second time or later
   */
 final case class VectorLoadRecord(
     runId: String,
@@ -187,7 +196,9 @@ final case class VectorLoadRecord(
     lastFailure: Option[VectorLoadFailureNote],
     lastLoadedAt: Option[String],
     pointerBefore: VectorPointerState,
-    pointerAfter: VectorPointerState
+    pointerAfter: VectorPointerState,
+    retries: Long = 0L,
+    queueRedeliveries: Long = 0L
 ):
   def toItem: DynamoItem =
     import AttrValue.S
@@ -202,6 +213,8 @@ final case class VectorLoadRecord(
       "version" -> AttrValue.n(version),
       "failureCount" -> AttrValue.n(failureCount),
       "rejectedVectors" -> AttrValue.n(rejectedVectors),
+      "retries" -> AttrValue.n(retries),
+      "queueRedeliveries" -> AttrValue.n(queueRedeliveries),
       "pointerBefore" -> VectorPointerAttribute.attribute(pointerBefore),
       "pointerAfter" -> VectorPointerAttribute.attribute(pointerAfter)
     )
@@ -271,7 +284,7 @@ private final class StrictItem(item: DynamoItem):
   def result: Vector[String] = problems.result()
 
 object VectorLoadRecord:
-  val Version: String = "dynamodb-vector-load-status-v2"
+  val Version: String = "dynamodb-vector-load-status-v3"
   val Failed: String = "FAILED"
   val Loaded: String = "LOADED"
 
@@ -289,6 +302,8 @@ object VectorLoadRecord:
     "version",
     "failureCount",
     "rejectedVectors",
+    "retries",
+    "queueRedeliveries",
     "pointerBefore",
     "pointerAfter",
     "lastLoadedAt"
@@ -308,6 +323,8 @@ object VectorLoadRecord:
     val version = s.whole("version", 1)
     val failureCount = s.whole("failureCount", 0)
     val rejected = s.whole("rejectedVectors", 0)
+    val retries = s.whole("retries", 0)
+    val redeliveries = s.whole("queueRedeliveries", 0)
     val before = VectorPointerAttribute.read("pointerBefore", item, s.problems)
     val after = VectorPointerAttribute.read("pointerAfter", item, s.problems)
     s.must(sk.isEmpty || sk == VectorLoadLedger.SortKey, s"sk: is not ${VectorLoadLedger.SortKey}")
@@ -357,7 +374,9 @@ object VectorLoadRecord:
           failure,
           loadedAt,
           before,
-          after
+          after,
+          retries,
+          redeliveries
         )
       )
 
@@ -398,7 +417,9 @@ final case class VectorLastAttempt(
     errorClass: Option[String],
     rejectedVectors: Long,
     pointerBefore: VectorPointerState,
-    pointerAfter: VectorPointerState
+    pointerAfter: VectorPointerState,
+    retries: Long = 0L,
+    queueRedeliveries: Long = 0L
 ):
   def itemKey: ItemKey =
     ItemKey(RunLedger.TargetPartition, Some(VectorLastAttempt.sortKey(environment, runScope)))
@@ -420,6 +441,8 @@ final case class VectorLastAttempt(
         "failedStep" -> failedStep.fold[AttrValue](NullValue)(S(_)),
         "errorClass" -> errorClass.fold[AttrValue](NullValue)(S(_)),
         "rejectedVectors" -> AttrValue.n(rejectedVectors),
+        "retries" -> AttrValue.n(retries),
+        "queueRedeliveries" -> AttrValue.n(queueRedeliveries),
         "pointerBefore" -> VectorPointerAttribute.attribute(pointerBefore),
         "pointerAfter" -> VectorPointerAttribute.attribute(pointerAfter)
       )
@@ -436,7 +459,7 @@ final case class VectorLastAttempt(
         other.pointerAfter == pointerAfter)
 
 object VectorLastAttempt:
-  val Version: String = "dynamodb-vector-last-attempt-v2"
+  val Version: String = "dynamodb-vector-last-attempt-v3"
 
   def sortKey(environment: DeploymentEnvironment, runScope: RunScope): String =
     s"last-attempt#${VectorLoadLedger.Target}#${environment.wire}#${runScope.wire}"
@@ -454,7 +477,9 @@ object VectorLastAttempt:
       Some(note.errorClass),
       f.rejectedVectors.toLong,
       f.pointerBefore,
-      f.pointerAfter
+      f.pointerAfter,
+      f.retries.toLong,
+      f.queueRedeliveries.toLong
     )
 
   def of(s: VectorLoadSuccess): VectorLastAttempt =
@@ -469,7 +494,9 @@ object VectorLastAttempt:
       None,
       s.rejectedVectors.toLong,
       s.pointerBefore,
-      s.pointerAfter
+      s.pointerAfter,
+      s.retries.toLong,
+      s.queueRedeliveries.toLong
     )
 
   private val Names: Set[String] = Set(
@@ -486,6 +513,8 @@ object VectorLastAttempt:
     "failedStep",
     "errorClass",
     "rejectedVectors",
+    "retries",
+    "queueRedeliveries",
     "pointerBefore",
     "pointerAfter"
   )
@@ -533,6 +562,8 @@ object VectorLastAttempt:
     val step = s.optional("failedStep")
     val errorClass = s.optional("errorClass")
     val rejected = s.whole("rejectedVectors", 0)
+    val retries = s.whole("retries", 0)
+    val redeliveries = s.whole("queueRedeliveries", 0)
     val before = VectorPointerAttribute.read("pointerBefore", item, s.problems)
     val after = VectorPointerAttribute.read("pointerAfter", item, s.problems)
     s.must(
@@ -573,7 +604,9 @@ object VectorLastAttempt:
           errorClass,
           rejected,
           before,
-          after
+          after,
+          retries,
+          redeliveries
         )
       )
 
@@ -639,7 +672,9 @@ final class DynamoVectorLoadLedger(
             Some(note),
             None,
             f.pointerBefore,
-            f.pointerAfter
+            f.pointerAfter,
+            f.retries.toLong,
+            f.queueRedeliveries.toLong
           ).toItem
         )
       case Some(old) =>
@@ -648,6 +683,8 @@ final class DynamoVectorLoadLedger(
             "status" -> AttrValue.S(VectorLoadRecord.Failed),
             "failureCount" -> AttrValue.n(old.failureCount + 1),
             "rejectedVectors" -> AttrValue.n(f.rejectedVectors.toLong),
+            "retries" -> AttrValue.n(f.retries.toLong),
+            "queueRedeliveries" -> AttrValue.n(f.queueRedeliveries.toLong),
             "pointerBefore" -> VectorPointerAttribute.attribute(f.pointerBefore),
             "pointerAfter" -> VectorPointerAttribute.attribute(f.pointerAfter),
             "version" -> AttrValue.n(old.version + 1)
@@ -670,7 +707,9 @@ final class DynamoVectorLoadLedger(
             None,
             Some(s.at.toString),
             s.pointerBefore,
-            s.pointerAfter
+            s.pointerAfter,
+            s.retries.toLong,
+            s.queueRedeliveries.toLong
           ).toItem
         )
       case Some(old) =>
@@ -679,6 +718,8 @@ final class DynamoVectorLoadLedger(
             "status" -> AttrValue.S(VectorLoadRecord.Loaded),
             "lastLoadedAt" -> AttrValue.S(s.at.toString),
             "rejectedVectors" -> AttrValue.n(s.rejectedVectors.toLong),
+            "retries" -> AttrValue.n(s.retries.toLong),
+            "queueRedeliveries" -> AttrValue.n(s.queueRedeliveries.toLong),
             "pointerBefore" -> VectorPointerAttribute.attribute(s.pointerBefore),
             "pointerAfter" -> VectorPointerAttribute.attribute(s.pointerAfter),
             "version" -> AttrValue.n(old.version + 1)

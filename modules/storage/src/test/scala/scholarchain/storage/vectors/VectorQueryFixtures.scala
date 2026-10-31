@@ -1,6 +1,7 @@
 package scholarchain.storage.vectors
 
 import scholarchain.core.config.VectorLoadSettings
+import scholarchain.core.modelcall.{DeterministicTextEmbedder, EmbeddingModelIdentity}
 import scholarchain.storage.{Fixtures, StorageError}
 import scholarchain.storage.dynamodb.{InMemoryDynamoStore, LedgerLayout, RetryPolicy}
 import scholarchain.storage.neptune.CredentialRef
@@ -86,7 +87,7 @@ final class Deployment(
       )
     )
 
-  val executor = new InMemoryVectorQueryExecutor(vectors, readOnly, model.metric)
+  val executor = new InMemoryVectorQueryExecutor(vectors, readOnly, DistanceMetric.of(model.metric))
 
   def pointers: DynamoVectorPointerReader = new DynamoVectorPointerReader(dynamo, ledgerLayout, l)
 

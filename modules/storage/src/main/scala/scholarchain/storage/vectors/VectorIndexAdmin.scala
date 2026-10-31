@@ -2,6 +2,7 @@ package scholarchain.storage.vectors
 
 import scholarchain.core.config.DeploymentEnvironment
 import scholarchain.core.model.RunScope
+import scholarchain.core.modelcall.EmbeddingModelIdentity
 import scholarchain.storage.StorageError
 import scholarchain.storage.s3.ObjectStoreRules
 
@@ -106,7 +107,7 @@ object VectorIndexSpec:
     VectorIndexSpec(
       layout.indexRef(t),
       model.dimension,
-      model.metric,
+      DistanceMetric.of(model.metric),
       VectorMetadataSchema.NonFilterableKeys,
       layout.claimFor(t).toTags
     )
@@ -230,7 +231,7 @@ object VectorIndexGuard:
                  s"dimension is ${info.dimension} but the embedding model has ${model.dimension}"
                )
              else Vector.empty) ++
-              (if info.metric != model.metric then
+              (if info.metric != DistanceMetric.of(model.metric) then
                  Vector(
                    s"distance metric is ${info.metric.wire} but the embedding model needs ${model.metric.wire}"
                  )

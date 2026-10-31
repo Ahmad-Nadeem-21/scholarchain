@@ -2,6 +2,7 @@ package scholarchain.storage.vectors
 
 import scholarchain.core.config.{DeploymentEnvironment, StoreSettings}
 import scholarchain.core.model.RunScope
+import scholarchain.core.modelcall.EmbeddingModelIdentity
 import scholarchain.storage.StorageError
 import scholarchain.storage.s3.ObjectStoreRules
 
@@ -93,6 +94,15 @@ enum DistanceMetric(val wire: String):
   case Euclidean extends DistanceMetric("euclidean")
 
 object DistanceMetric:
+  /** The storage metric of a core one. The match is exhaustive over core's enum on purpose: a
+    * metric core adds without storage support stops this compiling, instead of being mapped by
+    * default.
+    */
+  def of(metric: scholarchain.core.model.EmbeddingDistanceMetric): DistanceMetric =
+    metric match
+      case scholarchain.core.model.EmbeddingDistanceMetric.Cosine => Cosine
+      case scholarchain.core.model.EmbeddingDistanceMetric.Euclidean => Euclidean
+
   /** The storage metric for a configured one, matched by wire value (never by position). The two
     * enums are separate types on purpose (core must not know S3 Vectors); a metric core adds that
     * storage does not support is `InvalidArgument`, not a default.
@@ -108,65 +118,36 @@ object DistanceMetric:
         )
       )
 
-/** The embedding model an index is built for: model ID, model version and output dimension, plus
-  * the distance metric the model recommends. All four come from the deployment (the model is chosen
-  * by rag-engineer; nothing here is hardcoded and no model is called). The dimension and the metric
-  * are immutable index properties; the model ID and version are stored with every vector (law 3)
-  * and decide whether a stored embedding may be reused.
+/** The embedding model identity is core's ([[scholarchain.core.modelcall.EmbeddingModelIdentity]],
+  * Phase 8 decision D-03): model ID, model version, output dimension and the distance metric the
+  * model recommends. All four come from the deployment (nothing here is hardcoded and no model is
+  * called). The dimension and the metric are immutable index properties; the model ID and version
+  * are stored with every vector (law 3) and decide whether a stored embedding may be reused.
   *
-  * Build one from deployment configuration with [[EmbeddingModelIdentity.fromSettings]] (core
-  * `Settings.embedding`, D-39 Q1); tests may construct one directly with `of`. Either way the
-  * storage checks below (token shape, dimension within the service limit) apply.
+  * Storage adds only the mapping to its own errors and to the S3 Vectors metric, and its own
+  * dimension ceiling ([[VectorLimits.maxDimension]]), which it passes to core as `maxDimension`.
   */
-final case class EmbeddingModelIdentity private (
-    modelId: String,
-    modelVersion: String,
-    dimension: Int,
-    metric: DistanceMetric
-):
-  /** A short, unambiguous text for logs and ledger records. */
-  def fingerprint: String = s"$modelId@$modelVersion/$dimension/${metric.wire}"
-
-object EmbeddingModelIdentity:
-  /** Model IDs such as `amazon.titan-embed-text-v2:0` and versions such as `2` or `2024-05`. */
-  private val Token = "^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$".r
-
-  /** The identity of the model the deployment is configured for: core's four values, with the
-    * metric mapped by wire value, then the stricter storage checks of [[of]].
+object EmbeddingModels:
+  /** Core's identity check with storage's dimension ceiling; every problem is reported as one
+    * [[StorageError.Invalid]].
     */
-  def fromSettings(
-      settings: scholarchain.core.config.EmbeddingModelSettings,
-      limits: VectorLimits = VectorLimits.Default
-  ): Either[StorageError, EmbeddingModelIdentity] =
-    if settings == null then
-      Left(StorageError.InvalidArgument("embedding model settings are missing"))
-    else
-      DistanceMetric.fromCore(settings.distanceMetric).flatMap(metric =>
-        of(settings.modelId, settings.modelVersion, settings.dimension, metric, limits)
-      )
-
   def of(
       modelId: String,
       modelVersion: String,
       dimension: Int,
-      metric: DistanceMetric,
+      metric: scholarchain.core.model.EmbeddingDistanceMetric,
       limits: VectorLimits = VectorLimits.Default
   ): Either[StorageError, EmbeddingModelIdentity] =
-    val problems =
-      (if modelId == null || !Token.matches(modelId) then
-         Vector(s"model ID ${ObjectStoreRules.show(modelId)} is not 1 to 128 allowed characters")
-       else Vector.empty) ++
-        (if modelVersion == null || !Token.matches(modelVersion) then
-           Vector(
-             s"model version ${ObjectStoreRules.show(modelVersion)} is not 1 to 128 allowed characters"
-           )
-         else Vector.empty) ++
-        (if dimension < 1 || dimension > limits.maxDimension then
-           Vector(s"dimension $dimension is outside 1..${limits.maxDimension}")
-         else Vector.empty)
-    if problems.isEmpty then
-      Right(new EmbeddingModelIdentity(modelId, modelVersion, dimension, metric))
-    else Left(StorageError.Invalid("embedding model identity", problems))
+    EmbeddingModelIdentity.of(modelId, modelVersion, dimension, metric, limits.maxDimension)
+      .left.map(ps => StorageError.Invalid("embedding model identity", ps))
+
+  /** The identity of the model the deployment is configured for (core `Settings.embedding`). */
+  def fromSettings(
+      settings: scholarchain.core.config.EmbeddingModelSettings,
+      limits: VectorLimits = VectorLimits.Default
+  ): Either[StorageError, EmbeddingModelIdentity] =
+    EmbeddingModelIdentity.fromSettings(settings, limits.maxDimension)
+      .left.map(ps => StorageError.Invalid("embedding model identity", ps))
 
 /** The five vector indexes and the Spark document type each one holds. The wire names are the Phase
   * 7 index names (`prompt.md` Step 2 section 4); each is instantiated per (environment, run scope)
@@ -193,6 +174,13 @@ object VectorIndexType:
   def isWindowed(t: VectorIndexType): Boolean = t match
     case ResearcherProfile | CollaborationCommunity | CollaborationPath => true
     case PaperAbstract | TopicInstitutionSummary => false
+
+  /** Document types whose summaries reference topics (their `evidenceIds` can hold topic IDs):
+    * researcher profiles (frequent topics), papers and topics. Communities and paths cite none.
+    */
+  def hasTopics(t: VectorIndexType): Boolean = t match
+    case ResearcherProfile | PaperAbstract | TopicInstitutionSummary => true
+    case CollaborationCommunity | CollaborationPath => false
 
   def forDocumentType(documentType: String): Either[StorageError, VectorIndexType] =
     VectorIndexType.values.find(_.documentType == documentType).toRight(

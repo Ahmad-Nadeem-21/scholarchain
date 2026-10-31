@@ -2,6 +2,7 @@ package scholarchain.storage.vectors
 
 import java.nio.charset.StandardCharsets.UTF_8
 
+import scholarchain.core.modelcall.EmbeddingModelIdentity
 import scholarchain.storage.StorageError
 import scholarchain.storage.s3.ObjectStoreRules
 
@@ -30,10 +31,20 @@ import scholarchain.storage.s3.ObjectStoreRules
   *   - `textHash`: the content hash of the text in ordinary S3, so a reader can check the object it
   *     fetches.
   *
+  * Derived filterable keys (Phase 8, D-04 item 3, no Spark change): `topicIds` is the list of topic
+  * IDs a summary references, taken from its `evidenceIds` and identified strictly by the topic ID
+  * format ([[TopicIds]]); `topicIdsTruncated` is `true` (and is absent otherwise) when the summary
+  * references more than [[VectorMetadataSchema.MaxTopicIds]] topics. Both are recomputed from the
+  * record on every load; like `evidenceIds` they are overwritten, never key-bound. `topicIds` is
+  * absent when the summary references no topic (an empty list is not written).
+  *
+  * Recorded deviations (D-04 item 3): there is NO `sourceDataset` key (Spark's
+  * `provenance.sourceDataset` is the constant `scholarchain`, so a column would carry no
+  * information) and there are NO institution IDs (Spark emits no institution summaries, so no
+  * summary references an institution).
+  *
   * Fields Spark does not provide, and that this layout therefore does not invent: a paper's year
-  * and a source dataset as columns (the summaries table has the year only inside the text and
-  * `provenance.sourceDataset` is always `scholarchain`), a topic or institution column on documents
-  * other than topics (Spark emits no institution summaries), a community column on researcher
+  * (the summaries table has the year only inside the text), a community column on researcher
   * profiles (the community ID is only an evidence ID).
   */
 object VectorMetadataSchema:
@@ -46,6 +57,8 @@ object VectorMetadataSchema:
   val MetricVersion = "metricVersion"
   val EmbeddingModelId = "embeddingModelId"
   val EmbeddingModelVersion = "embeddingModelVersion"
+  val TopicIds = "topicIds"
+  val TopicIdsTruncated = "topicIdsTruncated"
   val EvidenceIds = "evidenceIds"
   val TextHash = "textHash"
 
@@ -58,7 +71,9 @@ object VectorMetadataSchema:
     SourceVersion,
     MetricVersion,
     EmbeddingModelId,
-    EmbeddingModelVersion
+    EmbeddingModelVersion,
+    TopicIds,
+    TopicIdsTruncated
   )
 
   /** The non-filterable keys every index is created with. */
@@ -66,7 +81,14 @@ object VectorMetadataSchema:
 
   val AllKeys: Vector[String] = FilterableKeys ++ NonFilterableKeys
 
-  /** Overwritten on every load, also for a key whose embedding is reused (D-03 item 3). */
+  /** Derived from `evidenceIds` on every load (so overwritten with it). They are not Spark columns;
+    * [[OverwrittenKeys]] stays exactly Spark's list.
+    */
+  val DerivedKeys: Vector[String] = Vector(TopicIds, TopicIdsTruncated)
+
+  /** Overwritten on every load, also for a key whose embedding is reused (D-03 item 3). Exactly the
+    * `overwrittenMetadataColumns` of Spark's manifest.
+    */
   val OverwrittenKeys: Vector[String] =
     Vector(RunId, SnapshotId, SourceVersion, MetricVersion, EvidenceIds)
 
@@ -86,6 +108,14 @@ object VectorMetadataSchema:
   val MaxModelVersionChars = 128
   val MaxEvidenceIdChars = 256
 
+  /** Most topic IDs kept in the filterable `topicIds`, and the longest one (the format allows
+    * `openalex:T` plus 1 to 20 digits, 30 characters). With the caps above, the worst filterable
+    * record is about 1.9 KB of the 2 KB budget (pinned by a test); the byte count of the actual
+    * record is still checked.
+    */
+  val MaxTopicIds = 16
+  val MaxTopicIdChars = 30
+
 /** The metadata of one vector. Build it with [[VectorMetadata.of]], which enforces the caps and the
   * service limits; read one back with [[VectorMetadata.fromJson]], which is strict.
   */
@@ -100,7 +130,9 @@ final case class VectorMetadata(
     embeddingModelId: String,
     embeddingModelVersion: String,
     evidenceIds: Vector[String],
-    textHash: String
+    textHash: String,
+    topicIds: Vector[String] = Vector.empty,
+    topicIdsTruncated: Boolean = false
 ):
   import VectorMetadataSchema as S
 
@@ -116,6 +148,8 @@ final case class VectorMetadata(
     o(S.MetricVersion) = metricVersion
     o(S.EmbeddingModelId) = embeddingModelId
     o(S.EmbeddingModelVersion) = embeddingModelVersion
+    if topicIds.nonEmpty then o(S.TopicIds) = ujson.Arr.from(topicIds.map(ujson.Str(_)))
+    if topicIdsTruncated then o(S.TopicIdsTruncated) = ujson.True
     o
 
   def nonFilterableJson: ujson.Obj =
@@ -150,6 +184,7 @@ object VectorMetadata:
       model: EmbeddingModelIdentity,
       limits: VectorLimits = VectorLimits.Default
   ): Either[StorageError, VectorMetadata] =
+    val (topics, truncated) = TopicIds.from(record.evidenceIds)
     val m = VectorMetadata(
       record.documentType,
       record.entityId,
@@ -161,7 +196,9 @@ object VectorMetadata:
       model.modelId,
       model.modelVersion,
       record.evidenceIds,
-      record.textHash
+      record.textHash,
+      topics,
+      truncated
     )
     check(m, limits).map(_ => m)
 
@@ -183,7 +220,17 @@ object VectorMetadata:
       } ++ m.evidenceIds.zipWithIndex.collect {
         case (e, i) if e.length > S.MaxEvidenceIdChars =>
           s"evidenceIds[$i] is ${e.length} characters, over ${S.MaxEvidenceIdChars}"
-      }
+      } ++ m.topicIds.zipWithIndex.collect {
+        case (t, i) if !TopicIds.isTopicId(t) =>
+          s"topicIds[$i] ${ObjectStoreRules.show(String.valueOf(t).take(40))} is not a topic ID"
+      } ++ (if m.topicIds.size > S.MaxTopicIds then
+              Vector(s"topicIds holds ${m.topicIds.size} IDs, over ${S.MaxTopicIds}")
+            else Vector.empty) ++
+        (if m.topicIds.distinct.size != m.topicIds.size then Vector("topicIds repeats an ID")
+         else Vector.empty) ++
+        (if m.topicIdsTruncated && m.topicIds.size != S.MaxTopicIds then
+           Vector(s"topicIdsTruncated is set but topicIds does not hold ${S.MaxTopicIds} IDs")
+         else Vector.empty)
     if problems.nonEmpty then Left(StorageError.Invalid("vector metadata", problems))
     else if m.keyCount > limits.maxMetadataKeys then
       Left(StorageError.TooLarge(
@@ -235,6 +282,18 @@ object VectorMetadata:
         }
       case Some(_) => problems += "evidenceIds must be an array"; Vector.empty
       case None => problems += "evidenceIds is missing"; Vector.empty
+    val topics = o.value.get(S.TopicIds) match
+      case Some(ujson.Arr(xs)) if xs.nonEmpty =>
+        xs.toVector.flatMap {
+          case ujson.Str(s) => Some(s)
+          case _ => problems += "topicIds must hold only strings"; None
+        }
+      case Some(_) => problems += "topicIds must be a non-empty array"; Vector.empty
+      case None => Vector.empty
+    val truncated = o.value.get(S.TopicIdsTruncated) match
+      case Some(ujson.True) => true
+      case Some(_) => problems += "topicIdsTruncated must be true or absent"; false
+      case None => false
     val m = VectorMetadata(
       text(S.DocumentType).getOrElse(""),
       text(S.EntityId).getOrElse(""),
@@ -246,7 +305,72 @@ object VectorMetadata:
       text(S.EmbeddingModelId).getOrElse(""),
       text(S.EmbeddingModelVersion).getOrElse(""),
       evidence,
-      text(S.TextHash).getOrElse("")
+      text(S.TextHash).getOrElse(""),
+      topics,
+      truncated
     )
     if problems.nonEmpty then Left(StorageError.Invalid("vector metadata", problems.toVector))
     else check(m, limits).map(_ => m)
+
+/** Topic IDs as the filterable `topicIds` metadata carries them (Phase 8, D-04 item 3).
+  *
+  * The format. Core states only that a topic ID is a namespaced ID (`IdSyntax.isNamespaced`, the
+  * `Topic` record and `WorkRecord.topicIds` validation); a venue, a work or a component ID is
+  * namespaced too, so that check alone cannot tell a topic from them. The one scheme the pipeline
+  * produces, and documents ("`openalex:T...`", `WorkRecord.topicIds`), is Hadoop's
+  * `SourceNormalizers.entity(_, "T", _, _)`: `openalex:T` and digits. An evidence ID is a topic ID
+  * here only when it is namespaced in core's sense AND matches that scheme exactly. A topic with
+  * another namespace would not be recognised (it stays in `evidenceIds`); when a second scheme is
+  * introduced, this one pattern is the single place to extend.
+  *
+  * Selection. The topic IDs of `evidenceIds` in evidence order, distinct, at most
+  * [[VectorMetadataSchema.MaxTopicIds]]. Overflow does NOT fail the record: with the default reject
+  * tolerance of 0 one paper with many topics would block a whole load. The list is cut at the cap
+  * and `topicIdsTruncated` is set, so a reader knows the filter saw a subset; nothing is lost,
+  * because the complete `evidenceIds` stay in the non-filterable metadata.
+  */
+object TopicIds:
+  private val Pattern = "^openalex:T[0-9]{1,20}$".r
+
+  def isTopicId(id: String): Boolean =
+    id != null && scholarchain.core.ids.IdSyntax.isNamespaced(id) && Pattern.matches(id)
+
+  /** The topic IDs of `evidenceIds` (kept, in order) and whether more than the cap were found. */
+  def from(evidenceIds: Vector[String]): (Vector[String], Boolean) =
+    val all = evidenceIds.filter(isTopicId).distinct
+    (all.take(VectorMetadataSchema.MaxTopicIds), all.size > VectorMetadataSchema.MaxTopicIds)
+
+  // Topic-SHAPED (D-05 item 1): one namespace, then `T` and digits of any length and case, e.g.
+  // `openalex:t12`, `wikidata:T5`, `openalex:T` plus 21 digits. Spark's other evidence IDs cannot
+  // match it: researcher, component, community and work IDs have other local parts (`scr:v1:...`
+  // has two colons; DOIs, DBLP keys and ORCIDs do not start with `T` and digits only).
+  private val Shaped = "^[A-Za-z][A-Za-z0-9._-]*:[Tt][0-9]+$".r
+
+  // Under the `openalex` namespace every local part starting with `T` is a topic (OpenAlex ID
+  // scheme: W works, A authors, I institutions, T topics), so `openalex:Tabc` is a malformed topic.
+  private val OpenAlexT = "^openalex:[Tt].*$".r
+
+  /** Whether `id` is a topic REFERENCE that fails the format: it is not [[isTopicId]] but is
+    * topic-shaped (see [[unrecognisedReferences]]).
+    */
+  def isUnrecognisedTopicReference(id: String): Boolean =
+    id != null && !isTopicId(id) && (Shaped.matches(id) || OpenAlexT.matches(id))
+
+  /** The topic references of one summary record that fail the format, distinct, in order. This is
+    * what the load report counts (D-05 item 1). A reference is
+    *
+    *   - the `entityId` of a `topic` document (Spark sets it to the topic ID, so a value that fails
+    *     the format is a topic reference whatever it looks like), or
+    *   - an evidence ID that is topic-shaped ([[isUnrecognisedTopicReference]]).
+    *
+    * Evidence IDs of other shapes (researchers, works, communities, venues) are NOT references: the
+    * count would otherwise be the number of non-topic IDs and mean nothing. A flag, not a reject.
+    */
+  def unrecognisedReferences(
+      documentType: String,
+      entityId: String,
+      evidenceIds: Vector[String]
+  ): Vector[String] =
+    val own =
+      if documentType == "topic" && !isTopicId(entityId) then Vector(entityId) else Vector.empty
+    (own ++ evidenceIds.filter(isUnrecognisedTopicReference)).distinct

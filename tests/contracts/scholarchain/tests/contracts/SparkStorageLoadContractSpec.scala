@@ -17,6 +17,7 @@ import scholarchain.core.ids.{CanonicalOrder, ContentHash, InputKind, InputSnaps
 import scholarchain.core.json.WireCodec
 import scholarchain.core.model.{
   EdgeType,
+  EmbeddingDistanceMetric,
   Institution,
   MatchCandidateType,
   MatchOutcome,
@@ -29,6 +30,7 @@ import scholarchain.core.model.{
   Topic,
   YearWindow
 }
+import scholarchain.core.modelcall.EmbeddingModelIdentity
 import scholarchain.core.validation.Validation
 import scholarchain.core.validation.Validators.given
 import scholarchain.er.model.MatchPath
@@ -107,8 +109,7 @@ import scholarchain.storage.s3.{
   TargetScope
 }
 import scholarchain.storage.vectors.{
-  DistanceMetric,
-  EmbeddingModelIdentity,
+  EmbeddingModels,
   RejectCode,
   S3VectorsManifestReader,
   S3VectorsRun,
@@ -2257,7 +2258,7 @@ class SparkStorageLoadContractSpec extends AnyFunSuite with BeforeAndAfterAll:
       .fold(e => throw new IllegalArgumentException(e.message), identity)
 
   private lazy val vectorModel: EmbeddingModelIdentity =
-    EmbeddingModelIdentity.of("test-embed-model", "v1", 8, DistanceMetric.Cosine)
+    EmbeddingModels.of("test-embed-model", "v1", 8, EmbeddingDistanceMetric.Cosine)
       .fold(e => throw new IllegalStateException(e.message), identity)
 
   private lazy val vectorsJson: String = text(S3VectorsManifestReader.Path)

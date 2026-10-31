@@ -8,6 +8,7 @@ import scala.collection.mutable
 import scala.util.control.NonFatal
 
 import scholarchain.core.config.VectorLoadSettings
+import scholarchain.core.modelcall.TextEmbedder
 import scholarchain.storage.{PointerBounds, StorageError}
 import scholarchain.storage.dynamodb.{
   DynamoStore,
@@ -86,17 +87,38 @@ final case class VectorIndexLoad(
   *   `Advanced` when the load stored a new generation, `AlreadyCurrent` when the pointer already
   *   was this load's (an unchanged rerun, or a lost acknowledgement)
   * @param embedCalls
-  *   calls made to the embedder, retries included
+  *   calls made to the embedder (through the work queue), retries included
   * @param storedEmbeddingReads
   *   `GetVectors` calls made to reuse stored embeddings
   * @param putCalls
   *   `PutVectors` calls, retries and narrowing calls included
   * @param retries
-  *   transient faults that were retried (law 7)
+  *   transient faults that were retried (law 7): store, embedder and queue calls, and the pointer
+  *   calls. The same number goes into the RunLedger records (`retries`)
+  * @param queueRedeliveries
+  *   embedding work messages received for the second time or later (a released message, or one
+  *   whose lease ended); also recorded in the RunLedger (`queueRedeliveries`)
+  * @param queueDeadLettered
+  *   embedding work messages that ended on the dead-letter side; each is also one rejected vector
+  *   (stage `Embed`, code `DeadLettered`)
   * @param rejected
   *   the first [[S3VectorsRunLoader.MaxRetainedRejects]] rejected vectors, in the order found
   * @param rejectedTotal
   *   all rejected vectors
+  * @param unrecognisedTopicReferences
+  *   (D-05 item 1) topic REFERENCES that fail the topic ID format `openalex:T<digits>`, summed over
+  *   the run's decoded records, distinct within a record: the `entityId` of a `topic` document that
+  *   is not a topic ID, and evidence IDs that are topic-shaped (see
+  *   [[TopicIds.unrecognisedReferences]]) but not topic IDs. Other evidence IDs are not counted. A
+  *   FLAG, not a reject: it is not in `rejected` or `rejectedTotal`, does not count against
+  *   `storage.vector_max_rejects` and does not block the pointer
+  * @param unrecognisedTopicSample
+  *   the first [[S3VectorsRunLoader.MaxTopicSample]] distinct such references, sorted, each shown
+  *   quoted and escaped (`ObjectStoreRules.show`), and cut to
+  *   [[S3VectorsRunLoader.MaxTopicSampleChars]] characters
+  * @param topicTruncatedRecords
+  *   records whose `topicIds` was cut at 16 (`topicIdsTruncated`; their full list stays in
+  *   `evidenceIds`); also a flag only
   * @param deletionPlan
   *   what the indexes hold and this run does not contain; data for a human to approve, never
   *   executed by the loader
@@ -114,7 +136,12 @@ final case class VectorLoadReport(
     rejected: Vector[RejectedVector],
     rejectedTotal: Int,
     deletionPlan: VectorDeletionPlan,
-    ledger: LedgerOutcome = LedgerOutcome.NotConfigured
+    ledger: LedgerOutcome = LedgerOutcome.NotConfigured,
+    queueRedeliveries: Int = 0,
+    queueDeadLettered: Int = 0,
+    unrecognisedTopicReferences: Int = 0,
+    unrecognisedTopicSample: Vector[String] = Vector.empty,
+    topicTruncatedRecords: Int = 0
 ):
   def counts: IndexChangeCounts = indexes.map(_.counts).foldLeft(IndexChangeCounts(0, 0, 0, 0))(
     (a, b) =>
@@ -170,9 +197,12 @@ final case class VectorLoadAttempt(
   *      - an existing key whose key-bound metadata (documentType, entityId, windowKey) or text hash
   *        differs from the record, or whose stored metadata cannot be read, is refused with
   *        [[StorageError.IntegrityFailure]] before any write (law 3);
-  *   7. write in batches (see below), index by index. A transient fault is retried within the
-  *      bounded policy; one vector the index refuses permanently is narrowed down by halving the
-  *      batch and recorded as rejected;
+  *   7. write in batches (see below), index by index. The embeddings a batch needs go through the
+  *      embedding work queue ([[EmbeddingWorkQueue]]): references are enqueued, a bounded worker
+  *      reads each text from the run's own records (hash-checked), embeds it and acknowledges it,
+  *      and the batch is then put with the same semantics as before. A transient fault is retried
+  *      within the bounded policy; one vector the index refuses permanently is narrowed down by
+  *      halving the batch and recorded as rejected;
   *   8. read only, [[SummaryTextCheck]]: every summary the load serves (also the unchanged ones)
   *      must have its text object in ordinary S3, holding the text its record hashes (D-40 item 2,
   *      written by the S3 load, `S3RunLoader` with a `SummaryTextSource`). A missing or different
@@ -254,7 +284,8 @@ final class S3VectorsRunLoader(
     clock: () => Instant = () => Instant.now(),
     loadTokens: () => String = () => VectorRunPointer.freshToken(),
     maxInventory: Int = S3VectorsRunLoader.MaxInventoryPerIndex,
-    settings: VectorLoadSettings = VectorLoadSettings(0)
+    settings: VectorLoadSettings = VectorLoadSettings(0),
+    workQueue: () => EmbeddingWorkQueue = () => InMemoryEmbeddingWorkQueue.inProcess()
 ):
   import S3VectorsRunLoader.*
 
@@ -263,7 +294,15 @@ final class S3VectorsRunLoader(
   private enum Action:
     case New, Reembed, Rewrite, Unchanged
 
-  private final case class Planned(record: SummaryRecord, metadata: VectorMetadata, action: Action)
+  /** `item` is the embedding work this record would need if its embedding cannot be reused; absent
+    * for an unchanged record.
+    */
+  private final case class Planned(
+      record: SummaryRecord,
+      metadata: VectorMetadata,
+      action: Action,
+      item: Option[EmbeddingWorkItem]
+  )
 
   private final class IndexState(val t: VectorIndexType):
     var records: Vector[Planned] = Vector.empty
@@ -291,10 +330,27 @@ final class S3VectorsRunLoader(
     val rejected: mutable.ArrayBuffer[RejectedVector] = mutable.ArrayBuffer.empty
     var rejectedTotal = 0
     var writeRejects = 0
-    var embedCalls = 0
     var getCalls = 0
     var putCalls = 0
     var retries = 0
+
+    /** The embedding work of this load: counters shared with the worker, the queue it drains, the
+      * pointer store (its retries), and what the queue did with items that never got an answer.
+      */
+    val worker: WorkerCounters = new WorkerCounters
+    var queue: Option[EmbeddingWorkQueue] = None
+    var pointerStore: Option[RetryingDynamoStore] = None
+    var deadLettered = 0
+
+    /** Topic format flags (D-05 item 1): counted from the decoded records, never rejects. */
+    var topicRefs = 0
+    var topicTruncated = 0
+    val topicSample: mutable.TreeSet[String] = mutable.TreeSet.empty
+
+    def embedCalls: Int = worker.embedCalls
+
+    /** Transient faults retried by the loader, the embedding worker and the pointer calls. */
+    def totalRetries: Int = retries + worker.retries + pointerStore.fold(0)(_.retries)
 
     def reject(r: RejectedVector): Unit =
       rejectedTotal += 1
@@ -334,7 +390,9 @@ final class S3VectorsRunLoader(
               report.rejectedTotal,
               clock(),
               st.before,
-              after
+              after,
+              st.totalRetries,
+              st.worker.redeliveries
             )
           )
         }
@@ -358,7 +416,9 @@ final class S3VectorsRunLoader(
                   st.rejectedTotal,
                   clock(),
                   st.before,
-                  pointerNow()
+                  pointerNow(),
+                  st.totalRetries,
+                  st.worker.redeliveries
                 )
               )
             }
@@ -403,9 +463,11 @@ final class S3VectorsRunLoader(
       st: LoadState
   ): Either[StorageError, VectorLoadReport] =
     val ptrs = new RetryingDynamoStore(pointerStore, retry)
+    st.pointerStore = Some(ptrs)
     for
       _ <- scopesAgree
       _ <- settingsValid
+      _ <- queueValid(st)
       root <- S3Location.parse(outputRoot)
       run <- S3VectorsRunReader.read(source, rows, root, layout)
       runId = run.manifest.header.runId
@@ -414,6 +476,7 @@ final class S3VectorsRunLoader(
       // metadata that cannot be stored is a pure function of the record, so it too is known (and
       // counted against the tolerance) before anything is read from a store or written
       _ <- takeMetadataRejects(run, st)
+      _ = tallyTopicFlags(run, st)
       _ <- verifyIndexes(st)
       _ <- LedgerScope.verifyOrClaim(ptrs, ledgerLayout)
       // D-35 M1: the shared pointer is read BEFORE any inventory, so the pointer the advance
@@ -431,13 +494,26 @@ final class S3VectorsRunLoader(
       windows <- servedWindows(states)
       // the very last step, taken once, only after every index was written within the reject budget
       advanced <- advancePointer(ptrs, previous, runId, states, windows, st)
-    yield report(runId, states, previous, advanced, ptrs, st)
+    yield report(runId, states, previous, advanced, st)
 
   private def settingsValid: Either[StorageError, Unit] =
     if settings == null || settings.maxRejects < 0 || settings.maxRejects > MaxDecodeRejects then
       Left(
         StorageError.InvalidArgument(
           s"the reject tolerance must be in 0..$MaxDecodeRejects"
+        )
+      )
+    else Right(())
+
+  /** The load's own embedding queue (one per load) must hold at least one put batch of work. */
+  private def queueValid(st: LoadState): Either[StorageError, Unit] =
+    val q = workQueue()
+    st.queue = Some(q)
+    if q.config.maxDepth < vectors.limits.maxPutBatch then
+      Left(
+        StorageError.InvalidArgument(
+          s"the embedding work queue holds ${q.config.maxDepth} messages, fewer than the " +
+            s"${vectors.limits.maxPutBatch} vectors of one put batch"
         )
       )
     else Right(())
@@ -563,6 +639,22 @@ final class S3VectorsRunLoader(
     }
     checkRejectBudget(st, "after decoding and checking metadata")
 
+  /** D-05 item 1: counts, over every decoded record, the topic references that fail the format and
+    * the records whose topic list is cut at 16. Flags only: nothing is rejected, so the tolerance
+    * and the pointer are unaffected. The sample keeps the smallest [[MaxTopicSample]] references
+    * (bounded memory whatever the run holds).
+    */
+  private def tallyTopicFlags(run: S3VectorsRun, st: LoadState): Unit =
+    run.summaries.records.foreach { r =>
+      val refs = TopicIds.unrecognisedReferences(r.documentType, r.entityId, r.evidenceIds)
+      st.topicRefs += refs.size
+      refs.foreach { x =>
+        st.topicSample += show(x.take(MaxTopicSampleChars))
+        if st.topicSample.size > MaxTopicSample then st.topicSample -= st.topicSample.last
+      }
+      if TopicIds.from(r.evidenceIds)._2 then st.topicTruncated += 1
+    }
+
   /** Bounded retry of transient faults, and nothing else (law 7). */
   private def retrying[A](st: LoadState)(call: => Either[StorageError, A])
       : Either[StorageError, A] =
@@ -676,14 +768,29 @@ final class S3VectorsRunLoader(
                   s.rejectedKeys = s.rejectedKeys + r.vectorKey
                   Right(done)
                 case Right(meta) =>
-                  classify(ref, r, meta, stored.get(r.vectorKey)).map(a =>
-                    done :+ Planned(r, meta, a)
-                  )
+                  for
+                    a <- classify(ref, r, meta, stored.get(r.vectorKey))
+                    item <-
+                      if a == Action.Unchanged then Right(None)
+                      else workItem(r, st).map(Some(_))
+                  yield done :+ Planned(r, meta, a, item)
             }
           }
           .map(planned => s.records = planned)
       }
     }
+
+  /** The queue message for a record: references only. A record whose message cannot be built (the
+    * text object cannot be named, the message is over the size bound) refuses the load here, before
+    * anything is embedded or written.
+    */
+  private def workItem(r: SummaryRecord, st: LoadState): Either[StorageError, EmbeddingWorkItem] =
+    for
+      ref <- texts.textRef(r.summaryId)
+      limits = st.queue.fold(QueueLimits.Default)(_.config.limits)
+      item <-
+        EmbeddingWorkItem.of(r.indexType, r.summaryId, ref, r.textHash, model, r.runId, limits)
+    yield item
 
   private def classify(
       ref: VectorIndexRef,
@@ -824,8 +931,9 @@ final class S3VectorsRunLoader(
     }
 
   /** The vectors of one batch with their embeddings. A reused embedding is the stored one (no
-    * embedder call); anything else is embedded. An embedding the embedder refuses permanently
-    * rejects that one record; a transient fault that outlasts the retries aborts the load.
+    * embedder call); everything else is embedded THROUGH THE QUEUE ([[embedViaQueue]]). An
+    * embedding the model refuses permanently, and a message that ends on the dead-letter side,
+    * reject that one record; a transient fault that outlasts the retries aborts the load.
     */
   private def resolve(
       ref: VectorIndexRef,
@@ -835,50 +943,83 @@ final class S3VectorsRunLoader(
   ): Either[StorageError, Vector[(VectorToPut, Action)]] =
     storedEmbeddings(ref, group.filter(_.action == Action.Rewrite).map(_.record.vectorKey), st)
       .flatMap { stored =>
-        group.foldLeft[Either[StorageError, Vector[(VectorToPut, Action)]]](Right(Vector.empty)) {
-          (acc, p) =>
-            acc.flatMap { out =>
-              val key = p.record.vectorKey
-              val reusable =
-                if p.action == Action.Rewrite then stored.get(key).filter(_.size == model.dimension)
-                else None
-              reusable match
-                case Some(e) => Right(out :+ (VectorToPut(key, e, p.metadata) -> Action.Rewrite))
-                case None =>
-                  val action = if p.action == Action.New then Action.New else Action.Reembed
-                  embed(p.record.text, st) match
-                    case Right(e) => Right(out :+ (VectorToPut(key, e, p.metadata) -> action))
-                    case Left(err) if err.transient => Left(err)
-                    case Left(err) =>
-                      st.reject(
-                        RejectedVector(
-                          RejectStage.Embed,
-                          Some(key),
-                          Some(s.t),
-                          errorCode(err),
-                          err.message
-                        )
-                      )
-                      st.writeRejects += 1
-                      s.rejectedKeys = s.rejectedKeys + key
-                      Right(out)
-            }
+        def reusable(p: Planned): Option[Vector[Float]] =
+          if p.action == Action.Rewrite then
+            stored.get(p.record.vectorKey).filter(_.size == model.dimension)
+          else None
+        embedViaQueue(group.filter(p => reusable(p).isEmpty), st).map { answers =>
+          group.foldLeft(Vector.empty[(VectorToPut, Action)]) { (out, p) =>
+            val key = p.record.vectorKey
+            reusable(p) match
+              case Some(e) => out :+ (VectorToPut(key, e, p.metadata) -> Action.Rewrite)
+              case None =>
+                answers(key) match
+                  case Right(e) =>
+                    val action = if p.action == Action.New then Action.New else Action.Reembed
+                    out :+ (VectorToPut(key, e, p.metadata) -> action)
+                  case Left((code, detail)) =>
+                    st.reject(RejectedVector(RejectStage.Embed, Some(key), Some(s.t), code, detail))
+                    st.writeRejects += 1
+                    s.rejectedKeys = s.rejectedKeys + key
+                    out
+          }
         }
       }
 
-  private def embed(text: String, st: LoadState): Either[StorageError, Vector[Float]] =
-    retrying(st) {
-      st.embedCalls += 1
-      embedder.embed(text).flatMap { v =>
-        if v.size == model.dimension then Right(v)
-        else
-          Left(
-            StorageError.InvalidArgument(
-              s"the embedder returned ${v.size} values, the model has ${model.dimension}"
+  /** Embeds the records of `items` through the load's work queue (Phase 8, D-04): the producer
+    * enqueues one message per record (references only, never the text), a bounded worker drains the
+    * queue, reads each text from this run's own decoded records (checked against the hash), embeds
+    * it and acknowledges it. The answer per record key is the embedding or the code and detail of
+    * its rejection.
+    *
+    * The embeddings are held in memory for one batch only; the queue is this load's own, so an
+    * acknowledged message is not work to redo: a rerun decides again from the index (D-03) and
+    * enqueues only what still needs an embedding.
+    */
+  private def embedViaQueue(
+      items: Vector[Planned],
+      st: LoadState
+  ): Either[StorageError, Map[String, Either[(String, String), Vector[Float]]]] =
+    if items.isEmpty then Right(Map.empty)
+    else
+      val q = st.queue.get
+      val byId = items.map(p => p.record.summaryId -> p.record.text).toMap
+      val source = new EmbeddingTextSource:
+        def text(item: EmbeddingWorkItem): Either[StorageError, String] =
+          byId.get(item.summaryId).toRight[StorageError](StorageError.NotFound(item.textRef.uri))
+            .flatMap(EmbeddingTextSource.verified(item, _))
+      val worker = new EmbeddingWorker(q, embedder, source, retry)
+      for
+        _ <- items.flatMap(_.item).grouped(q.config.limits.maxBatch).foldLeft[
+          Either[StorageError, Unit]
+        ](Right(())) { (acc, chunk) =>
+          acc.flatMap { _ =>
+            retrying(st)(q.enqueue(chunk)).flatMap(r =>
+              Either.cond(
+                r.accepted == chunk.size,
+                (),
+                StorageError.IntegrityFailure(
+                  s"the embedding queue accepted ${r.accepted} of ${chunk.size} work items"
+                )
+              )
             )
-          )
-      }
-    }
+          }
+        }
+        drained <- worker.drain(st.worker)
+        answers: Map[String, Either[(String, String), Vector[Float]]] =
+          drained.embedded.map((i, v) => i.summaryId -> Right(v)).toMap ++
+            drained.refused.map((i, e) => i.summaryId -> Left((errorCode(e), e.message))) ++
+            drained.deadLettered.map(d => d.item.summaryId -> Left(("DeadLettered", d.reason)))
+        _ = st.deadLettered += drained.deadLettered.size
+        _ <- items.find(p => !answers.contains(p.record.summaryId)) match
+          case Some(p) =>
+            Left(
+              StorageError.IntegrityFailure(
+                s"the embedding queue gave no answer for ${show(p.record.summaryId)}"
+              )
+            )
+          case None => Right(())
+      yield answers
 
   /** The stored embeddings of `keys`, at most `maxGetBatch` keys per call. */
   private def storedEmbeddings(
@@ -993,7 +1134,6 @@ final class S3VectorsRunLoader(
       states: Vector[IndexState],
       previous: Option[VectorRunPointer],
       advanced: (VectorRunPointer, PointerStep),
-      ptrs: RetryingDynamoStore,
       st: LoadState
   ): VectorLoadReport =
     val loads = states.map { s =>
@@ -1023,13 +1163,22 @@ final class S3VectorsRunLoader(
       st.embedCalls,
       st.getCalls,
       st.putCalls,
-      st.retries + ptrs.retries,
+      st.totalRetries,
       st.rejected.toVector,
       st.rejectedTotal,
-      plan
+      plan,
+      queueRedeliveries = st.worker.redeliveries,
+      queueDeadLettered = st.deadLettered,
+      unrecognisedTopicReferences = st.topicRefs,
+      unrecognisedTopicSample = st.topicSample.toVector,
+      topicTruncatedRecords = st.topicTruncated
     )
 
 object S3VectorsRunLoader:
+  /** References kept in `unrecognisedTopicSample`, and the characters kept of each. */
+  val MaxTopicSample: Int = 20
+  val MaxTopicSampleChars: Int = 80
+
   /** Most vectors listed from one index: a bound on memory, since the inventory is held whole. */
   val MaxInventoryPerIndex: Int = 2000000
 

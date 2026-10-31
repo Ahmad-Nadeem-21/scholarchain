@@ -1,0 +1,1 @@
+Collaboration path pth:v1:p2 for query ivan-ivan in window 2022-2023: shortest coauthorship path from source_name="Ivan Ito" (scr:v2:ivan) to source_name="Ivan Ito" (scr:v2:ivan) of length 0 (bidirectional breadth-first search, maximum depth 4). Hops: none (same researcher).

@@ -4,7 +4,8 @@ import scala.annotation.tailrec
 
 import scholarchain.core.config.{DeploymentEnvironment, QueryBounds}
 import scholarchain.core.ids.ChunkId
-import scholarchain.core.model.{RunScope, YearWindow}
+import scholarchain.core.model.{EmbeddingDistanceMetric, RunScope, YearWindow}
+import scholarchain.core.modelcall.EmbeddingModelIdentity
 import scholarchain.core.validation.Checks
 import scholarchain.storage.StorageError
 import scholarchain.storage.dynamodb.{DynamoStore, LedgerLayout, RetryPolicy}
@@ -65,6 +66,14 @@ object VectorQueryBounds:
   *   (researcher-profile, community, collaboration-path). A window outside the pinned run's window
   *   set ([[VectorRunPointer.windows]]) is refused with [[StorageError.WindowNotServed]] before any
   *   vector query (D-40 item 4)
+  * @param topicIds
+  *   only vectors that reference at least one of these topics (any-of, Phase 8 D-04 item 3): each
+  *   must be a topic ID ([[TopicIds.isTopicId]]), distinct, at most
+  *   [[VectorMetadataSchema.MaxTopicIds]]; only for the document types that reference topics
+  *   (researcher-profile, paper, topic). Rendered as `$or` of `$eq` on the filterable `topicIds`
+  *   array (`$eq` on an array value matches any element, per the AWS metadata filtering page), one
+  *   filter constraint per ID. A vector whose list was cut (`topicIdsTruncated`) matches only on
+  *   the IDs it kept
   */
 final case class VectorQuery(
     documentType: String,
@@ -72,7 +81,8 @@ final case class VectorQuery(
     model: EmbeddingModelIdentity,
     topK: Int,
     entityId: Option[String] = None,
-    window: Option[YearWindow] = None
+    window: Option[YearWindow] = None,
+    topicIds: Vector[String] = Vector.empty
 )
 
 /** One QueryVectors request as it is sent: the index, the vector, the top-K and the metadata filter
@@ -95,6 +105,28 @@ final case class RenderedVectorQuery private[storage] (
   * non-filterable) as raw JSON. It is decoded strictly by the port; nothing here is trusted.
   */
 final case class RawVectorHit(key: String, distance: Double, metadata: ujson.Value)
+
+/** The port's distance contract: every [[VectorHit.distance]] is finite and >= 0 (smaller is
+  * nearer), whatever the executor returned.
+  *
+  * Floating-point noise can make a mathematically exact match come back as a tiny negative number
+  * (for cosine, `1 - dot / (|a| |b|)` gives -2.2e-16 for identical vectors). Consumers refuse a
+  * negative distance, so the port normalizes a finite distance in `(-NoiseTolerance, 0)` to 0.0.
+  * Anything else outside the contract (NaN, infinite, or negative by `NoiseTolerance` or more) is
+  * not noise: the hit is malformed, dropped and counted in [[DroppedHits.malformed]].
+  */
+object VectorDistance:
+  /** 1e-9: about seven orders of magnitude above double rounding error of a unit-scale cosine
+    * distance (~1e-16), and far below any distance that separates two different vectors.
+    */
+  val NoiseTolerance: Double = 1e-9
+
+  /** The contract distance for `raw`, or None when it is not finite or is a real negative. */
+  def normalize(raw: Double): Option[Double] =
+    if raw.isNaN || raw.isInfinite then None
+    else if raw >= 0.0 then Some(if raw == 0.0 then 0.0 else raw)
+    else if raw > -NoiseTolerance then Some(0.0)
+    else None
 
 /** What a SDK adapter implements: send one [[RenderedVectorQuery]], return the hits (best first).
   * It is bound to a [[ReadOnlyVectorConnection]] by type, so an executor cannot be given a writer
@@ -154,8 +186,9 @@ final class DynamoVectorPointerReader(
 
 /** Builds the request. Every value is validated, and the filter is assembled from the fixed
   * allowlist of metadata keys (runId, documentType, embeddingModelId, embeddingModelVersion, and
-  * optionally entityId, windowKey) with the values as JSON strings, so no caller text can add a
-  * key, an operator or a clause.
+  * optionally entityId, windowKey, topicIds) with the values as JSON strings, so no caller text can
+  * add a key, an operator or a clause. A topic ID must match the strict topic ID format
+  * ([[TopicIds.isTopicId]]) before it is rendered.
   */
 private[storage] object VectorQueries:
   private val EntityId = "^[\\x21-\\x7E]{1,256}$".r
@@ -171,7 +204,7 @@ private[storage] object VectorQueries:
       limits: VectorLimits
   ): Either[StorageError, RenderedVectorQuery] =
     if q == null || q.documentType == null || q.queryVector == null || q.model == null ||
-      q.entityId == null || q.window == null
+      q.entityId == null || q.window == null || q.topicIds == null
     then Left(StorageError.InvalidArgument("a vector query is incomplete"))
     else
       for
@@ -213,6 +246,7 @@ private[storage] object VectorQueries:
             else if !pinned.windows.contains(w.key) then
               Left(StorageError.WindowNotServed(w.key, pinned.runId, pinned.windows))
             else Right(Some(w.key))
+        topics <- topicFilter(t, q.topicIds)
         clauses = Vector(
           eq(VectorMetadataSchema.RunId, pinned.runId),
           eq(VectorMetadataSchema.DocumentType, t.documentType),
@@ -222,13 +256,16 @@ private[storage] object VectorQueries:
           eq(VectorMetadataSchema.EmbeddingModelId, pinned.model.modelId),
           eq(VectorMetadataSchema.EmbeddingModelVersion, pinned.model.modelVersion)
         ) ++ entity.map(eq(VectorMetadataSchema.EntityId, _)) ++
-          window.map(eq(VectorMetadataSchema.WindowKey, _))
+          window.map(eq(VectorMetadataSchema.WindowKey, _)) ++
+          topicClause(topics)
+        // each compared value counts one constraint: a topic any-of counts one per ID
+        constraints = clauses.size - (if topics.nonEmpty then 1 else 0) + topics.size
         _ <- Either.cond(
-          clauses.size <= limits.maxFilterConstraints,
+          constraints <= limits.maxFilterConstraints,
           (),
           StorageError.TooLarge(
             "filter constraints",
-            clauses.size.toLong,
+            constraints.toLong,
             limits.maxFilterConstraints.toLong
           )
         )
@@ -237,8 +274,43 @@ private[storage] object VectorQueries:
         q.queryVector,
         q.topK,
         ujson.Obj("$and" -> ujson.Arr.from(clauses)),
-        clauses.size
+        constraints
       )
+
+  private def topicClause(topics: Vector[String]): Option[ujson.Value] =
+    topics match
+      case Vector() => None
+      case Vector(one) => Some(eq(VectorMetadataSchema.TopicIds, one))
+      case many =>
+        Some(ujson.Obj("$or" -> ujson.Arr.from(many.map(eq(VectorMetadataSchema.TopicIds, _)))))
+
+  private def topicFilter(
+      t: VectorIndexType,
+      topics: Vector[String]
+  ): Either[StorageError, Vector[String]] =
+    if topics.isEmpty then Right(topics)
+    else if !VectorIndexType.hasTopics(t) then
+      Left(StorageError.InvalidArgument(s"document type ${t.documentType} references no topics"))
+    else if topics.size > VectorMetadataSchema.MaxTopicIds then
+      Left(
+        StorageError.InvalidArgument(
+          s"${topics.size} topic IDs asked for, the most is ${VectorMetadataSchema.MaxTopicIds}"
+        )
+      )
+    else
+      topics.find(id => !TopicIds.isTopicId(id)) match
+        case Some(bad) =>
+          Left(
+            StorageError.InvalidArgument(
+              s"topic ID ${ObjectStoreRules.show(String.valueOf(bad).take(64))} is not a topic ID"
+            )
+          )
+        case None =>
+          Either.cond(
+            topics.distinct.size == topics.size,
+            topics,
+            StorageError.InvalidArgument("topic IDs may not repeat")
+          )
 
   /** The vector has the model's dimension and only finite values; a cosine query vector is not the
     * zero vector (its direction is undefined).
@@ -252,7 +324,7 @@ private[storage] object VectorQueries:
       )
     else if q.queryVector.exists(f => f.isNaN || f.isInfinite) then
       Left(StorageError.InvalidArgument("query vector holds a value that is not finite"))
-    else if model.metric == DistanceMetric.Cosine && q.queryVector.forall(_ == 0f) then
+    else if model.metric == EmbeddingDistanceMetric.Cosine && q.queryVector.forall(_ == 0f) then
       Left(StorageError.InvalidArgument("a zero query vector has no cosine direction"))
     else Right(())
 
@@ -316,6 +388,10 @@ trait VectorQueryPort:
   * `runId` (or model, document type, entity or window) is not what was asked for is dropped and
   * counted in [[VectorQueryResult.dropped]].
   *
+  * Distance contract: every served distance is finite and >= 0, for any executor. Float noise in
+  * `(-VectorDistance.NoiseTolerance, 0)` is normalized to 0.0; NaN, infinite or a larger negative
+  * is a malformed hit (dropped, counted).
+  *
   * Reopen after a load. A load that completes later moves the pointer, but this port keeps serving
   * the run it opened on, which a failed or later load may only partly leave in place (rewriting a
   * reused vector's metadata also rewrites its `runId`). Services must open a new port after each
@@ -376,12 +452,14 @@ final class ExecutorVectorQueryPort private (
       }
     }
 
+  private def distanceOf(h: RawVectorHit): Option[Double] = VectorDistance.normalize(h.distance)
+
   private def decode(q: VectorQuery, raw: Vector[RawVectorHit]): VectorQueryResult =
     var otherRun, otherModel, outside, malformed = 0
     val served = Vector.newBuilder[VectorHit]
     raw.foreach { h =>
       val decoded: Either[StorageError, (VectorMetadata, ObjectRef)] =
-        if !ChunkId.isValid(h.key) || h.distance.isNaN || h.distance.isInfinite then
+        if !ChunkId.isValid(h.key) || distanceOf(h).isEmpty then
           Left(StorageError.IntegrityFailure("hit"))
         else
           h.metadata match
@@ -399,9 +477,10 @@ final class ExecutorVectorQueryPort private (
           then otherModel += 1
           else if m.documentType != q.documentType ||
             q.entityId.exists(_ != m.entityId) ||
-            q.window.exists(w => !m.windowKey.contains(w.key))
+            q.window.exists(w => !m.windowKey.contains(w.key)) ||
+            (q.topicIds.nonEmpty && !m.topicIds.exists(q.topicIds.contains))
           then outside += 1
-          else served += VectorHit(h.key, h.distance, m, ref)
+          else served += VectorHit(h.key, distanceOf(h).get, m, ref)
     }
     VectorQueryResult(
       pointer.runId,
@@ -515,6 +594,13 @@ final class InMemoryVectorQueryExecutor(
     val connection: ReadOnlyVectorConnection,
     metric: DistanceMetric
 ) extends VectorQueryExecutor:
+  /** For the metric of an embedding model (core's enum), as the loader and the port see it. */
+  def this(
+      store: InMemoryVectorStore,
+      connection: ReadOnlyVectorConnection,
+      metric: EmbeddingDistanceMetric
+  ) = this(store, connection, DistanceMetric.of(metric))
+
   private val lock = new Object
   private var calls = 0
   private var faults = 0
@@ -617,15 +703,25 @@ final class InMemoryVectorQueryExecutor(
       case m: ujson.Obj => m.value.get(key)
       case _ => None
     cond match
-      case ujson.Str(s) => stored.contains(ujson.Str(s))
+      case ujson.Str(s) => holds(stored, ujson.Str(s))
       case c: ujson.Obj =>
         c.value.forall {
-          case ("$eq", v) => stored.contains(v)
-          case ("$ne", v) => !stored.contains(v)
-          case ("$in", ujson.Arr(vs)) => stored.exists(s => vs.contains(s))
+          case ("$eq", v) => holds(stored, v)
+          case ("$ne", v) => !holds(stored, v)
+          case ("$in", ujson.Arr(vs)) => vs.exists(v => holds(stored, v))
           case _ => false
         }
       case _ => false
+
+  /** `$eq` semantics: the stored value equals `v`, or, for an array value, one element does (AWS
+    * metadata filtering page: "when comparing with an array metadata value, returns true if the
+    * input value matches any element").
+    */
+  private def holds(stored: Option[ujson.Value], v: ujson.Value): Boolean =
+    stored.exists {
+      case ujson.Arr(xs) => xs.contains(v)
+      case other => other == v
+    }
 
   private def distance(a: Vector[Float], b: Vector[Float]): Double =
     metric match
@@ -635,4 +731,9 @@ final class InMemoryVectorQueryExecutor(
         val dot = a.zip(b).map((x, y) => x.toDouble * y).sum
         val na = math.sqrt(a.map(x => x.toDouble * x).sum)
         val nb = math.sqrt(b.map(x => x.toDouble * x).sum)
-        if na == 0.0 || nb == 0.0 then 1.0 else 1.0 - dot / (na * nb)
+        // clamped to the mathematical range [0, 2]; rounding noise below the tolerance (-2.2e-16
+        // or +1.1e-16 for an exact match) is snapped to 0.0 so a match is exactly 0.0
+        if na == 0.0 || nb == 0.0 then 1.0
+        else
+          val c = math.min(2.0, math.max(0.0, 1.0 - dot / (na * nb)))
+          if c < VectorDistance.NoiseTolerance then 0.0 else c

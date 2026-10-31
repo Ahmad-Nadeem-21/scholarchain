@@ -1,0 +1,1 @@
+Work dblp:conf/t/W8: source_title="Large Team Study". Year: 2022. Venue: not given. Authors: source_name="Grace Gale" (scr:v2:grace), source_name="Ivan Ito" (scr:v2:ivan), source_name="Judy Jay" (scr:v2:judy), source_name="Ken Kai" (scr:v2:ken). Topics: none. Source records: dblp:conf/t/W8.

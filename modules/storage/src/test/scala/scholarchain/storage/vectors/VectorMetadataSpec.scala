@@ -2,6 +2,7 @@ package scholarchain.storage.vectors
 
 import org.scalatest.funsuite.AnyFunSuite
 
+import scholarchain.core.model.EmbeddingDistanceMetric
 import scholarchain.storage.StorageError
 import scholarchain.storage.vectors.VectorFixtures.*
 
@@ -25,10 +26,16 @@ class VectorMetadataSpec extends AnyFunSuite:
   ) {
     val m = meta(record("researcher-profile")).fold(e => fail(e.message), identity)
     val j = m.toJson
+    // a profile that cites no topic carries neither derived key
     assert(
-      j.value.keySet == (VectorMetadataSchema.FilterableKeys ++ VectorMetadataSchema.NonFilterableKeys).toSet
+      j.value.keySet ==
+        (VectorMetadataSchema.FilterableKeys ++ VectorMetadataSchema.NonFilterableKeys).toSet --
+        VectorMetadataSchema.DerivedKeys
     )
-    assert(m.filterableJson.value.keySet == VectorMetadataSchema.FilterableKeys.toSet)
+    assert(
+      m.filterableJson.value.keySet ==
+        VectorMetadataSchema.FilterableKeys.toSet -- VectorMetadataSchema.DerivedKeys
+    )
     assert(m.nonFilterableJson.value.keySet == VectorMetadataSchema.NonFilterableKeys.toSet)
     assert(j("documentType").str == "researcher-profile" && j("windowKey").str == Window)
     assert(j("runId").str == run.run.runId && j("embeddingModelId").str == Model.modelId)
@@ -127,8 +134,7 @@ class VectorMetadataSpec extends AnyFunSuite:
   test("a field over its character cap is Invalid") {
     val r = record("researcher-profile").copy(entityId = "e" * 257)
     assert(meta(r).left.exists(_.isInstanceOf[StorageError.Invalid]))
-    val longModel = EmbeddingModelIdentity
-      .of("m" * 128, "v" * 128, 8, DistanceMetric.Cosine)
+    val longModel = EmbeddingModels.of("m" * 128, "v" * 128, 8, EmbeddingDistanceMetric.Cosine)
       .fold(e => fail(e.message), identity)
     assert(VectorMetadata.of(record("paper"), longModel).isRight)
     val e = record("paper").copy(evidenceIds = Vector("x" * 257))
@@ -136,8 +142,7 @@ class VectorMetadataSpec extends AnyFunSuite:
   }
 
   test("the embedding model id and version are always stored (law 3)") {
-    val other = EmbeddingModelIdentity
-      .of("other-model", "v2", 8, DistanceMetric.Cosine)
+    val other = EmbeddingModels.of("other-model", "v2", 8, EmbeddingDistanceMetric.Cosine)
       .fold(e => fail(e.message), identity)
     val a = VectorMetadata.of(record("paper"), Model).fold(e => fail(e.message), identity)
     val b = VectorMetadata.of(record("paper"), other).fold(e => fail(e.message), identity)
@@ -158,7 +163,9 @@ class VectorMetadataSpec extends AnyFunSuite:
       VectorMetadata.fromJson(o) match
         case Left(StorageError.Invalid(_, ps)) => ps
         case other => fail(s"expected Invalid, got $other")
-    VectorMetadataSchema.AllKeys.filterNot(_ == "windowKey").foreach { k =>
+    VectorMetadataSchema.AllKeys.filterNot(k =>
+      k == "windowKey" || VectorMetadataSchema.DerivedKeys.contains(k)
+    ).foreach { k =>
       assert(bad(_.value.remove(k)).exists(p => p.contains(k) && p.contains("missing")), k)
     }
     assert(bad(_("surprise") = 1).exists(_.contains("unknown key")))
@@ -184,11 +191,14 @@ class VectorMetadataSpec extends AnyFunSuite:
       "year window" -> ("windowKey", "researcher-profile, community, collaboration-path"),
       "document type" -> ("documentType", "all"),
       "community" -> ("entityId", "community"),
-      "topic" -> ("entityId", "topic")
+      "topic" -> ("entityId", "topic"),
+      "topic IDs" -> ("topicIds", "researcher-profile, paper, topic")
     )
     provided.values.foreach((col, _) => assert(filterable.contains(col), col))
     // Spark's summaries table has no column for these, so no metadata key is invented for them
-    val absent = Set("source", "institution", "year", "topic of a non-topic document")
+    // sourceDataset: a constant (`scholarchain`), no information; institution IDs: Spark writes
+    // no institution summaries (Phase 8 D-04 item 3, recorded deviations)
+    val absent = Set("source", "sourceDataset", "institution", "institutionIds", "year")
     assert(absent.forall(k => !filterable.contains(k)))
     assert(!SummaryColumns.All.exists(c => c == "year" || c == "institution" || c == "source"))
   }
@@ -198,4 +208,155 @@ class VectorMetadataSpec extends AnyFunSuite:
       assert(r.vectorKey.length <= VectorLimits.Default.maxVectorKeyChars)
       assert(scholarchain.core.ids.ChunkId.isValid(r.vectorKey))
     }
+  }
+
+  // ------------------------------------------------------------------ topic IDs (Phase 8, D-04)
+
+  private def T(n: Int): String = s"openalex:T$n"
+
+  test("topicIds are the strictly formatted topic IDs of the evidence, distinct, in order") {
+    val noise = Vector(
+      Window,
+      "openalex:V12", // a venue
+      "openalex:W5", // a work
+      "doi:10.1000/x",
+      "openalex:t3", // wrong case
+      "openalex:T", // no digits
+      "openalex:T1x",
+      "topic:T1", // another namespace
+      "openalex:T" + "9" * 21, // longer than the format allows
+      "openalex:T 4",
+      ""
+    )
+    val r = record("paper").copy(evidenceIds =
+      Vector(T(2), noise.head) ++ noise.tail ++ Vector(T(1), T(2))
+    )
+    val m = meta(r).fold(e => fail(e.message), identity)
+    assert(m.topicIds == Vector(T(2), T(1)) && !m.topicIdsTruncated)
+    assert(m.toJson("topicIds").arr.map(_.str).toVector == Vector(T(2), T(1)))
+    assert(!m.toJson.value.contains("topicIdsTruncated"))
+    // the fixture topic document cites its own topic
+    assert(meta(record("topic")).toOption.get.topicIds == Vector(Topic1Id))
+    assert(meta(record("community")).toOption.get.topicIds.isEmpty)
+    assert(!meta(record("community")).toOption.get.toJson.value.contains("topicIds"))
+  }
+
+  private val Topic1Id = scholarchain.storage.neptune.NeptuneFixtures.Topic1
+
+  test("more topics than the cap: cut at the cap in evidence order and flagged, nothing refused") {
+    val all = (1 to 20).toVector.map(T(_))
+    val r = record("paper").copy(evidenceIds = all)
+    val m = meta(r).fold(e => fail(e.message), identity)
+    assert(m.topicIds == all.take(16) && m.topicIdsTruncated)
+    assert(m.toJson("topicIdsTruncated").bool)
+    assert(m.evidenceIds == all, "the complete list stays in the non-filterable evidence")
+    assert(
+      VectorMetadata.fromJson(ujson.read(ujson.write(m.toJson)).asInstanceOf[ujson.Obj]) == Right(m)
+    )
+    // exactly at the cap is not truncated
+    val exact = meta(record("paper").copy(evidenceIds = all.take(16))).toOption.get
+    assert(exact.topicIds.size == 16 && !exact.topicIdsTruncated)
+  }
+
+  test(
+    "the worst filterable record, every cap at its maximum with 16 topics, fits the 2 KB budget"
+  ) {
+    val worst = VectorMetadata(
+      "d" * VectorMetadataSchema.MaxDocumentTypeChars,
+      "e" * VectorMetadataSchema.MaxEntityIdChars,
+      Some("w" * VectorMetadataSchema.MaxWindowKeyChars),
+      "r" * VectorMetadataSchema.MaxRunIdChars,
+      "s" * VectorMetadataSchema.MaxSnapshotIdChars,
+      "v" * VectorMetadataSchema.MaxSourceVersionChars,
+      "m" * VectorMetadataSchema.MaxMetricVersionChars,
+      "i" * VectorMetadataSchema.MaxModelIdChars,
+      "j" * VectorMetadataSchema.MaxModelVersionChars,
+      Vector("x"),
+      "sha256:" + "0" * 64,
+      (1 to 16).toVector.map(i => "openalex:T" + (10L + i).toString.padTo(20, '9')),
+      topicIdsTruncated = true
+    )
+    assert(worst.topicIds.forall(t => t.length == VectorMetadataSchema.MaxTopicIdChars))
+    assert(worst.filterableBytes <= 2048, s"${worst.filterableBytes} bytes")
+    assert(VectorMetadata.fromJson(worst.toJson).isRight)
+  }
+
+  test(
+    "stored topicIds are read strictly: a non-topic ID, an empty list, a bad flag, a long list"
+  ) {
+    val good = meta(record("topic")).fold(e => fail(e.message), identity).toJson
+    def bad(f: ujson.Obj => Unit): Vector[String] =
+      val o = ujson.read(ujson.write(good)).asInstanceOf[ujson.Obj]
+      f(o)
+      VectorMetadata.fromJson(o) match
+        case Left(StorageError.Invalid(_, ps)) => ps
+        case other => fail(s"expected Invalid, got $other")
+    assert(bad(_("topicIds") = ujson.Arr("openalex:W5")).exists(_.contains("is not a topic ID")))
+    assert(bad(_("topicIds") = ujson.Arr()).exists(_.contains("non-empty array")))
+    assert(bad(_("topicIds") = "openalex:T1").exists(_.contains("non-empty array")))
+    assert(bad(_("topicIds") = ujson.Arr(1)).exists(_.contains("only strings")))
+    assert(bad(_("topicIds") = ujson.Arr(T(1), T(1))).exists(_.contains("repeats")))
+    assert(bad(_("topicIds") =
+      ujson.Arr.from((1 to 17).map(i => ujson.Str(T(i))))
+    ).exists(_.contains("over 16")))
+    assert(bad(_("topicIdsTruncated") = false).exists(_.contains("true or absent")))
+    // a flag with fewer than 16 IDs was not produced by this module
+    assert(bad(_("topicIdsTruncated") = true).exists(_.contains("does not hold 16")))
+  }
+
+  test(
+    "topicIds are derived from the evidence, so they change with it and stay out of the Spark lists"
+  ) {
+    val a = meta(record("paper").copy(evidenceIds = Vector(T(1)))).toOption.get
+    val b = meta(record("paper").copy(evidenceIds = Vector(T(2)))).toOption.get
+    assert(a.topicIds != b.topicIds && a.overwrittenJson != b.overwrittenJson)
+    assert(!VectorMetadataSchema.OverwrittenKeys.contains("topicIds"))
+    assert(!VectorMetadataSchema.KeyBoundKeys.contains("topicIds"))
+    assert(VectorMetadataSchema.NonFilterableKeys == Vector("evidenceIds", "textHash"))
+    assert(VectorMetadataSchema.FilterableKeys.contains("topicIds"))
+  }
+
+  test("d05: a topic reference that fails the format is topic-shaped, other evidence IDs are not") {
+    import scholarchain.storage.vectors.TopicIds as TI
+    val refs = Vector(
+      "openalex:t3",
+      "openalex:T",
+      "openalex:Tabc",
+      "openalex:T1x",
+      "wikidata:T5",
+      "openalex:T" + "9" * 21
+    )
+    // "openalex:T" alone is malformed under the openalex namespace; "T1x" too
+    refs.foreach(x => assert(TI.isUnrecognisedTopicReference(x), x))
+    val others = Vector(
+      "openalex:T12", // a valid topic is recognised, so not unrecognised
+      "openalex:V12",
+      "openalex:W5",
+      "doi:10.1000/x",
+      "scr:v1:abcdef",
+      "scw:v1:0f0f",
+      "orcid:0000-0002-1825-0097",
+      "topic:T 1",
+      "",
+      "T5"
+    )
+    others.foreach(x => assert(!TI.isUnrecognisedTopicReference(x), x))
+    assert(!TI.isUnrecognisedTopicReference(null))
+    // a topic document's own entityId counts whatever its shape; a paper's entityId does not
+    assert(TI.unrecognisedReferences(
+      "topic",
+      "wikidata:Q42",
+      Vector("wikidata:Q42")
+    ) == Vector("wikidata:Q42"))
+    assert(TI.unrecognisedReferences("paper", "openalex:W1", Vector("openalex:W1")).isEmpty)
+    assert(TI.unrecognisedReferences("topic", "openalex:T1", Vector("openalex:T1")).isEmpty)
+    // distinct, in order
+    assert(
+      TI.unrecognisedReferences(
+        "paper",
+        "openalex:W1",
+        Vector("wikidata:T5", "wikidata:T5", "openalex:t3")
+      ) ==
+        Vector("wikidata:T5", "openalex:t3")
+    )
   }

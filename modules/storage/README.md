@@ -43,8 +43,17 @@ current-run pointer is a generation compare-and-set that makes a collision fail 
 
 - Order: admit the run (`COMPLETE`, `loadable`, `_RUN_SUCCESS`, scope) -> verify the five indexes
   (claim, dimension, metric; **never created here**) -> scope item of the RunLedger -> read the ONE
-  shared pointer -> inventory every index -> decide -> embed and put in batches -> advance the
-  pointer last, once. A refusal before the first put writes no vector and calls no embedder.
+  shared pointer -> inventory every index -> decide -> embed (through the embedding work queue,
+  see below) and put in batches -> advance the pointer last, once. A refusal before the first put
+  writes no vector, enqueues no work and calls no embedder.
+- **Model calls (Phase 8 D-03).** The embedder port, its identity and the in-process fake are
+  core's (`scholarchain.core.modelcall`: `TextEmbedder`, `EmbeddingModelIdentity`,
+  `DeterministicTextEmbedder`); storage links no model client. `ModelCallError.Transient` becomes
+  `StorageError.Transient` (retried, bounded); `Permanent` and `InvalidInput` reject that one text
+  (`InvalidArgument`, stage `Embed`). Storage keeps its own dimension ceiling
+  (`VectorLimits.maxDimension`, passed to core as `maxDimension` by `EmbeddingModels`) and maps
+  core's metric to the S3 Vectors one with `DistanceMetric.of`. The Bedrock adapter is the Nov
+  12-14 step: a storage adapter implementing the core port.
 - Per record (D-03): new key -> embed and put; existing key, same model ID and version -> no
   embedding call, the whole vector is put again with the stored embedding and the run's metadata
   (runId, snapshotId, sourceVersion, metricVersion, evidenceIds); other model ID or version ->
@@ -56,6 +65,11 @@ current-run pointer is a generation compare-and-set that makes a collision fail 
   `VectorDeletionPlan` (data, `requiresHumanApproval`); they stay in the index until a human
   approves a plan, and the reader excludes them by `runId` through the pointer.
 - Failures are recorded in the RunLedger (`load#s3vectors`, last attempt per target), as for Neptune.
+  Both records (`dynamodb-vector-load-status-v3`, `dynamodb-vector-last-attempt-v3`) also carry
+  `retries` (transient faults the load retried: store, embedder, queue and pointer calls) and
+  `queueRedeliveries` (embedding work messages received a second time or later), whole numbers,
+  replaced by each recorded load, read strictly. v2 items are refused (nothing was released with
+  v2: no live load has run), so there is no migration. An unchanged rerun still writes nothing.
 - **Reject tolerance (D-40 item 1).** `VectorLoadSettings(maxRejects)` (core
   `storage.vector_max_rejects`, default 0 = fail closed, 0 to 100) is the most rejected records of
   every stage (decode, metadata, embed, put) a load may have and still advance the pointer. Decode
@@ -112,6 +126,90 @@ pointer on the previous run for all five. Only the vectors that still carry the 
 `runId` are served, because a reused vector's metadata (including `runId`) is rewritten by a put:
 after a failed load the previous run is served as "the previous run or a part of it", never a mix.
 
+### Embedding work queue (Phase 8, D-04)
+
+`EmbeddingWorkQueue` (package `scholarchain.storage.vectors`) is a bounded queue PORT with SQS-like
+semantics, an in-process fake (`InMemoryEmbeddingWorkQueue`, injectable clock) and a bounded worker
+(`EmbeddingWorker`). The SQS adapter comes in the Nov 12-14 step; Phase 15 reads the backlog from
+`depth`.
+
+- **Work item** (`EmbeddingWorkItem`, JSON `embedding-work-item-v1`): index type, `summaryId`,
+  `textRef` (the ordinary-S3 object, `SummaryTextCheck.textRef`), `textHash`, the model identity
+  and `runId`. Never the text: the strict reader refuses any other key, and the message is bounded
+  to 8 KiB (`QueueLimits.maxMessageBytes`, ScholarChain's own bound; items are about 0.6 KB).
+- **Idempotency key** (`workKey`): vector key + model fingerprint. The same work asked twice while
+  pending is one message (`EnqueueResult.duplicates`); the same key with another text hash is
+  `IntegrityFailure` (a key never refers to different text). After an `ack` the work may be asked
+  again.
+- **Semantics**: batches of 1 to 10 (send and receive); `maxDepth` bounds visible + in flight
+  (an enqueue that would pass it is refused as a whole); a received message is leased for the
+  visibility timeout and delivered again when the lease ends (at-least-once); `ack` completes one
+  message and a receipt whose lease ended is `StaleState`; `release` ends a lease at once;
+  `maxReceiveCount` receives without an ack move the message to the dead-letter side, which is
+  readable (`deadLetters`) and never emptied. There is no purge, clear, truncate or delete-all.
+- **Backlog**: `depth` = `QueueDepth(visible, inFlight, deadLettered)`.
+- **Limits** (AWS docs, 2026-10-29): batch 10, message 1 byte to 1 MiB, visibility 0 to 12 h,
+  about 120,000 in flight, redrive `maxReceiveCount` 1 to 1,000.
+  https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html,
+  https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html
+- **In the load**: after `decide` (and the reject budget check) each batch's embeddings go
+  producer -> queue -> worker -> loader memory -> put. The load owns its queue (a fresh in-process
+  one per load: depth = one put batch, 3 receives, 5-minute lease; replaceable through the
+  `workQueue` parameter). The worker reads each text from the run's own records (hash-checked),
+  embeds through the core port and acks. Outcomes: an embedding is held for the put; a permanent
+  refusal, a wrong-size or non-finite vector, or work for another model is acked and rejected
+  (stage `Embed`); an unreadable text or a consumer that throws is released and redelivered, and
+  after `maxReceiveCount` it is dead-lettered and rejected (stage `Embed`, code `DeadLettered`);
+  a transient fault that outlasts the bounded retries releases the message and **aborts the load**
+  (law 7 and the accepted rule: it is never turned into a reject). The ack is given when the
+  embedding reaches the loader, not when it is put: the queue is the load's own, and a rerun
+  decides again from the index (D-03). `ObjectStoreEmbeddingTextSource` is the text source for a
+  worker that runs apart from the loader (reads `textRef`, bounded, hash-checked).
+
+### Vector metadata (Phase 8, D-04 item 3)
+
+| Key | Filterable | Notes |
+|---|---|---|
+| `documentType`, `entityId`, `windowKey` | yes | key-bound; `windowKey` absent for paper and topic |
+| `runId`, `snapshotId`, `sourceVersion`, `metricVersion` | yes | overwritten on every load |
+| `embeddingModelId`, `embeddingModelVersion` | yes | law 3 |
+| `topicIds` | yes | list of strings, derived from `evidenceIds`, absent when none |
+| `topicIdsTruncated` | yes | `true`, present only when more than 16 topics were cited |
+| `evidenceIds`, `textHash` | **no** | the only non-filterable keys (what Terraform creates) |
+
+`topicIds` (no Spark change): the evidence IDs that are topic IDs, in evidence order, distinct, at
+most 16 (`VectorMetadataSchema.MaxTopicIds`). A topic ID is identified strictly: core's namespaced
+ID shape AND `openalex:T` plus 1 to 20 digits, the one scheme the pipeline produces
+(`SourceNormalizers.entity(_, "T", ...)`, `WorkRecord.topicIds`); core states only "namespaced",
+which a venue or a work ID also is. Worst filterable record (every cap at its maximum plus 16
+topics) is about 1.9 KB of the 2 KB budget (pinned by a test; the real byte count is checked too).
+Overflow policy: **truncated with a flag**, not fail-closed. With the default reject tolerance of 0 a
+single paper with many topics would block a whole load, and nothing is lost: the full list stays in
+the non-filterable `evidenceIds`. It is derived from `evidenceIds`, so it is overwritten per load
+like it and is not key-bound. Recorded deviations (D-04 item 3): no `sourceDataset` key (a constant,
+`scholarchain`, carries no information) and no institution IDs (Spark writes no institution
+summaries).
+
+**Topic format flags (D-05 item 1).** Only `openalex:T<digits>` is a topic ID. Anything else that
+is a topic *reference* is counted and flagged in the `VectorLoadReport`, never silently dropped.
+A reference is strictly (`TopicIds.unrecognisedReferences`): (a) the `entityId` of a `topic`
+document that is not a topic ID (Spark sets it to the topic ID), or (b) an evidence ID that is
+topic-shaped but not a topic ID: one namespace, then `T` or `t` and digits of any length
+(`wikidata:T5`, `openalex:t3`, `openalex:T` plus 21 digits), or any `openalex:` local part starting
+with `T` (`openalex:Tabc`, `openalex:T`; under OpenAlex's scheme `T` is the topic letter). Researcher,
+work, community, path and venue evidence IDs are not references, so the count is not "number of
+non-topic evidence IDs". Report fields (all defaulted, trailing, source-compatible):
+`unrecognisedTopicReferences` (sum over the run's decoded records, distinct within a record),
+`unrecognisedTopicSample` (the smallest 20 distinct, sorted, each shown quoted and escaped and cut to 80
+characters; `S3VectorsRunLoader.MaxTopicSample`, `MaxTopicSampleChars`) and `topicTruncatedRecords`
+(records cut at 16 topics; the full list stays in `evidenceIds`). **They are flags, not rejects:**
+they are not in `rejected` or `rejectedTotal`, do not count against `storage.vector_max_rejects`
+and never block the pointer. They are not written to the RunLedger (no record version bump): the
+ledger holds outcome and failure state, and the flags are a data-quality property of the run that
+the report carries to the operator; adding them would change two stored record versions for no
+decision the ledger makes. Reading the flags needs the report of the load (or a rerun, which is
+idempotent).
+
 ## S3 Vectors indexes: the exact spec Terraform must create (D-39 item 4)
 
 Nothing in this module creates an index. The loader and the reader only VERIFY them
@@ -127,7 +225,7 @@ indexType, model)`; `VectorIndexSpec.all(layout, model)` lists the five.
 | Data type | `float32` |
 | Dimension | `models.embedding_dimension` (core `Settings.embedding`), 1 to 4096 |
 | Distance metric | `models.embedding_distance_metric`: `cosine` or `euclidean` |
-| Non-filterable metadata keys | exactly `evidenceIds`, `textHash` (everything else stays filterable) |
+| Non-filterable metadata keys | exactly `evidenceIds`, `textHash` (everything else, including `topicIds` and `topicIdsTruncated`, stays filterable) |
 | Tags (the claim) | `scholarchain:claim-version = s3v-index-scope-v1`, `scholarchain:environment = <dev or staging>`, `scholarchain:run-scope = <bounded or full>`, `scholarchain:index-type = <the index type above>` |
 | Index mode | open question (ENHANCED for pre-filtering; depends on the bucket's creation date) |
 | Encryption | open for infra-engineer (SSE-S3 or KMS) |
@@ -160,16 +258,28 @@ tests in `scholarchain.consumer.VectorReadOnlySeparationSpec`).
   indexes once against the expected (environment, runScope) and the pointer's model (missing index,
   missing or foreign claim, wrong dimension or metric: refused). On any refusal there is no port and
   **zero vector queries were sent**.
+- **Distance contract**: every served `VectorHit.distance` is finite and >= 0 (smaller is nearer),
+  whatever the executor returned. A finite distance in `(-1e-9, 0)` is float noise (an exact cosine
+  match computes to -2.2e-16) and becomes `0.0` (`VectorDistance.NoiseTolerance`); NaN, infinite or
+  a distance of -1e-9 or lower is a malformed hit, dropped and counted in `dropped.malformed`. The
+  in-memory cosine distance is clamped to [0, 2].
 - **Pinned**: the port serves the run it opened on and never refreshes. Services must open a new
   port after every completed load (D-33 item 4); the old port then finds nothing of the new run
   (never a mix).
 - **Query** (`VectorQuery`): `documentType` (routes to the index through `VectorIndexType`; an
-  unknown one is refused), `queryVector`, the `EmbeddingModelIdentity` it was made with (refused
-  unless it equals the pointer's model), `topK`, optional `entityId`, optional `window`.
-- **Filter model** (allowlist, typed): `runId` (always, the pinned run), `documentType`, `entityId`,
-  `windowKey` (windowed types only). Rendered as `{"$and": [{"runId": {"$eq": ...}}, ...]}` with the
-  values as JSON strings; 2 to 4 constraints (the service allows 100 on an ENHANCED index). There is
-  no free-form filter.
+  unknown one is refused), `queryVector`, the core `EmbeddingModelIdentity` it was made with
+  (refused unless it equals the pointer's model), `topK`, optional `entityId`, optional `window`,
+  optional `topicIds` (any-of, at most 16, each a topic ID, distinct; only researcher-profile,
+  paper and topic).
+- **Filter model** (allowlist, typed): `runId` (always, the pinned run), `documentType`, the pinned
+  model's ID and version, `entityId`, `windowKey` (windowed types only), `topicIds` (types that cite
+  topics only). Rendered as `{"$and": [{"runId": {"$eq": ...}}, ...]}` with the values as JSON
+  strings; a topic any-of is one clause `{"$or": [{"topicIds": {"$eq": ...}}, ...]}`. The service
+  evaluates `$eq` against a list value as "any element matches", and each compared value counts one
+  constraint (the service allows 100 on an ENHANCED index):
+  https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors-metadata-filtering.html (read
+  2026-10-29). A vector whose list was cut (`topicIdsTruncated`) matches only on the IDs it kept.
+  There is no free-form filter.
 - **Defensive drops**: a returned vector whose stored `runId`, model, document type, entity or
   window is not what was asked for, or whose metadata is unreadable, is dropped and counted in
   `VectorQueryResult.dropped`. A non-zero count is a defect to investigate.

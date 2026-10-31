@@ -2,11 +2,14 @@ package scholarchain.tests.contracts
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicReference
 
 import scala.jdk.CollectionConverters.*
 
 import org.apache.hadoop.conf.Configuration
 import org.apache.spark.sql.{DataFrame, Row}
+import org.apache.spark.sql.functions.col
 import org.apache.spark.sql.types.{ArrayType, DataType, MapType, StructType}
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.exceptions.TestFailedException
@@ -16,6 +19,12 @@ import scholarchain.core.config.{ConfigValues, Settings, VectorLoadSettings}
 import scholarchain.core.ids.ContentHash
 import scholarchain.core.json.WireCodec
 import scholarchain.core.model.{
+  AnswerClaim,
+  CollaborationMetric,
+  EmbeddingDistanceMetric,
+  EvidenceBundle,
+  EvidenceItem,
+  EvidenceType,
   Institution,
   MatchCandidateType,
   MatchOutcome,
@@ -24,14 +33,24 @@ import scholarchain.core.model.{
   RunScope,
   SourceType,
   Topic,
+  VerificationStatus,
   YearWindow
 }
+import scholarchain.core.modelcall.{
+  DeterministicTextEmbedder,
+  EmbeddingModelIdentity,
+  ModelCallError
+}
+import scholarchain.rag.embedding.PinnedQueryEmbedder
+import scholarchain.rag.retrieval.{SemanticRequest, SemanticRetrieval, SemanticRetriever}
+import scholarchain.rag.semantic.{SemanticContextBounds, SemanticContextItem}
+import scholarchain.rag.verify.MetricGuard
 import scholarchain.er.model.MatchPath
 import scholarchain.spark.{RunOutcome, SparkAnalytics}
 import scholarchain.spark.config.{EffectiveConfig, PathQuery}
 import scholarchain.storage.StorageError
 import scholarchain.storage.dynamodb.{InMemoryDynamoStore, LedgerLayout, RetryPolicy, TableDef}
-import scholarchain.storage.neptune.{CredentialRef, InMemoryGraphRowSource}
+import scholarchain.storage.neptune.{CredentialRef, GraphRowSource, InMemoryGraphRowSource}
 import scholarchain.storage.s3.{
   InMemoryObjectStore,
   KeyLayout,
@@ -44,19 +63,28 @@ import scholarchain.storage.s3.{
   PutOutcome,
   S3LoadReport,
   S3RunLoader,
-  StoredObject
+  StoredObject,
+  SummaryTextWriter
 }
 import scholarchain.storage.vectors.{
-  DeterministicTextEmbedder,
-  DistanceMetric,
   DynamoVectorLoadLedger,
+  DeadLetter,
   DynamoVectorPointerReader,
-  EmbeddingModelIdentity,
+  EmbeddingModels,
+  EmbeddingWorkItem,
+  EmbeddingWorkQueue,
+  EnqueueResult,
   ExecutorVectorQueryPort,
+  InMemoryEmbeddingWorkQueue,
   InMemoryVectorIndexAdmin,
   InMemoryVectorQueryExecutor,
   InMemoryVectorStore,
+  ObjectStoreEmbeddingTextSource,
+  QueueConfig,
+  QueueDepth,
   ReadOnlyVectorConnection,
+  ReceiptHandle,
+  ReceivedWork,
   S3VectorsRunLoader,
   S3VectorsSummaryTexts,
   VectorIndexSpec,
@@ -358,7 +386,7 @@ class SparkVectorLoadQueryContractSpec extends AnyFunSuite with BeforeAndAfterAl
     case Left(err) => fail(s"$what: ${err.message}")
 
   private lazy val model: EmbeddingModelIdentity =
-    EmbeddingModelIdentity.of("test-embed-model", "v1", 8, DistanceMetric.Cosine)
+    EmbeddingModels.of("test-embed-model", "v1", 8, EmbeddingDistanceMetric.Cosine)
       .fold(e => throw new IllegalStateException(e.message), identity)
 
   private lazy val keyLayout: KeyLayout =
@@ -421,11 +449,13 @@ class SparkVectorLoadQueryContractSpec extends AnyFunSuite with BeforeAndAfterAl
 
     def vectorLoad(
         r: Real,
-        settings: VectorLoadSettings = VectorLoadSettings(0)
+        settings: VectorLoadSettings = VectorLoadSettings(0),
+        rows: GraphRowSource = null,
+        queue: () => EmbeddingWorkQueue = () => InMemoryEmbeddingWorkQueue.inProcess()
     ): VectorLoadAttempt =
       new S3VectorsRunLoader(
         r.store,
-        r.rowSource,
+        if rows == null then r.rowSource else rows,
         vectorLayout,
         admin,
         vectors,
@@ -435,7 +465,8 @@ class SparkVectorLoadQueryContractSpec extends AnyFunSuite with BeforeAndAfterAl
         ledger,
         textCheck,
         RetryPolicy.NoWait,
-        settings = settings
+        settings = settings,
+        workQueue = queue
       ).load(r.out.outputDir)
 
     def pointers = new DynamoVectorPointerReader(dynamo, ledgerLayout, vectorLayout)
@@ -826,6 +857,627 @@ class SparkVectorLoadQueryContractSpec extends AnyFunSuite with BeforeAndAfterAl
     assert(wrongSet.getMessage.contains("vs"), wrongSet.getMessage)
   }
 
+  // ------------------------------------------------------------------ Phase 8 step 4: the rag pin
+  //
+  // Tasks 3 and 4 of the Phase 8 step 4 work order. The same real Spark run A goes through the S3
+  // text loader, the (queue-driven) vector loader, the query port and rag's `SemanticRetriever`;
+  // then a real profile hit is used as the only evidence of a metric claim for rag's MetricGuard.
+  // Tests are named "p8 ...". Registered before the last test, which removes the s3a file system.
+
+  private lazy val ctxBounds: SemanticContextBounds =
+    SemanticContextBounds.of(50, 20000, 400000, 20000).fold(p => fail(p.mkString("; ")), identity)
+
+  private val TopicIdFormat = "^openalex:T\\d+$".r
+
+  private def topicsOf(row: ujson.Obj): Set[String] =
+    row("evidenceIds").arr.map(_.str).filter(TopicIdFormat.matches(_)).toSet
+
+  private def retrieverFor(dep: Dep, port: ExecutorVectorQueryPort): SemanticRetriever =
+    val pinned = PinnedQueryEmbedder.of(new DeterministicTextEmbedder(model), model)
+      .fold(m => fail(m), identity)
+    new SemanticRetriever(
+      pinned,
+      port,
+      new ObjectStoreEmbeddingTextSource(dep.textStore),
+      ctxBounds
+    )
+
+  private def retrieve(
+      ret: SemanticRetriever,
+      question: String,
+      documentType: String,
+      topics: Vector[String] = Vector.empty
+  ): SemanticRetrieval =
+    ret.retrieve(SemanticRequest(question, documentType, bounds.maxTopK, topics))
+      .fold(e => fail(s"${e.stage}: ${e.message}"), identity)
+
+  test(
+    "p8 rag pin: SemanticRetriever over the real run serves each item's Spark text through its textRef"
+  ) {
+    val _ = vecAReport
+    val ret = retrieverFor(depA, portA)
+    var items = 0
+    AllTypes.toVector.sorted.foreach { t =>
+      val rows = realA.ofType(t)
+      val first = rows.minBy(_("summaryId").str)
+      // not the stored text itself: an exact match is tested on its own below
+      val res = retrieve(ret, "Context for this question: " + first("text").str, t)
+      assert(res.runId == outcomeA.runId, t)
+      assert(res.hitsReturned == rows.size, s"$t: ${res.hitsReturned} hits for ${rows.size} rows")
+      assert(res.dropped.total == 0 && res.context.refused.isEmpty, s"$t: ${res.context.refused}")
+      assert(res.context.omittedByBounds == 0, t)
+      assert(res.context.items.map(_.summaryId).toSet == realA.keysOf(t), t)
+      assert(res.context.embeddingModel == model.fingerprint)
+      res.context.items.foreach { i =>
+        val row = realA.byId(i.summaryId)
+        assert(i.text == row("text").str, s"$t ${i.summaryId}: item text is Spark's text")
+        assert(!i.truncated, i.summaryId)
+        assert(ContentHash.of(i.text) == i.textHash, s"${i.summaryId}: text hashes to textHash")
+        assert(i.textHash == row("textHash").str, s"${i.summaryId}: textHash is Spark's")
+        assert(i.textRef == depA.textRefOf(i.summaryId).uri, s"${i.summaryId}: textRef")
+        val stored = depA.textStore.get(depA.textRefOf(i.summaryId), 1 << 20) match
+          case Right(Some(o)) => o.text
+          case other => fail(s"${i.summaryId}: textRef does not resolve: $other")
+        assert(stored == i.text, s"${i.summaryId}: the S3 object is the item text")
+        assert(i.usage == "CONTEXT_ONLY" && res.context.usage == "CONTEXT_ONLY")
+        assert(i.runId == outcomeA.runId && i.embeddingModel == model.fingerprint)
+        assert(i.documentType == t && i.entityId == row("entityId").str)
+        assert(i.window == row("windowKey").strOpt, s"${i.summaryId}: window")
+        items += 1
+      }
+    }
+    assert(items == realA.rows.size, s"$items items for ${realA.rows.size} rows")
+    info(s"p8: $items items across ${AllTypes.size} document types, all textRefs resolved")
+  }
+
+  AllTypes.toVector.sorted.foreach { t =>
+    test(
+      s"p8 rag pin: a hit whose text is the question itself (distance 0) is served, not refused: $t"
+    ) {
+      val _ = vecAReport
+      val first = realA.ofType(t).minBy(_("summaryId").str)
+      val id = first("summaryId").str
+      val raw = right(
+        portA.query(VectorQuery(t, vectorOf(first("text").str), model, bounds.maxTopK)),
+        s"query $t"
+      )
+      assert(raw.hits.head.key == id, s"$t: the exact match is the nearest hit")
+      val res = retrieve(retrieverFor(depA, portA), first("text").str, t)
+      assert(
+        res.context.refused.isEmpty,
+        s"$t: refused ${res.context.refused}; raw port distance of the exact match: ${raw.hits.head.distance}"
+      )
+      assert(res.context.items.headOption.map(_.summaryId).contains(id), t)
+      assert(res.context.items.head.text == first("text").str)
+    }
+  }
+
+  test(
+    "p8 rag pin: the model fingerprint is stored with the pointer and every vector, and pinned"
+  ) {
+    val _ = vecAReport
+    assert(depA.pointer().model == model)
+    AllTypes.foreach { t =>
+      val res = right(
+        portA.query(VectorQuery(
+          t,
+          vectorOf(realA.ofType(t).head("text").str),
+          model,
+          bounds.maxTopK
+        )),
+        s"query $t"
+      )
+      assert(res.hits.size == realA.ofType(t).size, t)
+      res.hits.foreach { h =>
+        assert(h.metadata.embeddingModelId == model.modelId, s"${h.key}: stored model id")
+        assert(h.metadata.embeddingModelVersion == model.modelVersion, s"${h.key}: stored version")
+      }
+    }
+    val other = right(
+      EmbeddingModels.of(model.modelId, "v2", model.dimension, model.metric),
+      "other model"
+    )
+    // the pinned embedder refuses another model version
+    assert(PinnedQueryEmbedder.of(new DeterministicTextEmbedder(other), model).isLeft)
+    // the port refuses a query vector of another model, and sends no query for it
+    val e = depA.newExecutor()
+    val port = right(depA.open(e), "open")
+    val refused = port.query(
+      VectorQuery(
+        "paper",
+        DeterministicTextEmbedder.vectorFor(other, "x", other.dimension),
+        other,
+        5
+      )
+    )
+    assert(refused.isLeft, refused)
+    assert(e.queryCalls == 0, "a query vector of another model sends no executor query")
+    assert(DeterministicTextEmbedder.vectorFor(other, "x", other.dimension) != vectorOf("x"))
+  }
+
+  test(
+    "p8 rag pin: topicIds of real profiles, papers and topics equal the topic IDs in evidenceIds; a topicIds query narrows"
+  ) {
+    val _ = vecAReport
+    var carrying = Map.empty[String, Int]
+    AllTypes.toVector.sorted.foreach { t =>
+      val res = right(
+        portA.query(VectorQuery(
+          t,
+          vectorOf(realA.ofType(t).head("text").str),
+          model,
+          bounds.maxTopK
+        )),
+        s"query $t"
+      )
+      assert(res.hits.size == realA.ofType(t).size, t)
+      res.hits.foreach { h =>
+        val expected = topicsOf(realA.byId(h.key))
+        val got = h.metadata.topicIds
+        assert(
+          got.toSet == expected && got.distinct.size == got.size,
+          s"$t ${h.key}: $got vs $expected"
+        )
+        assert(got.forall(TopicIdFormat.matches(_)), s"${h.key}: $got")
+        assert(!h.metadata.topicIdsTruncated, h.key)
+        if expected.nonEmpty then carrying += t -> (carrying.getOrElse(t, 0) + 1)
+      }
+    }
+    // topic IDs enter Spark summaries only through profiles, papers and topics
+    assert(carrying.keySet == Set("researcher-profile", "paper", "topic"), carrying)
+    val ret = retrieverFor(depA, portA)
+    Vector("researcher-profile", "paper", "topic").foreach { t =>
+      val all = realA.ofType(t)
+      val question =
+        "Context for this question: " + all.sortBy(_("summaryId").str).head("text").str
+      val expected =
+        all.filter(r => topicsOf(r).contains(TopicId)).map(_("summaryId").str).toSet
+      assert(expected.nonEmpty, s"$t: some real $t carries $TopicId")
+      val unfiltered = retrieve(ret, question, t)
+      assert(unfiltered.context.items.size == all.size, t)
+      val narrowed = retrieve(ret, question, t, Vector(TopicId))
+      assert(narrowed.dropped.total == 0, s"$t: ${narrowed.dropped}")
+      assert(
+        narrowed.context.items.map(_.summaryId).toSet == expected,
+        s"$t: narrowed ${narrowed.context.items.map(_.summaryId)} vs $expected"
+      )
+      if t != "topic" then
+        assert(expected.size < all.size, s"$t: the filter must remove something to prove narrowing")
+      val none = retrieve(ret, question, t, Vector("openalex:T999999"))
+      assert(none.context.items.isEmpty && none.hitsReturned == 0, s"$t: unknown topic")
+    }
+  }
+
+  /** A queue whose first consumer "crashes": the first `receive` leases a batch and loses it, the
+    * lease runs out (the clock moves past the visibility timeout), and the next receive gets the
+    * same messages again with receive count 2. Everything else is the in-process queue.
+    */
+  private final class CrashedConsumerQueue(
+      inner: InMemoryEmbeddingWorkQueue,
+      expireLeases: () => Unit
+  ) extends EmbeddingWorkQueue:
+    @volatile var lost: Int = 0
+    private var armed = true
+    def config: QueueConfig = inner.config
+    def enqueue(items: Vector[EmbeddingWorkItem]): Either[StorageError, EnqueueResult] =
+      inner.enqueue(items)
+    def receive(max: Int): Either[StorageError, Vector[ReceivedWork]] =
+      if armed then
+        armed = false
+        inner.receive(max).flatMap { crashed =>
+          lost = crashed.size
+          expireLeases()
+          inner.receive(max)
+        }
+      else inner.receive(max)
+    def ack(r: ReceiptHandle): Either[StorageError, Unit] = inner.ack(r)
+    def release(r: ReceiptHandle): Either[StorageError, Unit] = inner.release(r)
+    def depth: Either[StorageError, QueueDepth] = inner.depth
+    def deadLetters(max: Int): Either[StorageError, Vector[DeadLetter]] = inner.deadLetters(max)
+
+  test(
+    "p8 rag pin: the RunLedger records the retries and queue redeliveries of a load of the real run"
+  ) {
+    val d = new Dep
+    right(d.s3Load(realA), "S3 load")
+    val clock = new AtomicReference(Instant.parse("2026-01-01T00:00:00Z"))
+    val inner = InMemoryEmbeddingWorkQueue.inProcess(() => clock.get)
+    val q = new CrashedConsumerQueue(
+      inner,
+      () => clock.set(clock.get.plus(inner.config.visibilityTimeout).plusSeconds(1))
+    )
+    d.embedder.failNext(2) // two transient embedding faults, retried
+    val rep = right(d.vectorLoad(realA, queue = () => q).result, "load with faults")
+    assert(q.lost > 0, "a lease must have expired for the redelivery to be real")
+    assert(rep.retries == 2, s"retries ${rep.retries}")
+    assert(
+      rep.queueRedeliveries == q.lost,
+      s"redeliveries ${rep.queueRedeliveries}, lost ${q.lost}"
+    )
+    assert(rep.queueDeadLettered == 0 && rep.rejectedTotal == 0)
+    assert(rep.counts.created == realA.rows.size, rep.counts)
+    val rec = d.ledger.get(outcomeA.runId).toOption.flatten.getOrElse(fail("no ledger record"))
+    assert(rec.status == VectorLoadRecord.Loaded, rec)
+    assert(rec.retries == 2L && rec.queueRedeliveries == q.lost.toLong, rec)
+    val last = d.ledger.latestAttempt.toOption.flatten.getOrElse(fail("no last attempt"))
+    assert(last.outcome == VectorLoadRecord.Loaded && last.retries == 2L, last)
+    assert(last.queueRedeliveries == q.lost.toLong, last)
+    assert(d.pointer().runId == outcomeA.runId)
+    info(s"p8: retries=${rec.retries} queueRedeliveries=${rec.queueRedeliveries} (lost=${q.lost})")
+
+    // a load that FAILS on a transient embedding fault that outlasts the retries records them too
+    val f = new Dep
+    right(f.s3Load(realA), "S3 load")
+    f.embedder.rejectText(
+      realA.ofType("topic").head("text").str,
+      ModelCallError.Transient("throttled for good")
+    )
+    val failed = f.vectorLoad(realA)
+    assert(failed.result.left.exists(_.isInstanceOf[StorageError.Transient]), failed.result)
+    assert(right(f.pointers.current(), "pointer read").isEmpty, "the pointer did not move")
+    val frec = f.ledger.get(outcomeA.runId).toOption.flatten.getOrElse(fail("no ledger record"))
+    assert(frec.status == VectorLoadRecord.Failed && frec.retries == 3L, frec)
+    assert(f.ledger.latestAttempt.toOption.flatten.exists(_.retries == 3L))
+  }
+
+  test(
+    "p8 D-05 flags: real data has none; an injected non-format topic reference is counted, not rejected"
+  ) {
+    // real Spark rows: only openalex:T<digits> topics, none truncated
+    val real = vecAReport
+    info(
+      s"p8 D-05 on the real run: unrecognisedTopicReferences=${real.unrecognisedTopicReferences} " +
+        s"sample=${real.unrecognisedTopicSample} topicTruncatedRecords=${real.topicTruncatedRecords}"
+    )
+    assert(real.unrecognisedTopicReferences == 0, real.unrecognisedTopicReferences)
+    assert(real.unrecognisedTopicSample.isEmpty, real.unrecognisedTopicSample)
+    assert(real.topicTruncatedRecords == 0, real.topicTruncatedRecords)
+
+    // injected: one paper row also references a topic-shaped ID that is not openalex:T<digits>
+    val d = new Dep
+    right(d.s3Load(realA), "S3 load")
+    val victim = realA.ofType("paper").minBy(_("summaryId").str)
+    val victimId = victim("summaryId").str
+    val bad = "openalex:Tabc"
+    val altered = ujson.Obj.from(victim.value.toSeq)
+    altered("evidenceIds") = ujson.Arr.from(victim("evidenceIds").arr.map(_.str) :+ bad)
+    val rows = new InMemoryGraphRowSource(
+      Map("semantic/summaries" -> realA.rows.map(r =>
+        if r("summaryId").str == victimId then altered else r
+      ))
+    )
+    val att = d.vectorLoad(realA, rows = rows)
+    val rep = right(att.result, "load with a non-format topic reference")
+    assert(rep.unrecognisedTopicReferences == 1, rep.unrecognisedTopicReferences)
+    assert(rep.unrecognisedTopicSample.exists(_.contains(bad)), rep.unrecognisedTopicSample)
+    assert(rep.rejectedTotal == 0, s"flagged, not rejected: ${rep.rejectedTotal}")
+    assert(rep.counts.created == realA.rows.size, rep.counts)
+    assert(d.pointer().runId == outcomeA.runId, "the pointer advanced")
+    val port = right(d.open(d.newExecutor()), "open")
+    val hits = right(
+      port.query(VectorQuery("paper", vectorOf(victim("text").str), model, bounds.maxTopK)),
+      "query"
+    ).hits
+    val hit = hits.find(h => h.key == victimId).getOrElse(fail("victim not served"))
+    assert(!hit.metadata.topicIds.contains(bad), "the unrecognised reference is not a topicId")
+  }
+
+  private def withText(row: ujson.Obj, text: String, hash: Option[String]): ujson.Obj =
+    val c = ujson.Obj.from(row.value.toSeq)
+    c("text") = text
+    hash.foreach(h => c("textHash") = h)
+    c
+
+  test("p8 rag pin: one vector key never refers to different text (real Spark rows, both stores)") {
+    val victim = realA.ofType("paper").minBy(_("summaryId").str)
+    val id = victim("summaryId").str
+    val ref = depA.textRefOf(id)
+    val otherText = "not the paper text"
+
+    // (1) ordinary S3 is write-once: other text already at the key => ConflictingContent, no write
+    val d1 = new Dep
+    right(
+      d1.textStore.putIfAbsent(
+        ref,
+        otherText.getBytes(UTF_8),
+        SummaryTextWriter.ContentType,
+        Map.empty
+      ),
+      "seed"
+    )
+    val writes = d1.textStore.writeCount
+    d1.s3Load(realA) match
+      case Left(c: StorageError.ConflictingContent) => assert(c.uri == ref.uri, c.uri)
+      case other => fail(s"expected ConflictingContent, got $other")
+    assert(d1.textStore.writeCount == writes, "the refused S3 load wrote nothing")
+    assert(d1.textStore.get(ref, 1 << 20).toOption.flatten.map(_.text).contains(otherText))
+
+    // (2) a vector load whose text object holds other text than the row => IntegrityFailure
+    val d2 = new Dep
+    realA.rows.foreach { r =>
+      val rid = r("summaryId").str
+      val text = if rid == id then otherText else r("text").str
+      right(
+        d2.textStore.putIfAbsent(
+          depA.textRefOf(rid),
+          text.getBytes(UTF_8),
+          SummaryTextWriter.ContentType,
+          Map.empty
+        ),
+        "seed all"
+      )
+    }
+    val a2 = d2.vectorLoad(realA)
+    assert(a2.result.left.exists(_.isInstanceOf[StorageError.IntegrityFailure]), a2.result)
+    assert(right(d2.pointers.current(), "pointer read").isEmpty, "the pointer did not move")
+    assert(d2.open(d2.newExecutor()).left.exists(_.isInstanceOf[StorageError.NoCurrentRun]))
+    val rec2 = d2.ledger.get(outcomeA.runId).toOption.flatten.getOrElse(fail("no ledger record"))
+    assert(rec2.status == VectorLoadRecord.Failed, rec2)
+    assert(rec2.lastFailure.map(_.step).contains("check-summary-text"), rec2.lastFailure)
+
+    // (3) a row whose text changed under the same key: text only, or text and hash, summaryId kept
+    val d3 = new Dep
+    right(d3.s3Load(realA), "S3 load")
+    right(d3.vectorLoad(realA).result, "good load")
+    val goodPointer = d3.pointer()
+    val puts = d3.vectors.putCalls
+    def tampered(row: ujson.Obj): GraphRowSource =
+      new InMemoryGraphRowSource(
+        Map("semantic/summaries" -> realA.rows.map(r =>
+          if r("summaryId").str == id then row else r
+        ))
+      )
+    val textOnly = withText(victim, otherText, None)
+    val textAndHash = withText(victim, otherText, Some(ContentHash.of(otherText)))
+    // Under the accepted design a changed row in the run's own data is a DECODE reject (the text
+    // no longer hashes to its textHash, or the key is no longer the key of entity, type and text);
+    // with the default tolerance of 0 that refuses the load before any write. IntegrityFailure is
+    // the index-side check, tested in (4). Every variant is collected so one failure hides no other.
+    val RejectDecode = scholarchain.storage.vectors.RejectStage.Decode
+    val variants = Vector(
+      ("text only", textOnly, "TextHashMismatch"),
+      ("text and textHash", textAndHash, "KeyMismatch")
+    )
+    val problems = variants.flatMap { (what, row, code) =>
+      val att = d3.vectorLoad(realA, rows = tampered(row))
+      assert(d3.pointer() == goodPointer, s"$what: the pointer did not move")
+      assert(d3.vectors.putCalls == puts, s"$what: no vector written")
+      val refused = att.result match
+        case Left(t: StorageError.TooLarge) =>
+          Vector.empty[String].appendedAll(
+            Option.unless(t.what.contains("rejected vectors") && t.actual == 1L && t.limit == 0L)(
+              s"$what: wrong refusal $t"
+            )
+          )
+        case other => Vector(s"$what: expected a refusal by the reject tolerance, got $other")
+      val named = att.rejections.filter(r => r.key.contains(id))
+      val rejectOk =
+        if att.rejections.size == 1 && named.size == 1 &&
+          named.head.stage == RejectDecode && named.head.code == code
+        then Vector.empty[String]
+        else Vector(s"$what: expected one Decode reject $code for $id, got ${att.rejections}")
+      refused ++ rejectOk
+    }
+    assert(problems.isEmpty, problems.mkString(" | "))
+    // and what is served for that key is still the original Spark text
+    val ret = retrieverFor(d3, right(d3.open(d3.newExecutor()), "open"))
+    val res = retrieve(ret, victim("text").str, "paper")
+    assert(res.context.items.find(_.summaryId == id).exists(_.text == victim("text").str))
+
+    // (4) index side: a stored vector under this real Spark key whose textHash differs from the
+    // run's record => IntegrityFailure, nothing written, no pointer
+    val indexType = right(VectorIndexType.forDocumentType(victim("documentType").str), "type")
+    val indexRef = vectorLayout.indexRef(indexType)
+    def seededLoad(storedHash: String): (Dep, VectorLoadAttempt) =
+      val dep = new Dep
+      right(dep.s3Load(realA), "S3 load")
+      val storedMeta = d3.vectors.stored(indexRef, id).getOrElse(fail("no stored victim"))
+        .metadata
+      val meta = ujson.Obj.from(storedMeta.obj.toSeq)
+      meta("textHash") = storedHash
+      dep.vectors.seedRaw(indexRef, id, meta)
+      (dep, dep.vectorLoad(realA))
+    val otherHash = ContentHash.of(otherText)
+    assert(otherHash != victim("textHash").str)
+    val (d4, a4) = seededLoad(otherHash)
+    a4.result match
+      case Left(e: StorageError.IntegrityFailure) =>
+        assert(e.message.contains("textHash"), e.message)
+      case other => fail(s"expected IntegrityFailure for a stored vector with another hash: $other")
+    assert(d4.vectors.putCalls == 0, "nothing was written")
+    assert(right(d4.pointers.current(), "pointer read").isEmpty, "the pointer did not move")
+  }
+
+  // ------------------------------------------------------------------ Phase 8 step 4: metrics never from similarity
+
+  private def sparkMetricsRow(researcherId: String, window: YearWindow): Row =
+    val dir = s3aRoot.resolve(SparkBucket).resolve(Prefix).resolve(realA.dirName)
+      .resolve("metrics").resolve("researcher")
+    val rows = spark.read.parquet(dir.toUri.toString)
+      .where(col("researcherId") === researcherId && col("window.startYear") === window.startYear)
+      .select("researcherId", "coreness", "publicationCount", "metricVersion")
+      .collect()
+    assert(rows.length == 1, s"$researcherId $window: ${rows.length} metric rows")
+    rows.head
+
+  private def evProv(runId: String) =
+    Provenance(
+      SourceType.Scholarchain,
+      "p8-test",
+      Snapshot,
+      runId,
+      "p8-test-v1",
+      None,
+      None,
+      None,
+      None
+    )
+
+  private def semanticEvidence(i: SemanticContextItem): EvidenceItem =
+    EvidenceItem(
+      evidenceId = s"ev:semantic:${i.summaryId}",
+      evidenceType = EvidenceType.Profile,
+      workId = None,
+      subjectIds = Vector(i.entityId),
+      sourceUri = i.textRef,
+      chunkId = Some(i.summaryId),
+      graphPath = None,
+      score = Some(i.distance),
+      text = Some(i.text),
+      textHash = Some(i.textHash),
+      attributes = Map.empty,
+      provenance = evProv(i.runId)
+    )
+
+  private def claim(text: String, ids: String*): AnswerClaim =
+    AnswerClaim(
+      "claim-p8",
+      text,
+      ids.toVector,
+      VerificationStatus.Verified,
+      None,
+      evProv(outcomeA.runId)
+    )
+
+  test(
+    "p8 metrics never come from similarity: a real profile hit alone is rejected, Spark metric evidence is accepted"
+  ) {
+    val _ = vecAReport
+    // the real profile with the highest coreness (so the number is not a trivial 0)
+    val CorenessRe = "Coreness: (\\d+)\\.".r
+    val PubRe = "Publications \\(P\\): (\\d+)\\.".r
+    val SizeRe = "Connected component \\S+ of size (\\d+)".r
+    val profiles = realA.ofType("researcher-profile").map { r =>
+      val t = r("text").str
+      (r, CorenessRe.findFirstMatchIn(t).get.group(1).toInt)
+    }
+    val (row, coreness) = profiles.maxBy((r, c) => (c, r("summaryId").str))
+    assert(coreness > 0, "the fixture has a profile with non-zero coreness")
+    val entity = row("entityId").str
+    val wKey = row("windowKey").str
+    val text = row("text").str
+    val pubs = PubRe.findFirstMatchIn(text).get.group(1).toInt
+    val size = SizeRe.findFirstMatchIn(text).get.group(1).toInt
+
+    // the vector hit, retrieved for real
+    val res = retrieve(retrieverFor(depA, portA), text, "researcher-profile")
+    val item = res.context.items.find(_.summaryId == row("summaryId").str)
+      .getOrElse(fail("the profile was not retrieved"))
+    assert(
+      item.text.contains(s"Coreness: $coreness.") && item.text.contains(s"Publications (P): $pubs.")
+    )
+    val sem = semanticEvidence(item)
+
+    // the deterministic evidence: Spark's own metric table for the same run, entity and window
+    val m = sparkMetricsRow(entity, windowOf(wKey))
+    assert(
+      m.getAs[Int]("coreness") == coreness,
+      "Spark's metric table agrees with its summary text"
+    )
+    assert(m.getAs[Long]("publicationCount") == pubs.toLong)
+    val metric = EvidenceItem(
+      evidenceId = s"ev:metric:$entity:$wKey",
+      evidenceType = EvidenceType.Metric,
+      workId = None,
+      subjectIds = Vector(entity),
+      sourceUri = s"s3://$SparkBucket/$Prefix/${realA.dirName}/metrics/researcher",
+      chunkId = None,
+      graphPath = None,
+      score = None,
+      text = None,
+      textHash = None,
+      attributes = Map(
+        MetricGuard.MetricVersionAttribute -> m.getAs[String]("metricVersion"),
+        "coreness" -> coreness.toString,
+        "publicationCount" -> pubs.toString
+      ),
+      provenance = evProv(outcomeA.runId)
+    )
+    // IDENTITY_MATCH is a deterministic type, but it supports none of these metrics
+    val wrongType = metric.copy(
+      evidenceId = "ev:wrong-type",
+      evidenceType = EvidenceType.IdentityMatch,
+      attributes = Map.empty
+    )
+    // a METRIC item without the metric version cannot support a metric
+    val noVersion = metric.copy(evidenceId = "ev:no-version", attributes = Map.empty)
+    val bundle = EvidenceBundle(
+      "evb:v1:" + "0" * 32,
+      "q-p8",
+      Vector(entity),
+      Vector(metric, wrongType, noVersion),
+      Vector(sem),
+      evProv(outcomeA.runId)
+    )
+    assert(MetricGuard.separationViolations(bundle).isEmpty)
+
+    val claims = Vector(
+      (CollaborationMetric.KCore, s"Researcher $entity has coreness $coreness in window $wKey."),
+      (
+        CollaborationMetric.PublicationCount,
+        s"Researcher $entity has $pubs publications in window $wKey."
+      ),
+      (
+        CollaborationMetric.ConnectedComponent,
+        s"Researcher $entity is in a connected component of size $size in window $wKey."
+      )
+    )
+    claims.foreach { (metricKind, claimText) =>
+      // the number in the claim is the number in the vector text (the case that must still fail)
+      // 1. the semantic item is the ONLY evidence: rejected
+      MetricGuard.check(claim(claimText, sem.evidenceId), Set.empty, bundle) match
+        case MetricGuard.Outcome.Rejected(unsupported, semanticOnly, unknown, _) =>
+          assert(unsupported.contains(metricKind), claimText)
+          assert(semanticOnly == Vector(sem.evidenceId) && unknown.isEmpty, claimText)
+        case other => fail(s"semantic-only claim '$claimText' was not rejected: $other")
+      val enforced = MetricGuard.enforce(claim(claimText, sem.evidenceId), Set.empty, bundle)
+      assert(enforced.verificationStatus == VerificationStatus.Unsupported, claimText)
+      // 2. the same claim with Spark's metric evidence: accepted, supported by the metric item only
+      MetricGuard.check(claim(claimText, metric.evidenceId), Set.empty, bundle) match
+        case MetricGuard.Outcome.Accepted(sup) =>
+          assert(sup.get(metricKind).contains(Vector(metric.evidenceId)), s"$claimText: $sup")
+        case other => fail(s"metric-backed claim '$claimText' was not accepted: $other")
+      // 3. both cited: accepted, and only the deterministic item supports it
+      MetricGuard.check(
+        claim(claimText, sem.evidenceId, metric.evidenceId),
+        Set.empty,
+        bundle
+      ) match
+        case MetricGuard.Outcome.Accepted(sup) =>
+          assert(sup(metricKind) == Vector(metric.evidenceId), s"$claimText: $sup")
+        case other => fail(s"claim '$claimText' with both items was not accepted: $other")
+      // 4. graph evidence of the wrong type does not support it; a fabricated ID supports nothing
+      MetricGuard.check(claim(claimText, wrongType.evidenceId), Set.empty, bundle) match
+        case MetricGuard.Outcome.Rejected(unsupported, _, _, _) =>
+          assert(unsupported.contains(metricKind), claimText)
+        case other => fail(s"wrong-type evidence for '$claimText' was not rejected: $other")
+      MetricGuard.check(claim(claimText, noVersion.evidenceId), Set.empty, bundle) match
+        case MetricGuard.Outcome.Rejected(unsupported, _, _, _) =>
+          assert(unsupported.contains(metricKind), claimText)
+        case other => fail(s"METRIC evidence without a version supported '$claimText': $other")
+      MetricGuard.check(claim(claimText, "ev:fabricated"), Set.empty, bundle) match
+        case MetricGuard.Outcome.Rejected(_, _, unknown, _) =>
+          assert(unknown == Vector("ev:fabricated"), claimText)
+        case other => fail(s"fabricated ID for '$claimText' was not rejected: $other")
+    }
+    // A bundle that lists the vector hit among the graph evidence is a separation violation, and a
+    // metric claim resting on it is still not deterministic evidence (the item type is semantic).
+    val smuggled = bundle.copy(graphEvidence = Vector(sem), semanticContext = Vector.empty)
+    assert(MetricGuard.separationViolations(smuggled).nonEmpty)
+    MetricGuard.check(claim(claims.head._2, sem.evidenceId), Set.empty, smuggled) match
+      case MetricGuard.Outcome.Rejected(unsupported, _, _, _) =>
+        assert(unsupported.contains(CollaborationMetric.KCore))
+      case other => fail(s"a profile placed in graphEvidence supported a metric: $other")
+
+    // Does the guard compare VALUES? A claim with a coreness the evidence does not hold is cited
+    // against the correct metric evidence. Recorded for the report, deliberately not asserted.
+    val wrongValue =
+      claim(s"Researcher $entity has coreness ${coreness + 7} in window $wKey.", metric.evidenceId)
+    info(
+      "p8 value check: coreness claim " + (coreness + 7) + " vs metric evidence " + coreness +
+        " -> " + MetricGuard.check(wrongValue, Set.empty, bundle).getClass.getSimpleName
+    )
+  }
   // Registered last: the test s3a file system is removed from the shared session.
   test("n5 the test s3a file system is removed from the shared session: original values restored") {
     assert(outcomeA.status == "COMPLETE")

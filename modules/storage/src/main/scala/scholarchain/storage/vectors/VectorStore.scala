@@ -1,8 +1,6 @@
 package scholarchain.storage.vectors
 
-import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets.UTF_8
-import java.security.MessageDigest
 
 import scala.collection.mutable
 
@@ -55,91 +53,6 @@ trait VectorWritePort:
       maxResults: Int
   ): Either[StorageError, VectorPage]
   def get(index: VectorIndexRef, keys: Vector[String]): Either[StorageError, Vector[StoredVector]]
-
-/** Turns text into an embedding. The model identity (ID, version, dimension, metric) is the
-  * embedder's own, so a vector can never be stored under an identity other than the one that made
-  * it (law 3). Real implementations call a model and live in `rag` (CLAUDE.md boundary rule 5);
-  * this module has none and makes no model call.
-  */
-trait TextEmbedder:
-  def model: EmbeddingModelIdentity
-
-  /** One embedding of exactly `model.dimension` values, or a typed error: `Transient` may be
-    * retried, anything else rejects that text.
-    */
-  def embed(text: String): Either[StorageError, Vector[Float]]
-
-/** A deterministic in-process embedder for tests: the same text under the same model ID and version
-  * always gives the same vector, and another model version gives another one. It calls nothing
-  * outside the process. It counts its calls so a test can say exactly how many embeddings a load
-  * asked for.
-  */
-final class DeterministicTextEmbedder(val model: EmbeddingModelIdentity) extends TextEmbedder:
-  private val lock = new Object
-  private var count = 0
-  private val seen = mutable.ArrayBuffer.empty[String]
-  private var faults = 0
-  private var fault: StorageError = StorageError.Transient("embedding model is throttling")
-  private val rejected = mutable.Map.empty[String, StorageError]
-  private val wrongSize = mutable.Set.empty[String]
-
-  /** Every `embed` call, including the ones that failed. */
-  def calls: Int = lock.synchronized(count)
-
-  /** The text of every call, in order. */
-  def texts: Vector[String] = lock.synchronized(seen.toVector)
-
-  /** The next `n` calls fail with `error` (transient by default) before they do anything. */
-  def failNext(
-      n: Int,
-      error: StorageError = StorageError.Transient("embedding model is throttling")
-  ): Unit =
-    lock.synchronized {
-      faults = n
-      fault = error
-    }
-
-  /** Every call for exactly this text fails with `error`. */
-  def rejectText(text: String, error: StorageError): Unit =
-    lock.synchronized { rejected(text) = error }
-
-  /** Every call for exactly this text returns a vector of the wrong size. */
-  def answerWrongSizeFor(text: String): Unit = lock.synchronized { wrongSize += text }
-
-  def embed(text: String): Either[StorageError, Vector[Float]] = lock.synchronized {
-    count += 1
-    seen += text
-    if faults > 0 then
-      faults -= 1
-      Left(fault)
-    else
-      rejected.get(text) match
-        case Some(e) => Left(e)
-        case None =>
-          val size = if wrongSize.contains(text) then model.dimension + 1 else model.dimension
-          Right(DeterministicTextEmbedder.vectorFor(model, text, size))
-  }
-
-object DeterministicTextEmbedder:
-  /** `size` floats in [-1, 1) derived from SHA-256 of model ID, model version and text. */
-  def vectorFor(model: EmbeddingModelIdentity, text: String, size: Int): Vector[Float] =
-    val seed = s"${model.modelId}|${model.modelVersion}|$text".getBytes(UTF_8)
-    val out = Vector.newBuilder[Float]
-    var block = 0
-    var produced = 0
-    while produced < size do
-      val md = MessageDigest.getInstance("SHA-256")
-      md.update(seed)
-      md.update(ByteBuffer.allocate(4).putInt(block).array())
-      val digest = md.digest()
-      var i = 0
-      while i + 4 <= digest.length && produced < size do
-        val n = ByteBuffer.wrap(digest, i, 4).getInt
-        out += (n.toDouble / Int.MaxValue.toDouble).toFloat
-        produced += 1
-        i += 4
-      block += 1
-    out.result()
 
 /** Vectors held in memory (the contract-test fake of [[VectorWritePort]]). It applies the service
   * rules, so a test that passes here would pass the same checks in the real adapter: the index must

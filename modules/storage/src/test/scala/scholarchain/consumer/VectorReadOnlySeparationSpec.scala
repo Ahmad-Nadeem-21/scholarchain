@@ -6,17 +6,16 @@ import org.scalatest.funsuite.AnyFunSuite
 
 import scholarchain.core.config.DeploymentEnvironment
 import scholarchain.core.model.RunScope
+import scholarchain.core.modelcall.{EmbeddingModelIdentity, TextEmbedder}
 import scholarchain.storage.neptune.CredentialRef
 import scholarchain.storage.vectors.{
   DistanceMetric,
-  EmbeddingModelIdentity,
   ExecutorVectorQueryPort,
   InMemoryVectorQueryExecutor,
   InMemoryVectorStore,
   ReadOnlyVectorConnection,
   RenderedVectorQuery,
   S3VectorsRunLoader,
-  TextEmbedder,
   VectorIndexAdmin,
   VectorIndexGuard,
   VectorIndexRef,
@@ -196,6 +195,7 @@ class VectorReadOnlySeparationSpec extends AnyFunSuite:
   test("the loader cannot be given the read side where it wants the write port") {
     val control = typeCheckErrors("""
       import scholarchain.storage.vectors.*
+      import scholarchain.core.modelcall.TextEmbedder
       import scholarchain.storage.dynamodb.{DynamoStore, LedgerLayout}
       import scholarchain.storage.neptune.GraphRowSource
       import scholarchain.storage.s3.{ObjectStore, SummaryTextCheck}
@@ -207,6 +207,7 @@ class VectorReadOnlySeparationSpec extends AnyFunSuite:
     assert(control.isEmpty, control.map(_.message).toString)
     val withExecutor = typeCheckErrors("""
       import scholarchain.storage.vectors.*
+      import scholarchain.core.modelcall.TextEmbedder
       import scholarchain.storage.dynamodb.{DynamoStore, LedgerLayout}
       import scholarchain.storage.neptune.GraphRowSource
       import scholarchain.storage.s3.{ObjectStore, SummaryTextCheck}
@@ -302,6 +303,7 @@ class VectorReadOnlySeparationSpec extends AnyFunSuite:
     assertNoMember(create, "createIfAbsent", "VectorIndexAdmin.createIfAbsent")
     val guard = typeCheckErrors("""
       import scholarchain.storage.vectors.*
+      import scholarchain.core.modelcall.EmbeddingModelIdentity
       (a: VectorIndexAdmin, l: VectorLayout, m: EmbeddingModelIdentity) =>
         VectorIndexGuard.verifyOrCreate(a, l, VectorIndexType.PaperAbstract, m, true)
     """)

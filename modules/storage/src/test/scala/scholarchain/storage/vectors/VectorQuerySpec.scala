@@ -5,6 +5,7 @@ import org.scalatest.funsuite.AnyFunSuite
 import scholarchain.core.config.{DeploymentEnvironment, EmbeddingModelSettings, QueryBounds}
 import scholarchain.core.ids.ContentHash
 import scholarchain.core.model.{EmbeddingDistanceMetric, RunScope, YearWindow}
+import scholarchain.core.modelcall.{DeterministicTextEmbedder, EmbeddingModelIdentity}
 import scholarchain.storage.{Fixtures, StorageError}
 import scholarchain.storage.dynamodb.RetryPolicy
 import scholarchain.storage.neptune.NeptuneFixtures
@@ -246,7 +247,7 @@ class VectorQuerySpec extends AnyFunSuite:
     val v = vectorRun(edit = run => rows => rows :+ row(second, run.runId))
     d.loadOk(v)
     // the same run again, embedded with a new model version; it fails on the second researcher put
-    val m2 = ok(EmbeddingModelIdentity.of(Model.modelId, "v2", Model.dimension, Model.metric))
+    val m2 = ok(EmbeddingModels.of(Model.modelId, "v2", Model.dimension, Model.metric))
     val reloader = new S3VectorsRunLoader(
       v.run.store,
       v.source,
@@ -491,7 +492,7 @@ class VectorQuerySpec extends AnyFunSuite:
     d.loadOk(v)
     val t = VectorIndexType.ResearcherProfile
     val ref = d.l.indexRef(t)
-    val m2 = ok(EmbeddingModelIdentity.of(Model.modelId, "v2", Model.dimension, Model.metric))
+    val m2 = ok(EmbeddingModels.of(Model.modelId, "v2", Model.dimension, Model.metric))
     val run = v.run.runId
     def planted(key: String, entity: String, model: EmbeddingModelIdentity): VectorToPut =
       val meta = VectorMetadata(
@@ -542,6 +543,38 @@ class VectorQuerySpec extends AnyFunSuite:
     assert(err(tooMany.query(q(d, "researcher-profile", 1))).isInstanceOf[StorageError.Invalid])
   }
 
+  test("distance contract: exact match is exactly 0.0 for cosine and euclidean") {
+    Seq(DistanceMetric.Cosine, DistanceMetric.Euclidean).foreach { metric =>
+      val (d, _) = loaded(1)
+      val exec = new InMemoryVectorQueryExecutor(d.vectors, d.readOnly, metric)
+      val port = ok(d.open(executorUsed = exec))
+      Docs.foreach { doc =>
+        val r = ok(port.query(q(d, doc.documentType)))
+        assert(r.hits.nonEmpty && r.hits.head.distance == 0.0, s"$metric ${doc.documentType}")
+      }
+    }
+  }
+
+  test("distance contract: float noise becomes 0.0; NaN, infinite and real negatives are dropped") {
+    val (d, _) = loaded(1)
+    val rows = d.vectors.rowsOf(d.l.indexRef(VectorIndexType.ResearcherProfile)).toOption.get
+    def serve(distance: Double): VectorQueryResult =
+      val stub = new VectorQueryExecutor:
+        def connection = d.readOnly
+        def limits = VectorLimits.Default
+        def query(request: RenderedVectorQuery) =
+          Right(Vector(RawVectorHit(rows.head.key, distance, rows.head.metadata)))
+      ok(ok(d.open(executorUsed = stub)).query(q(d, "researcher-profile")))
+    val noise = serve(-1e-12)
+    assert(noise.hits.map(_.distance) == Vector(0.0) && noise.dropped.total == 0)
+    assert(serve(-0.0).hits.map(_.distance) == Vector(0.0))
+    assert(serve(0.25).hits.map(_.distance) == Vector(0.25))
+    Seq(-1e-6, -1e-9, Double.NaN, Double.PositiveInfinity, Double.NegativeInfinity).foreach { x =>
+      val r = serve(x)
+      assert(r.hits.isEmpty && r.dropped.malformed == 1, s"distance $x: ${r.dropped}")
+    }
+  }
+
   // ------------------------------------------------------------------ model identity
 
   test(
@@ -553,11 +586,16 @@ class VectorQuerySpec extends AnyFunSuite:
     def other(m: EmbeddingModelIdentity, vec: Vector[Float] = base.queryVector) =
       port.query(base.copy(model = m, queryVector = vec))
     val otherVersion =
-      ok(EmbeddingModelIdentity.of(Model.modelId, "v2", Model.dimension, Model.metric))
-    val otherId = ok(EmbeddingModelIdentity.of("other-model", "v1", Model.dimension, Model.metric))
+      ok(EmbeddingModels.of(Model.modelId, "v2", Model.dimension, Model.metric))
+    val otherId = ok(EmbeddingModels.of("other-model", "v1", Model.dimension, Model.metric))
     val otherMetric =
-      ok(EmbeddingModelIdentity.of(Model.modelId, "v1", Model.dimension, DistanceMetric.Euclidean))
-    val bigger = ok(EmbeddingModelIdentity.of(Model.modelId, "v1", 16, Model.metric))
+      ok(EmbeddingModels.of(
+        Model.modelId,
+        "v1",
+        Model.dimension,
+        EmbeddingDistanceMetric.Euclidean
+      ))
+    val bigger = ok(EmbeddingModels.of(Model.modelId, "v1", 16, Model.metric))
     List(otherVersion, otherId, otherMetric, bigger).foreach { m =>
       err(other(m, Vector.fill(m.dimension)(0.5f))) match
         case e: StorageError.EmbeddingModelMismatch =>
@@ -572,7 +610,7 @@ class VectorQuerySpec extends AnyFunSuite:
     // run loaded with v1; the deployment later moves to a v2 embedder but has not loaded yet
     val (d, _) = loaded(1)
     val port = ok(d.open())
-    val v2 = ok(EmbeddingModelIdentity.of(Model.modelId, "v2", Model.dimension, Model.metric))
+    val v2 = ok(EmbeddingModels.of(Model.modelId, "v2", Model.dimension, Model.metric))
     val e = port.query(q(d, "paper").copy(model = v2))
     assert(err(e).isInstanceOf[StorageError.EmbeddingModelMismatch])
     // after a v2 load and a reopen, v1 is the one refused
@@ -733,8 +771,8 @@ class VectorQuerySpec extends AnyFunSuite:
 
   test("the fake ranks by the configured metric: cosine and Euclidean differ on scaled vectors") {
     val l = layout()
-    val tiny = EmbeddingModelIdentity.of("m", "v1", 2, DistanceMetric.Cosine).toOption.get
-    val euclid = EmbeddingModelIdentity.of("m", "v1", 2, DistanceMetric.Euclidean).toOption.get
+    val tiny = EmbeddingModels.of("m", "v1", 2, EmbeddingDistanceMetric.Cosine).toOption.get
+    val euclid = EmbeddingModels.of("m", "v1", 2, EmbeddingDistanceMetric.Euclidean).toOption.get
     val ref = l.indexRef(VectorIndexType.PaperAbstract)
     def meta(i: Int) = VectorMetadata(
       "paper",
@@ -782,20 +820,25 @@ class VectorQuerySpec extends AnyFunSuite:
     )
     val euclid = cosine.copy(distanceMetric = EmbeddingDistanceMetric.Euclidean)
     assert(
-      EmbeddingModelIdentity.fromSettings(cosine) ==
-        EmbeddingModelIdentity.of("amazon.titan-embed-text-v2:0", "2", 1024, DistanceMetric.Cosine)
+      EmbeddingModels.fromSettings(cosine) ==
+        EmbeddingModels.of(
+          "amazon.titan-embed-text-v2:0",
+          "2",
+          1024,
+          EmbeddingDistanceMetric.Cosine
+        )
     )
     assert(
-      EmbeddingModelIdentity.fromSettings(euclid).map(_.metric) == Right(DistanceMetric.Euclidean)
+      EmbeddingModels.fromSettings(euclid).map(_.metric) == Right(EmbeddingDistanceMetric.Euclidean)
     )
     // every core metric has a storage metric with the same wire value
     EmbeddingDistanceMetric.values.foreach(m =>
       assert(DistanceMetric.fromCore(m).map(_.wire) == Right(m.wire))
     )
     // storage's own stricter checks still apply to what core accepted
-    assert(EmbeddingModelIdentity.fromSettings(cosine.copy(modelId = "bad id")).isLeft)
-    assert(EmbeddingModelIdentity.fromSettings(cosine.copy(dimension = 5000)).isLeft)
-    assert(EmbeddingModelIdentity.fromSettings(cosine.copy(modelVersion = "")).isLeft)
-    assert(EmbeddingModelIdentity.fromSettings(null).isLeft)
+    assert(EmbeddingModels.fromSettings(cosine.copy(modelId = "bad id")).isLeft)
+    assert(EmbeddingModels.fromSettings(cosine.copy(dimension = 5000)).isLeft)
+    assert(EmbeddingModels.fromSettings(cosine.copy(modelVersion = "")).isLeft)
+    assert(EmbeddingModels.fromSettings(null).isLeft)
     assert(DistanceMetric.fromCore(null).isLeft)
   }

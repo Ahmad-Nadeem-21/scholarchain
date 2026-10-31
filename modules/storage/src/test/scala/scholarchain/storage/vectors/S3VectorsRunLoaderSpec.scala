@@ -7,6 +7,12 @@ import org.scalatest.funsuite.AnyFunSuite
 import scholarchain.core.config.{DeploymentEnvironment, VectorLoadSettings}
 import scholarchain.core.ids.ContentHash
 import scholarchain.core.model.RunScope
+import scholarchain.core.modelcall.{
+  DeterministicTextEmbedder,
+  EmbeddingModelIdentity,
+  ModelCallError,
+  TextEmbedder
+}
 import scholarchain.storage.{Fixtures, StorageError}
 import scholarchain.storage.dynamodb.{
   AttrValue,
@@ -441,7 +447,7 @@ class S3VectorsRunLoaderSpec extends AnyFunSuite:
     ok(e.load(v1).result)
     val key = keyOf(v1, "researcher-profile")
     val before = e.embeddingOf(VectorIndexType.ResearcherProfile, key)
-    val m2 = ok(EmbeddingModelIdentity.of(Model.modelId, "v2", Model.dimension, Model.metric))
+    val m2 = ok(EmbeddingModels.of(Model.modelId, "v2", Model.dimension, Model.metric))
     val e2 = new DeterministicTextEmbedder(m2)
     val v2 = vectorRun(attempt = 2)
     val r = ok(e.loader(v2, embedder = e2).load(v2.run.outputRoot).result)
@@ -455,7 +461,7 @@ class S3VectorsRunLoaderSpec extends AnyFunSuite:
   test("c: another embedding model ID re-embeds as well") {
     val e = new Env
     ok(e.load(vectorRun(attempt = 1)).result)
-    val m2 = ok(EmbeddingModelIdentity.of(
+    val m2 = ok(EmbeddingModels.of(
       "other-model",
       Model.modelVersion,
       Model.dimension,
@@ -469,7 +475,7 @@ class S3VectorsRunLoaderSpec extends AnyFunSuite:
 
   test("c: an index of another dimension is refused before any write (the model does not fit)") {
     val e = new Env
-    val m2 = ok(EmbeddingModelIdentity.of("big", "v1", Model.dimension * 2, Model.metric))
+    val m2 = ok(EmbeddingModels.of("big", "v1", Model.dimension * 2, Model.metric))
     val e2 = new DeterministicTextEmbedder(m2)
     val v = vectorRun()
     val a = e.loader(v, embedder = e2).load(v.run.outputRoot)
@@ -572,7 +578,7 @@ class S3VectorsRunLoaderSpec extends AnyFunSuite:
         VectorIndexInfo(
           unclaimed.l.indexRef(t),
           Model.dimension,
-          Model.metric,
+          DistanceMetric.of(Model.metric),
           VectorMetadataSchema.NonFilterableKeys,
           Map.empty
         )
@@ -588,7 +594,7 @@ class S3VectorsRunLoaderSpec extends AnyFunSuite:
         VectorIndexInfo(
           other.l.indexRef(t),
           Model.dimension,
-          Model.metric,
+          DistanceMetric.of(Model.metric),
           VectorMetadataSchema.NonFilterableKeys,
           full.claimFor(t).toTags
         )
@@ -881,7 +887,7 @@ class S3VectorsRunLoaderSpec extends AnyFunSuite:
     val e = new Env
     ok(e.load(vectorRun(attempt = 1)).result)
     assert(e.pointer.get.model == Model)
-    val m2 = ok(EmbeddingModelIdentity.of(Model.modelId, "v2", Model.dimension, Model.metric))
+    val m2 = ok(EmbeddingModels.of(Model.modelId, "v2", Model.dimension, Model.metric))
     val v2 = vectorRun(attempt = 2)
     ok(e.loader(v2, embedder = new DeterministicTextEmbedder(m2)).load(v2.run.outputRoot).result)
     assert(e.pointer.get.model == m2 && e.pointer.get.generation == 2L)
@@ -995,7 +1001,7 @@ class S3VectorsRunLoaderSpec extends AnyFunSuite:
   ) {
     val e = new Env
     val v = vectorRun()
-    e.embedder.rejectText(TopicDoc.text, StorageError.InvalidArgument("text refused"))
+    e.embedder.rejectText(TopicDoc.text, ModelCallError.Permanent("text refused"))
     e.embedder.answerWrongSizeFor(ResearcherDoc.text)
     val a = e.load(v)
     assert(a.result.isLeft)
@@ -1178,7 +1184,7 @@ class S3VectorsRunLoaderSpec extends AnyFunSuite:
     "D-40 item 1: embed rejects above the tolerance hold the pointer (ledger FAILED); at the tolerance it advances"
   ) {
     def rejecting(e: Env, texts: String*): Unit =
-      texts.foreach(t => e.embedder.rejectText(t, StorageError.InvalidArgument("text refused")))
+      texts.foreach(t => e.embedder.rejectText(t, ModelCallError.Permanent("text refused")))
 
     // above: two NEW texts the embedder refuses, tolerance 1
     val over = new Env
@@ -1372,12 +1378,13 @@ class S3VectorsRunLoaderSpec extends AnyFunSuite:
   test("the ledger is a required constructor parameter: the loader has no default for it") {
     val ctor = classOf[S3VectorsRunLoader].getConstructors.head
     assert(ctor.getParameterCount >= 13)
-    // the Scala default getters exist for retry, clock, loadTokens, maxInventory and the reject
-    // tolerance (default 0, fail closed) only: the ledger and the text check have none
+    // the Scala default getters exist for retry, clock, loadTokens, maxInventory, the reject
+    // tolerance (default 0, fail closed) and the in-process work queue only: the ledger and the
+    // text check have none
     val defaults = S3VectorsRunLoader.getClass.getMethods.map(
       _.getName
     ).filter(_.startsWith("$lessinit$greater$default$"))
-    assert(defaults.length == 5, defaults.toList.toString)
+    assert(defaults.length == 6, defaults.toList.toString)
   }
 
   // ------------------------------------------------------------------ the ports
@@ -1425,12 +1432,77 @@ class S3VectorsRunLoaderSpec extends AnyFunSuite:
     assert(err(s.list(ref, None, 1001)).isInstanceOf[StorageError.InvalidArgument])
   }
 
-  test("the deterministic embedder is repeatable, model-dependent and counts its calls") {
-    val a = new DeterministicTextEmbedder(Model)
-    val m2 = ok(EmbeddingModelIdentity.of(Model.modelId, "v2", Model.dimension, Model.metric))
-    val b = new DeterministicTextEmbedder(m2)
-    val x = ok(a.embed("text"))
-    assert(x == ok(a.embed("text")) && x.size == Model.dimension)
-    assert(x != ok(a.embed("other")) && x != ok(b.embed("text")))
-    assert(a.calls == 3 && a.texts == Vector("text", "text", "other"))
+  test("the loader stores exactly the vector the core embedder gives for each text (D-03)") {
+    val e = new Env
+    val v = vectorRun()
+    ok(e.load(v).result)
+    v.rows.foreach { row =>
+      val t = typeOf(row.value("documentType").str)
+      val want = DeterministicTextEmbedder.vectorFor(Model, row("text").str, Model.dimension)
+      assert(e.embeddingOf(t, row("summaryId").str) == want)
+    }
+    assert(e.embedder.calls == 5)
+  }
+
+  // ------------------------------------------------------------------ topic format flags (D-05)
+
+  /** The sample shows each reference quoted and escaped (hostile text is data). */
+  private def shown(s: String): String = scholarchain.storage.s3.ObjectStoreRules.show(s)
+
+  private def paperDoc(i: Int, evidence: Vector[String]): Doc =
+    Doc("paper", NeptuneFixtures.W1, None, s"Topic flag paper $i.", evidence)
+
+  test(
+    "d05: unrecognised topic references and truncated records are counted and flagged, never rejected"
+  ) {
+    val e = new Env
+    val many = (1 to 20).toVector.map(i => s"openalex:T$i")
+    val extra = Vector(
+      paperDoc(1, Vector(NeptuneFixtures.W1, "openalex:T1", "openalex:t3", "wikidata:T5")),
+      paperDoc(
+        2,
+        Vector("openalex:T" + "9" * 21, "openalex:Tabc", "openalex:V12", "doi:10.1000/x")
+      ),
+      paperDoc(3, many)
+    )
+    val v = vectorRun(edit = withDocs(extra))
+    val r = ok(e.load(v).result)
+    // paper 1: openalex:t3, wikidata:T5; paper 2: the 21-digit one and openalex:Tabc; the venue,
+    // the DOI and the work ID are not topic references
+    assert(r.unrecognisedTopicReferences == 4)
+    assert(
+      r.unrecognisedTopicSample == Vector(
+        "openalex:T" + "9" * 21,
+        "openalex:Tabc",
+        "openalex:t3",
+        "wikidata:T5"
+      ).sorted.map(shown)
+    )
+    assert(r.topicTruncatedRecords == 1, "only the 20-topic paper is cut at 16")
+    // flags, not rejects: nothing rejected, tolerance 0 untouched, the pointer advanced
+    assert(r.rejected.isEmpty && r.rejectedTotal == 0)
+    assert(r.pointerStep == PointerStep.Advanced && e.pointer.exists(_.runId == v.run.runId))
+    assert(r.counts.created == 8)
+  }
+
+  test("d05: a clean run reports zero flags; the sample is sorted, distinct and bounded") {
+    assert(ok(new Env().load(vectorRun()).result).unrecognisedTopicReferences == 0)
+    val bad = (1 to 30).toVector.map(i => f"wikidata:T$i%02d")
+    val extra = Vector(paperDoc(1, bad), paperDoc(2, bad.take(3)))
+    val r = ok(new Env().load(vectorRun(edit = withDocs(extra))).result)
+    assert(r.unrecognisedTopicReferences == 33, "counted per record, distinct within a record")
+    assert(
+      r.unrecognisedTopicSample == bad.sorted.take(S3VectorsRunLoader.MaxTopicSample).map(shown)
+    )
+    assert(r.unrecognisedTopicSample.size == 20)
+  }
+
+  test("d05: a topic document whose entityId fails the format is a reference; not a reject") {
+    val e = new Env
+    val doc = Doc("topic", "wikidata:Q42", None, "Odd topic text.", Vector("wikidata:Q42"))
+    val v = vectorRun(edit = replaceDoc("topic", doc))
+    val r = ok(e.load(v).result)
+    assert(r.unrecognisedTopicReferences == 1)
+    assert(r.unrecognisedTopicSample == Vector(shown("wikidata:Q42")))
+    assert(r.rejectedTotal == 0)
   }

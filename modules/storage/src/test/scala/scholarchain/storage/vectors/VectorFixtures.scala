@@ -2,13 +2,14 @@ package scholarchain.storage.vectors
 
 import scholarchain.core.config.{DeploymentEnvironment, StoreSettings}
 import scholarchain.core.ids.{ChunkId, CommunityId, ContentHash, PathId}
-import scholarchain.core.model.RunScope
+import scholarchain.core.model.{EmbeddingDistanceMetric, RunScope}
+import scholarchain.core.modelcall.EmbeddingModelIdentity
 import scholarchain.storage.{Fixtures, StorageError}
 import scholarchain.storage.Fixtures.SparkRun
 import scholarchain.storage.manifest.LoadManifests
 import scholarchain.storage.neptune.InMemoryGraphRowSource
 import scholarchain.storage.neptune.NeptuneFixtures
-import scholarchain.storage.s3.SummaryTextCheck
+import scholarchain.storage.s3.{ObjectRef, SummaryTextCheck}
 
 /** A small, valid Spark `s3vectors` export in memory, shaped like Spark's `semantic/summaries`
   * table and `load-manifests/s3vectors.json` (`RunReport.scala` `S3VectorsManifest`,
@@ -32,10 +33,18 @@ object VectorFixtures:
       Vector(NeptuneFixtures.R1, NeptuneFixtures.R2)
     ))
 
-  val Model: EmbeddingModelIdentity =
+  /** A core embedding identity, or an assertion error. */
+  def modelOf(
+      modelId: String,
+      version: String,
+      dimension: Int,
+      metric: EmbeddingDistanceMetric = EmbeddingDistanceMetric.Cosine
+  ): EmbeddingModelIdentity =
     EmbeddingModelIdentity
-      .of("test-embed-model", "v1", 8, DistanceMetric.Cosine)
-      .fold(e => throw new AssertionError(e.message), identity)
+      .of(modelId, version, dimension, metric)
+      .fold(e => throw new AssertionError(e.mkString("; ")), identity)
+
+  val Model: EmbeddingModelIdentity = modelOf("test-embed-model", "v1", 8)
 
   def layout(
       scope: RunScope = RunScope.Bounded,
@@ -69,6 +78,8 @@ object VectorFixtures:
     def environment: DeploymentEnvironment = l.environment
     def runScope: RunScope = l.runScope
     def verify(summaryId: String, textHash: String): Either[StorageError, Unit] = Right(())
+    def textRef(summaryId: String): Either[StorageError, ObjectRef] =
+      Right(ObjectRef("sc-test-text", s"summaries/$summaryId.txt"))
 
   /** The text of a summary and its evidence. */
   final case class Doc(

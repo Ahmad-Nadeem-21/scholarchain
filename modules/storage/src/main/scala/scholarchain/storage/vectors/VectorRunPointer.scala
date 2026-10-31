@@ -1,6 +1,8 @@
 package scholarchain.storage.vectors
 
 import scholarchain.core.ids.RunId
+import scholarchain.core.model.EmbeddingDistanceMetric
+import scholarchain.core.modelcall.EmbeddingModelIdentity
 import scholarchain.storage.{PointerBounds, StorageError}
 import scholarchain.storage.dynamodb.{
   AttrValue,
@@ -208,7 +210,7 @@ object VectorRunPointers:
       problems += s"sk: ${show(sk)} is not ${layout.pointerSortKey}"
     if version.nonEmpty && version != Version then
       problems += s"recordVersion: ${show(version)} is not $Version"
-    val metric = DistanceMetric.values.find(_.wire == metricText)
+    val metric = EmbeddingDistanceMetric.values.find(_.wire == metricText)
     if metricText.nonEmpty && metric.isEmpty then
       problems += s"embeddingMetric: ${show(metricText)} is not a distance metric"
     if dimension < 0 || dimension > Int.MaxValue then
@@ -232,7 +234,7 @@ object VectorRunPointers:
         )
       )
     else
-      EmbeddingModelIdentity.of(modelId, modelVersion, dimension.toInt, metric.get).left.map {
+      EmbeddingModels.of(modelId, modelVersion, dimension.toInt, metric.get).left.map {
         case StorageError.Invalid(_, ps) => StorageError.Invalid("vector run pointer item", ps)
         case other => other
       }.flatMap(model => VectorRunPointer.of(run, generation, token, model, windows))

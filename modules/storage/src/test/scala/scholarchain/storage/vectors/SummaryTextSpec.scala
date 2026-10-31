@@ -7,6 +7,7 @@ import org.scalatest.funsuite.AnyFunSuite
 import scholarchain.core.config.{DeploymentEnvironment, VectorLoadSettings}
 import scholarchain.core.ids.ContentHash
 import scholarchain.core.model.{RunScope, YearWindow}
+import scholarchain.core.modelcall.ModelCallError
 import scholarchain.storage.{Fixtures, StorageError}
 import scholarchain.storage.dynamodb.{AttrValue, DynamoItem}
 import scholarchain.storage.neptune.{NeptuneFixtures, PointerStep}
@@ -301,7 +302,7 @@ class SummaryTextSpec extends AnyFunSuite:
     "the window set is that of what is served: a window whose only record was rejected is not in it"
   ) {
     val d = new Deployment
-    d.embedder.rejectText(SecondWindowDoc.text, StorageError.InvalidArgument("refused"))
+    d.embedder.rejectText(SecondWindowDoc.text, ModelCallError.Permanent("refused"))
     val v = vectorRun(edit = withDocs(Vector(SecondWindowDoc)))
     val a = d.loader(v, settings = VectorLoadSettings(1)).load(v.run.outputRoot)
     val r = ok(a.result)

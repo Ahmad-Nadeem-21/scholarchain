@@ -1,0 +1,1 @@
+Community com:v1:late-ivan in window 2022-2023 (label propagation, deterministic tie-breaking). Members: 1. Internal coauthor edges: 0 (joint publications 0). Edges to other communities: 0 (joint publications 0). Connected component: cmp:v1:late-ivan. Members with the highest weighted degree: source_name="Ivan Ito" (scr:v2:ivan, weighted degree 0.000). Frequent venues: none.

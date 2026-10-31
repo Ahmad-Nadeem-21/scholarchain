@@ -4,6 +4,7 @@ import org.scalatest.funsuite.AnyFunSuite
 
 import scholarchain.core.config.DeploymentEnvironment
 import scholarchain.core.model.RunScope
+import scholarchain.core.model.EmbeddingDistanceMetric
 import scholarchain.storage.StorageError
 import scholarchain.storage.vectors.VectorFixtures.*
 
@@ -165,17 +166,17 @@ class VectorLayoutSpec extends AnyFunSuite:
   }
 
   test("an embedding model identity carries id, version, dimension and metric, all validated") {
-    val m = EmbeddingModelIdentity
-      .of("amazon.titan-embed-text-v2:0", "2", 1024, DistanceMetric.Cosine)
-      .fold(e => fail(e.message), identity)
+    val m =
+      EmbeddingModels.of("amazon.titan-embed-text-v2:0", "2", 1024, EmbeddingDistanceMetric.Cosine)
+        .fold(e => fail(e.message), identity)
     assert(m.fingerprint == "amazon.titan-embed-text-v2:0@2/1024/cosine")
-    assert(EmbeddingModelIdentity.of("m", "v", 1, DistanceMetric.Euclidean).isRight)
-    assert(EmbeddingModelIdentity.of("m", "v", 4096, DistanceMetric.Euclidean).isRight)
-    assert(EmbeddingModelIdentity.of("m", "v", 0, DistanceMetric.Cosine).isLeft)
-    assert(EmbeddingModelIdentity.of("m", "v", 4097, DistanceMetric.Cosine).isLeft)
-    assert(EmbeddingModelIdentity.of("", "v", 8, DistanceMetric.Cosine).isLeft)
-    assert(EmbeddingModelIdentity.of("m", "", 8, DistanceMetric.Cosine).isLeft)
-    assert(EmbeddingModelIdentity.of("m m", "v", 8, DistanceMetric.Cosine).isLeft)
-    assert(EmbeddingModelIdentity.of(null, "v", 8, DistanceMetric.Cosine).isLeft)
-    assert(EmbeddingModelIdentity.of("m" * 129, "v", 8, DistanceMetric.Cosine).isLeft)
+    assert(EmbeddingModels.of("m", "v", 1, EmbeddingDistanceMetric.Euclidean).isRight)
+    assert(EmbeddingModels.of("m", "v", 4096, EmbeddingDistanceMetric.Euclidean).isRight)
+    assert(EmbeddingModels.of("m", "v", 0, EmbeddingDistanceMetric.Cosine).isLeft)
+    assert(EmbeddingModels.of("m", "v", 4097, EmbeddingDistanceMetric.Cosine).isLeft)
+    assert(EmbeddingModels.of("", "v", 8, EmbeddingDistanceMetric.Cosine).isLeft)
+    assert(EmbeddingModels.of("m", "", 8, EmbeddingDistanceMetric.Cosine).isLeft)
+    assert(EmbeddingModels.of("m m", "v", 8, EmbeddingDistanceMetric.Cosine).isLeft)
+    assert(EmbeddingModels.of(null, "v", 8, EmbeddingDistanceMetric.Cosine).isLeft)
+    assert(EmbeddingModels.of("m" * 129, "v", 8, EmbeddingDistanceMetric.Cosine).isLeft)
   }

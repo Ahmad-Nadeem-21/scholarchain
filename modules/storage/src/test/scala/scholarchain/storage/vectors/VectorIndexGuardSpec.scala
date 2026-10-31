@@ -20,7 +20,7 @@ class VectorIndexGuardSpec extends AnyFunSuite:
       t: VectorIndexType = T,
       tags: Option[Map[String, String]] = None,
       dimension: Int = Model.dimension,
-      metric: DistanceMetric = Model.metric,
+      metric: DistanceMetric = DistanceMetric.of(Model.metric),
       nonFilterable: Vector[String] = VectorMetadataSchema.NonFilterableKeys
   ): VectorIndexInfo =
     VectorIndexInfo(
@@ -46,7 +46,7 @@ class VectorIndexGuardSpec extends AnyFunSuite:
     val l = layout(RunScope.Full, DeploymentEnvironment.Staging)
     val s = VectorIndexSpec.of(l, VectorIndexType.PaperAbstract, Model)
     assert(s.ref == VectorIndexRef(VectorBucket, "paper-abstract-v1-staging-full"))
-    assert(s.dimension == Model.dimension && s.metric == Model.metric)
+    assert(s.dimension == Model.dimension && s.metric == DistanceMetric.of(Model.metric))
     assert(s.nonFilterableKeys == Vector("evidenceIds", "textHash"))
     assert(
       s.tags == Map(

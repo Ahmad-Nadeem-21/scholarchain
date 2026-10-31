@@ -186,11 +186,19 @@ trait SummaryTextCheck:
     */
   def verify(summaryId: String, textHash: String): Either[StorageError, Unit]
 
+  /** The ordinary-S3 object that holds the text of `summaryId` (`KeyLayout.summaryText`): the
+    * reference an embedding work item carries instead of the text. Pure, no read.
+    */
+  def textRef(summaryId: String): Either[StorageError, ObjectRef]
+
 /** The check over ordinary S3: one `head` per summary. It calls `head` and nothing else. */
 final class ObjectStoreSummaryTextCheck(store: ObjectStore, layout: KeyLayout)
     extends SummaryTextCheck:
   def environment: scholarchain.core.config.DeploymentEnvironment = layout.environment
   def runScope: scholarchain.core.model.RunScope = layout.runScope
+
+  def textRef(summaryId: String): Either[StorageError, ObjectRef] =
+    layout.summaryText(summaryId)
 
   def verify(summaryId: String, textHash: String): Either[StorageError, Unit] =
     for
