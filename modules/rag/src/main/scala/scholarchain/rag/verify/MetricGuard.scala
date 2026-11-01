@@ -2,6 +2,7 @@ package scholarchain.rag.verify
 
 import scala.util.matching.Regex
 
+import scholarchain.rag.evidence.EvidenceChecks
 import scholarchain.core.model.{
   AnswerClaim,
   CollaborationMetric,
@@ -51,9 +52,12 @@ object MetricGuard:
         EvidenceType.Publication,
         EvidenceType.Authorship
       )
-    case CollaborationMetric.ConnectedComponent | CollaborationMetric.Community |
-        CollaborationMetric.Bridge | CollaborationMetric.KCore =>
+    case CollaborationMetric.ConnectedComponent | CollaborationMetric.Community =>
       Set(EvidenceType.Metric, EvidenceType.Community)
+    // Phase 8 n2: COMMUNITY evidence holds community facts only; the bridge score and coreness are
+    // METRIC evidence (9b), so COMMUNITY evidence never supports a bridge or k-core claim
+    case CollaborationMetric.Bridge | CollaborationMetric.KCore =>
+      Set(EvidenceType.Metric)
     case CollaborationMetric.ShortestPath => Set(EvidenceType.GraphPath)
 
   /** How each evidence ID cited by a claim is classed. */
@@ -80,11 +84,24 @@ object MetricGuard:
     // An ID found in both lists is treated as semantic: the safe class.
     if s.isDefined then (s, true) else (g, false)
 
+  /** The evidence kind of the "no publications in the window" item, which has no metric version
+    * (decision D-03 item 4).
+    */
+  val ZeroPublicationsKind: String = "ZERO_PUBLICATIONS"
+
+  /** True for the P = 0 item: a METRIC item of kind ZERO_PUBLICATIONS that states publicationCount
+    * 0, a window, and the graph run ID of its provenance. It is the only METRIC item that needs no
+    * `metricVersion`, and it supports only the publication count.
+    */
+  private def isZeroPublications(item: EvidenceItem): Boolean =
+    EvidenceChecks.isZeroPublicationsItem(item)
+
   private def fits(item: EvidenceItem, metric: CollaborationMetric): Boolean =
     acceptedTypes(metric).contains(item.evidenceType) &&
       item.provenance.runId.trim.nonEmpty &&
       (item.evidenceType != EvidenceType.Metric ||
-        item.attributes.get(MetricVersionAttribute).exists(_.trim.nonEmpty)) &&
+        item.attributes.get(MetricVersionAttribute).exists(_.trim.nonEmpty) ||
+        (metric == CollaborationMetric.PublicationCount && isZeroPublications(item))) &&
       (item.evidenceType != EvidenceType.GraphPath || item.graphPath.exists(_.nonEmpty))
 
   /** The class of `id` as support for `metric`. */
@@ -182,7 +199,11 @@ object MetricClaimDetector:
       "(?i)\\b(publications?|papers?|works|articles?)\\b|\\(P\\)".r,
       true
     ),
-    (CollaborationMetric.DistinctCoauthorCount, "(?i)\\bco-?authors?\\b|\\(C\\)".r, true),
+    (
+      CollaborationMetric.DistinctCoauthorCount,
+      "(?i)\\bco-?authors?\\b|\\bcollaborators?\\b|\\(C\\)".r,
+      true
+    ),
     (CollaborationMetric.TotalCoauthorOccurrences, "(?i)coauthor occurrences|\\(T\\)".r, true),
     (CollaborationMetric.AverageCoauthorsPerPaper, "(?i)\\b(average|mean)\\b|\\(A\\)".r, true),
     (
@@ -199,7 +220,8 @@ object MetricClaimDetector:
     ),
     (CollaborationMetric.Community, "(?i)\\bcommunit(y|ies)\\b(?! detection)".r, false),
     (CollaborationMetric.Bridge, "(?i)\\bbridg(e|es|ing)\\b".r, false),
-    (CollaborationMetric.KCore, "(?i)\\bk-?core\\b|\\bcoreness\\b".r, false)
+    // "the 3-core", "a two-core" (Phase 8 backlog: the detector missed them)
+    (CollaborationMetric.KCore, "(?i)\\b[a-z0-9]+-cores?\\b|\\bk-?core\\b|\\bcoreness\\b".r, false)
   )
 
   def detect(text: String): Set[CollaborationMetric] =

@@ -29,6 +29,12 @@ package scholarchain.core.model
   *     be non-blank. Human decision (Phase 6 repair-02, final): v1 stays readable (superseded) and
   *     is validated exactly as before (non-blank IDs), because its shape is identical and rejecting
   *     it would gain nothing; see SchemaVersions.stillReadable. Producers write v2.
+  *   - Phase 9 step 9-0 (human decision D-02): `query-plan-v2` (replaces `window` with an ordered,
+  *     bounded `windows` list for TEMPORAL_COMPARISON; replaces the single `rankingMetric` with
+  *     typed per-operation `targets`: researcher names, ranking metric, result limit). The v1 form
+  *     is NOT readable by this build: its JSON lacks the required `windows` and `targets`, and its
+  *     version string is rejected. No v1 plan was ever persisted as a record (storage keeps only a
+  *     plan hash and limits). New kind `query-audit-v1` (one query's audit record).
   */
 enum RecordKind(val current: String):
   case Work extends RecordKind("work-v2")
@@ -50,7 +56,8 @@ enum RecordKind(val current: String):
   case GraphEdge extends RecordKind("graph-edge-v1")
   case Evidence extends RecordKind("evidence-v1")
   case EvidenceBundle extends RecordKind("evidence-bundle-v1")
-  case QueryPlan extends RecordKind("query-plan-v1")
+  case QueryPlan extends RecordKind("query-plan-v2")
+  case QueryAudit extends RecordKind("query-audit-v1")
   case AnswerClaim extends RecordKind("answer-claim-v1")
   case AnswerResponse extends RecordKind("answer-response-v1")
 
@@ -62,6 +69,11 @@ enum RecordKind(val current: String):
 object SchemaVersions:
   /** Version of the run-manifest wire format (the manifest is the provenance root). */
   val RunManifest: String = "run-manifest-v1"
+
+  /** The plan version a planner stamps on a `query-plan-v2` plan (`QueryPlan.planVersion`). The
+    * validator only requires a version token; the planner (rag) writes this value.
+    */
+  val QueryPlanVersion: String = "plan-v2"
 
   /** Version of the configuration file contract (`config_version` key). */
   val ConfigContract: Int = 1

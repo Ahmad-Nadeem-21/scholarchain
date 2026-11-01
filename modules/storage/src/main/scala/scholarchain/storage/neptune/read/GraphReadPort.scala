@@ -12,7 +12,7 @@ import scholarchain.core.ids.{
   WorkId
 }
 import scholarchain.core.config.DeploymentEnvironment
-import scholarchain.core.model.{RunScope, YearWindow}
+import scholarchain.core.model.{CollaborationMetric, RunScope, YearWindow}
 import scholarchain.core.validation.Checks
 import scholarchain.storage.StorageError
 import scholarchain.storage.dynamodb.RetryPolicy
@@ -99,6 +99,86 @@ final case class CoauthorEdgeView(researcherA: String, researcherB: String, link
 
 final case class NeighbourView(researcherId: String, displayName: String, hops: Int)
 
+/** At most [[GraphQueryLimits.MaxListedIds]] values of a list, sorted, and how many distinct values
+  * the store returned. `truncated` says the list was cut: the caller never reads a short list as a
+  * complete one.
+  */
+final case class BoundedIds(values: Vector[String], totalDistinct: Int):
+  def truncated: Boolean = values.size < totalDistinct
+
+/** What the RESOLVES_TO relationships of one candidate say about the name's mentions: every
+  * distinct resolution status and match outcome among them, the policy versions that produced them,
+  * and the lowest and highest match confidence. Nothing is merged: one candidate with a `LINKED`
+  * and a `CONFLICT_CANDIDATE` mention shows both. `policyVersions` is empty only when the stored
+  * relationships carry no policy version (it is not defaulted).
+  */
+final case class ResolutionSummary(
+    statuses: Vector[String],
+    outcomes: Vector[String],
+    policyVersions: Vector[String],
+    minConfidence: Double,
+    maxConfidence: Double
+)
+
+/** One researcher the name resolves to in the current run.
+  *
+  * `identityStatus` is the researcher's own status (one of
+  * [[GraphColumnContract.IdentityStatuses]], so `CONFLICT_CANDIDATE`, `UNRESOLVED_CANDIDATE`,
+  * `REJECTED_ONLY` and `NO_CANDIDATE` candidates are returned like any other).
+  * `researcherMentionCount` is all mentions of the researcher; `nameMentionCount` is those with
+  * this name. `affiliationIds` are the researcher's, not the mentions' (the graph stores
+  * AFFILIATED_WITH on the researcher). Coauthor context is not here: use `coauthors`.
+  */
+final case class NameCandidate(
+    researcherId: String,
+    displayName: String,
+    identityStatus: String,
+    identityPolicyVersion: String,
+    researcherMentionCount: Long,
+    nameMentionCount: Long,
+    resolution: ResolutionSummary,
+    sourceAuthorIds: BoundedIds,
+    orcids: BoundedIds,
+    affiliationIds: BoundedIds
+)
+
+/** All candidates of a name up to the request's limit, most mentions first, ties by researcher ID.
+  * `truncated` is true when the store held more candidates than `limit`: the list is then not the
+  * complete answer. The port never chooses one candidate.
+  */
+final case class NameCandidates(
+    normalizedName: String,
+    limit: Int,
+    candidates: Vector[NameCandidate],
+    truncated: Boolean
+)
+
+/** One row of a ranking. `position` counts from 1 in the returned order; equal values are ordered
+  * by researcher ID and keep distinct positions. `value` is the stored metric (counts are whole
+  * numbers). `bridgeMethod` is set only for the bridge ranking, and only when the window records
+  * one.
+  */
+final case class RankedResearcher(
+    position: Int,
+    researcherId: String,
+    displayName: String,
+    value: Double,
+    metricVersion: String,
+    bridgeMethod: Option[String]
+)
+
+/** The top of one metric in one window, highest first. A researcher without the metric in the
+  * window (an optional metric the run did not produce, or a researcher with P = 0) is not a row;
+  * nothing is counted as 0. `truncated` is true when more researchers than `limit` have the metric.
+  */
+final case class RankedResearchers(
+    metric: CollaborationMetric,
+    window: YearWindow,
+    limit: Int,
+    rows: Vector[RankedResearcher],
+    truncated: Boolean
+)
+
 // ------------------------------------------------------------------ ports
 
 /** The RUNTIME (read) side of the Neptune graph. It shares nothing with the write port
@@ -115,6 +195,16 @@ trait GraphReadPort:
   /** `None` when the two researchers have no edge in the window. */
   def coauthorEdge(q: CoauthorEdgeQuery): Either[StorageError, Option[CoauthorEdgeView]]
   def neighbourhood(q: NeighbourhoodQuery): Either[StorageError, Vector[NeighbourView]]
+
+  /** The researchers an already-normalized name resolves to in the current run (D-02 Q1). An empty
+    * `candidates` means no mention of that name resolves to any researcher of the run.
+    */
+  def candidatesByNormalizedName(
+      q: MentionsByNormalizedNameQuery
+  ): Either[StorageError, NameCandidates]
+
+  /** The top researchers of one metric in one served window (D-02 Q3). */
+  def rankByMetric(q: RankByMetricQuery): Either[StorageError, RankedResearchers]
 
 /** What a Neptune SDK or HTTP adapter implements: send one [[RenderedQuery]] (its constant text and
   * parameter JSON), return the `results` rows. It is bound to a [[ReadOnlyGraphConnection]] by
@@ -160,6 +250,9 @@ final class ExecutorGraphReadPort private (
   private var exhausted = 0
   @volatile private var pinned: Option[RunPointer] = None
 
+  // the closed map of rank query texts for the pinned run, built once with the pointer
+  @volatile private var pinnedRanks: Option[RankTexts] = None
+
   /** The run this port serves: the graph's pointer as read when the port opened. */
   def pointer: RunPointer = pinned.getOrElse(
     throw new IllegalStateException("a read port is pinned to a run before open returns it")
@@ -198,7 +291,7 @@ final class ExecutorGraphReadPort private (
     }
 
   private def run(q: GraphQuery): Either[StorageError, Vector[ujson.Value]] =
-    GraphQueries.render(q, pointer).flatMap(fetch)
+    GraphQueries.render(q, pointer, pinnedRanks.getOrElse(RankTexts.of(pointer))).flatMap(fetch)
 
   /** The one scope read. A transient fault is retried under the same bounded policy as every other
     * read (the read is idempotent); if it still fails, the port does not open. An error is never a
@@ -224,6 +317,7 @@ final class ExecutorGraphReadPort private (
         )
       case Some(p) =>
         pinned = Some(p)
+        pinnedRanks = Some(RankTexts.of(p))
         Right(())
     }
 
@@ -238,6 +332,14 @@ final class ExecutorGraphReadPort private (
 
   def neighbourhood(q: NeighbourhoodQuery): Either[StorageError, Vector[NeighbourView]] =
     run(q).flatMap(ResultDecoder.neighbourhood(q, _))
+
+  def candidatesByNormalizedName(
+      q: MentionsByNormalizedNameQuery
+  ): Either[StorageError, NameCandidates] =
+    run(q).flatMap(NameRankDecoder.candidates(q, _))
+
+  def rankByMetric(q: RankByMetricQuery): Either[StorageError, RankedResearchers] =
+    run(q).flatMap(NameRankDecoder.ranking(q, _))
 
 object ExecutorGraphReadPort:
   /** Opens a read port for a graph that must record exactly `expected` (environment and run scope)

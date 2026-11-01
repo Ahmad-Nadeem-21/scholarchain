@@ -51,6 +51,7 @@ class RecordStrictnessSpec extends AnyFunSuite:
     Example("evidence-item", chunkEvidence),
     Example("evidence-bundle", bundle),
     Example("query-plan", queryPlan),
+    Example("query-audit", queryAudit),
     Example("answer-claim", claim),
     Example("answer-response", answer),
     Example("run-manifest", runManifest)

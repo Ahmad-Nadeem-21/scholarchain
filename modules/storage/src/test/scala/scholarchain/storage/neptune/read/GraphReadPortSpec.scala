@@ -190,7 +190,7 @@ class GraphReadPortSpec extends AnyFunSuite:
     assert((target.writeCalls, target.recordsChanged, target.nodeCount, target.edgeCount) == before)
     // the scope read and the run read at open, then the four caller queries
     assert(exec.callCount == 6)
-    assert(exec.received.map(_.text) == GraphTemplate.All.map(_.text))
+    assert(exec.received.map(_.text) == GraphTemplate.All.take(6).map(_.text))
     exec.received.foreach(q => assert(q.text eq q.template.text))
   }
 

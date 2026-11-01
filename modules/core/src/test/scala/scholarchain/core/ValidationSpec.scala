@@ -30,6 +30,7 @@ class ValidationSpec extends AnyFunSuite:
     assert(codes(graphNode).isEmpty && codes(graphEdge).isEmpty)
     assert(codes(chunkEvidence).isEmpty && codes(metricEvidence).isEmpty && codes(bundle).isEmpty)
     assert(codes(queryPlan).isEmpty && codes(claim).isEmpty && codes(answer).isEmpty)
+    assert(codes(queryAudit).isEmpty)
     assert(codes(runManifest).isEmpty)
     assert(codes(openAlexWork).isEmpty && codes(s2Work).isEmpty && codes(oaMention1).isEmpty)
     assert(codes(mentionTeam).isEmpty && codes(repeatedAuthorPair).isEmpty)
@@ -413,7 +414,7 @@ class ValidationSpec extends AnyFunSuite:
     rejectsWith(bad, ErrorCode.InvalidTimeWindow)
     rejectsWith(edge.copy(window = bad), ErrorCode.InvalidTimeWindow)
     rejectsWith(metrics.copy(window = bad), ErrorCode.InvalidTimeWindow)
-    rejectsWith(queryPlan.copy(window = Some(bad)), ErrorCode.InvalidTimeWindow)
+    rejectsWith(queryPlan.copy(windows = Vector(bad, window)), ErrorCode.InvalidTimeWindow)
     assert(codes(YearWindow(2019, 2019)).isEmpty)
   }
 

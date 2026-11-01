@@ -34,10 +34,12 @@ class GraphQuerySpec extends AnyFunSuite:
   // ------------------------------------------------------------------ the templates
 
   test(
-    "there are exactly six templates (the scope read, the run read and four queries), ids unique"
+    "there are exactly fifteen templates: the scope read, the run read, four queries, the name " +
+      "lookup and eight rank templates; ids unique"
   ) {
-    assert(GraphTemplate.All.size == 6)
-    assert(GraphTemplate.All.map(_.id).distinct.size == 6)
+    assert(GraphTemplate.All.size == 15)
+    assert(GraphTemplate.All.map(_.id).distinct.size == 15)
+    assert(GraphTemplate.Ranking.size == 8)
     assert(GraphTemplate.All.take(2) == Vector(
       GraphTemplate.RecordedScope,
       GraphTemplate.CurrentRun
@@ -56,7 +58,7 @@ class GraphQuerySpec extends AnyFunSuite:
 
   test("every data template filters on the current run by a parameter, never a literal") {
     val data = GraphTemplate.All.drop(2)
-    assert(data.size == 4)
+    assert(data.size == 13)
     data.foreach { t =>
       assert(t.parameterNames.contains("runId"), t.id)
       assert(t.text.contains("prov_runId = $runId"), t.id)
@@ -131,7 +133,8 @@ class GraphQuerySpec extends AnyFunSuite:
   }
 
   test("hostile values bound to every parameter of every template stay out of the text") {
-    GraphTemplate.All.foreach { t =>
+    // a rank template is bound only through its window text (see NameAndRankTemplatesSpec)
+    GraphTemplate.All.filterNot(_.windowed).foreach { t =>
       Payloads.foreach { p =>
         val params = t.parameterNames.map(n => n -> (QueryParam.Text(p): QueryParam)).toMap
         val r = GraphQueries.bind(t, params, 1000L, 1).fold(e => fail(e.message), identity)

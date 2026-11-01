@@ -4,7 +4,7 @@ import scala.util.control.NonFatal
 
 import scholarchain.core.model.YearWindow
 import scholarchain.core.modelcall.EmbeddingModelIdentity
-import scholarchain.rag.embedding.PinnedQueryEmbedder
+import scholarchain.rag.embedding.{PinnedQueryEmbedder, QueryVector}
 import scholarchain.rag.semantic.{
   RefusedHit,
   RetrievedHit,
@@ -75,12 +75,15 @@ object RetrievalDropped:
   *   counts of hits the port dropped; kept visible, never turned into items
   * @param hitsReturned
   *   hits the port served (before the context bounds and refusals)
+  * @param snapshots
+  *   the stored `snapshotId` of each served hit, by summary ID
   */
 final case class SemanticRetrieval(
     runId: String,
     context: SemanticContext,
     dropped: RetrievalDropped,
-    hitsReturned: Int
+    hitsReturned: Int,
+    snapshots: Map[String, String] = Map.empty
 )
 
 /** Why a retrieval produced no result. `stage` is `embed` (the query could not be embedded) or
@@ -93,12 +96,16 @@ final case class RetrievalError(stage: String, message: String)
   * @param textItems
   *   the read request of each served hit, keyed by the rendered `textRef`: the only references a
   *   [[StorageSemanticTextSource]] built from it will fetch
+  * @param snapshots
+  *   the stored `snapshotId` of each served hit, by summary ID (the snapshot label of the run's
+  *   inputs; used to check the vector run against the graph run)
   */
 final case class AdaptedHits(
     hits: Vector[RetrievedHit],
     refused: Vector[RefusedHit],
     dropped: RetrievalDropped,
-    textItems: Map[String, EmbeddingWorkItem]
+    textItems: Map[String, EmbeddingWorkItem],
+    snapshots: Map[String, String] = Map.empty
 )
 
 /** Adapts storage's `VectorQueryResult` to rag's [[RetrievedHit]]s.
@@ -119,6 +126,7 @@ object VectorHitAdapter:
     val hits = Vector.newBuilder[RetrievedHit]
     val refused = Vector.newBuilder[RefusedHit]
     val items = Map.newBuilder[String, EmbeddingWorkItem]
+    val snaps = Map.newBuilder[String, String]
     result.hits.foreach { h =>
       val m = h.metadata
       val ref = h.textRef.uri
@@ -144,6 +152,7 @@ object VectorHitAdapter:
           case Left(e) => refuse(s"read request could not be formed: ${e.message}")
           case Right(i) =>
             items += (ref -> i)
+            snaps += (h.key -> m.snapshotId)
             hits += RetrievedHit(
               h.key,
               m.documentType,
@@ -160,7 +169,8 @@ object VectorHitAdapter:
       hits.result(),
       refused.result(),
       RetrievalDropped.of(result.dropped),
-      items.result()
+      items.result(),
+      snaps.result()
     )
 
 /** A [[SemanticTextSource]] over storage's read of a summary text. It fetches only the references
@@ -193,16 +203,32 @@ final class SemanticRetriever(
     texts: EmbeddingTextSource,
     bounds: SemanticContextBounds
 ):
+  /** The model the run was loaded with (the only model a query is embedded with). */
+  def pinned: EmbeddingModelIdentity = embedder.pinned
+
+  /** Embeds the question text once, so several vector queries of one question share the vector. */
+  def embed(question: String): Either[RetrievalError, QueryVector] =
+    if question == null then Left(RetrievalError("embed", "the question is missing"))
+    else embedder.embedQuery(question).left.map(e => RetrievalError("embed", e.message))
+
   def retrieve(request: SemanticRequest): Either[RetrievalError, SemanticRetrieval] =
-    if request == null || request.question == null || request.documentType == null ||
+    if incomplete(request) then Left(RetrievalError("query", "a semantic request is incomplete"))
+    else embed(request.question).flatMap(retrieveEmbedded(_, request))
+
+  private def incomplete(request: SemanticRequest): Boolean =
+    request == null || request.question == null || request.documentType == null ||
       request.topicIds == null || request.entityId == null || request.window == null
+
+  /** The query with an embedding already made by [[embed]]; `request.question` is not read. */
+  def retrieveEmbedded(
+      q: QueryVector,
+      request: SemanticRequest
+  ): Either[RetrievalError, SemanticRetrieval] =
+    if q == null || request == null || request.documentType == null || request.topicIds == null ||
+      request.entityId == null || request.window == null
     then Left(RetrievalError("query", "a semantic request is incomplete"))
     else
-      for
-        q <- embedder.embedQuery(request.question).left.map(e =>
-          RetrievalError("embed", e.message)
-        )
-        result <- port
+      for result <- port
           .query(
             VectorQuery(
               request.documentType,
@@ -226,5 +252,6 @@ final class SemanticRetriever(
           result.runId,
           built.copy(refused = adapted.refused ++ built.refused),
           adapted.dropped,
-          result.hits.size
+          result.hits.size,
+          adapted.snapshots
         )

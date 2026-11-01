@@ -136,14 +136,22 @@ object EvidenceFixtures:
       queryId = queryId,
       question = question,
       operations = Vector(QueryOperation.ResearcherRanking, QueryOperation.BridgeRanking),
+      targets = Vector(
+        OperationTarget(
+          QueryOperation.ResearcherRanking,
+          Vector.empty,
+          Some(CollaborationMetric.DistinctCoauthorCount),
+          None
+        ),
+        OperationTarget(QueryOperation.BridgeRanking, Vector.empty, None, None)
+      ),
       researcherNames = Vector.empty,
-      window = Some(YearWindow(2015, 2026)),
+      windows = Vector(YearWindow(2015, 2026)),
       topics = Vector("synthetic collaboration networks"),
       institutions = Vector.empty,
       venues = Vector.empty,
-      rankingMetric = Some(CollaborationMetric.DistinctCoauthorCount),
       limits = QueryLimits(graphLimit = graphLimit, vectorLimit = 30, maxPathDepth = 6),
-      planVersion = "plan-v1",
+      planVersion = SchemaVersions.QueryPlanVersion,
       provenance = prov(
         RecordKind.QueryPlan,
         queryId,

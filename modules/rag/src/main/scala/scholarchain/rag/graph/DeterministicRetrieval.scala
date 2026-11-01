@@ -1,0 +1,188 @@
+package scholarchain.rag.graph
+
+import scholarchain.core.model.{EvidenceItem, QueryOperation, QueryPlan, StageAudit, YearWindow}
+import scholarchain.rag.pipeline.{FrontEndResult, RunContext, RuntimeLimits}
+import scholarchain.rag.resolve.OperationReadiness
+
+/** What the deterministic retrieval stage returned for one query.
+  *
+  * @param runId
+  *   the graph run every item of `evidence` comes from (one port, one run)
+  * @param results
+  *   one result per Ready operation, in plan order
+  * @param evidence
+  *   the graph evidence of all results, distinct by evidence ID, in result order
+  * @param stats
+  *   read-port calls, wall-clock time and store retries of the stage
+  * @param windowExpansion
+  *   set when the plan gave no window and the served windows were used (Q-W1)
+  */
+final case class RetrievalReport(
+    runId: String,
+    results: Vector[OperationResult],
+    evidence: Vector[EvidenceItem],
+    stats: RetrievalStats,
+    windowExpansion: Option[WindowExpansion] = None
+):
+  /** The `StageAudit(Retrieve)` record. */
+  def audit: StageAudit = stats.audit
+
+/** The RETRIEVE stage: runs the deterministic agents for the Ready operations of a planned query.
+  * It takes one [[GraphSession]] from the provider and uses it for everything, so a refresh of the
+  * provider during the query cannot mix two runs; a resolver result from another run than the
+  * session serves is refused.
+  *
+  * Dispatch: ranking, maximum team size and temporal comparison go to
+  * [[CollaborationMetricsAgent]]; direct coauthors and shortest path to [[PathFinderAgent]];
+  * component lookup and community comparison to [[CommunityAnalystAgent]]. Topic filter and
+  * semantic explanation are semantic operations (step 9c): they get a `NotHandled` result here.
+  *
+  * No window (decision D-03 item 6, Q-W1). When the plan has no window and a Ready operation needs
+  * one, the run's served windows are used instead (the pointer's window set, sorted by start then
+  * end year), at most `runtime.no_window_max_windows` of them; the others are listed as not covered
+  * ([[WindowExpansion]]). The plan contract allows one window except for TEMPORAL_COMPARISON, so
+  * the expansion lives here and not in the plan: a TEMPORAL_COMPARISON reads the windows as its
+  * window list, every other operation is read once per window and returned as a
+  * [[PerWindowResult]]. A window is read only while the evidence bound
+  * (`runtime.max_graph_evidence_items`) has room: windows that no longer fit are not read and, with
+  * windows whose evidence is cut by the bound, are listed in `budgetLimited` (cover fewer windows
+  * and say so; the operation is not abstained as a whole). A window the user NAMED but the run does
+  * not serve is unchanged: a typed `NotServed` outcome.
+  */
+final class DeterministicRetrieval(
+    provider: GraphPortProvider,
+    limits: RuntimeLimits,
+    nanoTime: () => Long = () => System.nanoTime()
+):
+  import DeterministicRetrieval.*
+
+  private val metrics = new CollaborationMetricsAgent
+  private val paths = new PathFinderAgent
+  private val communities = new CommunityAnalystAgent
+
+  /** Runs the stage for a planned query. `snapshot` is the snapshot label of the run's inputs. */
+  def run(
+      planned: FrontEndResult.Planned,
+      snapshot: String
+  ): Either[RetrievalError, RetrievalReport] =
+    provider.current().left.map(RetrievalError.from).flatMap { session =>
+      val run = session.context(snapshot)
+      planned.resolution.evidence.map(_.provenance.runId).find(_ != session.runId) match
+        case Some(other) => Left(RetrievalError.RunMismatch(other, session.runId))
+        case None =>
+          execute(
+            session,
+            run,
+            planned.planned.plan,
+            planned.resolution.ready,
+            planned.resolution.evidence.size
+          )
+    }
+
+  /** The stage on an explicit session (the caller already holds it). `reservedEvidence` is the
+    * number of graph evidence items already in the bundle (the identity items), which count against
+    * `runtime.max_graph_evidence_items`.
+    */
+  def execute(
+      session: GraphSession,
+      run: RunContext,
+      plan: QueryPlan,
+      ready: Vector[OperationReadiness.Ready],
+      reservedEvidence: Int
+  ): Either[RetrievalError, RetrievalReport] =
+    val budget = new EvidenceBudget(limits.runtime.maxGraphEvidenceItems - reservedEvidence)
+    RetrievalContext.open(session, run, limits, budget, nanoTime).map { ctx =>
+      val needing = ready.map(_.operation).filter(WindowOperations.contains)
+      val expansion: Option[WindowExpansion] =
+        if plan.windows.isEmpty && needing.nonEmpty then
+          Some(WindowExpansion.of(
+            session.servedWindows,
+            limits.runtime.noWindowMaxWindows,
+            needing
+          ))
+        else None
+      val results = ready.map { r =>
+        expansion.filter(_ => WindowOperations.contains(r.operation)) match
+          case Some(x) if r.operation == QueryOperation.TemporalComparison =>
+            metrics.retrieve(plan.copy(windows = x.windows), r, ctx)
+          case Some(x) =>
+            val skipped = Vector.newBuilder[YearWindow]
+            val cells = Vector.newBuilder[(YearWindow, OperationResult)]
+            x.windows.foreach { w =>
+              if ctx.budget.remaining < 1 then skipped += w
+              else cells += (w -> dispatch(plan.copy(windows = Vector(w)), r, ctx))
+            }
+            PerWindowResult(r.operation, cells.result(), skipped.result())
+          case None => dispatch(plan, r, ctx)
+      }
+      val evidence = results.flatMap(_.evidence).foldLeft(Vector.empty[EvidenceItem]) { (acc, e) =>
+        if acc.exists(_.evidenceId == e.evidenceId) then acc else acc :+ e
+      }
+      val expanded = expansion.map(x => x.copy(budgetLimited = budgetLimitedWindows(results, x)))
+      RetrievalReport(session.runId, results, evidence, ctx.stats, expanded)
+    }
+
+  private def dispatch(
+      plan: QueryPlan,
+      r: OperationReadiness.Ready,
+      ctx: RetrievalContext
+  ): OperationResult =
+    r.operation match
+      case QueryOperation.ResearcherRanking | QueryOperation.BridgeRanking |
+          QueryOperation.MaximumTeamSize | QueryOperation.TemporalComparison =>
+        metrics.retrieve(plan, r, ctx)
+      case QueryOperation.DirectCoauthors | QueryOperation.ShortestPath =>
+        paths.retrieve(plan, r, ctx)
+      case QueryOperation.ComponentLookup | QueryOperation.CommunityComparison =>
+        communities.retrieve(plan, r, ctx)
+      case other =>
+        OperationResult.NotHandled(other, "handled by the semantic stage, not the graph agents")
+
+  /** Keys of the used windows whose evidence is cut or was not read because of the evidence bound,
+    * in window order.
+    */
+  private def budgetLimitedWindows(
+      results: Vector[OperationResult],
+      x: WindowExpansion
+  ): Vector[String] =
+    val limited: Set[String] = results.flatMap {
+      case p: PerWindowResult =>
+        p.skipped.map(w => w.key) ++ p.perWindow.collect { case (w, res) if cut(res) => w.key }
+      case m: ResearcherMetricsResult if m.operation == QueryOperation.TemporalComparison =>
+        m.researchers.collect { case f: ResearcherOutcome.Found => f }.flatMap(f =>
+          f.cells.collect { case c: WindowCell.BudgetExhausted => c.window.key }
+        )
+      case _ => Vector.empty[String]
+    }.toSet
+    x.windows.map(w => w.key).filter(limited.contains)
+
+  /** True when the evidence bound cut the result. */
+  private def cut(r: OperationResult): Boolean = r match
+    case k: RankingResult => k.outcome == RankingOutcome.BudgetExhausted
+    case s: ShortestPathResult => s.outcome == PathOutcome.BudgetExhausted
+    case d: DirectCoauthorsResult =>
+      d.researchers.exists(_.outcome match
+        case DirectOutcome.BudgetExhausted => true
+        case l: DirectOutcome.Listed => l.evidenceCapped
+        case _ => false)
+    case m: ResearcherMetricsResult => m.researchers.exists(hasExhaustedCell)
+    case c: CommunityResult => c.researchers.exists(hasExhaustedCell)
+    case _ => false
+
+  private def hasExhaustedCell(o: ResearcherOutcome): Boolean = o match
+    case f: ResearcherOutcome.Found => f.cells.exists(_.isInstanceOf[WindowCell.BudgetExhausted])
+    case _ => false
+end DeterministicRetrieval
+
+object DeterministicRetrieval:
+  /** The operations that need a time window. */
+  val WindowOperations: Set[QueryOperation] = Set(
+    QueryOperation.ResearcherRanking,
+    QueryOperation.BridgeRanking,
+    QueryOperation.MaximumTeamSize,
+    QueryOperation.TemporalComparison,
+    QueryOperation.DirectCoauthors,
+    QueryOperation.ShortestPath,
+    QueryOperation.ComponentLookup,
+    QueryOperation.CommunityComparison
+  )

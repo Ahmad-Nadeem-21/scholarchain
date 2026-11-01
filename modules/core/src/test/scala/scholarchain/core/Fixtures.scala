@@ -486,18 +486,39 @@ object Fixtures:
     provenance = prov(RecordKind.EvidenceBundle, SourceType.Scholarchain, queryId)
   )
 
+  val earlyWindow: YearWindow = YearWindow(2005, 2014)
+
   val queryPlan: QueryPlan = QueryPlan(
     queryId = queryId,
-    question = "Who has the most distinct coauthors since 2015?",
-    operations = Vector(QueryOperation.ResearcherRanking, QueryOperation.BridgeRanking),
-    researcherNames = Vector.empty,
-    window = Some(window),
+    question = "Who has the most distinct coauthors since 2015, how is Alda Quorvane connected " +
+      "to Pell Ruskin, and how did Alda Quorvane's collaboration change since 2005-2014?",
+    operations = Vector(
+      QueryOperation.ResearcherRanking,
+      QueryOperation.ShortestPath,
+      QueryOperation.TemporalComparison
+    ),
+    targets = Vector(
+      OperationTarget(
+        QueryOperation.ResearcherRanking,
+        Vector.empty,
+        Some(CollaborationMetric.DistinctCoauthorCount),
+        Some(10)
+      ),
+      OperationTarget(
+        QueryOperation.ShortestPath,
+        Vector("Alda Quorvane", "Pell Ruskin"),
+        None,
+        None
+      ),
+      OperationTarget(QueryOperation.TemporalComparison, Vector("Alda Quorvane"), None, None)
+    ),
+    researcherNames = Vector("Alda Quorvane", "Pell Ruskin"),
+    windows = Vector(earlyWindow, window),
     topics = Vector("synthetic collaboration networks"),
     institutions = Vector.empty,
     venues = Vector.empty,
-    rankingMetric = Some(CollaborationMetric.DistinctCoauthorCount),
     limits = QueryLimits(graphLimit = 100, vectorLimit = 30, maxPathDepth = 6),
-    planVersion = "plan-v1",
+    planVersion = SchemaVersions.QueryPlanVersion,
     provenance = prov(
       RecordKind.QueryPlan,
       SourceType.Scholarchain,
@@ -535,4 +556,50 @@ object Fixtures:
       prompt = Some("synth-v1"),
       model = Some("model-test-v1")
     )
+  )
+
+  val sessionId = "qs:v1:0123456789abcdef0123456789abcdef"
+
+  val queryAudit: QueryAudit = QueryAudit(
+    queryId = queryId,
+    sessionId = Some(sessionId),
+    planHash = ContentHash.of(scholarchain.core.json.WireCodec.encode(queryPlan)),
+    researcherIds = Vector(r1, r2),
+    evidenceBundleId = Some(bundle.bundleId),
+    evidenceIds = Vector(metricEvidence.evidenceId, chunkEvidence.evidenceId),
+    metricVersions = Vector("metrics-v1", "graph-v1"),
+    graphRunId = Some(runId),
+    stages = Vector(
+      StageAudit(QueryStage.Resolve, 12, 0, None, None, None, None, None, None),
+      StageAudit(
+        QueryStage.Plan,
+        850,
+        1,
+        Some(412),
+        Some(96),
+        Some("model-test-planner"),
+        Some("2024-05"),
+        Some("planner-v1"),
+        Some("query-plan-schema-v2")
+      ),
+      StageAudit(QueryStage.Retrieve, 140, 0, None, None, None, None, None, None),
+      StageAudit(
+        QueryStage.Synthesize,
+        2100,
+        0,
+        Some(2210),
+        None,
+        Some("model-test-synth"),
+        Some("2024-05"),
+        Some("synth-v1"),
+        Some("answer-schema-v1")
+      ),
+      StageAudit(QueryStage.Verify, 9, 0, None, None, None, None, None, None)
+    ),
+    totalLatencyMs = 3140,
+    verificationStatus = Some(VerificationStatus.Verified),
+    verificationCounts = VerificationCounts(1, 0, 0, 0),
+    answerHash = Some(ContentHash.of(scholarchain.core.json.WireCodec.encode(answer))),
+    abstentionReason = None,
+    provenance = prov(RecordKind.QueryAudit, SourceType.Scholarchain, queryId)
   )

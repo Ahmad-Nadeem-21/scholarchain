@@ -219,3 +219,145 @@ final class InMemoryGraphQueryExecutor(
             ): ujson.Value
           }
         }
+      case GraphTemplate.MentionsByNormalizedName => mentionsByName(q)
+      case other =>
+        other.rank match
+          case Some(spec) => rankRows(q, spec)
+          case None =>
+            Left(StorageError.InvalidArgument(s"the fake executor has no answer for ${other.id}"))
+
+  // ------------------------------------------------------------------ mentions by normalized name
+
+  private def textProp(props: scala.collection.immutable.SortedMap[String, PropValue], n: String) =
+    props.get(n) match
+      case Some(PropValue.Text(s)) => Some(s)
+      case _ => None
+
+  private def column(
+      props: scala.collection.immutable.SortedMap[String, PropValue],
+      name: String
+  ): ujson.Value = props.get(name).fold[ujson.Value](ujson.Null)(jsonValue)
+
+  /** `MentionsByNormalizedName`: AuthorMention nodes with the name, their RESOLVES_TO relationships
+    * of the run to Researcher nodes of the run, grouped by researcher. Lists keep discovery order
+    * (mention ID order), as `collect(DISTINCT ...)` does not promise a sorted one; the decoder
+    * sorts. Affiliations are the researcher's own AFFILIATED_WITH relationships of the run.
+    */
+  private def mentionsByName(q: RenderedQuery): Either[StorageError, Vector[ujson.Value]] =
+    val name = text(q, "normalizedName")
+    val runId = text(q, "runId")
+    val fetch = whole(q, "fetchLimit")
+    graph.inventory.map { inv =>
+      def edgesOf(t: EdgeType): Vector[GraphEdgeRecord] =
+        inv.edges.toVector.sortBy(_._1).collect {
+          case (id, e) if e.edgeType == t => graph.edge(id)
+        }.flatten
+      val triples = edgesOf(EdgeType.ResolvesTo).flatMap { t =>
+        val mention = graph.node(t.fromId).filter(m =>
+          m.nodeType == NodeType.AuthorMention &&
+            m.properties.get("normalizedName").contains(PropValue.Text(name))
+        )
+        val researcher = graph.node(t.toId).filter(r =>
+          r.nodeType == NodeType.Researcher && derivedBy(r.properties, runId)
+        )
+        if derivedBy(t.properties, runId) then
+          for m <- mention; r <- researcher yield (m, t, r)
+        else None
+      }.sortBy(_._1.id)
+      val affiliated = edgesOf(EdgeType.AffiliatedWith).filter(a =>
+        derivedBy(a.properties, runId) &&
+          graph.node(a.toId).exists(_.nodeType == NodeType.Institution)
+      )
+      triples.groupBy(_._3.id).toVector.map { (rid, ts) =>
+        val r = ts.head._3
+        val ms = ts.map(_._1)
+        val es = ts.map(_._2)
+        val confidences = es.flatMap(_.properties.get("confidence")).collect {
+          case PropValue.Real(d) => d
+        }
+        def strs(xs: Vector[Option[String]]): ujson.Value =
+          ujson.Arr.from(xs.flatten.distinct.map(ujson.Str(_)))
+        val row: ujson.Value = ujson.Obj.from(
+          Vector(
+            "researcherId" -> ujson.Str(rid),
+            "displayName" -> column(r.properties, "displayName"),
+            "identityStatus" -> column(r.properties, "identityStatus"),
+            "identityPolicyVersion" -> column(r.properties, "identityPolicyVersion"),
+            "researcherMentionCount" -> column(r.properties, "mentionCount"),
+            "nameMentionCount" -> ujson.Num(ms.map(_.id).distinct.size.toDouble),
+            "sourceAuthorIds" -> strs(ms.map(m => textProp(m.properties, "sourceAuthorId"))),
+            "orcids" -> strs(ms.map(m => textProp(m.properties, "orcid"))),
+            "resolutionStatuses" -> strs(es.map(e => textProp(e.properties, "resolutionStatus"))),
+            "matchOutcomes" -> strs(es.map(e => textProp(e.properties, "matchOutcome"))),
+            "resolutionPolicyVersions" -> strs(es.map(e =>
+              textProp(e.properties, "policyVersion")
+            )),
+            "minConfidence" -> confidences.minOption.fold[ujson.Value](ujson.Null)(ujson.Num(_)),
+            "maxConfidence" -> confidences.maxOption.fold[ujson.Value](ujson.Null)(ujson.Num(_)),
+            "affiliationIds" -> ujson.Arr.from(
+              affiliated.filter(_.fromId == rid).map(_.toId).distinct.map(ujson.Str(_))
+            )
+          )
+        )
+        (ms.map(_.id).distinct.size, rid, row)
+      }.sortBy((n, rid, _) => (-n, rid)).take(fetch).map(_._3)
+    }
+
+  // ------------------------------------------------------------------ rank by metric
+
+  /** The rank templates. The window travels in the text (a property name cannot be a parameter),
+    * and this executor does not parse text: it reads `windowKey`, the window of the closed-map copy
+    * the query carries, and checks the text names that window's properties. The optional metrics
+    * are tested as the text says: `presentOptionalJson CONTAINS $presentNeedle`.
+    */
+  private def rankRows(
+      q: RenderedQuery,
+      spec: RankSpec
+  ): Either[StorageError, Vector[ujson.Value]] =
+    q.windowKey match
+      case None => Left(StorageError.InvalidArgument("a rank query carries its window"))
+      case Some(key) =>
+        val digits = key.replace('-', '_')
+        if !q.text.contains(s"r.m_${digits}_${spec.property} ") || q.text.contains("@window@") then
+          Left(StorageError.InvalidArgument("the rank text does not name the carried window"))
+        else
+          val runId = text(q, "runId")
+          val fetch = whole(q, "fetchLimit")
+          def p(name: String) = s"m_${digits}_$name"
+          graph.inventory.map { inv =>
+            val researchers =
+              inv.nodes.toVector.sortBy(_._1).flatMap((id, _) => graph.node(id)).filter(n =>
+                n.nodeType == NodeType.Researcher && derivedBy(n.properties, runId) &&
+                  n.properties.get(p("runId")).contains(PropValue.Text(runId))
+              )
+            def present(n: GraphNodeRecord, needleName: String): Boolean =
+              textProp(
+                n.properties,
+                p("presentOptionalJson")
+              ).exists(_.contains(text(q, needleName)))
+            val rows = researchers.filter { n =>
+              !spec.optional || (present(
+                n,
+                "presentNeedle"
+              ) && n.properties.contains(p(spec.property)))
+            }.map { n =>
+              val value = n.properties.get(p(spec.property)).collect {
+                case PropValue.Whole(v) => v.toDouble
+                case PropValue.Real(v) => v
+              }
+              (n, value)
+            }
+            // ORDER BY metricValue DESC, researcherId ASC (a missing value sorts last, as in Cypher)
+            rows.sortBy((n, v) => (v.isEmpty, -v.getOrElse(0.0), n.id)).take(fetch).map { (n, v) =>
+              ujson.Obj.from(
+                Vector(
+                  "researcherId" -> ujson.Str(n.id),
+                  "displayName" -> column(n.properties, "displayName"),
+                  "metricValue" -> v.fold[ujson.Value](ujson.Null)(ujson.Num(_))
+                ) ++ spec.companion.map { c =>
+                  "bridgeMethod" ->
+                    (if present(n, "methodNeedle") then column(n.properties, p(c)) else ujson.Null)
+                } ++ Vector("metricVersion" -> column(n.properties, p("metricVersion")))
+              ): ujson.Value
+            }
+          }

@@ -2,6 +2,7 @@ package scholarchain.rag.chunking
 
 import java.text.Normalizer
 
+import scholarchain.core.config.RagBounds
 import scholarchain.core.ids.{ChunkId, ContentHash, IdSyntax}
 import scholarchain.core.modelcall.ModelCallLimits
 
@@ -25,8 +26,8 @@ object ChunkingError:
   * The current corpus has no abstracts: paper documents are Spark summaries, which are never
   * chunked. The policy is defined and tested here so that permitted abstract text can be chunked
   * deterministically later, without a format change. `of` validates caller-supplied sizes;
-  * [[ChunkingPolicy.defaultV1]] builds the code-constant policy `rag-chunking-v1` (decision D-05
-  * item 3; promotion to core config is backlog).
+  * [[ChunkingPolicy.fromRag]] builds the policy `rag-chunking-v1` from the configured `rag.chunk_*`
+  * bounds (decision D-05 item 3).
   *
   * @param version
   *   policy version token (`rag-chunking-v1`, ...). It fills the source-version slot of core
@@ -50,50 +51,30 @@ final case class ChunkingPolicy private (
 )
 
 object ChunkingPolicy:
-  // Code constants for now (Phase 7 n3 precedent, decision D-05 item 3). Backlog: promote them to
-  // core configuration (domain-engineer, then rag-engineer).
-
-  /** Policy version of [[DefaultV1Values]]. A token; it re-keys every chunk if it changes. */
-  val DefaultV1Version: String = "rag-chunking-v1"
-
-  /** Longest chunk. Unit: UTF-16 code units. Why 1500: about one paragraph, well inside typical
-    * embedding input limits; `of` still checks it against the model-call embedding limit. To be
-    * promoted to core config (backlog D-05 item 3).
+  /** Version token of the chunking algorithm and its output format (`rag-chunking-v1`). It names
+    * the algorithm, not a bound, so it stays in code (Phase 8 D-05 item 3). It re-keys every chunk
+    * if it changes.
     */
-  val DefaultV1MaxChars: Int = 1500
+  val Version: String = "rag-chunking-v1"
 
-  /** Overlap between consecutive chunks. Unit: UTF-16 code units. Why 200: about 13% of a chunk, so
-    * a sentence cut at a boundary reappears whole in the next chunk; below half of the chunk size,
-    * as `of` requires. To be promoted to core config (backlog D-05 item 3).
+  /** The policy `rag-chunking-v1` with the configured bounds (`rag.chunk_*`, `Settings.ragBounds`),
+    * validated by [[of]] against the model-call limits (it fails if `limits.maxEmbeddingChars` is
+    * below `rag.chunk_max_chars`). The code carries no size: the reference configuration holds them
+    * (1500, 200, 32, 48000). It carries no licence list: permitted licences are NOT a default. They
+    * come from the dataset licence records and are a required argument of [[Chunker.chunk]]; an
+    * empty set refuses every text.
     */
-  val DefaultV1OverlapChars: Int = 200
-
-  /** Most chunks one text may produce. Unit: chunks. Why 32: bounds the embedding calls and vectors
-    * one text can cause; abstracts need one to three. To be promoted to core config (backlog D-05
-    * item 3).
-    */
-  val DefaultV1MaxChunks: Int = 32
-
-  /** Longest normalized text accepted. Unit: UTF-16 code units. Why 48000: `maxChunks` times
-    * `maxChars`, the most the chunk cap could hold without overlap, so the two caps agree. To be
-    * promoted to core config (backlog D-05 item 3).
-    */
-  val DefaultV1MaxInputChars: Int = 48000
-
-  /** The default policy `rag-chunking-v1`, validated by [[of]] against the model-call limits (it
-    * fails if `limits.maxEmbeddingChars` is below [[DefaultV1MaxChars]]). It carries no licence
-    * list: permitted licences are NOT a default. They come from the dataset licence records and are
-    * a required argument of [[Chunker.chunk]]; an empty set refuses every text.
-    */
-  def defaultV1(limits: ModelCallLimits): Either[Vector[String], ChunkingPolicy] =
-    of(
-      DefaultV1Version,
-      DefaultV1MaxChars,
-      DefaultV1OverlapChars,
-      DefaultV1MaxChunks,
-      DefaultV1MaxInputChars,
-      limits
-    )
+  def fromRag(rag: RagBounds, limits: ModelCallLimits): Either[Vector[String], ChunkingPolicy] =
+    if rag == null then Left(Vector("rag bounds are required"))
+    else
+      of(
+        Version,
+        rag.chunkMaxChars,
+        rag.chunkOverlapChars,
+        rag.chunkMaxChunks,
+        rag.chunkMaxInputChars,
+        limits
+      )
 
   def of(
       version: String,

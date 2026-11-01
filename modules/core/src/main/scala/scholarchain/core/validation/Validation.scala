@@ -839,8 +839,99 @@ object Validators:
         distinct(s"$path.evidenceIds", allIds) ++
         matches(s"$path.bundleId", BundleId.of(b.queryId, allIds), b.bundleId, "bundle ID")
 
+  private def listAtMost(path: String, xs: Vector[?], max: Int, what: String): Errs =
+    when(xs != null && xs.size > max)(
+      path,
+      ErrorCode.Inconsistent,
+      s"at most $max $what allowed, got ${xs.size}"
+    )
+
+  /** Free-text plan entries (topics, institutions, venues): non-blank and distinct, bounded. */
+  private def textList(path: String, xs: Vector[String], max: Int, what: String): Errs =
+    all(path, xs)((p, s) => nonBlank(p, s)) ++ distinct(path, xs) ++ listAtMost(path, xs, max, what)
+
+  /** Names a [[OperationTarget]] must carry, by operation: (minimum, maximum). */
+  private def nameCount(op: QueryOperation): (Int, Int) = op match
+    case QueryOperation.ShortestPath => (2, 2)
+    case QueryOperation.CommunityComparison => (2, QueryPlanContract.MaxResearcherNames)
+    case QueryOperation.DirectCoauthors | QueryOperation.ComponentLookup =>
+      (1, QueryPlanContract.MaxResearcherNames)
+    case _ => (0, QueryPlanContract.MaxResearcherNames)
+
+  private def takesResultLimit(op: QueryOperation): Boolean = op match
+    case QueryOperation.ResearcherRanking | QueryOperation.BridgeRanking |
+        QueryOperation.DirectCoauthors => true
+    case _ => false
+
+  private def targetErrors(q: QueryPlan, t: OperationTarget, path: String): Errs =
+    if t == null then Vector(ValidationError(path, ErrorCode.BlankField, "target is missing"))
+    else
+      val op = t.operation
+      val planNames = Option(q.researcherNames).getOrElse(Vector.empty)
+      val names = Option(t.researcherNames).getOrElse(Vector.empty)
+      val opErrs =
+        if op == null then
+          Vector(ValidationError(s"$path.operation", ErrorCode.BlankField, "operation is missing"))
+        else
+          val (min, max) = nameCount(op)
+          when(q.operations != null && !q.operations.contains(op))(
+            s"$path.operation",
+            ErrorCode.Inconsistent,
+            s"${op.wire} is not one of the plan's operations"
+          ) ++
+            when(names.size < min || names.size > max)(
+              s"$path.researcherNames",
+              ErrorCode.Inconsistent,
+              s"${op.wire} needs " + (if min == max then s"exactly $min" else s"$min to $max") +
+                s" researcher names, got ${names.size}"
+            ) ++
+            (op match
+              case QueryOperation.ResearcherRanking =>
+                when(t.rankingMetric.isEmpty)(
+                  s"$path.rankingMetric",
+                  ErrorCode.BlankField,
+                  "RESEARCHER_RANKING needs a ranking metric"
+                )
+              case QueryOperation.BridgeRanking =>
+                when(t.rankingMetric.exists(_ != CollaborationMetric.Bridge))(
+                  s"$path.rankingMetric",
+                  ErrorCode.Inconsistent,
+                  "BRIDGE_RANKING ranks by BRIDGE or names no metric"
+                )
+              case _ =>
+                when(t.rankingMetric.isDefined)(
+                  s"$path.rankingMetric",
+                  ErrorCode.Inconsistent,
+                  s"${op.wire} takes no ranking metric"
+                )) ++
+            when(t.resultLimit.isDefined && !takesResultLimit(op))(
+              s"$path.resultLimit",
+              ErrorCode.Inconsistent,
+              s"${op.wire} takes no result limit"
+            )
+      opErrs ++
+        all(s"$path.researcherNames", names)((p, s) => trimmedValue(p, s)) ++
+        distinct(s"$path.researcherNames", names) ++
+        names.filterNot(planNames.contains).distinct.map(n =>
+          ValidationError(
+            s"$path.researcherNames",
+            ErrorCode.Inconsistent,
+            s"'$n' is not in the plan's researcherNames"
+          )
+        ) ++
+        t.resultLimit.toVector.flatMap(n =>
+          when(n < 1 || (q.limits != null && q.limits.graphLimit >= 1 && n > q.limits.graphLimit))(
+            s"$path.resultLimit",
+            ErrorCode.Inconsistent,
+            s"must be in [1, limits.graphLimit], got $n"
+          )
+        )
+
   given Validator[QueryPlan] with
     def errors(q: QueryPlan, path: String): Errs =
+      val windows = Option(q.windows).getOrElse(Vector.empty)
+      val temporal =
+        q.operations != null && q.operations.contains(QueryOperation.TemporalComparison)
       provenance(s"$path.provenance", q.provenance, RecordKind.QueryPlan) ++
         nonBlank(s"$path.queryId", q.queryId) ++
         when(q.operations == null || q.operations.isEmpty)(
@@ -853,7 +944,48 @@ object Validators:
           ErrorCode.DuplicateId,
           "operations must be distinct"
         ) ++
-        q.window.toVector.flatMap(window(s"$path.window", _)) ++
+        all(s"$path.researcherNames", q.researcherNames)((p, s) => trimmedValue(p, s)) ++
+        distinct(s"$path.researcherNames", q.researcherNames) ++
+        listAtMost(
+          s"$path.researcherNames",
+          q.researcherNames,
+          QueryPlanContract.MaxResearcherNames,
+          "researcher names"
+        ) ++
+        all(s"$path.targets", q.targets)((p, t) => targetErrors(q, t, p)) ++
+        (if q.targets == null then Vector.empty
+         else
+           val ops = q.targets.filter(_ != null).map(_.operation)
+           when(ops.distinct.size != ops.size)(
+             s"$path.targets",
+             ErrorCode.DuplicateId,
+             "at most one target per operation"
+           )) ++
+        all(s"$path.windows", q.windows)((p, w) => window(p, w)) ++
+        when(q.windows != null && windows.distinct.size != windows.size)(
+          s"$path.windows",
+          ErrorCode.DuplicateId,
+          "windows must be distinct"
+        ) ++
+        listAtMost(s"$path.windows", q.windows, QueryPlanContract.MaxWindows, "windows") ++
+        when(q.windows != null && temporal && windows.size < 2)(
+          s"$path.windows",
+          ErrorCode.Inconsistent,
+          "TEMPORAL_COMPARISON needs at least two windows"
+        ) ++
+        when(q.windows != null && !temporal && windows.size > 1)(
+          s"$path.windows",
+          ErrorCode.Inconsistent,
+          "more than one window needs the TEMPORAL_COMPARISON operation"
+        ) ++
+        textList(s"$path.topics", q.topics, QueryPlanContract.MaxTopics, "topics") ++
+        textList(
+          s"$path.institutions",
+          q.institutions,
+          QueryPlanContract.MaxInstitutions,
+          "institutions"
+        ) ++
+        textList(s"$path.venues", q.venues, QueryPlanContract.MaxVenues, "venues") ++
         when(q.limits.graphLimit < 1)(
           s"$path.limits.graphLimit",
           ErrorCode.NegativeValue,
@@ -870,6 +1002,140 @@ object Validators:
           "must be >= 1"
         ) ++
         version(s"$path.planVersion", q.planVersion)
+
+  /** Model IDs and versions such as `amazon.titan-embed-text-v2:0` or `2024-05`: 1 to 128
+    * characters of letters, digits, and `. _ : / @ -` (same rule as the model-call identities).
+    */
+  private val ModelToken = "^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$".r
+
+  private val SessionIdPattern = IdSyntax.hashed("qs")
+
+  private def modelToken(path: String, s: String): Errs =
+    when(s == null || !ModelToken.matches(s))(
+      path,
+      ErrorCode.MalformedId,
+      s"'$s' is not 1 to 128 allowed characters"
+    )
+
+  private def stageErrors(s: StageAudit, path: String): Errs =
+    if s == null then Vector(ValidationError(path, ErrorCode.BlankField, "stage is missing"))
+    else
+      val usesModelFields = s.inputTokens.isDefined || s.outputTokens.isDefined ||
+        s.modelId.isDefined || s.modelVersion.isDefined || s.promptVersion.isDefined ||
+        s.outputSchemaVersion.isDefined
+      when(s.stage == null)(s"$path.stage", ErrorCode.BlankField, "stage is missing") ++
+        nonNegative(s"$path.latencyMs", s.latencyMs) ++
+        when(s.retryCount < 0)(s"$path.retryCount", ErrorCode.NegativeValue, "must be >= 0") ++
+        s.inputTokens.toVector.flatMap(n => nonNegative(s"$path.inputTokens", n.toLong)) ++
+        s.outputTokens.toVector.flatMap(n => nonNegative(s"$path.outputTokens", n.toLong)) ++
+        s.modelId.toVector.flatMap(modelToken(s"$path.modelId", _)) ++
+        s.modelVersion.toVector.flatMap(modelToken(s"$path.modelVersion", _)) ++
+        s.promptVersion.toVector.flatMap(version(s"$path.promptVersion", _)) ++
+        s.outputSchemaVersion.toVector.flatMap(version(s"$path.outputSchemaVersion", _)) ++
+        when(s.stage != null && !s.stage.mayUseModel && usesModelFields)(
+          path,
+          ErrorCode.Inconsistent,
+          s"${s.stage.wire} does not use a model: no tokens, model, prompt or schema version"
+        ) ++
+        when((s.inputTokens.isDefined || s.outputTokens.isDefined) && s.modelId.isEmpty)(
+          s"$path.modelId",
+          ErrorCode.Inconsistent,
+          "token counts need the model identity"
+        )
+
+  given Validator[QueryAudit] with
+    def errors(a: QueryAudit, path: String): Errs =
+      val stages =
+        Option(a.stages).getOrElse(Vector.empty).filter(s => s != null && s.stage != null)
+      val c = a.verificationCounts
+      val countErrs =
+        if c == null then
+          Vector(ValidationError(s"$path.verificationCounts", ErrorCode.BlankField, "missing"))
+        else
+          Vector(
+            "verified" -> c.verified,
+            "partiallySupported" -> c.partiallySupported,
+            "unsupported" -> c.unsupported,
+            "conflicting" -> c.conflicting
+          ).flatMap((n, v) =>
+            when(v < 0)(s"$path.verificationCounts.$n", ErrorCode.NegativeValue, "must be >= 0")
+          ) ++
+            (a.verificationStatus match
+              case None =>
+                when(c.total != 0)(
+                  s"$path.verificationCounts",
+                  ErrorCode.Inconsistent,
+                  "verification did not run: all counts must be 0"
+                )
+              case Some(VerificationStatus.Verified) =>
+                when(c.verified < 1 || c.partiallySupported != 0 || c.unsupported != 0 ||
+                  c.conflicting != 0)(
+                  s"$path.verificationCounts",
+                  ErrorCode.Inconsistent,
+                  "a VERIFIED answer has at least one verified claim and no other status"
+                )
+              case Some(_) => Vector.empty)
+      provenance(s"$path.provenance", a.provenance, RecordKind.QueryAudit) ++
+        nonBlank(s"$path.queryId", a.queryId) ++
+        a.sessionId.toVector.flatMap(s =>
+          id(s"$path.sessionId", s, SessionIdPattern.matches(_), "session ID")
+        ) ++
+        contentHash(s"$path.planHash", a.planHash) ++
+        all(s"$path.researcherIds", a.researcherIds)(researcher) ++
+        distinct(s"$path.researcherIds", a.researcherIds) ++
+        a.evidenceBundleId.toVector.flatMap(id(
+          s"$path.evidenceBundleId",
+          _,
+          BundleId.isValid,
+          "bundle ID"
+        )) ++
+        all(s"$path.evidenceIds", a.evidenceIds)((p, s) =>
+          id(p, s, EvidenceId.isValid, "evidence ID")
+        ) ++
+        distinct(s"$path.evidenceIds", a.evidenceIds) ++
+        when(a.evidenceBundleId.isEmpty && a.evidenceIds != null && a.evidenceIds.nonEmpty)(
+          s"$path.evidenceIds",
+          ErrorCode.Inconsistent,
+          "evidence IDs need the evidence bundle ID"
+        ) ++
+        all(s"$path.metricVersions", a.metricVersions)(version) ++
+        distinct(s"$path.metricVersions", a.metricVersions) ++
+        a.graphRunId.toVector.flatMap(id(s"$path.graphRunId", _, RunId.isValid, "run ID")) ++
+        when(a.stages == null || a.stages.isEmpty)(
+          s"$path.stages",
+          ErrorCode.BlankField,
+          "an audit needs at least one stage"
+        ) ++
+        all(s"$path.stages", a.stages)((p, s) => stageErrors(s, p)) ++
+        when(stages.map(_.stage).distinct.size != stages.size)(
+          s"$path.stages",
+          ErrorCode.DuplicateId,
+          "each stage at most once; count repeats in retryCount"
+        ) ++
+        when(stages.map(_.stage.ordinal) != stages.map(_.stage.ordinal).sorted)(
+          s"$path.stages",
+          ErrorCode.Inconsistent,
+          "stages must be in execution order: " + QueryStage.values.map(_.wire).mkString(", ")
+        ) ++
+        nonNegative(s"$path.totalLatencyMs", a.totalLatencyMs) ++
+        when(stages.nonEmpty && a.totalLatencyMs < stages.map(_.latencyMs).max)(
+          s"$path.totalLatencyMs",
+          ErrorCode.Inconsistent,
+          "total latency is below the longest stage"
+        ) ++
+        countErrs ++
+        when(a.verificationStatus.isDefined && a.answerHash.isEmpty)(
+          s"$path.answerHash",
+          ErrorCode.Inconsistent,
+          "a verified answer needs its hash"
+        ) ++
+        a.answerHash.toVector.flatMap(contentHash(s"$path.answerHash", _)) ++
+        a.abstentionReason.toVector.flatMap(r => trimmedValue(s"$path.abstentionReason", r)) ++
+        when(a.answerHash.isEmpty && a.abstentionReason.isEmpty)(
+          path,
+          ErrorCode.Inconsistent,
+          "an audit records an outcome: an answer hash or an abstention reason"
+        )
 
   given Validator[AnswerClaim] with
     def errors(c: AnswerClaim, path: String): Errs =
@@ -942,6 +1208,23 @@ object Validators:
           nonBlank(s"$p.snapshot", i.snapshot) ++ nonBlank(s"$p.uri", i.uri) ++
             contentHash(s"$p.sha256", i.sha256)
         )
+
+  /** Runtime bound check for a v2 plan: the four-argument check plus the window count against the
+    * configured cap (`graph.max_windows`, `GraphSettings.maxWindows`).
+    */
+  def withinBounds(
+      q: QueryPlan,
+      maxGraphLimit: Int,
+      maxVectorLimit: Int,
+      maxPathDepth: Int,
+      maxWindows: Int
+  ): Errs =
+    withinBounds(q, maxGraphLimit, maxVectorLimit, maxPathDepth) ++
+      when(q.windows.size > maxWindows)(
+        "$.windows",
+        ErrorCode.Inconsistent,
+        s"${q.windows.size} windows exceed configured maximum $maxWindows"
+      )
 
   /** Runtime bound check: a plan must stay inside the configured query bounds. */
   def withinBounds(q: QueryPlan, maxGraphLimit: Int, maxVectorLimit: Int, maxPathDepth: Int): Errs =

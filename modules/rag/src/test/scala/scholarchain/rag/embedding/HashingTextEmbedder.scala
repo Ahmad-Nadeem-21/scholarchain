@@ -13,7 +13,12 @@ import scholarchain.core.modelcall.{
   TextEmbedder
 }
 
-/** A deterministic, similarity-preserving fake embedder for tests (no network, no clock). The core
+/** TEST SCOPE ONLY (Phase 9 step 9c, Phase 8 backlog m1). This fake lives in `modules/rag/src/test`
+  * so no production wiring can construct it: the rag main jar has no such class, and
+  * `HashingEmbedderFenceSpec` fails if a class of this name appears in the main output. A fake
+  * detector can therefore look for the class name in the main classes directory or jar.
+  *
+  * A deterministic, similarity-preserving fake embedder for tests (no network, no clock). The core
   * fake derives vectors from SHA-256 of the whole text, so similar texts get unrelated vectors;
   * this one keeps similarity: texts that share words share vector mass.
   *

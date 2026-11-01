@@ -52,7 +52,8 @@ class WireContractSpec extends AnyFunSuite:
     Example("graph-edge", graphEdge),
     Example("evidence-item", chunkEvidence),
     Example("evidence-bundle", bundle),
-    Example("query-plan", queryPlan),
+    Example("query-plan", queryPlan, "v2"),
+    Example("query-audit", queryAudit),
     Example("answer-claim", claim),
     Example("answer-response", answer),
     Example("run-manifest", runManifest)
@@ -94,13 +95,17 @@ class WireContractSpec extends AnyFunSuite:
 
   // Human-approved decision (Phase 4, repair-02): v1 of the three changed kinds is not readable by
   // this build (see RecordKind).
-  test("superseded v1 examples of work, author-mention, and coauthor-pair-candidate are rejected") {
+  test(
+    "superseded v1 examples of work, author-mention, coauthor-pair-candidate, query-plan are rejected"
+  ) {
     def rejected[A](name: String)(using ReadWriter[A], Validator[A]): Unit =
       val text = resource("v1", name).getOrElse(fail(s"historical wire/v1/$name.json is missing"))
       assert(WireCodec.decode[A](text).isLeft, s"$name v1 must not decode")
     rejected[WorkRecord]("work-record")
     rejected[AuthorMention]("author-mention")
     rejected[CoauthorPairCandidate]("coauthor-pair-candidate")
+    // Phase 9 step 9-0: query-plan-v1 is superseded by v2.
+    rejected[QueryPlan]("query-plan")
   }
 
   test("a v1 schema version on a v2 record is an unsupported schema version") {
@@ -184,12 +189,13 @@ class WireContractSpec extends AnyFunSuite:
       "evidence-item",
       "evidence-bundle",
       "query-plan",
+      "query-audit",
       "answer-claim",
       "answer-response"
     )
     // Provenance is covered inside every example; there is no standalone provenance record.
     assert(required.subsetOf(examples.map(_.name).toSet))
-    assert(RecordKind.values.length == 22)
+    assert(RecordKind.values.length == 23)
   }
 
   private def withoutProvenance[A](e: Example[A]): Unit =

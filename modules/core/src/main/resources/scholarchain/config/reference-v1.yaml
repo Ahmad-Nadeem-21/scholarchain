@@ -4,7 +4,8 @@
 #
 # This file declares every key and gives NO deployment values except three safe defaults:
 # environment (dev), run.scope (bounded, the safe small scope), and graph.max_windows (64, the
-# cap on the number of graph windows; Phase 7 D-06 a). Every bucket, endpoint,
+# cap on the number of graph windows; Phase 7 D-06 a), plus vector_max_rejects and the Phase 9
+# runtime.* and rag.* limits at the end of this file. Every bucket, endpoint,
 # threshold, model ID, account ID, graph window, and bridge parameter is null here and must be
 # supplied by a deployment file (named by SCHOLARCHAIN_CONFIG_FILE) or by the environment
 # variable listed next to the key. Precedence, lowest to highest: this file, the file named by
@@ -66,3 +67,41 @@ query:
   max_graph_limit: null               # SCHOLARCHAIN_QUERY_MAX_GRAPH_LIMIT
   max_vector_limit: null              # SCHOLARCHAIN_QUERY_MAX_VECTOR_LIMIT
   max_path_depth: null                # SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH
+
+# Phase 9 runtime bounds (step 9-0, decision D-02 Q6). These are safe defaults: limits on cost and
+# work, not thresholds of meaning. Positive integers; each has a contract ceiling
+# (ConfigContract.RuntimeKeyCeilings). A deployment file or the environment may replace any of them.
+runtime:
+  planner_max_output_tokens: 1024         # SCHOLARCHAIN_RUNTIME_PLANNER_MAX_OUTPUT_TOKENS, <= 32768
+  synthesis_max_output_tokens: 2048       # SCHOLARCHAIN_RUNTIME_SYNTHESIS_MAX_OUTPUT_TOKENS, <= 32768
+  prompt_budget_chars: 12000              # SCHOLARCHAIN_RUNTIME_PROMPT_BUDGET_CHARS, <= 1000000; the PLANNER prompt only
+  structured_output_max_attempts: 3       # SCHOLARCHAIN_RUNTIME_STRUCTURED_OUTPUT_MAX_ATTEMPTS, <= 10
+  path_search_max_depth: 4                # SCHOLARCHAIN_RUNTIME_PATH_SEARCH_MAX_DEPTH, <= 10
+  path_per_hop_limit: 25                  # SCHOLARCHAIN_RUNTIME_PATH_PER_HOP_LIMIT, <= 1000
+  path_call_budget: 200                   # SCHOLARCHAIN_RUNTIME_PATH_CALL_BUDGET, <= 10000
+  resolver_max_candidates: 5              # SCHOLARCHAIN_RUNTIME_RESOLVER_MAX_CANDIDATES, <= 100
+  max_graph_evidence_items: 50            # SCHOLARCHAIN_RUNTIME_MAX_GRAPH_EVIDENCE_ITEMS, <= 1000
+  max_semantic_evidence_items: 8          # SCHOLARCHAIN_RUNTIME_MAX_SEMANTIC_EVIDENCE_ITEMS, <= 100
+  vector_top_k: 10                        # SCHOLARCHAIN_RUNTIME_VECTOR_TOP_K, <= 100
+  stage_timeout_ms: 30000                 # SCHOLARCHAIN_RUNTIME_STAGE_TIMEOUT_MS, <= 600000
+  # Synthesis prompt budget. The human set 24,000 tokens (D-03 Q-C1). This key counts characters and
+  # rag has no tokenizer, so the default is 24,000 tokens x 4 characters per token = 96000. The
+  # 4-characters-per-token conversion is an estimate: step 9e checks it against real token counts.
+  # (Measured worst case at the other bounds above: a 50-item bundle renders to about 68000.)
+  synthesis_prompt_budget_chars: 96000    # SCHOLARCHAIN_RUNTIME_SYNTHESIS_PROMPT_BUDGET_CHARS, <= 400000
+  semantic_max_calls: 8                   # SCHOLARCHAIN_RUNTIME_SEMANTIC_MAX_CALLS, <= 32
+  # A question with no window covers all served windows, up to this many (D-03 Q-W1); the rest are
+  # listed as not covered. Equal to QueryPlanContract.MaxWindows, which is also the ceiling.
+  no_window_max_windows: 8                # SCHOLARCHAIN_RUNTIME_NO_WINDOW_MAX_WINDOWS, <= 8
+
+# Rag semantic-context and chunking bounds, promoted from code constants (Phase 8 D-05 item 3).
+# Defaults equal the former constants in scholarchain.rag. Units: items, chunks, UTF-16 code units.
+rag:
+  semantic_max_items: 8                   # SCHOLARCHAIN_RAG_SEMANTIC_MAX_ITEMS, <= 100
+  semantic_max_item_chars: 1200           # SCHOLARCHAIN_RAG_SEMANTIC_MAX_ITEM_CHARS, <= total, <= source
+  semantic_max_total_chars: 6000          # SCHOLARCHAIN_RAG_SEMANTIC_MAX_TOTAL_CHARS
+  semantic_max_source_chars: 16384        # SCHOLARCHAIN_RAG_SEMANTIC_MAX_SOURCE_CHARS
+  chunk_max_chars: 1500                   # SCHOLARCHAIN_RAG_CHUNK_MAX_CHARS, <= 100000
+  chunk_overlap_chars: 200                # SCHOLARCHAIN_RAG_CHUNK_OVERLAP_CHARS, 0 <= n < chunk_max_chars / 2
+  chunk_max_chunks: 32                    # SCHOLARCHAIN_RAG_CHUNK_MAX_CHUNKS, <= 1000
+  chunk_max_input_chars: 48000            # SCHOLARCHAIN_RAG_CHUNK_MAX_INPUT_CHARS, <= 10000000

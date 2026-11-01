@@ -175,7 +175,10 @@ class ModelCallAndRendererBoundaryContractSpec extends AnyFunSuite:
     "\\bString\\.format\\(".r,
     "\\.formatted\\(".r,
     "\\bnew java\\.util\\.Formatter\\b|\\bnew Formatter\\b".r,
-    "\\bf\"".r
+    // an f-interpolator, except one that is only an optional backslash-u prefix and one zero-padded
+    // hex number (character escaping, e.g. f"\\u${c.toInt}%04x"; no other text) and a
+    // backslash-f escape inside a string ("\\f")
+    "(?<![\\\\\\w])f\"(?!(?:\\\\\\\\u)?\\$(?:\\{[^}\"]*\\}|\\w+)%0\\d+x\")".r
   )
 
   /** Fixed sentence fragments of the five document types, as plain text. A grammar escapes the dot
@@ -226,6 +229,30 @@ class ModelCallAndRendererBoundaryContractSpec extends AnyFunSuite:
     assert(lineHits(plantedSentence, RenderPatterns) == Vector(1))
     val plantedFInterp = "val s = f\"" + "%.3f$x\"\n"
     assert(lineHits(plantedFInterp, RenderPatterns) == Vector(1))
+    // character escaping is not a renderer: a hex-only f-interpolator and a backslash-f escape
+    val hexEscape = "val e = f\"" + "\\\\u${c.toInt}%04x\"\n"
+    assert(lineHits(hexEscape, RenderPatterns).isEmpty, hexEscape)
+    val formFeed = "else if cp == 0x0c then sb ++= \"\\\\f\"\n"
+    assert(lineHits(formFeed, RenderPatterns).isEmpty, formFeed)
+    // but an f-interpolator that mixes text with a number format still is one
+    val textAndHex = "val s = f\"" + "Publications: ${p}%04d and %04x\"\n"
+    assert(lineHits(textAndHex, RenderPatterns) == Vector(1))
+    // text around a hex-only format is summary text: it is still found
+    val textBeforeHex = "val s = f\"" + "Publications: ${p}%04x\"\n"
+    assert(lineHits(textBeforeHex, RenderPatterns) == Vector(1), textBeforeHex)
+    val textAfterHex = "val s = f\"" + "${p}%04x papers\"\n"
+    assert(lineHits(textAfterHex, RenderPatterns) == Vector(1), textAfterHex)
+    val shortName = "val s = f\"" + "Count $p%04x\"\n"
+    assert(lineHits(shortName, RenderPatterns) == Vector(1), shortName)
+    // a decimal or a float format is never escaping
+    val decimal = "val s = f\"" + "${p}%04d\"\n"
+    assert(lineHits(decimal, RenderPatterns) == Vector(1), decimal)
+    val floatFormat = "val s = f\"" + "$x%.3f\"\n"
+    assert(lineHits(floatFormat, RenderPatterns) == Vector(1), floatFormat)
+    // the two real escaping lines of rag main are still not reported
+    val realEscapes = "cut.flatMap(c => if ok then c.toString else f\"" +
+      "\\\\u${c.toInt}%04x\")\n" + "sb ++= f\"" + "${c.toInt}%04x\"\n"
+    assert(lineHits(realEscapes, RenderPatterns).isEmpty, realEscapes)
     // the grammar style (escaped) is not a renderer
     val grammar =
       "\"^Researcher profile\\\\. Name: \" + \"Publications \\\\(P\\\\): (\\\\d+)\\\\. \"\n"

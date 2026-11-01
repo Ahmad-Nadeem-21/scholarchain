@@ -111,6 +111,15 @@ class EnumWireSpec extends AnyFunSuite:
     assert(scala.util.Try(read[MatchCandidateType]("\"WORK_MENTION\"")).isFailure)
   }
 
+  test("query stages (Phase 9 step 9-0) are frozen, in execution order") {
+    assert(QueryStage.values.map(_.wire).toVector ==
+      Vector("RESOLVE", "PLAN", "RETRIEVE", "SYNTHESIZE", "VERIFY"))
+    assert(QueryStage.values.filter(_.mayUseModel).toVector ==
+      Vector(QueryStage.Plan, QueryStage.Synthesize, QueryStage.Verify))
+    assert(read[QueryStage](write(QueryStage.Synthesize)) == QueryStage.Synthesize)
+    assert(scala.util.Try(read[QueryStage]("\"plan\"")).isFailure)
+  }
+
   test("run scope (D-04 m2) is frozen as exactly bounded and full, lowercase") {
     assert(RunScope.values.map(_.wire).toVector == Vector("bounded", "full"))
     assert(RunScope.values.toVector.map(RunScope.render) == Vector("bounded", "full"))

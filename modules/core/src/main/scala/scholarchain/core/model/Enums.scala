@@ -111,6 +111,20 @@ enum QueryOperation(val wire: String):
 object QueryOperation:
   given ReadWriter[QueryOperation] = WireEnum.readWriter("QueryOperation", values, _.wire)
 
+/** One stage of answering a query, in execution order (`ordinal` order; a [[QueryAudit]] lists its
+  * stages in this order). `mayUseModel` says whether the stage may call an LLM, so only those
+  * stages may record token counts, a model identity, a prompt version or an output-schema version.
+  */
+enum QueryStage(val wire: String, val mayUseModel: Boolean):
+  case Resolve extends QueryStage("RESOLVE", false)
+  case Plan extends QueryStage("PLAN", true)
+  case Retrieve extends QueryStage("RETRIEVE", false)
+  case Synthesize extends QueryStage("SYNTHESIZE", true)
+  case Verify extends QueryStage("VERIFY", true)
+
+object QueryStage:
+  given ReadWriter[QueryStage] = WireEnum.readWriter("QueryStage", values, _.wire)
+
 /** Claim-verification result (spec, ClaimVerificationAgent). */
 enum VerificationStatus(val wire: String):
   case Verified extends VerificationStatus("VERIFIED")

@@ -1,0 +1,42 @@
+{
+  "manifestVersion": "prompt-manifest-v1",
+  "note": "Each sha256 is over the file text with LF line endings, UTF-8. promptSha256 is sha256 over the text 'system:<system sha256>' LF 'user:<user sha256>' LF 'schema:<schema sha256>' (no trailing newline), where each <sha256> is the full 'sha256:<64 hex>' string. Any change to a prompt or its schema changes promptSha256; change the version when you change the text. Files of a version that is no longer listed (answer-synthesis-v1, answer-synthesis-v2) stay on disk as history and are never loaded.",
+  "prompts": [
+    {
+      "id": "query-planner",
+      "version": "query-planner-v1",
+      "system": {
+        "file": "query-planner-v1.system.md",
+        "sha256": "sha256:fefa352de11cf04cf5badb7c3f1f5bf98214a4d468f0872faffbd9fe049ca731"
+      },
+      "user": {
+        "file": "query-planner-v1.user.md",
+        "sha256": "sha256:710adfbf8c71932babd9f0ec4f467206d4abfe6a9a3f6662ff2393db0307cf37"
+      },
+      "outputSchema": {
+        "version": "query-planner-output-v1",
+        "file": "../schemas/query-planner-output-v1.schema.json",
+        "sha256": "sha256:eccca6c281919a255a0ab9a0bd6a6eee93d314780ff9a595402c280897d13fdf"
+      },
+      "promptSha256": "sha256:ea1c3dd095cbdf0ef8fad447cdf7eb4d87f97418e482c8e18b260b1557e2c6ee"
+    },
+    {
+      "id": "answer-synthesis",
+      "version": "answer-synthesis-v3",
+      "system": {
+        "file": "answer-synthesis-v3.system.md",
+        "sha256": "sha256:9308d5b1910ecc717a3bcf17138e5677ee2697971b1b3dc7acf02f89e1ca1c78"
+      },
+      "user": {
+        "file": "answer-synthesis-v3.user.md",
+        "sha256": "sha256:48f405e7e2ddac0bf9f9ad42cbb0804ff5808104a51a926f9029e1607100fd7b"
+      },
+      "outputSchema": {
+        "version": "answer-synthesis-output-v2",
+        "file": "../schemas/answer-synthesis-output-v2.schema.json",
+        "sha256": "sha256:36b5635a853305fb4defbab94f344d976ccf4d4a13c47c369b50e4148ca3c896"
+      },
+      "promptSha256": "sha256:0a124848581849f04cb29996ddd5e306e69c97ff92a2161265db9bc51519c405"
+    }
+  ]
+}

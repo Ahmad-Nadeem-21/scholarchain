@@ -1,0 +1,91 @@
+{
+  "queryId": "qry-synthetic-1",
+  "sessionId": "qs:v1:0123456789abcdef0123456789abcdef",
+  "planHash": "sha256:664c9bf91c9ebd7d861f385633b6d39bae2bc568b6138e787376b2e8c0f26720",
+  "researcherIds": ["orcid:0000-0000-0000-001X", "openalex:A0000000002"],
+  "evidenceBundleId": "evb:v1:7e99f168fa3d675fd79156b5c6280618",
+  "evidenceIds": [
+    "ev:v1:c5e1605c6cc700f51cf5a560f9a7325c",
+    "ev:v1:c1513afa1c32c0d1ef7121c4f9e2324f"
+  ],
+  "metricVersions": ["metrics-v1", "graph-v1"],
+  "graphRunId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+  "stages": [
+    {
+      "stage": "RESOLVE",
+      "latencyMs": 12,
+      "retryCount": 0,
+      "inputTokens": null,
+      "outputTokens": null,
+      "modelId": null,
+      "modelVersion": null,
+      "promptVersion": null,
+      "outputSchemaVersion": null
+    },
+    {
+      "stage": "PLAN",
+      "latencyMs": 850,
+      "retryCount": 1,
+      "inputTokens": 412,
+      "outputTokens": 96,
+      "modelId": "model-test-planner",
+      "modelVersion": "2024-05",
+      "promptVersion": "planner-v1",
+      "outputSchemaVersion": "query-plan-schema-v2"
+    },
+    {
+      "stage": "RETRIEVE",
+      "latencyMs": 140,
+      "retryCount": 0,
+      "inputTokens": null,
+      "outputTokens": null,
+      "modelId": null,
+      "modelVersion": null,
+      "promptVersion": null,
+      "outputSchemaVersion": null
+    },
+    {
+      "stage": "SYNTHESIZE",
+      "latencyMs": 2100,
+      "retryCount": 0,
+      "inputTokens": 2210,
+      "outputTokens": null,
+      "modelId": "model-test-synth",
+      "modelVersion": "2024-05",
+      "promptVersion": "synth-v1",
+      "outputSchemaVersion": "answer-schema-v1"
+    },
+    {
+      "stage": "VERIFY",
+      "latencyMs": 9,
+      "retryCount": 0,
+      "inputTokens": null,
+      "outputTokens": null,
+      "modelId": null,
+      "modelVersion": null,
+      "promptVersion": null,
+      "outputSchemaVersion": null
+    }
+  ],
+  "totalLatencyMs": 3140,
+  "verificationStatus": "VERIFIED",
+  "verificationCounts": {
+    "verified": 1,
+    "partiallySupported": 0,
+    "unsupported": 0,
+    "conflicting": 0
+  },
+  "answerHash": "sha256:8d371690bcbe50645fc5961a0062d98ed540c46954f89d7531495ad40cf0802f",
+  "abstentionReason": null,
+  "provenance": {
+    "sourceDataset": "scholarchain",
+    "sourceRecordId": "qry-synthetic-1",
+    "snapshot": "2024-06-01",
+    "runId": "run:v1:7e36b5607eabbe3410136b46ff6d40c9",
+    "schemaVersion": "query-audit-v1",
+    "policyVersion": null,
+    "promptVersion": null,
+    "modelVersion": null,
+    "contentHash": null
+  }
+}

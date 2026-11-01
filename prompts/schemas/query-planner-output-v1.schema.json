@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scholarchain:prompts/schemas/query-planner-output-v1",
+  "title": "QueryPlanner model output (query-planner-output-v1)",
+  "description": "The JSON object the query planner model must return. It is NOT the core QueryPlan: deterministic rag code (QueryPlanMapper) maps a validated output to the core query-plan-v2 record, adds the query ID, limits, plan version and provenance, and runs the core validator. The schema is closed (additionalProperties false everywhere). Operations and metrics are enum wire values only; names, topics, institutions and venues are data strings that are never executed; windows are inclusive year ranges. Nothing in this object is ever a query, a property name, or a cloud operation.",
+  "x-schemaVersion": "query-planner-output-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "operations", "targets", "researcherNames", "windows", "topics", "institutions", "venues"],
+  "properties": {
+    "schemaVersion": {"const": "query-planner-output-v1"},
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 11,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "RESEARCHER_RANKING",
+          "MAXIMUM_TEAM_SIZE",
+          "DIRECT_COAUTHORS",
+          "SHORTEST_PATH",
+          "COMPONENT_LOOKUP",
+          "COMMUNITY_COMPARISON",
+          "BRIDGE_RANKING",
+          "TEMPORAL_COMPARISON",
+          "TOPIC_FILTER",
+          "INSTITUTION_FILTER",
+          "SEMANTIC_EXPLANATION"
+        ]
+      }
+    },
+    "targets": {
+      "type": "array",
+      "maxItems": 11,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["operation", "researcherNames", "rankingMetric", "resultLimit"],
+        "properties": {
+          "operation": {
+            "enum": [
+              "RESEARCHER_RANKING",
+              "MAXIMUM_TEAM_SIZE",
+              "DIRECT_COAUTHORS",
+              "SHORTEST_PATH",
+              "COMPONENT_LOOKUP",
+              "COMMUNITY_COMPARISON",
+              "BRIDGE_RANKING",
+              "TEMPORAL_COMPARISON",
+              "TOPIC_FILTER",
+              "INSTITUTION_FILTER",
+              "SEMANTIC_EXPLANATION"
+            ]
+          },
+          "researcherNames": {
+            "type": "array",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1, "maxLength": 200}
+          },
+          "rankingMetric": {
+            "enum": [
+              "PUBLICATION_COUNT",
+              "DISTINCT_COAUTHOR_COUNT",
+              "TOTAL_COAUTHOR_OCCURRENCES",
+              "AVERAGE_COAUTHORS_PER_PAPER",
+              "MAXIMUM_COAUTHORS_ON_ONE_PAPER",
+              "WEIGHTED_DEGREE",
+              "BRIDGE",
+              "K_CORE",
+              null
+            ]
+          },
+          "resultLimit": {"type": ["integer", "null"], "minimum": 1, "maximum": 1000}
+        }
+      }
+    },
+    "researcherNames": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 200}
+    },
+    "windows": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["startYear", "endYear"],
+        "properties": {
+          "startYear": {"type": "integer", "minimum": 1000, "maximum": 9999},
+          "endYear": {"type": "integer", "minimum": 1000, "maximum": 9999}
+        }
+      }
+    },
+    "topics": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 200}
+    },
+    "institutions": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 200}
+    },
+    "venues": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 200}
+    }
+  }
+}

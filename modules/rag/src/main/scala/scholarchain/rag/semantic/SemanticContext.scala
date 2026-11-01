@@ -3,8 +3,10 @@ package scholarchain.rag.semantic
 import upickle.default.{ReadWriter, read, write}
 import upickle.implicits.allowUnknownKeys
 
+import scholarchain.core.config.RagBounds
 import scholarchain.core.ids.{CanonicalOrder, ChunkId, ContentHash}
 import scholarchain.core.modelcall.EmbeddingModelIdentity
+import scholarchain.rag.json.StrictJson
 
 /** One retrieved summary as the retriever hands it over, before its text is fetched. rag's own
   * type: an adapter from the storage vector hit builds it (that adapter is a later step).
@@ -37,7 +39,9 @@ trait SemanticTextSource:
   def fetch(textRef: String): Either[String, String]
 
 /** Bounds of one semantic context. All values are positive. `of` validates caller-supplied values;
-  * [[SemanticContextBounds.Default]] holds rag's code constants (decision D-05 item 3).
+  * [[SemanticContextBounds.fromRag]] takes them from configuration (`Settings.ragBounds`, keys
+  * `rag.semantic_*`; Phase 8 D-05 item 3). The code carries no default: the reference configuration
+  * holds the values (8, 1200, 6000, 16384), and a missing value is a configuration error.
   *
   * @param maxItems
   *   most items in the context
@@ -56,42 +60,16 @@ final case class SemanticContextBounds private (
 )
 
 object SemanticContextBounds:
-  // Every constant below is a code constant for now (Phase 7 n3 precedent, decision D-05 item 3).
-  // Backlog: promote them to core configuration (domain-engineer, then rag-engineer).
-
-  /** Most items in one context. Unit: items. Why 8: the prompt must stay far below the model-call
-    * prompt limit while still giving the synthesis agent several distinct descriptive summaries. To
-    * be promoted to core config (backlog D-05 item 3).
-    */
-  val DefaultMaxItems: Int = 8
-
-  /** Most characters one item carries. Unit: UTF-16 code units. Why 1200: a Spark summary is a
-    * short descriptive paragraph (far below the 256 KiB storage ceiling); 1200 keeps one full
-    * summary and cuts only unusually long ones. To be promoted to core config (backlog D-05 item
-    * 3).
-    */
-  val DefaultMaxItemChars: Int = 1200
-
-  /** Most characters of text over all items. Unit: UTF-16 code units. Why 6000: half of the 12000
-    * character prompt budget the repository already uses for model prompts, leaving room for the
-    * question, the graph evidence and the instructions. To be promoted to core config (backlog D-05
-    * item 3).
-    */
-  val DefaultMaxTotalChars: Int = 6000
-
-  /** Longest fetched text accepted before hashing. Unit: UTF-16 code units. Why 16384: an order of
-    * magnitude above a normal summary, so a sound text is never refused, but far below the storage
-    * ceiling, so one oversized object cannot cost unbounded hashing work. To be promoted to core
-    * config (backlog D-05 item 3).
-    */
-  val DefaultMaxSourceChars: Int = 16384
-
-  /** The default bounds, built through [[of]] so they satisfy the same validation. */
-  val Default: SemanticContextBounds =
-    of(DefaultMaxItems, DefaultMaxItemChars, DefaultMaxTotalChars, DefaultMaxSourceChars) match
-      case Right(b) => b
-      case Left(problems) =>
-        throw new IllegalStateException(s"invalid default bounds: ${problems.mkString("; ")}")
+  /** The bounds of the configured `rag.semantic_*` keys, through the same validation as [[of]]. */
+  def fromRag(r: RagBounds): Either[Vector[String], SemanticContextBounds] =
+    if r == null then Left(Vector("rag bounds are required"))
+    else
+      of(
+        r.semanticMaxItems,
+        r.semanticMaxItemChars,
+        r.semanticMaxTotalChars,
+        r.semanticMaxSourceChars
+      )
 
   def of(
       maxItems: Int,
@@ -173,9 +151,68 @@ object SemanticContext:
   /** Deterministic serialization: field order of the case classes, no indentation. */
   def toJson(context: SemanticContext): String = write(context)
 
+  /** The strict read (Phase 8 backlog n1). It refuses: text that is not strict JSON (duplicate
+    * keys, trailing text, ...); a missing or unknown key at any level; a `schemaVersion` other than
+    * [[SchemaVersion]]; a `usage` other than [[UsageContextOnly]] on the context or on any item (a
+    * context that lost its marker is not read, it is not defaulted); a `notice` other than
+    * [[Notice]]; an item whose identifiers or hashes are malformed; an item that is not truncated
+    * but whose text does not hash to `textHash`; an item whose `embeddingModel` is not the
+    * context's; and ranks that are not 1, 2, 3, ... in order.
+    */
   def fromJson(json: String): Either[String, SemanticContext] =
-    try Right(read[SemanticContext](json))
-    catch case e: Exception => Left(s"semantic context does not decode: ${e.getMessage}")
+    StrictJson.parse(json).left.map(e => s"semantic context is not strict JSON: ${e.message}")
+      .flatMap { value =>
+        val decoded =
+          try Right(read[SemanticContext](value))
+          catch case e: Exception => Left(s"semantic context does not decode: ${e.getMessage}")
+        decoded.flatMap(strictChecks)
+      }
+
+  private def strictChecks(c: SemanticContext): Either[String, SemanticContext] =
+    if c == null then Left("semantic context does not decode: the document is null")
+    else checkFields(c)
+
+  private def checkFields(c: SemanticContext): Either[String, SemanticContext] =
+    val problems = Vector.newBuilder[String]
+    def need(ok: Boolean, m: => String): Unit = if !ok then problems += m
+    need(c.schemaVersion == SchemaVersion, s"schemaVersion is not $SchemaVersion")
+    need(c.usage == UsageContextOnly, s"usage is not $UsageContextOnly")
+    need(c.notice == Notice, "the notice is not the fixed context-only notice")
+    need(c.embeddingModel != null && c.embeddingModel.nonEmpty, "embeddingModel is empty")
+    need(c.items != null && c.refused != null, "items and refused are required")
+    need(c.omittedByBounds >= 0, "omittedByBounds is negative")
+    if c.items != null then
+      c.items.zipWithIndex.foreach { (i, n) =>
+        val at = s"items[$n]"
+        need(i != null, s"$at is null")
+        if i != null then
+          need(i.usage == UsageContextOnly, s"$at.usage is not $UsageContextOnly")
+          need(i.rank == n + 1, s"$at.rank is not ${n + 1}")
+          need(i.summaryId != null && ChunkId.isValid(i.summaryId), s"$at.summaryId is malformed")
+          need(i.textHash != null && ContentHash.isValid(i.textHash), s"$at.textHash is malformed")
+          need(i.text != null, s"$at.text is missing")
+          need(
+            i.distance.isFinite && i.distance >= 0.0,
+            s"$at.distance is not a finite non-negative number"
+          )
+          need(i.embeddingModel == c.embeddingModel, s"$at.embeddingModel differs from the context")
+          need(
+            i.text == null || i.textHash == null || i.truncated || ContentHash.of(
+              i.text
+            ) == i.textHash,
+            s"$at.text does not hash to textHash"
+          )
+          need(
+            i.window.isEmpty || i.window.exists(_.nonEmpty),
+            s"$at.window is an empty string"
+          )
+      }
+      need(
+        c.items.flatMap(i => Option(i).map(_.summaryId)).distinct.size == c.items.size,
+        "two items have the same summaryId"
+      )
+    val found = problems.result()
+    Either.cond(found.isEmpty, c, s"semantic context refused: ${found.mkString("; ")}")
 
   val BeginMarker: String = "BEGIN RETRIEVED SEMANTIC CONTEXT"
   val EndMarker: String = "END RETRIEVED SEMANTIC CONTEXT"
@@ -287,7 +324,7 @@ object SemanticContextBuilder:
   private[semantic] def sortKey(d: Double): Double = if d.isNaN then Double.PositiveInfinity else d
 
   /** At most `max` UTF-16 code units of `s`, never cutting a surrogate pair. */
-  private[semantic] def prefix(s: String, max: Int): String =
+  private[rag] def prefix(s: String, max: Int): String =
     if s.length <= max then s
     else if max <= 0 then ""
     else if Character.isHighSurrogate(s.charAt(max - 1)) then s.substring(0, max - 1)

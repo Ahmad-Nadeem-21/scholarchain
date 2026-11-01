@@ -476,20 +476,154 @@ final case class EvidenceBundle(
 final case class QueryLimits(graphLimit: Int, vectorLimit: Int, maxPathDepth: Int)
     derives ReadWriter
 
-/** Typed, allowlisted plan for one question. `question` is user data, never instructions. */
+/** The typed parameters of ONE operation of a [[QueryPlan]] (`query-plan-v2`). A plan has at most
+  * one target per operation. Every name in `researcherNames` is also in the plan's own
+  * `researcherNames` (the plan lists each mentioned name once; targets say which operation uses
+  * which). Names are the text typed by the user, in the order the operation needs them: for
+  * SHORTEST_PATH the two endpoints; for COMMUNITY_COMPARISON the researchers compared. They are
+  * data to resolve, never identifiers.
+  *
+  * @param researcherNames
+  *   the researchers the operation applies to; see [[QueryPlanContract]] for the per-operation
+  *   counts
+  * @param rankingMetric
+  *   the metric a ranking orders by: required for RESEARCHER_RANKING, `BRIDGE` or absent for
+  *   BRIDGE_RANKING, absent for every other operation
+  * @param resultLimit
+  *   the most results the operation returns, in [1, plan limits.graphLimit]; only for the list
+  *   operations RESEARCHER_RANKING, BRIDGE_RANKING and DIRECT_COAUTHORS
+  */
+@allowUnknownKeys(false)
+final case class OperationTarget(
+    operation: QueryOperation,
+    researcherNames: Vector[String],
+    rankingMetric: Option[CollaborationMetric],
+    resultLimit: Option[Int]
+) derives ReadWriter
+
+/** Typed, allowlisted plan for one question (`query-plan-v2`). `question` is user data, never
+  * instructions.
+  *
+  * @param researcherNames
+  *   every researcher name the question mentions, each once, in order of first mention
+  * @param windows
+  *   the time windows of the question, in the order asked. TEMPORAL_COMPARISON needs at least two;
+  *   any other plan has at most one. Distinct, each with start year <= end year, at most
+  *   [[QueryPlanContract.MaxWindows]]. Empty means "no window given", never a default window.
+  * @param targets
+  *   one [[OperationTarget]] per operation that needs parameters; may be empty
+  */
 @allowUnknownKeys(false)
 final case class QueryPlan(
     queryId: String,
     question: String,
     operations: Vector[QueryOperation],
+    targets: Vector[OperationTarget],
     researcherNames: Vector[String],
-    window: Option[YearWindow],
+    windows: Vector[YearWindow],
     topics: Vector[String],
     institutions: Vector[String],
     venues: Vector[String],
-    rankingMetric: Option[CollaborationMetric],
     limits: QueryLimits,
     planVersion: String,
+    provenance: Provenance
+) derives ReadWriter
+
+/** Structural ceilings of a [[QueryPlan]]'s lists. They bound the contract itself (a plan above
+  * them is invalid on any deployment); the effective runtime caps are configuration and lower or
+  * equal (`query.*`, `graph.max_windows`, `runtime.*`).
+  */
+object QueryPlanContract:
+  val MaxResearcherNames: Int = 16
+  val MaxWindows: Int = 8
+  val MaxTopics: Int = 16
+  val MaxInstitutions: Int = 16
+  val MaxVenues: Int = 16
+
+/** The audit of one stage of a query. Token counts are as the model service reported them: absent
+  * (None) when it did not report a count, and zero is a reported zero. Token counts, model
+  * identity, prompt version and output-schema version are allowed only on stages with
+  * [[QueryStage.mayUseModel]].
+  *
+  * @param latencyMs
+  *   wall-clock time of the stage including its retries
+  * @param retryCount
+  *   model or store calls repeated after the first attempt
+  * @param outputSchemaVersion
+  *   the version of the JSON schema the model output was validated against
+  */
+@allowUnknownKeys(false)
+final case class StageAudit(
+    stage: QueryStage,
+    latencyMs: Long,
+    retryCount: Int,
+    inputTokens: Option[Int],
+    outputTokens: Option[Int],
+    modelId: Option[String],
+    modelVersion: Option[String],
+    promptVersion: Option[String],
+    outputSchemaVersion: Option[String]
+) derives ReadWriter
+
+/** How many claims ended in each [[VerificationStatus]]. */
+@allowUnknownKeys(false)
+final case class VerificationCounts(
+    verified: Int,
+    partiallySupported: Int,
+    unsupported: Int,
+    conflicting: Int
+) derives ReadWriter:
+  def total: Int = verified + partiallySupported + unsupported + conflicting
+
+/** The audit record of one query (`query-audit-v1`): what it resolved, which evidence and graph run
+  * it used, which prompt, schema, model and metric versions produced the answer, what each stage
+  * cost, and how the claims verified. It holds hashes and identifiers, never answer text, prompts
+  * or hidden reasoning. Storage persists it beside the query session; services read it.
+  *
+  * @param sessionId
+  *   the query session (`qs:v1:<32 hex>`) when the query ran inside one
+  * @param planHash
+  *   `sha256:<hex>` of the plan's JSON as core writes it
+  * @param researcherIds
+  *   the canonical researchers the question resolved to, each once
+  * @param evidenceBundleId
+  *   the bundle the answer rests on; absent when the query ended before retrieval
+  * @param evidenceIds
+  *   every evidence ID in that bundle; empty when `evidenceBundleId` is absent
+  * @param metricVersions
+  *   the versions of the metric sets the evidence came from (for example `metrics-v1`), each once
+  * @param graphRunId
+  *   the run that built the graph the evidence was read from; absent when no graph was read
+  * @param stages
+  *   one entry per stage that ran, in execution order, each stage at most once; retries of a stage
+  *   are counted in its `retryCount`
+  * @param totalLatencyMs
+  *   wall-clock time of the whole query; at least the longest stage
+  * @param verificationStatus
+  *   the overall status of the answer; absent when verification did not run
+  * @param verificationCounts
+  *   claims per status; all zero when verification did not run
+  * @param answerHash
+  *   `sha256:<hex>` of the answer's JSON (an abstention answer has one too)
+  * @param abstentionReason
+  *   why the system abstained, when it did
+  */
+@allowUnknownKeys(false)
+final case class QueryAudit(
+    queryId: String,
+    sessionId: Option[String],
+    planHash: String,
+    researcherIds: Vector[String],
+    evidenceBundleId: Option[String],
+    evidenceIds: Vector[String],
+    metricVersions: Vector[String],
+    graphRunId: Option[String],
+    stages: Vector[StageAudit],
+    totalLatencyMs: Long,
+    verificationStatus: Option[VerificationStatus],
+    verificationCounts: VerificationCounts,
+    answerHash: Option[String],
+    abstentionReason: Option[String],
     provenance: Provenance
 ) derives ReadWriter
 

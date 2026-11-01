@@ -6,7 +6,13 @@ import java.nio.file.{Files, Paths}
 import scala.util.Try
 
 import scholarchain.core.ids.IdSyntax
-import scholarchain.core.model.{EmbeddingDistanceMetric, RunScope, SchemaVersions, YearWindow}
+import scholarchain.core.model.{
+  EmbeddingDistanceMetric,
+  QueryPlanContract,
+  RunScope,
+  SchemaVersions,
+  YearWindow
+}
 
 final case class ConfigError(key: String, message: String):
   override def toString: String = s"$key: $message"
@@ -23,9 +29,11 @@ final case class ConfigEntry(value: Option[String], source: ConfigSource)
   * Every key is declared here with the environment variable that overrides it. The reference file
   * `scholarchain/config/reference-v1.yaml` (classpath) must declare exactly these keys and may give
   * a value only to `config_version`, `environment`, `run.scope` (default `bounded`, the safe small
-  * scope; Phase 7, D-04 m2), and `graph.max_windows` (the window-count cap; Phase 7, D-06 a); every
-  * bucket, endpoint, threshold, model ID, account ID, graph window, and bridge parameter is `null`
-  * there and must come from a deployment file or the environment. A contract test enforces this.
+  * scope; Phase 7, D-04 m2), `graph.max_windows` (the window-count cap; Phase 7, D-06 a),
+  * `storage.vector_max_rejects`, and the Phase 9 `runtime.*` and `rag.*` limits (safe defaults, see
+  * `ReferenceValueAllowed`); every bucket, endpoint, threshold, model ID, account ID, graph window,
+  * and bridge parameter is `null` there and must come from a deployment file or the environment. A
+  * contract test enforces this.
   *
   * Every value, in every layer, is subject to ConfigText: surrounding U+0020 is removed and a
   * forbidden (control or other non-printable) character is an error, never stripped.
@@ -68,9 +76,53 @@ object ConfigContract:
     */
   val MaxVectorRejectsCeiling: Int = 100
 
+  /** Phase 9 runtime bounds (step 9-0, decision D-02 Q6): key name and contract ceiling of each
+    * positive integer. A ceiling bounds the configuration itself (a configured value above it is an
+    * error); it is not the value, which comes from the configuration layers. The reference file
+    * gives every one of these keys a safe default.
+    */
+  val RuntimeKeyCeilings: Vector[(String, Int)] = Vector(
+    "runtime.planner_max_output_tokens" -> 32768,
+    "runtime.synthesis_max_output_tokens" -> 32768,
+    "runtime.prompt_budget_chars" -> 1000000,
+    "runtime.structured_output_max_attempts" -> 10,
+    "runtime.path_search_max_depth" -> 10,
+    "runtime.path_per_hop_limit" -> 1000,
+    "runtime.path_call_budget" -> 10000,
+    "runtime.resolver_max_candidates" -> 100,
+    "runtime.max_graph_evidence_items" -> 1000,
+    "runtime.max_semantic_evidence_items" -> 100,
+    "runtime.vector_top_k" -> 100,
+    "runtime.stage_timeout_ms" -> 600000,
+    "runtime.synthesis_prompt_budget_chars" -> 400000,
+    "runtime.semantic_max_calls" -> 32,
+    // Phase 9 D-03 Q-W1: the plan contract cannot hold more windows than QueryPlanContract.MaxWindows.
+    "runtime.no_window_max_windows" -> QueryPlanContract.MaxWindows
+  )
+
+  /** Promoted rag constants (Phase 8 D-05 item 3): semantic-context and chunking bounds. Same shape
+    * as [[RuntimeKeyCeilings]]. `rag.chunk_overlap_chars` may be 0.
+    */
+  val RagKeyCeilings: Vector[(String, Int)] = Vector(
+    "rag.semantic_max_items" -> 100,
+    "rag.semantic_max_item_chars" -> 1000000,
+    "rag.semantic_max_total_chars" -> 1000000,
+    "rag.semantic_max_source_chars" -> 16777216,
+    "rag.chunk_max_chars" -> 100000,
+    "rag.chunk_overlap_chars" -> 50000,
+    "rag.chunk_max_chunks" -> 1000,
+    "rag.chunk_max_input_chars" -> 10000000
+  )
+
+  private val IntCeilings: Map[String, Int] = (RuntimeKeyCeilings ++ RagKeyCeilings).toMap
+
+  /** Contract ceiling of a Phase 9 runtime or rag integer key; None for any other key. */
+  def ceilingOf(key: String): Option[Int] = IntCeilings.get(key)
+
   /** Keys whose reference value may be non-null. */
   val ReferenceValueAllowed: Set[String] =
-    Set(VersionKey, "environment", "run.scope", MaxWindowsKey, VectorMaxRejectsKey)
+    Set(VersionKey, "environment", "run.scope", MaxWindowsKey, VectorMaxRejectsKey) ++
+      (RuntimeKeyCeilings ++ RagKeyCeilings).map(_._1)
 
   val keys: Vector[Key] = Vector(
     Key("environment", "SCHOLARCHAIN_ENV", true, "dev or staging"),
@@ -150,7 +202,152 @@ object ConfigContract:
     Key("models.synthesis_model_id", "SCHOLARCHAIN_SYNTHESIS_MODEL_ID", true, "synthesis model"),
     Key("query.max_graph_limit", "SCHOLARCHAIN_QUERY_MAX_GRAPH_LIMIT", true, "positive integer"),
     Key("query.max_vector_limit", "SCHOLARCHAIN_QUERY_MAX_VECTOR_LIMIT", true, "positive integer"),
-    Key("query.max_path_depth", "SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH", true, "positive integer")
+    Key("query.max_path_depth", "SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH", true, "positive integer"),
+    // Phase 9 step 9-0 (D-02 Q6), additive (config_version stays 1). Reference defaults in
+    // reference-v1.yaml; read by Settings.runtimeBounds. Each is a positive integer no larger than
+    // its ceiling in RuntimeKeyCeilings.
+    Key(
+      "runtime.planner_max_output_tokens",
+      "SCHOLARCHAIN_RUNTIME_PLANNER_MAX_OUTPUT_TOKENS",
+      true,
+      "most output tokens the query planner may ask the model for"
+    ),
+    Key(
+      "runtime.synthesis_max_output_tokens",
+      "SCHOLARCHAIN_RUNTIME_SYNTHESIS_MAX_OUTPUT_TOKENS",
+      true,
+      "most output tokens answer synthesis may ask the model for"
+    ),
+    Key(
+      "runtime.prompt_budget_chars",
+      "SCHOLARCHAIN_RUNTIME_PROMPT_BUDGET_CHARS",
+      true,
+      "most characters of context placed in one model prompt (UTF-16 code units)"
+    ),
+    Key(
+      "runtime.structured_output_max_attempts",
+      "SCHOLARCHAIN_RUNTIME_STRUCTURED_OUTPUT_MAX_ATTEMPTS",
+      true,
+      "most model calls per stage to get schema-valid structured output, first call included"
+    ),
+    Key(
+      "runtime.path_search_max_depth",
+      "SCHOLARCHAIN_RUNTIME_PATH_SEARCH_MAX_DEPTH",
+      true,
+      "most hops of the bounded coauthor path search (also capped by query.max_path_depth)"
+    ),
+    Key(
+      "runtime.path_per_hop_limit",
+      "SCHOLARCHAIN_RUNTIME_PATH_PER_HOP_LIMIT",
+      true,
+      "most neighbours read per researcher per hop of the path search"
+    ),
+    Key(
+      "runtime.path_call_budget",
+      "SCHOLARCHAIN_RUNTIME_PATH_CALL_BUDGET",
+      true,
+      "most graph read calls one path search may make"
+    ),
+    Key(
+      "runtime.resolver_max_candidates",
+      "SCHOLARCHAIN_RUNTIME_RESOLVER_MAX_CANDIDATES",
+      true,
+      "most candidate researchers the resolver returns for one name"
+    ),
+    Key(
+      "runtime.max_graph_evidence_items",
+      "SCHOLARCHAIN_RUNTIME_MAX_GRAPH_EVIDENCE_ITEMS",
+      true,
+      "most graph and record evidence items in one evidence bundle"
+    ),
+    Key(
+      "runtime.max_semantic_evidence_items",
+      "SCHOLARCHAIN_RUNTIME_MAX_SEMANTIC_EVIDENCE_ITEMS",
+      true,
+      "most semantic context items in one evidence bundle"
+    ),
+    Key(
+      "runtime.vector_top_k",
+      "SCHOLARCHAIN_RUNTIME_VECTOR_TOP_K",
+      true,
+      "topK of the vector query that feeds semantic context"
+    ),
+    Key(
+      "runtime.stage_timeout_ms",
+      "SCHOLARCHAIN_RUNTIME_STAGE_TIMEOUT_MS",
+      true,
+      "wall-clock limit of one query stage, in milliseconds"
+    ),
+    // Phase 9 step 9d-cfg, additive (config_version stays 1).
+    Key(
+      "runtime.synthesis_prompt_budget_chars",
+      "SCHOLARCHAIN_RUNTIME_SYNTHESIS_PROMPT_BUDGET_CHARS",
+      true,
+      "most characters of one answer-synthesis prompt, system plus rendered bundle (UTF-16 code units)"
+    ),
+    Key(
+      "runtime.semantic_max_calls",
+      "SCHOLARCHAIN_RUNTIME_SEMANTIC_MAX_CALLS",
+      true,
+      "most vector queries one query may make for semantic context"
+    ),
+    // Phase 9 D-03 Q-W1, additive (config_version stays 1).
+    Key(
+      "runtime.no_window_max_windows",
+      "SCHOLARCHAIN_RUNTIME_NO_WINDOW_MAX_WINDOWS",
+      true,
+      "most served windows a question with no window may cover; the rest are listed as not covered"
+    ),
+    // Phase 9 step 9-0: the rag code constants promoted to configuration (Phase 8 D-05 item 3).
+    // Read by Settings.ragBounds. Defaults equal the former rag constants.
+    Key(
+      "rag.semantic_max_items",
+      "SCHOLARCHAIN_RAG_SEMANTIC_MAX_ITEMS",
+      true,
+      "most items in one semantic context"
+    ),
+    Key(
+      "rag.semantic_max_item_chars",
+      "SCHOLARCHAIN_RAG_SEMANTIC_MAX_ITEM_CHARS",
+      true,
+      "most characters one semantic context item carries"
+    ),
+    Key(
+      "rag.semantic_max_total_chars",
+      "SCHOLARCHAIN_RAG_SEMANTIC_MAX_TOTAL_CHARS",
+      true,
+      "most characters of text over all semantic context items"
+    ),
+    Key(
+      "rag.semantic_max_source_chars",
+      "SCHOLARCHAIN_RAG_SEMANTIC_MAX_SOURCE_CHARS",
+      true,
+      "longest fetched text accepted before hashing"
+    ),
+    Key(
+      "rag.chunk_max_chars",
+      "SCHOLARCHAIN_RAG_CHUNK_MAX_CHARS",
+      true,
+      "longest chunk of the chunking policy (UTF-16 code units)"
+    ),
+    Key(
+      "rag.chunk_overlap_chars",
+      "SCHOLARCHAIN_RAG_CHUNK_OVERLAP_CHARS",
+      true,
+      "overlap between consecutive chunks; non-negative, below half of rag.chunk_max_chars"
+    ),
+    Key(
+      "rag.chunk_max_chunks",
+      "SCHOLARCHAIN_RAG_CHUNK_MAX_CHUNKS",
+      true,
+      "most chunks one text may produce"
+    ),
+    Key(
+      "rag.chunk_max_input_chars",
+      "SCHOLARCHAIN_RAG_CHUNK_MAX_INPUT_CHARS",
+      true,
+      "longest normalized text accepted for chunking"
+    )
   )
 
   val byName: Map[String, Key] = keys.map(k => k.name -> k).toMap
@@ -344,6 +541,83 @@ final case class EmbeddingModelSettings(
     distanceMetric: EmbeddingDistanceMetric
 )
 final case class QueryBounds(maxGraphLimit: Int, maxVectorLimit: Int, maxPathDepth: Int)
+
+/** Runtime bounds of a Phase 9 query (decision D-02 Q6), read by [[Settings.runtimeBounds]]. Every
+  * value is a positive integer within its contract ceiling (`ConfigContract.RuntimeKeyCeilings`).
+  * They are limits on cost and work, never thresholds of meaning.
+  *
+  * @param plannerMaxOutputTokens
+  *   `runtime.planner_max_output_tokens`, default 1024
+  * @param synthesisMaxOutputTokens
+  *   `runtime.synthesis_max_output_tokens`, default 2048
+  * @param promptBudgetChars
+  *   `runtime.prompt_budget_chars`, default 12000 (UTF-16 code units of context in one prompt).
+  *   This is the PLANNER's prompt budget; answer synthesis uses [[synthesisPromptBudgetChars]].
+  * @param structuredOutputMaxAttempts
+  *   `runtime.structured_output_max_attempts`, default 3; model calls per stage, first included
+  * @param pathSearchMaxDepth
+  *   `runtime.path_search_max_depth`, default 4; hops. The effective depth is also capped by
+  *   `query.max_path_depth` ([[QueryBounds.maxPathDepth]]) when that key is set.
+  * @param pathPerHopLimit
+  *   `runtime.path_per_hop_limit`, default 25; neighbours read per researcher per hop
+  * @param pathCallBudget
+  *   `runtime.path_call_budget`, default 200; graph read calls per path search
+  * @param resolverMaxCandidates
+  *   `runtime.resolver_max_candidates`, default 5
+  * @param maxGraphEvidenceItems
+  *   `runtime.max_graph_evidence_items`, default 50
+  * @param maxSemanticEvidenceItems
+  *   `runtime.max_semantic_evidence_items`, default 8
+  * @param vectorTopK
+  *   `runtime.vector_top_k`, default 10
+  * @param stageTimeoutMs
+  *   `runtime.stage_timeout_ms`, default 30000
+  * @param synthesisPromptBudgetChars
+  *   `runtime.synthesis_prompt_budget_chars`, default 96000 (24,000 tokens at 4 characters per
+  *   token, D-03 Q-C1), ceiling 400000; system plus rendered evidence bundle of the
+  *   answer-synthesis prompt (UTF-16 code units)
+  * @param semanticMaxCalls
+  *   `runtime.semantic_max_calls`, default 8, ceiling 32; vector queries per query
+  * @param noWindowMaxWindows
+  *   `runtime.no_window_max_windows`, default 8, ceiling `QueryPlanContract.MaxWindows` (8); most
+  *   served windows a question without a window covers (D-03 Q-W1)
+  */
+final case class RuntimeBounds(
+    plannerMaxOutputTokens: Int,
+    synthesisMaxOutputTokens: Int,
+    promptBudgetChars: Int,
+    structuredOutputMaxAttempts: Int,
+    pathSearchMaxDepth: Int,
+    pathPerHopLimit: Int,
+    pathCallBudget: Int,
+    resolverMaxCandidates: Int,
+    maxGraphEvidenceItems: Int,
+    maxSemanticEvidenceItems: Int,
+    vectorTopK: Int,
+    stageTimeoutMs: Int,
+    synthesisPromptBudgetChars: Int,
+    semanticMaxCalls: Int,
+    noWindowMaxWindows: Int
+)
+
+/** The rag semantic-context and chunking bounds promoted from code constants to configuration
+  * (Phase 8 D-05 item 3), read by [[Settings.ragBounds]]. Defaults equal the former constants:
+  * `SemanticContextBounds.Default*` and `ChunkingPolicy.DefaultV1*`. The chunking policy VERSION
+  * (`rag-chunking-v1`) stays a code constant: it names the algorithm, not a bound.
+  *
+  * Relations checked by the reader: `semanticMaxItemChars <= semanticMaxTotalChars`,
+  * `semanticMaxItemChars <= semanticMaxSourceChars`, and `chunkOverlapChars * 2 < chunkMaxChars`.
+  */
+final case class RagBounds(
+    semanticMaxItems: Int,
+    semanticMaxItemChars: Int,
+    semanticMaxTotalChars: Int,
+    semanticMaxSourceChars: Int,
+    chunkMaxChars: Int,
+    chunkOverlapChars: Int,
+    chunkMaxChunks: Int,
+    chunkMaxInputChars: Int
+)
 
 /** Collects every error of one section instead of stopping at the first. */
 private final class SectionReader(values: ConfigValues):
@@ -648,6 +922,79 @@ object Settings:
     val vectorLimit = r.posInt("query.max_vector_limit")
     val depth = r.posInt("query.max_path_depth")
     r.result(QueryBounds(graphLimit, vectorLimit, depth))
+
+  private def ceilinged(r: SectionReader, key: String): Int =
+    r.boundedInt(key, ConfigContract.ceilingOf(key).get)
+
+  /** Phase 9 runtime bounds (D-02 Q6): every `runtime.*` key is a positive ASCII-digit integer no
+    * larger than its contract ceiling. The reference file gives each a default, so an unset key is
+    * an error only if a deployment replaced it with an empty value.
+    */
+  def runtimeBounds(v: ConfigValues): Either[Vector[ConfigError], RuntimeBounds] =
+    val r = SectionReader(v)
+    val b = RuntimeBounds(
+      ceilinged(r, "runtime.planner_max_output_tokens"),
+      ceilinged(r, "runtime.synthesis_max_output_tokens"),
+      ceilinged(r, "runtime.prompt_budget_chars"),
+      ceilinged(r, "runtime.structured_output_max_attempts"),
+      ceilinged(r, "runtime.path_search_max_depth"),
+      ceilinged(r, "runtime.path_per_hop_limit"),
+      ceilinged(r, "runtime.path_call_budget"),
+      ceilinged(r, "runtime.resolver_max_candidates"),
+      ceilinged(r, "runtime.max_graph_evidence_items"),
+      ceilinged(r, "runtime.max_semantic_evidence_items"),
+      ceilinged(r, "runtime.vector_top_k"),
+      ceilinged(r, "runtime.stage_timeout_ms"),
+      ceilinged(r, "runtime.synthesis_prompt_budget_chars"),
+      ceilinged(r, "runtime.semantic_max_calls"),
+      ceilinged(r, "runtime.no_window_max_windows")
+    )
+    r.result(b)
+
+  /** Promoted rag bounds (Phase 8 D-05 item 3). Integers within their contract ceilings;
+    * `rag.chunk_overlap_chars` may be 0. The relations in [[RagBounds]] are checked only when every
+    * value read cleanly.
+    */
+  def ragBounds(v: ConfigValues): Either[Vector[ConfigError], RagBounds] =
+    val r = SectionReader(v)
+    val items = ceilinged(r, "rag.semantic_max_items")
+    val itemChars = ceilinged(r, "rag.semantic_max_item_chars")
+    val totalChars = ceilinged(r, "rag.semantic_max_total_chars")
+    val sourceChars = ceilinged(r, "rag.semantic_max_source_chars")
+    val chunkChars = ceilinged(r, "rag.chunk_max_chars")
+    val overlap = r.nonNegInt(
+      "rag.chunk_overlap_chars",
+      ConfigContract.ceilingOf("rag.chunk_overlap_chars").get
+    )
+    val chunks = ceilinged(r, "rag.chunk_max_chunks")
+    val inputChars = ceilinged(r, "rag.chunk_max_input_chars")
+    // A 0 from a reader means that key already has an error (overlap may legitimately be 0).
+    val semanticOk = itemChars > 0 && totalChars > 0 && sourceChars > 0
+    r.check(
+      !semanticOk || itemChars <= totalChars,
+      "rag.semantic_max_item_chars",
+      s"$itemChars exceeds rag.semantic_max_total_chars $totalChars"
+    )
+    r.check(
+      !semanticOk || itemChars <= sourceChars,
+      "rag.semantic_max_item_chars",
+      s"$itemChars exceeds rag.semantic_max_source_chars $sourceChars"
+    )
+    r.check(
+      chunkChars <= 0 || overlap * 2 < chunkChars,
+      "rag.chunk_overlap_chars",
+      s"$overlap must be below half of rag.chunk_max_chars $chunkChars"
+    )
+    r.result(RagBounds(
+      items,
+      itemChars,
+      totalChars,
+      sourceChars,
+      chunkChars,
+      overlap,
+      chunks,
+      inputChars
+    ))
 
   /** Character hygiene of every contract key at once (Phase 7, N1): an error for each key whose
     * value contains a forbidden character (ConfigText). Unset values and format rules are left to

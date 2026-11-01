@@ -88,9 +88,14 @@ lazy val jvmModuleOpens = Seq(
   "-Dio.netty.tryReflectionSetAccessible=true"
 )
 
+// Heap cap for every forked test JVM (D-03 item 9). Change this one value to tune it. Tests run
+// one forked JVM at a time (sbt's default Tags.ForkedTestGroup limit of 1), so the machine sees
+// at most this heap plus the sbt JVM at once.
+lazy val testJvmMaxHeap = "-Xmx4g"
+
 lazy val forkedTestSettings = Seq(
   Test / fork := true,
-  Test / javaOptions ++= jvmModuleOpens
+  Test / javaOptions ++= testJvmMaxHeap +: jvmModuleOpens
 )
 
 // Spark publishes only Scala 2.13 artifacts. Scala 3 links them through
@@ -118,6 +123,7 @@ lazy val awsS3 = "software.amazon.awssdk" % "s3" % Versions.awsSdk
 lazy val awsDynamoDb = "software.amazon.awssdk" % "dynamodb" % Versions.awsSdk
 lazy val awsS3Vectors = "software.amazon.awssdk" % "s3vectors" % Versions.awsSdk
 lazy val awsNeptuneData = "software.amazon.awssdk" % "neptunedata" % Versions.awsSdk
+lazy val awsBedrockRuntime = "software.amazon.awssdk" % "bedrockruntime" % Versions.awsSdk
 lazy val awsApacheClient = "software.amazon.awssdk" % "apache-client" % Versions.awsSdk
 
 // Fat-jar packaging shared by job and service artifacts. Provided dependencies are left out.
@@ -174,7 +180,7 @@ lazy val sparkAnalytics = (project in file("modules/spark"))
 
 lazy val storage = (project in file("modules/storage"))
   .dependsOn(core)
-  .settings(commonSettings)
+  .settings(commonSettings, forkedTestSettings)
   .settings(
     name := "storage",
     libraryDependencies ++= Seq(
@@ -183,6 +189,7 @@ lazy val storage = (project in file("modules/storage"))
       awsDynamoDb,
       awsS3Vectors,
       awsNeptuneData,
+      awsBedrockRuntime,
       // The synchronous HTTP client is needed only when the clients run.
       awsApacheClient % Runtime
     )
@@ -190,7 +197,7 @@ lazy val storage = (project in file("modules/storage"))
 
 lazy val rag = (project in file("modules/rag"))
   .dependsOn(core, storage)
-  .settings(commonSettings)
+  .settings(commonSettings, forkedTestSettings)
   .settings(
     name := "rag",
     libraryDependencies += slf4jApi
@@ -198,7 +205,7 @@ lazy val rag = (project in file("modules/rag"))
 
 lazy val services = (project in file("modules/services"))
   .dependsOn(core, storage, rag)
-  .settings(commonSettings, packagingSettings)
+  .settings(commonSettings, forkedTestSettings, packagingSettings)
   .settings(
     name := "services",
     libraryDependencies ++= Seq(
