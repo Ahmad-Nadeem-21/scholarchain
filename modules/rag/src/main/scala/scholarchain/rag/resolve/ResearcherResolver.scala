@@ -46,8 +46,13 @@ object CoauthorContext:
   /** No window is known, so none was asked for. */
   case object NotRequested extends CoauthorContext
 
-  /** The call failed (window not served, transient error): the candidate is still listed. */
-  final case class Unavailable(reason: String) extends CoauthorContext
+  /** The call failed: the candidate is still listed. `reason` is a closed code (see
+    * [[ResolverError.code]]), never store text. `infrastructure` is true when the store or graph
+    * failed (the query then ends as a failure, never as an abstention); false for a data answer
+    * such as a window the run does not serve.
+    */
+  final case class Unavailable(reason: String, infrastructure: Boolean = false)
+      extends CoauthorContext
 
   /** At most `runtime.resolver_max_candidates` coauthors in `window`, most joint publications first
     * (ties by ID). `mayHaveMore` is true when the read returned its full limit.
@@ -105,20 +110,50 @@ final case class ResolverCandidate(
 
 /** Why a name lookup produced no candidates list. */
 sealed trait ResolverError:
+  /** Internal detail for logs and tests. NEVER user-facing text (law: no store text in answers). */
   def message: String
+
+  /** A closed code that may appear in user-facing text. */
+  def code: String
+
+  /** True when the store or graph failed (transient, unavailable, refused, timed out, open
+    * breaker). The query then ends FAILED with `GRAPH_UNAVAILABLE`; it never abstains. False only
+    * for a data answer.
+    */
+  def infrastructure: Boolean
 object ResolverError:
   final case class WindowNotServed(window: String, servedWindows: Vector[String])
       extends ResolverError:
     def message: String = s"window $window is not served (served: ${servedWindows.mkString(", ")})"
+    val code: String = "WINDOW_NOT_SERVED"
+    val infrastructure: Boolean = false
 
   /** A transient store failure that outlived the port's own retries. */
-  final case class Unavailable(message: String) extends ResolverError
+  final case class Unavailable(message: String) extends ResolverError:
+    val code: String = "STORE_UNAVAILABLE"
+    val infrastructure: Boolean = true
 
   /** The store refused the request or answered something invalid. */
-  final case class Invalid(message: String) extends ResolverError
+  final case class Invalid(message: String) extends ResolverError:
+    val code: String = "STORE_REFUSED"
+    val infrastructure: Boolean = true
 
+  /** The store says the record does not exist: a data answer (the name is not found). */
+  final case class Absent(message: String) extends ResolverError:
+    val code: String = "NOT_FOUND"
+    val infrastructure: Boolean = false
+
+  /** StorageError classification (one place):
+    *   - data answers (abstain): `NotFound`, `WindowNotServed`;
+    *   - every other case is an infrastructure failure (the query fails, `GRAPH_UNAVAILABLE`):
+    *     `Transient` (and anything `transient`), `InvalidArgument`, `TooLarge`,
+    *     `ConflictingContent`, `Invalid`, `NotLoadable`, `ScopeMismatch`, `TargetNotClaimed`,
+    *     `StaleState`, `IntegrityFailure`, `IndexMissing`, `NoCurrentRun`,
+    *     `EmbeddingModelMismatch`.
+    */
   private[resolve] def from(e: StorageError): ResolverError = e match
     case StorageError.WindowNotServed(w, _, served) => WindowNotServed(w, served)
+    case n: StorageError.NotFound => Absent(n.message)
     case t: StorageError.Transient => Unavailable(t.message)
     case other if other.transient => Unavailable(other.message)
     case other => Invalid(other.message)
@@ -229,6 +264,19 @@ final case class ResolutionReport(
   def abstaining: Vector[OperationReadiness] =
     readiness.filterNot(_.isInstanceOf[OperationReadiness.Ready])
 
+  /** True when any lookup (or the coauthor context of an ambiguous candidate) failed because the
+    * store or graph failed. The pipeline then ends the query as a failure, not an abstention: an
+    * outage must not be stored as a terminal answer about the data.
+    */
+  def infrastructureFailure: Boolean = outcomes.exists {
+    case l: NameOutcome.LookupFailed => l.error.infrastructure
+    case a: NameOutcome.Ambiguous =>
+      a.candidates.exists(_.coauthors match
+        case u: CoauthorContext.Unavailable => u.infrastructure
+        case _ => false)
+    case _ => false
+  }
+
 /** ResearcherResolverAgent: names to canonical researcher IDs, over the graph read port only (no
   * model, no vector similarity, no new query text).
   *
@@ -310,6 +358,7 @@ final class ResearcherResolverAgent(
           key,
           maxCandidates
         ))) match
+          case Left(_: ResolverError.Absent) => NameOutcome.NotFound(name, key)
           case Left(e) => NameOutcome.LookupFailed(name, key, e)
           case Right(found) =>
             val candidates = found.candidates.map(fromName)
@@ -334,6 +383,7 @@ final class ResearcherResolverAgent(
   private def byId(id: String, counter: Counter): NameOutcome =
     counter.tick()
     guarded(graph.researcher(ResearcherLookup(id, None))) match
+      case Left(_: ResolverError.Absent) => NameOutcome.NotFound(id, id)
       case Left(e) => NameOutcome.LookupFailed(id, id, e)
       case Right(None) => NameOutcome.NotFound(id, id)
       case Right(Some(v)) =>
@@ -389,7 +439,7 @@ final class ResearcherResolverAgent(
     case Some(w) =>
       counter.tick()
       val ctx = guarded(graph.coauthors(CoauthorsQuery(c.researcherId, w, maxCandidates))) match
-        case Left(e) => CoauthorContext.Unavailable(e.message)
+        case Left(e) => CoauthorContext.Unavailable(e.code, e.infrastructure)
         case Right(rows) =>
           val sample = rows.map(r =>
             CoauthorSample(

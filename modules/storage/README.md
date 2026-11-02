@@ -297,6 +297,128 @@ tests in `scholarchain.consumer.VectorReadOnlySeparationSpec`).
   distance by the configured metric, topK, filterable keys only). Simplifications: exact search,
   cosine distance `1 - cosine similarity`, Euclidean as the plain L2 norm, no paging.
 
+## Phase 10 additions for the API (work order 10-0s)
+
+No new DynamoDB table, S3 bucket, index or IAM action. Everything below uses the existing
+`evidence-bundle` and `query-session` tables and the Neptune read endpoint.
+
+### Evidence index: evidence ID to bundle (P-4)
+
+`EvidenceBundles.record` now also writes one write-once **index item** per evidence ID of the bundle,
+into the same `evidence-bundle` table (`EvidenceIndex`, `dynamodb/EvidenceIndex.scala`).
+
+| Part | Value |
+|---|---|
+| Partition `bundleId` (the table's own partition attribute) | `evidx#v1#<evidenceId>`; a real bundle ID is `evb:v1:<hex>`, so it cannot collide with a bundle item or the scope item `scholarchain-target` |
+| Sort `sk` | `bundle#<bundleId>` |
+| Attributes | `recordVersion = dynamodb-evidence-index-v1`, `runScope`, `environment`, `evidenceId`, `targetBundleId` (the pointer), `queryId`, `originSessionId`, `evidenceType`, `evidenceList` (`graph` or `semantic`), `position`, `itemHash`, optional `textHash` |
+| Size | a few hundred bytes; no text and no copy of the item (the provenance and compact content are read from the bundle) |
+| TTL | **none**, the same as the bundle item they point at (audit). Visibility is decided at read time by the retention of the recording session |
+| Write | `PutItem` with `attribute_not_exists` on the key; same item again is `Unchanged`, a different item under the key is `ConflictingContent` (nothing overwritten). Written after the bundle item and on every repeat of `record`, so a crash in between is repaired by a rerun |
+| Bound | at most `EvidenceIndex.Bounds.MaxBundlesPerEvidence` (32) bundles per evidence ID. The 33rd bundle is refused with `TooLarge` before any write (a bundle without a reachable index would leave cited evidence unservable). The check is a read before the writes, so concurrent recorders can overshoot; reads accept up to 64 items and fail closed beyond that |
+
+One item per (evidence ID, bundle), not one per evidence ID: an evidence ID is content-derived, so
+the same ID appears in bundles of different queries, sessions and principals. A first-bundle-only
+index would resolve the second principal's lookup to the first principal's bundle and could not be
+scoped to the caller.
+
+Read: `EvidenceIndex.get(store, objects, ledgerLayout, keyLayout, evidenceId, principal, now)` returns
+`EvidenceLookup.Found(EvidenceView)`, `Expired(bundleId, sessionId)` or `NotFound`. It lists the
+pointers of the evidence ID (a Query of one partition), keeps those whose recording session has the
+caller's principal, serves the first one with a live session (`expiresAt > now`) through
+`EvidenceBundles.load` (S3 object size and SHA-256, bundle ID and record all checked) and checks the
+item at the indexed position against the indexed ID and `itemHash` (`IntegrityFailure` otherwise).
+`Expired` is only ever returned to the owner of an expired session; a pointer whose session item is
+gone, and every pointer of another principal, read as `NotFound`. `EvidenceIndex.bundlesOf` lists
+the raw pointers (operators and tests).
+
+Reader IAM: **no change.** The runtime role already holds `dynamodb:GetItem`, `Query`, `PutItem` and
+`UpdateItem` on the `evidence-bundle` table (integration contract section 7.1); the index uses Query
+(partition read) and the conditional PutItem. Retiring bundles is a deletion plan a human approves;
+it must retire their index items (`evidx#v1#...` partitions) with them.
+
+### `coauthors-page-v1`: a keyset cursor for neighbours (P-5)
+
+`GraphReadPort.coauthorsPage(CoauthorsPageQuery(researcherId, window, limit, cursor))` returns
+`CoauthorPage(rows, next)`.
+
+- Template `coauthors-page-v1` (`GraphQueryText.CoauthorsPage`): constant text; the same run-pinned
+  filters and columns as `coauthors-in-window-v2`; `id(c) > $after`, `ORDER BY id(c) ASC`,
+  `LIMIT $fetchLimit`. Parameters: `researcherId`, `window`, `after`, `fetchLimit` (limit + 1, the
+  extra row only says a next page exists), `runId`. Nothing is ever built into the text.
+- Total order: the coauthor researcher ID (unique per researcher and window, so no tie-break).
+  `$after` is always bound: the first page binds the empty string, which sorts before every
+  researcher ID (openCypher fails on a parameter that is not supplied, so "absent" would need a
+  second template text).
+- `limit` is 1 to `GraphQueryLimits.MaxResults` (100); a window the pinned run does not serve is
+  `WindowNotServed`; both are refused before any query.
+- Cursor (`CoauthorCursor`): opaque `cc1.<base64url(JSON)>.<32 hex>`; carries the run, window,
+  researcher and last key. The hex is an integrity check, not a secret. A cursor issued for another
+  run, window or researcher, a cut or edited cursor, or an invented one is `InvalidArgument` (the
+  text never echoes the cursor), with zero queries. A forged cursor cannot widen access: the
+  fields are compared with the request and the pinned run, and `after` is only a bound parameter.
+- The decoder refuses rows that are not strictly ascending or not after the cursor, and more than
+  `limit + 1` rows.
+- `InMemoryGraphQueryExecutor` implements the same order and keyset semantics.
+- **Public type change:** `GraphReadPort` gained `coauthorsPage` with a default that refuses
+  (`InvalidArgument`), so fakes in other modules still compile. `ExecutorGraphReadPort` overrides it.
+
+### Session as the job (P-2, P-3)
+
+A `QuerySession` is the job: job ID = query ID = session ID (derived from principal and
+Idempotency-Key). `SessionRecord.phase` maps the status to `JobPhase`: `Queued` (RECEIVED, no stage
+yet), `Running` (RECEIVED with a stage, or PLANNED), `Completed` (ANSWERED; `answer.location`),
+`Failed` (FAILED; `failureCode`, a code token).
+
+New: `SessionRecord.stage` (core `QueryStage`) and `SessionRecord.updatedAt` (epoch seconds), and
+`QuerySessions.recordStage(store, layout, current, stage, now)`.
+
+- Allowed on RECEIVED or PLANNED only; the status does not change, the version moves by one.
+- Monotonic: a stage must come strictly after the recorded one in `QueryStage` order (RESOLVE, PLAN,
+  RETRIEVE, SYNTHESIZE, VERIFY); an earlier stage is `InvalidArgument`; the recorded stage again is
+  `AlreadyApplied` with no write; skipping a stage forward is allowed. A final session refuses it.
+- Every transition (`recordStage`, `recordPlan`, `recordAnswer`, `recordFailure`) is one
+  version-match conditional update that also sets `updatedAt = max(now, last change)`, so it never
+  moves backwards. The final states accept nothing further (`InvalidArgument`).
+- A stale writer gets `StaleState`. A repeat of a change that did apply is `AlreadyApplied`, judged
+  by status, version and references only: `updatedAt` is ignored, because a retry after a lost
+  acknowledgement has a later clock. Inside one call `RetryingDynamoStore` recognises it as before.
+- `PlanRef` now also records `operations` (core wire names) and `windows` (`YYYY-YYYY`), so
+  `/v1/explain` can say what was asked without the question text. Items written before these
+  attributes existed still read, with empty lists and no stage.
+
+`/v1/explain/{queryId}` reads, by session ID: `QuerySessions.get` (principal for scoping, plan
+reference with hash, versions, limits, run, operations and windows; answer reference with bundle,
+hash, location, verification, prompt and model versions; timestamps), `QueryAudits.getAudit` (stages
+with latency, retries, tokens, model, prompt and schema versions; evidence IDs; metric versions;
+graph run; verification status and counts; abstention reason; answer hash) and
+`EvidenceBundles.load(answer.bundleId)` (score and attributes per evidence item). Principal scoping
+is the caller's check on `SessionRecord.principal`; `getAudit` does not check it. The audit item has
+the session's TTL, so explain for an expired session is not available (the bundle and the answer
+object remain).
+
+### Runtime key layout without a raw bucket (work order 10-1s)
+
+`RuntimeKeys` (`s3/KeyLayout.scala`) is the key layout a runtime service needs, built from core
+`DataPlaneSettings` (curated and artifact buckets, no raw bucket) plus the configured environment and
+scope: `RuntimeKeys.from(data, environment, runScope): Either[StorageError, RuntimeKeys]` (the two
+buckets are checked here). Design (a), a separate type: the zones are the enum `RuntimeZone`
+(`SemanticContext`, `Reports`, `Runs`), so a raw, curated, graph or logs key cannot be written against
+it and the compiler refuses it (pinned with `assertDoesNotCompile`). It offers `bucketFor`,
+`runPrefix`, `runScoped`, `stable`, `summaryText`, `evidenceBundle`, `answer(name)`
+(`reports/env=<env>/answers/<name>`) and `scopeMarker`. The batch `KeyLayout` extends it, so a
+`KeyLayout` can be passed wherever `RuntimeKeys` is wanted, and the runtime layout delegates to the
+same code, so keys are byte-identical (`RuntimeKeysSpec` pins this per zone, environment and scope).
+Bucket naming stays configuration: under C-1 (a bucket per environment and scope) each service gets
+the curated and artifact bucket of its own scope, and nothing here derives a bucket name.
+
+Read-side consumers now take `RuntimeKeys`: `VectorQueryPort`, `EvidenceBundles`, `EvidenceIndex`,
+and `TargetScope.read/verify/verifyOrClaim` (an overload taking `RuntimeKeys` and `RuntimeZone`).
+Callers that pass a `KeyLayout` compile unchanged. For rag: `PipelineStores.keys` and
+`ObjectStoreAnswerArchive(objects, keys)` can change their type from `KeyLayout` to `RuntimeKeys`
+(source compatible for callers), and `keys.stable(StorageZone.Reports, "answers", name)` becomes
+`keys.answer(name)`; services then passes `RuntimeKeys.from(...)` instead of an external `KeyLayout`.
+
 ## Tests
 
 `sbt storage/test` runs every suite against local fakes. No suite here needs AWS.

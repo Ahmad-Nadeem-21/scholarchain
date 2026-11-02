@@ -5,7 +5,7 @@
 # This file declares every key and gives NO deployment values except three safe defaults:
 # environment (dev), run.scope (bounded, the safe small scope), and graph.max_windows (64, the
 # cap on the number of graph windows; Phase 7 D-06 a), plus vector_max_rejects and the Phase 9
-# runtime.* and rag.* limits at the end of this file. Every bucket, endpoint,
+# runtime.*, rag.* and (Phase 10) services.* limits at the end of this file. Every bucket, endpoint,
 # threshold, model ID, account ID, graph window, and bridge parameter is null here and must be
 # supplied by a deployment file (named by SCHOLARCHAIN_CONFIG_FILE) or by the environment
 # variable listed next to the key. Precedence, lowest to highest: this file, the file named by
@@ -37,6 +37,10 @@ stores:
   dynamodb_table_prefix: null         # SCHOLARCHAIN_DYNAMODB_TABLE_PREFIX
   vector_bucket: null                 # SCHOLARCHAIN_VECTOR_BUCKET
   opensearch_endpoint: null           # SCHOLARCHAIN_OPENSEARCH_ENDPOINT (optional tier)
+  # Phase 10 (integration contract C-9). Deploy-time references, null here; never secrets.
+  neptune_reader_role_arn: null       # SCHOLARCHAIN_NEPTUNE_READER_ROLE_ARN (IAM role ARN; services profile)
+  neptune_writer_role_arn: null       # SCHOLARCHAIN_NEPTUNE_WRITER_ROLE_ARN (IAM role ARN; loader only, refused by services)
+  embedding_queue_url: null           # SCHOLARCHAIN_EMBEDDING_QUEUE_URL (SQS URL; embedding worker and loader)
 
 graph:
   windows: null                       # SCHOLARCHAIN_GRAPH_WINDOWS, e.g. "YYYY-YYYY,YYYY-YYYY"
@@ -105,3 +109,38 @@ rag:
   chunk_overlap_chars: 200                # SCHOLARCHAIN_RAG_CHUNK_OVERLAP_CHARS, 0 <= n < chunk_max_chars / 2
   chunk_max_chunks: 32                    # SCHOLARCHAIN_RAG_CHUNK_MAX_CHUNKS, <= 1000
   chunk_max_input_chars: 48000            # SCHOLARCHAIN_RAG_CHUNK_MAX_INPUT_CHARS, <= 10000000
+
+# Phase 10 REST runtime (step 10-0d, integration contract C-9, decision D-02 P-1 P-2 P-6). Limits on
+# cost and work; the defaults are PROPOSALS for the human. Inclusive bounds are in
+# ConfigContract.ServicesIntBounds. The embedding model (C-8) is NOT set here: its keys stay null in
+# `models:` and come from the deployment. No secret is ever stored here: the auth secret is
+# referenced by ARN only.
+services:
+  # Authentication: a closed set. Only bearer_api_key exists; there is no "none" mode and no
+  # test-only mode reachable from configuration.
+  auth_mode: bearer_api_key               # SCHOLARCHAIN_SERVICES_AUTH_MODE
+  api_auth_secret_arn: null               # SCHOLARCHAIN_API_AUTH_SECRET_ARN (Secrets Manager secret ARN; deploy-time)
+  http_port: 8080                         # SCHOLARCHAIN_HTTP_PORT, [1024, 65535] (contract C-3)
+  request_timeout_ms: 30000               # SCHOLARCHAIN_SERVICES_REQUEST_TIMEOUT_MS, [100, 600000]
+  max_concurrent_requests: 64             # SCHOLARCHAIN_SERVICES_MAX_CONCURRENT_REQUESTS, [1, 1000]
+  async_workers: 4                        # SCHOLARCHAIN_SERVICES_ASYNC_WORKERS, [1, 64]
+  async_queue_capacity: 32                # SCHOLARCHAIN_SERVICES_ASYNC_QUEUE_CAPACITY, [1, 10000]; full queue rejects
+  sync_wait_ms: 5000                      # SCHOLARCHAIN_SERVICES_SYNC_WAIT_MS, [0, 60000], <= request_timeout_ms
+  graph_page_default: 25                  # SCHOLARCHAIN_SERVICES_GRAPH_PAGE_DEFAULT, [1, 100], <= graph_page_max
+  graph_page_max: 100                     # SCHOLARCHAIN_SERVICES_GRAPH_PAGE_MAX, [1, 100] (storage GraphQuery MaxResults), <= query.max_graph_limit
+  port_refresh_interval_ms: 60000         # SCHOLARCHAIN_SERVICES_PORT_REFRESH_INTERVAL_MS, [1000, 3600000]
+  retry_max_attempts: 3                   # SCHOLARCHAIN_SERVICES_RETRY_MAX_ATTEMPTS, [1, 10]
+  retry_backoff_ms: 200                   # SCHOLARCHAIN_SERVICES_RETRY_BACKOFF_MS, [1, 60000], <= retry_backoff_max_ms
+  retry_backoff_max_ms: 2000              # SCHOLARCHAIN_SERVICES_RETRY_BACKOFF_MAX_MS, [1, 600000]
+  breaker_failure_threshold: 5            # SCHOLARCHAIN_SERVICES_BREAKER_FAILURE_THRESHOLD, [1, 100]
+  breaker_open_ms: 30000                  # SCHOLARCHAIN_SERVICES_BREAKER_OPEN_MS, [100, 3600000]
+  # 10-1d (proposals). The question must fit the planner prompt, so max_question_chars <=
+  # runtime.prompt_budget_chars (12000) with room for the template. The body limit covers the
+  # worst case of 6 bytes per char (a JSON \uXXXX escape) plus the envelope: 6 x 4000 = 24000 <= 32768.
+  max_request_body_bytes: 32768           # SCHOLARCHAIN_SERVICES_MAX_REQUEST_BODY_BYTES, [1024, 1048576], >= 6 x max_question_chars
+  max_question_chars: 4000                # SCHOLARCHAIN_SERVICES_MAX_QUESTION_CHARS, [1, 100000], <= runtime.prompt_budget_chars
+  # 24 h. Bounds equal the storage session TTL limits (60 s to 30 days).
+  session_retention_seconds: 86400        # SCHOLARCHAIN_SERVICES_SESSION_RETENTION_SECONDS, [60, 2592000]
+  # A stale hint (e.g. a window not served) triggers a port reopen; 5 s allows at most 12 reopens a
+  # minute, so a burst of such questions cannot cause a reopen storm. Must be <= port_refresh_interval_ms.
+  stale_refresh_min_gap_ms: 5000          # SCHOLARCHAIN_SERVICES_STALE_REFRESH_MIN_GAP_MS, [0, 3600000], <= port_refresh_interval_ms

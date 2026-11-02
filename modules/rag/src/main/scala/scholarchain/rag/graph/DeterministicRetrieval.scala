@@ -27,6 +27,41 @@ final case class RetrievalReport(
   /** The `StageAudit(Retrieve)` record. */
   def audit: StageAudit = stats.audit
 
+  /** True when any read of any operation failed because the store or graph failed (see
+    * [[RetrievalError.infrastructure]]). The pipeline then ends the query FAILED with
+    * `GRAPH_UNAVAILABLE` instead of storing a partial answer or an abstention.
+    */
+  def infrastructureFailure: Boolean = results.exists(RetrievalReport.failed)
+
+object RetrievalReport:
+  private def bad(e: RetrievalError): Boolean = e.infrastructure
+
+  private def badOutcome(o: ResearcherOutcome): Boolean = o match
+    case f: ResearcherOutcome.Found =>
+      f.cells.exists {
+        case c: WindowCell.Failed => bad(c.error)
+        case _ => false
+      }
+    case _ => false
+
+  private[graph] def failed(r: OperationResult): Boolean = r match
+    case k: RankingResult =>
+      k.outcome match
+        case RankingOutcome.Failed(e) => bad(e)
+        case _ => false
+    case s: ShortestPathResult =>
+      s.outcome match
+        case PathOutcome.Failed(e, _) => bad(e)
+        case _ => false
+    case d: DirectCoauthorsResult =>
+      d.researchers.exists(_.outcome match
+        case DirectOutcome.Failed(e) => bad(e)
+        case _ => false)
+    case m: ResearcherMetricsResult => m.researchers.exists(badOutcome)
+    case c: CommunityResult => c.researchers.exists(badOutcome)
+    case p: PerWindowResult => p.perWindow.exists(x => failed(x._2))
+    case _ => false
+
 /** The RETRIEVE stage: runs the deterministic agents for the Ready operations of a planned query.
   * It takes one [[GraphSession]] from the provider and uses it for everything, so a refresh of the
   * provider during the query cannot mix two runs; a resolver result from another run than the

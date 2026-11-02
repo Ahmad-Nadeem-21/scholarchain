@@ -1,0 +1,19 @@
+{
+  "description": "Alive but not ready: the served vector run was loaded with another embedding model than this deployment embeds queries with. Only the codes are returned.",
+  "scenario": "model-mismatch",
+  "request": {
+    "method": "GET",
+    "path": "/readyz",
+    "headers": { "X-Request-Id": "example-req-0003", "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" }
+  },
+  "response": {
+    "status": 503,
+    "headers": { "X-Request-Id": "example-req-0003", "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736" },
+    "body": {
+      "status": "not_ready",
+      "notReadyCodes": ["EMBEDDING_MODEL_MISMATCH"],
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "requestId": "example-req-0003"
+    }
+  }
+}

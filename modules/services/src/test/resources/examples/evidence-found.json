@@ -1,0 +1,67 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/evidence/ev:v1:2841682ada0343c145dc7b0eab94a464",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "X-Request-Id": "example-req-0105",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    }
+  },
+  "before": [
+    {
+      "method": "POST",
+      "path": "/v1/query",
+      "headers": {
+        "Authorization": "Bearer <api-key>",
+        "X-Request-Id": "example-pre-0001",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "example-key-0001"
+      },
+      "body": {
+        "question": "Compare the communities of Alda Quorvane and Sered Vask between 2015 and 2019."
+      }
+    }
+  ],
+  "response": {
+    "status": 200,
+    "headers": {
+      "X-Request-Id": "example-req-0105",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "evidenceId": "ev:v1:2841682ada0343c145dc7b0eab94a464",
+      "evidenceType": "METRIC",
+      "queryId": "qs:v1:50239a2776eb22a420890231eec9fe97",
+      "bundleId": "evb:v1:b7f38b82bb3e34bca5fe67de1092874b",
+      "list": "graph",
+      "position": 2,
+      "sourceUri": "graph:neptune/run/run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/researcher/scr:v2:00000000000000000000000000000001/window/2015-2019/collaboration",
+      "workId": null,
+      "subjectIds": [
+        "scr:v2:00000000000000000000000000000001"
+      ],
+      "graphPath": null,
+      "textPointer": null,
+      "score": null,
+      "content": {
+        "text": "{\"kind\":\"GRAPH_METRIC\",\"measureGroup\":\"collaboration\",\"researcherId\":\"scr:v2:00000000000000000000000000000001\",\"window\":{\"startYear\":2015,\"endYear\":2019},\"metricVersion\":\"metrics-test-v1\",\"publicationCount\":5,\"distinctCoauthorCount\":3,\"totalCoauthorOccurrences\":9,\"averageCoauthorsPerPaper\":2.5,\"maximumCoauthorsOnOnePaper\":4,\"weightedDegree\":6,\"notComputed\":[],\"communityAssignmentComputed\":true,\"graphRunId\":\"run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "truncated": false,
+        "textHash": "sha256:a4142ed35abbb8895da8b75fe5156fa6189dd2daefd3e60fb897f9b920a21aea"
+      },
+      "provenance": {
+        "sourceDataset": "Scholarchain",
+        "sourceRecordId": "metric:scr:v2:00000000000000000000000000000001:2015-2019:collaboration",
+        "snapshot": "2024-06-01",
+        "runId": "run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "schemaVersion": "evidence-v1",
+        "policyVersion": "metrics-test-v1",
+        "promptVersion": null,
+        "modelVersion": null,
+        "contentHash": "sha256:a4142ed35abbb8895da8b75fe5156fa6189dd2daefd3e60fb897f9b920a21aea"
+      }
+    }
+  },
+  "description": "One piece of evidence cited by an answer: its type, source URI, graph path or text pointer, the supporting content (cut at rag.semantic_max_item_chars) and its full provenance. Evidence is visible only to the principal whose query produced it."
+}

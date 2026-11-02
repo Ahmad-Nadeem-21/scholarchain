@@ -17,7 +17,7 @@ import scholarchain.core.modelcall.{
 }
 import scholarchain.rag.answer.AnswerSynthesisAgent
 import scholarchain.rag.evidence.EvidenceBuilderAgent
-import scholarchain.rag.graph.{GraphPortProvider, GraphSession}
+import scholarchain.rag.graph.GraphSession
 import scholarchain.rag.pipeline.{
   ObjectStoreAnswerArchive,
   PipelineClock,
@@ -431,7 +431,7 @@ final class Phase9Rig(spec: RunSpec, synthesis: LlmPort, plannerLlm: Option[LlmP
   val pipeline = new QueryPipeline(
     planner,
     synthesisAgent,
-    GraphPortProvider.fixed(graphSession),
+    AlwaysSameGraphPortProvider(graphSession),
     dep.agent(lim, clock = stepClock()),
     new EvidenceBuilderAgent(lim, Phase9Vectors.ragBounds()),
     lim,

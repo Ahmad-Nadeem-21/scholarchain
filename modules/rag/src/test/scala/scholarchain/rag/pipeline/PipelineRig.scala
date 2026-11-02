@@ -16,11 +16,14 @@ import scholarchain.core.modelcall.{
 import scholarchain.rag.TestSupport
 import scholarchain.rag.answer.{AnswerFx, AnswerSynthesisAgent, CombinedPort}
 import scholarchain.rag.evidence.{EvidenceFx, TestConfig}
-import scholarchain.rag.graph.{GraphFake, GraphPortProvider, GraphSession}
+import scholarchain.rag.graph.{FixedGraphPortProvider, GraphFake, GraphPortProvider, GraphSession}
 import scholarchain.rag.plan.{PlannerTestSupport, QueryPlannerAgent}
 import scholarchain.rag.resolve.FakeGraph
+import scholarchain.rag.runtime.RuntimeHealth
+import scholarchain.rag.semantic.SemanticContextAgent
 import scholarchain.storage.StorageError
 import scholarchain.storage.dynamodb.{
+  DynamoStore,
   InMemoryDynamoStore,
   LedgerLayout,
   QueryAudits,
@@ -28,7 +31,7 @@ import scholarchain.storage.dynamodb.{
   SessionLookup,
   SessionRecord
 }
-import scholarchain.storage.s3.{InMemoryObjectStore, KeyLayout}
+import scholarchain.storage.s3.{InMemoryObjectStore, KeyLayout, RuntimeKeys}
 
 /** A model whose reply is computed from the request it receives, so a test does not need to know
   * the evidence IDs in advance: it reads them from the rendered prompt, like a model would.
@@ -95,7 +98,13 @@ final class Rig(
     val names: FakeGraph = EvidenceFx.names,
     env: Map[String, String] = Map.empty,
     planText: Option[String] = None,
-    breakGraph: Boolean = false
+    breakGraph: Boolean = false,
+    semanticAgent: Option[RuntimeLimits => SemanticContextAgent] = None,
+    val health: RuntimeHealth = new RuntimeHealth(),
+    runtimeKeys: Option[RuntimeKeys] = None,
+    wrapDynamo: DynamoStore => DynamoStore = identity,
+    onStageWriteFailure: StageWriteFailure => Unit = _ => (),
+    synthPort: Option[LlmPort] = None
 ):
   import Rig.*
 
@@ -118,7 +127,7 @@ final class Rig(
   val synthLlm = new ReactiveLlm(SynthModel, synth)
   val synthesis =
     AnswerSynthesisAgent.create(
-      synthLlm,
+      synthPort.getOrElse(synthLlm),
       PlannerTestSupport.library,
       lim,
       PlannerTestSupport.stepClock()
@@ -126,16 +135,17 @@ final class Rig(
       .fold(ps => sys.error(ps.mkString("; ")), identity)
 
   val ledger = new LedgerLayout("sc-test", DeploymentEnvironment.Dev, RunScope.Bounded)
-  val keys = new KeyLayout(
+  val batchKeys = new KeyLayout(
     StorageSettings("sc-test-raw", "sc-test-curated", "sc-test-artifacts"),
     DeploymentEnvironment.Dev,
     RunScope.Bounded
   )
+  val keys: RuntimeKeys = runtimeKeys.getOrElse(batchKeys)
   val dynamo = new InMemoryDynamoStore(
     ledger.allTables.fold(e => throw new AssertionError(e.message), identity).toSet
   )
   val objects = new InMemoryObjectStore(Set("sc-test-raw", "sc-test-curated", "sc-test-artifacts"))
-  val stores = PipelineStores(dynamo, objects, ledger, keys)
+  val stores = PipelineStores(wrapDynamo(dynamo), objects, ledger, keys)
 
   val provider = new CountingProvider(
     if breakGraph then
@@ -143,7 +153,7 @@ final class Rig(
         def current() = Left(StorageError.Invalid("graph", Vector("down")))
         def refresh() = Left(StorageError.Invalid("graph", Vector("down")))
     else
-      GraphPortProvider.fixed(
+      FixedGraphPortProvider(
         GraphSession.of(new CombinedPort(names, graph), graph.runId, graph.served.map(_.key))
       )
   )
@@ -151,13 +161,15 @@ final class Rig(
     planner,
     synthesis,
     provider,
-    AnswerFx.vectors.agent(lim),
+    semanticAgent.fold(AnswerFx.vectors.agent(lim))(_(lim)),
     EvidenceFx.builder(lim, TestConfig.rag()),
     lim,
     stores,
     new ObjectStoreAnswerArchive(objects, keys),
     AnswerFx.Snap,
-    PipelineClock(() => Now, PlannerTestSupport.stepClock())
+    PipelineClock(() => Now, PlannerTestSupport.stepClock()),
+    health,
+    onStageWriteFailure
   )
 
   def request(

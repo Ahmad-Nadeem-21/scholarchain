@@ -27,8 +27,14 @@ import scholarchain.rag.answer.{
   SystemStatement
 }
 import scholarchain.rag.evidence.{EvidenceBuildResult, EvidenceBuilderAgent, EvidenceInput}
-import scholarchain.rag.graph.{DeterministicRetrieval, GraphPortProvider, RetrievalReport}
+import scholarchain.rag.graph.{
+  DeterministicRetrieval,
+  GraphPortProvider,
+  RetrievalError,
+  RetrievalReport
+}
 import scholarchain.rag.plan.QueryPlannerAgent
+import scholarchain.rag.runtime.RuntimeHealth
 import scholarchain.rag.resolve.{NameOutcome, ResearcherResolverAgent}
 import scholarchain.rag.semantic.{SemanticContextAgent, SemanticInput, SemanticReport}
 import scholarchain.rag.verify.{ClaimVerifier, LimitationBacking, VerificationReport}
@@ -40,17 +46,18 @@ import scholarchain.storage.dynamodb.{
   LedgerLayout,
   QueryAudits,
   QuerySessions,
+  SessionLookup,
   SessionRecord,
   SessionRequest
 }
-import scholarchain.storage.s3.{KeyLayout, ObjectStore, StorageZone}
+import scholarchain.storage.s3.{ObjectStore, RuntimeKeys}
 
 /** The stores one query writes to, all behind storage ports (in-memory fakes in tests). */
 final case class PipelineStores(
     dynamo: DynamoStore,
     objects: ObjectStore,
     ledger: LedgerLayout,
-    keys: KeyLayout
+    keys: RuntimeKeys
 )
 
 /** The clocks the pipeline reads, injected so a test is deterministic. `nowEpochSeconds` is the
@@ -70,17 +77,20 @@ trait AnswerArchive:
   /** Stores exactly `WireCodec.encode(response)` and returns its `s3://bucket/key` location. */
   def store(response: AnswerResponse): Either[StorageError, String]
 
-final class ObjectStoreAnswerArchive(objects: ObjectStore, keys: KeyLayout) extends AnswerArchive:
+final class ObjectStoreAnswerArchive(objects: ObjectStore, keys: RuntimeKeys) extends AnswerArchive:
   def store(response: AnswerResponse): Either[StorageError, String] =
     val bytes = WireCodec.encode(response).getBytes(UTF_8)
     val name = QuerySessions.answerHash(response).replace(':', '_') + ".json"
     for
-      ref <- keys.stable(StorageZone.Reports, "answers", name)
+      ref <- keys.answer(name)
       _ <- objects.putIfAbsent(ref, bytes, "application/json", Map.empty)
     yield ref.uri
 
 /** One query as the service hands it over. The query ID is caller-supplied and distinct for every
-  * query (decision D-02 Q7).
+  * query (Phase 9 D-02 Q7); for the API it is the SESSION ID (Phase 10 D-02, P-3), so the caller
+  * supplies none: build the request with [[QueryRequest.forSession]]. The pipeline accepts a query
+  * ID equal to the session ID: uniqueness is enforced at `QuerySessions.begin`, which is keyed by
+  * (principal, Idempotency-Key) and never reads the query ID, so the equality is not a conflict.
   *
   * @param requestDigest
   *   `sha256:<hex>` of the canonical request, computed by the service
@@ -96,6 +106,32 @@ final case class QueryRequest(
     requestDigest: String,
     ttlSeconds: Long
 )
+
+object QueryRequest:
+  /** The request of an API call: `queryId` is the session ID derived from (principal,
+    * Idempotency-Key) by storage's `QuerySessions.sessionIdFor` (this method calls it; the
+    * derivation is not repeated here). A principal or key storage refuses is its
+    * `StorageError.Invalid`.
+    */
+  def forSession(
+      question: String,
+      principal: String,
+      idempotencyKey: String,
+      requestId: String,
+      requestDigest: String,
+      ttlSeconds: Long
+  ): Either[StorageError, QueryRequest] =
+    QuerySessions.sessionIdFor(principal, idempotencyKey).map(id =>
+      QueryRequest(
+        id,
+        question,
+        principal,
+        idempotencyKey,
+        requestId,
+        requestDigest,
+        ttlSeconds
+      )
+    )
 
 /** An abstaining answer: the query could not be answered (or not at all), and why. There is no
   * model claim in it. `reasonCode` is a code token (it is also the session's failure code).
@@ -145,7 +181,10 @@ object PipelineResult:
   /** The idempotency key was seen before: nothing was executed (storage `Begun.Replay`). */
   final case class Replayed(queryId: String, record: SessionRecord) extends PipelineResult
 
-  /** A store call failed; the session stays in its last state. */
+  /** A store call failed after the session began. The pipeline made one best-effort attempt to end
+    * the session FAILED with `QueryPipeline.StoreUnavailable` (`QueryPipeline.storeFailed`). If
+    * that attempt also failed, the session stays in its last state.
+    */
   final case class StoreFailed(queryId: String, stage: String, error: StorageError)
       extends PipelineResult
 
@@ -180,7 +219,9 @@ final class QueryPipeline(
     stores: PipelineStores,
     archive: AnswerArchive,
     snapshot: String,
-    clock: PipelineClock = PipelineClock.system
+    clock: PipelineClock = PipelineClock.system,
+    health: RuntimeHealth = new RuntimeHealth(),
+    onStageWriteFailure: StageWriteFailure => Unit = _ => ()
 ):
   import QueryPipeline.*
 
@@ -215,16 +256,103 @@ final class QueryPipeline(
     QuerySessions.begin(stores.dynamo, stores.ledger, sessionRequest, clock.nowEpochSeconds()) match
       case Left(e) => PipelineResult.StoreFailed(req.queryId, "begin", e)
       case Right(Begun.Replay(r)) => PipelineResult.Replayed(req.queryId, r)
-      case Right(Begun.Started(r)) => execute(req, r, t0)
+      case Right(Begun.Started(r)) => execute(req, new StageTrail(r), t0)
+
+  // ---------------------------------------------------------------- stage reports
+
+  /** Reports that the query entered `stage` (storage `recordStage`; metadata for the Jobs and
+    * Explain views). One conditional write, never retried here. The session record it returns
+    * replaces `trail.rec`, so the next transition holds the current version.
+    *
+    * Failure policy: the stage write is metadata and never changes the outcome by itself. Any
+    * failure (transient, conflict, stale, refusal) is reported once to `onStageWriteFailure`, and
+    * no further stage is written for this query (no retry storm, no write on a record whose version
+    * is in doubt). A conflict is never retried: the terminal transition (ANSWERED or FAILED) is
+    * version-checked against the last record this query holds, so a session that really moved under
+    * it ends as `StoreFailed` there, not hidden. Stages are entered only before the terminal
+    * transition, which is always the last write.
+    *
+    * Version recovery (Phase 10 repair R-2): a Transient outcome is unknown (the write may have
+    * landed). The session is then read ONCE; if it shows exactly this write (the same record with
+    * only `stage`, `updatedAt` and the next version changed) the query adopts it, so the terminal
+    * transition holds the current version. Anything else is left alone and surfaces as StaleState.
+    * A StaleState from the stage write itself is a real conflict signal and is never adopted.
+    */
+  private def enter(trail: StageTrail, stage: QueryStage): Unit =
+    if trail.live then
+      QuerySessions.recordStage(
+        stores.dynamo,
+        stores.ledger,
+        trail.rec,
+        stage,
+        clock.nowEpochSeconds()
+      ) match
+        case Right(t) => trail.rec = t.sessionRecord
+        case Left(e) =>
+          trail.live = false
+          e match
+            case _: StorageError.Transient => adoptLanded(trail, stage)
+            case _ => ()
+          onStageWriteFailure(StageWriteFailure(trail.rec.sessionId, stage, e))
+
+  /** One re-read after a stage write of unknown outcome. Adopts the stored record only when it is
+    * the held one plus exactly this stage write.
+    */
+  private def adoptLanded(trail: StageTrail, stage: QueryStage): Unit =
+    val held = trail.rec
+    QuerySessions.get(stores.dynamo, stores.ledger, held.sessionId, clock.nowEpochSeconds()) match
+      case Right(SessionLookup.Live(fresh))
+          if fresh.version == held.version + 1L && fresh.stage.contains(stage) &&
+            fresh.copy(version = held.version, stage = held.stage, updatedAt = held.updatedAt) ==
+            held =>
+        trail.rec = fresh
+      case _ => ()
+
+  /** The end of a query whose store call failed after `begin`: one best-effort attempt to end the
+    * session FAILED with [[QueryPipeline.StoreUnavailable]], so that a same-key retry replays a
+    * finished session and not a job that never ends.
+    *   - the session is read afresh (`QuerySessions.get`), so the write holds the stored version;
+    *   - a terminal, expired or missing session is never written (an ANSWERED or FAILED session is
+    *     never overwritten);
+    *   - one read and one write, no retry; a failure of either is ignored and the original error is
+    *     returned (the session may then stay RECEIVED or PLANNED).
+    */
+  private def storeFailed(
+      req: QueryRequest,
+      sessionId: String,
+      step: String,
+      e: StorageError
+  ): PipelineResult =
+    QuerySessions.get(stores.dynamo, stores.ledger, sessionId, clock.nowEpochSeconds()) match
+      case Right(SessionLookup.Live(fresh)) if !fresh.status.isTerminal =>
+        QuerySessions.recordFailure(
+          stores.dynamo,
+          stores.ledger,
+          fresh,
+          StoreUnavailable,
+          clock.nowEpochSeconds()
+        ): Unit
+      case _ => ()
+    PipelineResult.StoreFailed(req.queryId, step, e)
+
+  /** The readiness signal after a query used the vector side: a model mismatch is reported (a
+    * service maps it to not-ready); a served vector call clears it. A query that made no vector
+    * call changes nothing.
+    */
+  private def observeSemantic(report: SemanticReport): Unit =
+    report.modelMismatch match
+      case Some(m) => health.semanticMismatch(m)
+      case None => if report.anyServed then health.semanticOk()
 
   // ---------------------------------------------------------------- the stages
 
   private def earlyFailure(
       req: QueryRequest,
-      rec: SessionRecord,
+      trail: StageTrail,
       code: String,
       text: String
   ): PipelineResult =
+    val rec = trail.rec
     QuerySessions.recordFailure(
       stores.dynamo,
       stores.ledger,
@@ -232,7 +360,7 @@ final class QueryPipeline(
       code,
       clock.nowEpochSeconds()
     ) match
-      case Left(e) => PipelineResult.StoreFailed(req.queryId, "recordFailure", e)
+      case Left(e) => storeFailed(req, rec.sessionId, "recordFailure", e)
       case Right(_) =>
         PipelineResult.Abstained(
           req.queryId,
@@ -242,18 +370,19 @@ final class QueryPipeline(
           None
         )
 
-  private def execute(req: QueryRequest, rec: SessionRecord, t0: Long): PipelineResult =
+  private def execute(req: QueryRequest, trail: StageTrail, t0: Long): PipelineResult =
     graph.current() match
       case Left(_) =>
-        earlyFailure(req, rec, GraphUnavailable, "The collaboration graph is not available.")
+        earlyFailure(req, trail, GraphUnavailable, GraphUnavailableText)
       case Right(session) =>
         val run = session.context(snapshot)
+        enter(trail, QueryStage.Plan)
         val planResult = planner.plan(req.queryId, req.question, run)
         planResult.outcome match
           case Left(failure) =>
             earlyFailure(
               req,
-              rec,
+              trail,
               failure.code,
               "The question could not be turned into a supported plan."
             )
@@ -261,12 +390,15 @@ final class QueryPipeline(
             QuerySessions.recordPlan(
               stores.dynamo,
               stores.ledger,
-              rec,
+              trail.rec,
               planned.plan,
               clock.nowEpochSeconds()
             ) match
-              case Left(e) => PipelineResult.StoreFailed(req.queryId, "recordPlan", e)
+              case Left(e) => storeFailed(req, trail.rec.sessionId, "recordPlan", e)
               case Right(t) =>
+                trail.rec = t.sessionRecord
+                // resolve, graph retrieval, semantic retrieval and the builder follow the plan
+                enter(trail, QueryStage.Retrieve)
                 val resolver = new ResearcherResolverAgent(session.port, limits, clock.nanoTime)
                 val resolution = resolver.resolve(planned.plan, run)
                 val front = scholarchain.rag.pipeline.FrontEndResult.Planned(
@@ -274,49 +406,75 @@ final class QueryPipeline(
                   resolution,
                   planResult.audit
                 )
-                val graphReport: Option[RetrievalReport] =
-                  if resolution.ready.isEmpty then None
-                  else
-                    retrieval.execute(
-                      session,
-                      run,
-                      planned.plan,
-                      resolution.ready,
-                      resolution.evidence.size
-                    ).toOption
-                val semanticReport: SemanticReport =
-                  semantic.retrieve(SemanticInput.from(front, graphReport), run)
-                builder.build(EvidenceInput(front, graphReport, semanticReport, run)) match
-                  case Left(err) =>
-                    abstainAfterPlan(
-                      req,
-                      t.sessionRecord,
-                      front,
-                      graphReport,
-                      semanticReport,
-                      None,
-                      BuildFailed,
-                      s"The evidence could not be assembled: ${err.message}",
-                      Vector.empty,
-                      None,
-                      run,
-                      t0
-                    )
-                  case Right(build) =>
-                    answerOrAbstain(
-                      req,
-                      t.sessionRecord,
-                      front,
-                      graphReport,
-                      semanticReport,
-                      build,
-                      run,
-                      t0
-                    )
+                // An outage of the store or graph is a failure of the run, never an answer about
+                // the data: it ends FAILED with GRAPH_UNAVAILABLE (503 at the API; the key replays
+                // the failure, a new Idempotency-Key retries).
+                def graphDown(report: Option[RetrievalReport]): PipelineResult =
+                  abstainAfterPlan(
+                    req,
+                    trail.rec,
+                    front,
+                    report,
+                    SemanticReport.Empty,
+                    None,
+                    GraphUnavailable,
+                    GraphUnavailableText,
+                    Vector.empty,
+                    None,
+                    run,
+                    t0
+                  )
+                if resolution.infrastructureFailure then graphDown(None)
+                else
+                  val retrieved: Either[RetrievalError, Option[RetrievalReport]] =
+                    if resolution.ready.isEmpty then Right(None)
+                    else
+                      retrieval.execute(
+                        session,
+                        run,
+                        planned.plan,
+                        resolution.ready,
+                        resolution.evidence.size
+                      ).map(Some(_))
+                  retrieved match
+                    case Left(e) if e.infrastructure => graphDown(None)
+                    case Right(Some(r)) if r.infrastructureFailure => graphDown(Some(r))
+                    case _ =>
+                      val graphReport: Option[RetrievalReport] = retrieved.toOption.flatten
+                      val semanticReport: SemanticReport =
+                        semantic.retrieve(SemanticInput.from(front, graphReport), run)
+                      observeSemantic(semanticReport)
+                      builder.build(EvidenceInput(front, graphReport, semanticReport, run)) match
+                        case Left(_) =>
+                          abstainAfterPlan(
+                            req,
+                            trail.rec,
+                            front,
+                            graphReport,
+                            semanticReport,
+                            None,
+                            BuildFailed,
+                            "The evidence could not be assembled.",
+                            Vector.empty,
+                            None,
+                            run,
+                            t0
+                          )
+                        case Right(build) =>
+                          answerOrAbstain(
+                            req,
+                            trail,
+                            front,
+                            graphReport,
+                            semanticReport,
+                            build,
+                            run,
+                            t0
+                          )
 
   private def answerOrAbstain(
       req: QueryRequest,
-      rec: SessionRecord,
+      trail: StageTrail,
       front: scholarchain.rag.pipeline.FrontEndResult.Planned,
       graphReport: Option[RetrievalReport],
       semanticReport: SemanticReport,
@@ -333,18 +491,19 @@ final class QueryPipeline(
           stores.objects,
           stores.ledger,
           stores.keys,
-          rec.sessionId,
+          trail.rec.sessionId,
           bundle
         ).map(_ => Some(bundle.bundleId))
     recorded match
-      case Left(e) => PipelineResult.StoreFailed(req.queryId, "recordBundle", e)
+      case Left(e) => storeFailed(req, trail.rec.sessionId, "recordBundle", e)
       case Right(bundleId) =>
-        val statements = Abstentions.statements(build)
+        val base = Abstentions.statements(build)
+        val statements = base ++ Abstentions.semanticLimitation(semanticReport)
         val modelOps = Abstentions.modelOperations(build)
         def abstain(code: String, text: String, synth: Option[SynthesisResult]) =
           abstainAfterPlan(
             req,
-            rec,
+            trail.rec,
             front,
             graphReport,
             semanticReport,
@@ -357,10 +516,10 @@ final class QueryPipeline(
             t0
           )
         if modelOps.isEmpty then
-          if statements.exists(!_.abstains) then
+          if base.exists(!_.abstains) then
             finishAnswer(
               req,
-              rec,
+              trail.rec,
               front,
               graphReport,
               semanticReport,
@@ -373,18 +532,21 @@ final class QueryPipeline(
               t0
             )
           else
-            val first = statements.headOption
+            val first = base.headOption
             abstain(
               first.map(_.code).getOrElse(Abstentions.NoEvidence),
               first.map(_.text).getOrElse("There is no evidence to answer from."),
               None
             )
         else
+          enter(trail, QueryStage.Synthesize)
           val synthResult = synthesis.synthesize(SynthesisInput(req.question, build, modelOps))
           synthResult.outcome match
             case Left(f) =>
-              abstain(f.code, s"The answer could not be written: ${f.message}", Some(synthResult))
+              // fixed wording and a closed code; the model's or provider's text is never shown
+              abstain(f.code, s"The answer could not be written [${f.code}].", Some(synthResult))
             case Right(ok) =>
+              enter(trail, QueryStage.Verify)
               val tv = clock.nanoTime()
               // LIMITATION codes are checked against what the run recorded (review m4)
               val backing = LimitationBacking.of(
@@ -395,7 +557,7 @@ final class QueryPipeline(
               val report = new ClaimVerifier(ok.shown, backing).verify(ok.output.claims)
               finishAnswer(
                 req,
-                rec,
+                trail.rec,
                 front,
                 graphReport,
                 semanticReport,
@@ -456,9 +618,10 @@ final class QueryPipeline(
             )
           yield (location, t.sessionRecord)
         outcome match
-          case Left(e) => PipelineResult.StoreFailed(req.queryId, "recordAnswer", e)
+          case Left(e) => storeFailed(req, rec.sessionId, "recordAnswer", e)
           case Right((location, _)) =>
             val abstaining = statements.filter(_.abstains)
+            val degraded = statements.filter(_.code == Abstentions.SemanticUnavailable)
             val verifyStage = verified.map { (_, millis) =>
               StageAudit(QueryStage.Verify, millis, 0, None, None, None, None, None, None)
             }
@@ -476,7 +639,7 @@ final class QueryPipeline(
               Some(response.verificationStatus),
               assembled.counts,
               Some(QuerySessions.answerHash(response)),
-              reasonOf(abstaining),
+              reasonOf(abstaining ++ degraded),
               Some(p),
               Some(m),
               t0
@@ -540,7 +703,7 @@ final class QueryPipeline(
       code,
       clock.nowEpochSeconds()
     ) match
-      case Left(e) => PipelineResult.StoreFailed(req.queryId, "recordFailure", e)
+      case Left(e) => storeFailed(req, rec.sessionId, "recordFailure", e)
       case Right(_) =>
         val recorded =
           build.exists(b => b.bundle.graphEvidence.nonEmpty || b.bundle.semanticContext.nonEmpty)
@@ -681,8 +844,36 @@ final class QueryPipeline(
     )
 end QueryPipeline
 
+/** The session record a query holds. It moves with every successful transition, so the next one
+  * carries the current version. Not shared between queries or threads.
+  */
+final private class StageTrail(var rec: SessionRecord):
+  var live: Boolean = true
+
+/** A stage write that failed; the query went on (see `QueryPipeline.enter`). */
+final case class StageWriteFailure(sessionId: String, stage: QueryStage, error: StorageError)
+
 object QueryPipeline:
+  /** The stages reported on the session, in order, and the work each covers. The core enum has no
+    * value for the evidence builder, and its order (RESOLVE before PLAN) is the reverse of the
+    * pipeline's (the resolver needs the plan), so:
+    *   - PLAN: before the planner model call (session RECEIVED)
+    *   - RETRIEVE: after `recordPlan`; covers resolve, graph retrieval, semantic retrieval and the
+    *     evidence builder (RESOLVE is never reported: after PLAN storage would refuse it)
+    *   - SYNTHESIZE: before the synthesis model call (only when a model call is needed)
+    *   - VERIFY: before claim verification (only after synthesis)
+    * At most four stage writes per query.
+    */
+  val ReportedStages: Vector[QueryStage] =
+    Vector(QueryStage.Plan, QueryStage.Retrieve, QueryStage.Synthesize, QueryStage.Verify)
+
   /** Failure codes of the pipeline itself (session failure codes and audit reasons). */
   val GraphUnavailable: String = "GRAPH_UNAVAILABLE"
+
+  /** The only text a store or graph outage produces. Fixed; no store, breaker or exception text. */
+  val GraphUnavailableText: String = "The collaboration graph is not available."
   val BuildFailed: String = "EVIDENCE_BUILD_FAILED"
+
+  /** The session failure code written, best effort, when a store call fails after `begin`. */
+  val StoreUnavailable: String = "STORE_UNAVAILABLE"
   val NoVersions: String = "NO_PROMPT_OR_MODEL_VERSION"

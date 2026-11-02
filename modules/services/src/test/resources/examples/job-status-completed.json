@@ -1,0 +1,48 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/jobs/qs:v1:50239a2776eb22a420890231eec9fe97",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "X-Request-Id": "example-req-0102",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    }
+  },
+  "before": [
+    {
+      "method": "POST",
+      "path": "/v1/query",
+      "headers": {
+        "Authorization": "Bearer <api-key>",
+        "X-Request-Id": "example-pre-0001",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "example-key-0001"
+      },
+      "body": {
+        "question": "Compare the communities of Alda Quorvane and Sered Vask between 2015 and 2019."
+      }
+    }
+  ],
+  "response": {
+    "status": 200,
+    "headers": {
+      "X-Request-Id": "example-req-0102",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "jobId": "qs:v1:50239a2776eb22a420890231eec9fe97",
+      "queryId": "qs:v1:50239a2776eb22a420890231eec9fe97",
+      "status": "COMPLETED",
+      "stage": "VERIFY",
+      "createdAt": "2027-01-15T08:00:00Z",
+      "updatedAt": "2027-01-15T08:00:00Z",
+      "links": {
+        "job": "/v1/jobs/qs:v1:50239a2776eb22a420890231eec9fe97",
+        "result": "/v1/jobs/qs:v1:50239a2776eb22a420890231eec9fe97/result"
+      },
+      "expiresAt": "2027-01-16T08:00:00Z"
+    }
+  },
+  "description": "The state of a finished job: COMPLETED, with the last change time and the links. A FAILED job has an error object with the typed code and the stored reason code instead."
+}

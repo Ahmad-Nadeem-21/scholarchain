@@ -5,7 +5,7 @@ import scala.util.control.NonFatal
 
 import scholarchain.core.ids.CanonicalOrder
 import scholarchain.core.model.QueryOperation
-import scholarchain.rag.embedding.QueryVector
+import scholarchain.rag.embedding.{ModelMismatch, QueryVector}
 import scholarchain.rag.graph.RetrievalStats
 import scholarchain.rag.pipeline.{RunContext, RuntimeLimits}
 import scholarchain.rag.retrieval.{
@@ -137,8 +137,11 @@ final case class SemanticReport(
     contextOnly: Vector[QueryOperation],
     refused: Vector[RefusedHit],
     dropped: RetrievalDropped,
-    stats: RetrievalStats
-)
+    stats: RetrievalStats,
+    modelMismatch: Option[ModelMismatch] = None
+):
+  /** True if at least one vector call was answered by the port. */
+  def anyServed: Boolean = calls.exists(_.isInstanceOf[CallOutcome.Served])
 
 object SemanticReport:
   /** What a query without any semantic operation gets. */
@@ -196,6 +199,8 @@ final class SemanticContextAgent(
       calls: Vector[SemanticCall]
   ): SemanticReport =
     val start = nanoTime()
+    // one vector port for the whole query: a refresh meanwhile cannot mix two runs
+    val pinnedRetriever = retriever.snapshot()
     val retriesAtStart = retries()
     val topK = math.max(1, math.min(limits.runtime.vectorTopK, input.vectorLimit))
     val maxCalls = limits.runtime.semanticMaxCalls
@@ -207,7 +212,7 @@ final class SemanticContextAgent(
     def embedOnce(): Either[RetrievalError, QueryVector] = embedded.getOrElse {
       embedCalls += 1
       val r =
-        try retriever.embed(input.question)
+        try pinnedRetriever.embed(input.question)
         catch
           case NonFatal(e) =>
             Left(RetrievalError("embed", s"the embedder threw ${e.getClass.getSimpleName}"))
@@ -235,7 +240,7 @@ final class SemanticContextAgent(
               call.window
             )
             val result =
-              try retriever.retrieveEmbedded(q, request)
+              try pinnedRetriever.retrieveEmbedded(q, request)
               catch
                 case NonFatal(e) =>
                   Left(RetrievalError("query", s"the retriever threw ${e.getClass.getSimpleName}"))
@@ -301,7 +306,10 @@ final class SemanticContextAgent(
         embedCalls + sent,
         elapsedMs,
         math.max(0, retries() - retriesAtStart)
-      )
+      ),
+      outcomes.toVector.flatten.collectFirst {
+        case CallOutcome.Failed(_, e) if e.mismatch.isDefined => e.mismatch.get
+      }
     )
 
   private final case class Merged(entries: Vector[SemanticEntry], noSnapshot: Vector[RefusedHit])

@@ -11,13 +11,20 @@ import scholarchain.storage.neptune.read.{GraphQueryLimits, GraphReadPort}
   * failure as "no collaboration".
   */
 sealed trait RetrievalError:
+  /** Internal detail. NEVER user-facing text. */
   def message: String
+
+  /** True unless the error is a data answer (a window the run does not serve): a store or graph
+    * failure, a timeout, a refusal or a run mismatch makes the query a failure, not an abstention.
+    */
+  def infrastructure: Boolean = true
 
 object RetrievalError:
   /** The run does not serve the window. The store holds no data for it: not "zero". */
   final case class WindowNotServed(window: String, servedWindows: Vector[String])
       extends RetrievalError:
     def message: String = s"window $window is not served (served: ${servedWindows.mkString(", ")})"
+    override def infrastructure: Boolean = false
 
   /** A transient store failure that outlived the port's own bounded retries. */
   final case class Unavailable(message: String) extends RetrievalError

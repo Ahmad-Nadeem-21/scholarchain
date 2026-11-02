@@ -40,7 +40,7 @@ object TargetScope:
     /** The marker was present and agrees with this load. */
     case Verified
 
-  def markerFor(layout: KeyLayout): TargetScopeMarker =
+  def markerFor(layout: RuntimeKeys): TargetScopeMarker =
     TargetScopeMarker(MarkerVersion, layout.environment.wire, layout.runScope.wire)
 
   /** Reads the marker for `zone`'s bucket. Absent is `Right(None)`; malformed is an error. */
@@ -49,8 +49,20 @@ object TargetScope:
       layout: KeyLayout,
       zone: StorageZone
   ): Either[StorageError, Option[TargetScopeMarker]] =
+    layout.scopeMarker(zone).flatMap(readAt(store, _))
+
+  def read(
+      store: ObjectStore,
+      layout: RuntimeKeys,
+      zone: RuntimeZone
+  ): Either[StorageError, Option[TargetScopeMarker]] =
+    layout.scopeMarker(zone).flatMap(readAt(store, _))
+
+  private def readAt(
+      store: ObjectStore,
+      ref: ObjectRef
+  ): Either[StorageError, Option[TargetScopeMarker]] =
     for
-      ref <- layout.scopeMarker(zone)
       got <- store.get(ref, 4096)
       marker <- got match
         case None => Right(None)
@@ -88,7 +100,7 @@ object TargetScope:
 
   private def compare(
       recorded: TargetScopeMarker,
-      layout: KeyLayout,
+      layout: RuntimeKeys,
       where: String
   ): Either[StorageError, Unit] =
     val want = markerFor(layout)
@@ -108,13 +120,24 @@ object TargetScope:
       layout: KeyLayout,
       zone: StorageZone
   ): Either[StorageError, Unit] =
-    for
-      ref <- layout.scopeMarker(zone)
-      recorded <- read(store, layout, zone)
-      _ <- recorded match
-        case None => Left(StorageError.TargetNotClaimed(ref.uri))
-        case Some(m) => compare(m, layout, ref.uri)
-    yield ()
+    layout.scopeMarker(zone).flatMap(verifyAt(store, layout, _))
+
+  def verify(
+      store: ObjectStore,
+      layout: RuntimeKeys,
+      zone: RuntimeZone
+  ): Either[StorageError, Unit] =
+    layout.scopeMarker(zone).flatMap(verifyAt(store, layout, _))
+
+  private def verifyAt(
+      store: ObjectStore,
+      layout: RuntimeKeys,
+      ref: ObjectRef
+  ): Either[StorageError, Unit] =
+    readAt(store, ref).flatMap {
+      case None => Left(StorageError.TargetNotClaimed(ref.uri))
+      case Some(m) => compare(m, layout, ref.uri)
+    }
 
   /** Verifies the marker, or writes it when the target has none. Never replaces a marker. */
   def verifyOrClaim(
@@ -122,23 +145,34 @@ object TargetScope:
       layout: KeyLayout,
       zone: StorageZone
   ): Either[StorageError, Result] =
-    for
-      ref <- layout.scopeMarker(zone)
-      recorded <- read(store, layout, zone)
-      result <- recorded match
-        case Some(m) => compare(m, layout, ref.uri).map(_ => Result.Verified)
-        case None =>
-          val body = upickle.default.write(markerFor(layout), indent = 2).getBytes(UTF_8)
-          store.putIfAbsent(ref, body, "application/json", Map.empty).flatMap {
-            case PutOutcome.Created(_) => Right(Result.Claimed)
-            case PutOutcome.Unchanged(_) => Right(Result.Verified)
-          } match
-            // Another loader claimed the target between our read and put with a different scope:
-            // the put is a conflict; report it as the scope mismatch it is.
-            case Left(_: StorageError.ConflictingContent) =>
-              read(store, layout, zone).flatMap {
-                case Some(m) => compare(m, layout, ref.uri).map(_ => Result.Verified)
-                case None => Left(StorageError.TargetNotClaimed(ref.uri))
-              }
-            case other => other
-    yield result
+    layout.scopeMarker(zone).flatMap(claimAt(store, layout, _))
+
+  def verifyOrClaim(
+      store: ObjectStore,
+      layout: RuntimeKeys,
+      zone: RuntimeZone
+  ): Either[StorageError, Result] =
+    layout.scopeMarker(zone).flatMap(claimAt(store, layout, _))
+
+  private def claimAt(
+      store: ObjectStore,
+      layout: RuntimeKeys,
+      ref: ObjectRef
+  ): Either[StorageError, Result] =
+    readAt(store, ref).flatMap {
+      case Some(m) => compare(m, layout, ref.uri).map(_ => Result.Verified)
+      case None =>
+        val body = upickle.default.write(markerFor(layout), indent = 2).getBytes(UTF_8)
+        store.putIfAbsent(ref, body, "application/json", Map.empty).flatMap {
+          case PutOutcome.Created(_) => Right(Result.Claimed)
+          case PutOutcome.Unchanged(_) => Right(Result.Verified)
+        } match
+          // Another loader claimed the target between our read and put with a different scope:
+          // the put is a conflict; report it as the scope mismatch it is.
+          case Left(_: StorageError.ConflictingContent) =>
+            readAt(store, ref).flatMap {
+              case Some(m) => compare(m, layout, ref.uri).map(_ => Result.Verified)
+              case None => Left(StorageError.TargetNotClaimed(ref.uri))
+            }
+          case other => other
+    }

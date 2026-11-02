@@ -5,7 +5,14 @@ import java.nio.charset.StandardCharsets.UTF_8
 import scholarchain.core.config.{DeploymentEnvironment, QueryBounds}
 import scholarchain.core.ids.{BundleId, ContentHash, Digest, IdSyntax, RunId, SnapshotLabel}
 import scholarchain.core.json.WireCodec
-import scholarchain.core.model.{AnswerResponse, QueryPlan, RunScope, VerificationStatus}
+import scholarchain.core.model.{
+  AnswerResponse,
+  QueryOperation,
+  QueryPlan,
+  QueryStage,
+  RunScope,
+  VerificationStatus
+}
 import scholarchain.core.validation.Validation
 import scholarchain.core.validation.Validators.given
 import scholarchain.storage.StorageError
@@ -30,6 +37,21 @@ enum SessionStatus(val wire: String):
   def canGoTo(next: SessionStatus): Boolean = (this, next) match
     case (Received, Planned) | (Received, Failed) | (Planned, Answered) | (Planned, Failed) => true
     case _ => false
+
+/** The job state the asynchronous API shows, derived from a session (P-2, Phase 10). A session IS
+  * the job: job ID = session ID, and there is no second state record.
+  *   - `Queued`: accepted (RECEIVED) and no stage reported yet;
+  *   - `Running`: RECEIVED with a reported stage, or PLANNED; [[SessionRecord.stage]] says where;
+  *   - `Completed`: ANSWERED, [[SessionRecord.answer]] names the answer location;
+  *   - `Failed`: FAILED, [[SessionRecord.failureCode]] is the typed error code.
+  */
+enum JobPhase(val wire: String):
+  case Queued extends JobPhase("QUEUED")
+  case Running extends JobPhase("RUNNING")
+  case Completed extends JobPhase("COMPLETED")
+  case Failed extends JobPhase("FAILED")
+
+  def isFinal: Boolean = this == Completed || this == Failed
 
 /** What the runtime service knows when a request arrives. Nothing here is the question text: the
   * question is user data and may be long, so the session holds only `requestDigest`, the `sha256:`
@@ -119,6 +141,11 @@ enum Transition:
   *   the data run the plan was made against (the plan's provenance run ID)
   * @param snapshot
   *   the plan's snapshot label or label set (provenance, never a key)
+  * @param operations
+  *   the plan's operations as core wire names, in plan order (`/v1/explain` shows what was asked
+  *   without the question text); empty for a session stored before this field existed
+  * @param windows
+  *   the plan's windows as `YYYY-YYYY` keys, in the order asked; empty when the plan has none
   */
 final case class PlanRef(
     queryId: String,
@@ -130,7 +157,9 @@ final case class PlanRef(
     runId: String,
     snapshot: String,
     promptVersion: Option[String],
-    modelVersion: Option[String]
+    modelVersion: Option[String],
+    operations: Vector[String] = Vector.empty,
+    windows: Vector[String] = Vector.empty
 )
 
 /** The answer a session ended up with: a reference and a hash, never the text.
@@ -161,6 +190,13 @@ final case class AnswerRef(
   *   epoch seconds, supplied by the caller (this module reads no clock)
   * @param expiresAt
   *   epoch seconds: `createdAt + ttlSeconds`, the DynamoDB TTL attribute
+  * @param stage
+  *   the last pipeline stage reported by [[QuerySessions.recordStage]] (core `QueryStage`); only
+  *   moves forward, and stays as the last stage reached once the session is final
+  * @param updatedAt
+  *   epoch seconds of the last change, supplied by the caller; `None` until the first change after
+  *   creation (use [[lastChange]]). Never moves backwards. For a final session it is the time of
+  *   completion or failure
   */
 final case class SessionRecord(
     sessionId: String,
@@ -177,8 +213,20 @@ final case class SessionRecord(
     budgets: Map[String, Long],
     plan: Option[PlanRef],
     answer: Option[AnswerRef],
-    failureCode: Option[String]
+    failureCode: Option[String],
+    stage: Option[QueryStage] = None,
+    updatedAt: Option[Long] = None
 ):
+  /** Epoch seconds of the last change (creation when nothing changed yet). */
+  def lastChange: Long = updatedAt.getOrElse(createdAt)
+
+  /** The job state of this session ([[JobPhase]]). */
+  def phase: JobPhase = status match
+    case SessionStatus.Received => if stage.isEmpty then JobPhase.Queued else JobPhase.Running
+    case SessionStatus.Planned => JobPhase.Running
+    case SessionStatus.Answered => JobPhase.Completed
+    case SessionStatus.Failed => JobPhase.Failed
+
   def toItem: DynamoItem =
     import AttrValue.S
     val base: Map[String, AttrValue] = Map(
@@ -201,7 +249,10 @@ final case class SessionRecord(
     )
     val withPlan = plan.fold(base)(p => base ++ QuerySessions.planAttrs(p))
     val withAnswer = answer.fold(withPlan)(a => withPlan ++ QuerySessions.answerAttrs(a))
-    DynamoItem(withAnswer ++ failureCode.map("failureCode" -> S(_)))
+    DynamoItem(
+      withAnswer ++ failureCode.map("failureCode" -> S(_)) ++
+        stage.map(s => "stage" -> S(s.wire)) ++ updatedAt.map(u => "updatedAt" -> AttrValue.n(u))
+    )
 
 object SessionRecord:
   private val PlanNames = Vector(
@@ -244,6 +295,10 @@ object SessionRecord:
     val planSnapshot = r.optText("planSnapshot")
     val planPrompt = r.optText("planPromptVersion")
     val planModel = r.optText("planModelVersion")
+    val planOperations = r.optTextList("planOperations")
+    val planWindows = r.optTextList("planWindows")
+    val stageText = r.optText("stage")
+    val updatedAt = r.optWhole("updatedAt")
 
     val bundleId = r.optText("bundleId")
     val answerHash = r.optText("answerHash")
@@ -301,7 +356,8 @@ object SessionRecord:
       planRunId.isDefined,
       planSnapshot.isDefined
     )
-    val planAny = planPresent.exists(identity) || planPrompt.isDefined || planModel.isDefined
+    val planAny = planPresent.exists(identity) || planPrompt.isDefined || planModel.isDefined ||
+      planOperations.isDefined || planWindows.isDefined
     if planAny && !planPresent.forall(identity) then
       r.problem(s"plan attributes are incomplete (${PlanNames.mkString(", ")} go together)")
     val answerPresent = Vector(
@@ -331,6 +387,16 @@ object SessionRecord:
         )
         if !QuerySessions.isPlainText(queryId.get) then
           r.problem("queryId: blank, too long or has a control character")
+        val ops = planOperations.getOrElse(Vector.empty)
+        val wins = planWindows.getOrElse(Vector.empty)
+        if ops.size > QuerySessions.Bounds.MaxPlanOperations then
+          r.problem(s"planOperations: more than ${QuerySessions.Bounds.MaxPlanOperations}")
+        if ops.exists(o => !QueryOperation.values.exists(_.wire == o)) then
+          r.problem("planOperations: an entry is not a query operation")
+        if wins.size > QuerySessions.Bounds.MaxPlanWindows then
+          r.problem(s"planWindows: more than ${QuerySessions.Bounds.MaxPlanWindows}")
+        if wins.exists(w => !QuerySessions.WindowKey.matches(w)) then
+          r.problem("planWindows: an entry is not a YYYY-YYYY window key")
         Some(
           PlanRef(
             queryId.get,
@@ -342,7 +408,9 @@ object SessionRecord:
             planRunId.get,
             planSnapshot.get,
             planPrompt,
-            planModel
+            planModel,
+            ops,
+            wins
           )
         )
       else None
@@ -380,6 +448,13 @@ object SessionRecord:
     failureCode.foreach(c =>
       if !IdSyntax.isVersionToken(c) then r.problem("failureCode: not a code token")
     )
+    val stage = stageText.flatMap(t => QueryStage.values.find(_.wire == t))
+    if stageText.isDefined && stage.isEmpty then
+      r.problem(s"stage: ${r.show(stageText.get)} is not a query stage")
+    updatedAt.foreach { u =>
+      if u < createdAt then r.problem("updatedAt: must not be before createdAt")
+      if u > QuerySessions.Bounds.MaxEpochSeconds then r.problem("updatedAt: not epoch seconds")
+    }
     status.foreach { s =>
       def need(ok: Boolean, text: String): Unit = if !ok then r.problem(s"${s.wire}: $text")
       s match
@@ -416,7 +491,9 @@ object SessionRecord:
           budgets,
           plan,
           answer,
-          failureCode
+          failureCode,
+          stage,
+          updatedAt
         )
       )
 
@@ -506,6 +583,13 @@ object QuerySessions:
     val MaxEpochSeconds: Long = 4102444800L // 2100-01-01T00:00:00Z
     val MaxTextBytes: Int = 256
 
+    /** Most operations / windows a session records of its plan (core's own plan bound for windows).
+      */
+    val MaxPlanOperations: Int = 16
+    val MaxPlanWindows: Int = 8
+
+  private[dynamodb] val WindowKey = "^[0-9]{4}-[0-9]{4}$".r
+
   private val SessionIdPattern = IdSyntax.hashed("qs")
   private val TokenPattern = "^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$".r
   private val IdempotencyKeyPattern = "^[A-Za-z0-9][A-Za-z0-9._~:=+-]{0,254}$".r
@@ -544,7 +628,11 @@ object QuerySessions:
     "answerVerification",
     "answerPromptVersion",
     "answerModelVersion",
-    "failureCode"
+    "failureCode",
+    "planOperations",
+    "planWindows",
+    "stage",
+    "updatedAt"
   )
 
   private[dynamodb] def attributeNames: Set[String] = Names
@@ -591,7 +679,9 @@ object QuerySessions:
       "planVectorLimit" -> AttrValue.n(p.vectorLimit),
       "planMaxPathDepth" -> AttrValue.n(p.maxPathDepth),
       "planRunId" -> S(p.runId),
-      "planSnapshot" -> S(p.snapshot)
+      "planSnapshot" -> S(p.snapshot),
+      "planOperations" -> AttrValue.L(p.operations.map(S(_))),
+      "planWindows" -> AttrValue.L(p.windows.map(S(_)))
     ) ++ p.promptVersion.map("planPromptVersion" -> S(_)) ++
       p.modelVersion.map("planModelVersion" -> S(_))
 
@@ -872,6 +962,10 @@ object QuerySessions:
             problems += "queryId: too long or has a control character"
           if !SnapshotLabel.isValidSet(p.provenance.snapshot) then
             problems += "provenance.snapshot: not a snapshot label or label set"
+          if p.operations.size > Bounds.MaxPlanOperations then
+            problems += s"operations: more than ${Bounds.MaxPlanOperations}"
+          if p.windows.size > Bounds.MaxPlanWindows then
+            problems += s"windows: more than ${Bounds.MaxPlanWindows}"
           val found = problems.result()
           if found.nonEmpty then Left(StorageError.Invalid("query plan", found))
           else
@@ -886,7 +980,9 @@ object QuerySessions:
                 p.provenance.runId,
                 p.provenance.snapshot,
                 p.provenance.promptVersion,
-                p.provenance.modelVersion
+                p.provenance.modelVersion,
+                p.operations.map(_.wire),
+                p.windows.map(_.key)
               )
             )
 
@@ -1010,9 +1106,53 @@ object QuerySessions:
       )
     yield t
 
-  /** One version-match conditional update. The condition names the version and status the caller
-    * holds; the change sets the new status, the next version and the given references.
+  /** Reports the pipeline stage the job is in (P-2: "running, with the current stage"). Allowed on
+    * a RECEIVED or PLANNED session only; the status does not change, the version moves by one and
+    * `updatedAt` is set. Monotonic: a stage must come strictly after the recorded one in core's
+    * `QueryStage` order (RESOLVE, PLAN, RETRIEVE, SYNTHESIZE, VERIFY); an earlier stage is refused,
+    * and the stage the session already records is `AlreadyApplied` with no write. A final session
+    * (ANSWERED or FAILED) refuses it. Like every transition it is one version-match conditional
+    * update, so a stale writer gets `StaleState` and a lost acknowledgement is recognised.
     */
+  def recordStage(
+      store: DynamoStore,
+      layout: LedgerLayout,
+      current: SessionRecord,
+      stage: QueryStage,
+      now: Long
+  ): Either[StorageError, Transition] =
+    for
+      _ <- Either.cond(current != null, (), StorageError.InvalidArgument("session is missing"))
+      _ <- Either.cond(stage != null, (), StorageError.InvalidArgument("stage is missing"))
+      _ <- Either.cond(
+        !current.status.isTerminal,
+        (),
+        StorageError.InvalidArgument(
+          s"a ${current.status.wire} session is final; its stage can no longer change"
+        )
+      )
+      _ <- current.stage match
+        case Some(s) if s.ordinal > stage.ordinal =>
+          Left(
+            StorageError.InvalidArgument(
+              s"stage ${stage.wire} comes before the recorded stage ${s.wire}"
+            )
+          )
+        case _ => Right(())
+      t <-
+        if current.stage.contains(stage) then Right(Transition.AlreadyApplied(current))
+        else
+          advance(
+            store,
+            layout,
+            current,
+            current.status,
+            Map("stage" -> AttrValue.S(stage.wire)),
+            now
+          )
+    yield t
+
+  /** One version-match conditional update to a new status. */
   private def transition(
       store: DynamoStore,
       layout: LedgerLayout,
@@ -1030,6 +1170,28 @@ object QuerySessions:
           s"a ${current.status.wire} session cannot become ${to.wire}"
         )
       )
+      t <- advance(store, layout, current, to, change, now)
+    yield t
+
+  /** One version-match conditional update. The condition names the version and status the caller
+    * holds; the change sets the status (the same one for a stage report), the next version, the
+    * given references and `updatedAt`.
+    *
+    * `updatedAt` is `max(now, the recorded last change)`, so it never moves backwards. It is the
+    * one value that can differ between a call and its retry after a lost acknowledgement (the retry
+    * has a later clock), so the lost-acknowledgement check ignores it: the other values (status,
+    * the next version, the references) must all be on the stored item, and they cannot already be
+    * there unless this change was applied.
+    */
+  private def advance(
+      store: DynamoStore,
+      layout: LedgerLayout,
+      current: SessionRecord,
+      to: SessionStatus,
+      change: Map[String, AttrValue],
+      now: Long
+  ): Either[StorageError, Transition] =
+    for
       _ <- checkNow(now)
       table <- layout.querySessionTable
       _ <- Either.cond(
@@ -1046,10 +1208,11 @@ object QuerySessions:
         (),
         StorageError.StaleState(where(table, current.sessionId), "an unexpired session", "expired")
       )
-      set = change ++ Map(
+      identity = change ++ Map(
         "status" -> AttrValue.S(to.wire),
         "version" -> AttrValue.n(current.version + 1)
       )
+      set = identity + ("updatedAt" -> AttrValue.n(math.max(now, current.lastChange)))
       condition = Condition.And(
         Condition.And(
           Condition.AttributeEquals("version", AttrValue.n(current.version)),
@@ -1065,7 +1228,7 @@ object QuerySessions:
           Left(StorageError.NotFound(where(table, current.sessionId)))
         case WriteResult.ConditionFailed(Some(existing)) =>
           decode(existing, layout, table).flatMap { found =>
-            if set.forall((n, v) => existing.attributes.get(n).contains(v)) then
+            if identity.forall((n, v) => existing.attributes.get(n).contains(v)) then
               Right(Transition.AlreadyApplied(found))
             else
               Left(

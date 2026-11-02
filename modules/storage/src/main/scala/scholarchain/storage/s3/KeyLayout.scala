@@ -1,6 +1,6 @@
 package scholarchain.storage.s3
 
-import scholarchain.core.config.{DeploymentEnvironment, StorageSettings}
+import scholarchain.core.config.{DataPlaneSettings, DeploymentEnvironment, StorageSettings}
 import scholarchain.core.ids.{BundleId, ChunkId, RunId}
 import scholarchain.core.model.RunScope
 import scholarchain.storage.StorageError
@@ -115,7 +115,7 @@ final class KeyLayout(
     val buckets: StorageSettings,
     val environment: DeploymentEnvironment,
     val runScope: RunScope
-):
+) extends RuntimeKeys:
   def bucketFor(zone: StorageZone): String = zone match
     case StorageZone.Raw => buckets.rawBucket
     case StorageZone.Curated | StorageZone.Graph | StorageZone.SemanticContext =>
@@ -213,3 +213,100 @@ final class KeyLayout(
   /** The scope marker of the bucket that holds `zone`, for this environment. */
   def scopeMarker(zone: StorageZone): Either[StorageError, ObjectRef] =
     ObjectRef.of(bucketFor(zone), s"scholarchain-target/env=${environment.wire}/scope.json")
+
+  // The runtime view: the same code path as above, restricted to the runtime zones.
+  def bucketFor(zone: RuntimeZone): String = bucketFor(zone.storageZone)
+
+  def runPrefix(zone: RuntimeZone, runId: String): Either[StorageError, String] =
+    runPrefix(zone.storageZone, runId)
+
+  def runScoped(
+      zone: RuntimeZone,
+      runId: String,
+      relative: String
+  ): Either[StorageError, ObjectRef] = runScoped(zone.storageZone, runId, relative)
+
+  def stable(zone: RuntimeZone, kind: String, name: String): Either[StorageError, ObjectRef] =
+    stable(zone.storageZone, kind, name)
+
+  def scopeMarker(zone: RuntimeZone): Either[StorageError, ObjectRef] =
+    scopeMarker(zone.storageZone)
+
+/** The zones a runtime service (a reader or the API) may address: `semantic-context` (summary
+  * text), `reports` (evidence bundles and answers) and `runs` (run manifests and load records, for
+  * reading). There is no `Raw`, `Curated`, `Graph` or `Logs` case: a runtime key for those zones
+  * cannot be written, so the refusal is made by the compiler.
+  */
+enum RuntimeZone(val storageZone: StorageZone):
+  case SemanticContext extends RuntimeZone(StorageZone.SemanticContext)
+  case Reports extends RuntimeZone(StorageZone.Reports)
+  case Runs extends RuntimeZone(StorageZone.Runs)
+
+/** The keys a runtime service needs, and nothing else. It is a sealed trait with two
+  * implementations: the batch [[KeyLayout]] (which is also usable wherever only runtime keys are
+  * needed) and the runtime layout built by [[RuntimeKeys.from]] from core `DataPlaneSettings`,
+  * which carries no raw bucket. Both produce keys through the same code, so a reader and a writer
+  * cannot drift (pinned by `RuntimeKeysSpec`).
+  */
+sealed trait RuntimeKeys:
+  def environment: DeploymentEnvironment
+  def runScope: RunScope
+  def bucketFor(zone: RuntimeZone): String
+  def runPrefix(zone: RuntimeZone, runId: String): Either[StorageError, String]
+  def runScoped(zone: RuntimeZone, runId: String, relative: String): Either[StorageError, ObjectRef]
+  def stable(zone: RuntimeZone, kind: String, name: String): Either[StorageError, ObjectRef]
+  def summaryText(summaryId: String): Either[StorageError, ObjectRef]
+  def evidenceBundle(bundleId: String): Either[StorageError, ObjectRef]
+  def scopeMarker(zone: RuntimeZone): Either[StorageError, ObjectRef]
+
+  /** One archived answer, `reports/env=<env>/answers/<name>` (stable, written once per name). */
+  final def answer(name: String): Either[StorageError, ObjectRef] =
+    stable(RuntimeZone.Reports, "answers", name)
+
+object RuntimeKeys:
+  /** The runtime layout of a data plane. The curated and artifact buckets are checked here; the
+    * environment and scope are the services' configured ones (they are not part of
+    * `DataPlaneSettings`).
+    */
+  def from(
+      data: DataPlaneSettings,
+      environment: DeploymentEnvironment,
+      runScope: RunScope
+  ): Either[StorageError, RuntimeKeys] =
+    for
+      _ <- ObjectStoreRules.checkBucket(data.curatedBucket)
+      _ <- ObjectStoreRules.checkBucket(data.artifactBucket)
+    yield new RuntimeKeyLayout(data, environment, runScope)
+
+/** Runtime layout. It delegates to a [[KeyLayout]] whose raw bucket is a placeholder that no
+  * [[RuntimeZone]] maps to, so it can never appear in a runtime key (tested).
+  */
+private final class RuntimeKeyLayout(
+    data: DataPlaneSettings,
+    val environment: DeploymentEnvironment,
+    val runScope: RunScope
+) extends RuntimeKeys:
+  private val inner = new KeyLayout(
+    StorageSettings(RuntimeKeyLayout.NoRawBucket, data.curatedBucket, data.artifactBucket),
+    environment,
+    runScope
+  )
+
+  def bucketFor(zone: RuntimeZone): String = inner.bucketFor(zone)
+  def runPrefix(zone: RuntimeZone, runId: String): Either[StorageError, String] =
+    inner.runPrefix(zone, runId)
+  def runScoped(
+      zone: RuntimeZone,
+      runId: String,
+      relative: String
+  ): Either[StorageError, ObjectRef] = inner.runScoped(zone, runId, relative)
+  def stable(zone: RuntimeZone, kind: String, name: String): Either[StorageError, ObjectRef] =
+    inner.stable(zone, kind, name)
+  def summaryText(summaryId: String): Either[StorageError, ObjectRef] =
+    inner.summaryText(summaryId)
+  def evidenceBundle(bundleId: String): Either[StorageError, ObjectRef] =
+    inner.evidenceBundle(bundleId)
+  def scopeMarker(zone: RuntimeZone): Either[StorageError, ObjectRef] = inner.scopeMarker(zone)
+
+private object RuntimeKeyLayout:
+  val NoRawBucket: String = "runtime-has-no-raw-bucket"

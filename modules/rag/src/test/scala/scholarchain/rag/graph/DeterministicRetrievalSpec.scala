@@ -64,7 +64,7 @@ class DeterministicRetrievalSpec extends AnyFunSuite:
       OperationReadiness.Ready(Op.ComponentLookup, Vector(rid(1))),
       OperationReadiness.Ready(Op.SemanticExplanation, Vector.empty)
     )
-    val stage = new DeterministicRetrieval(GraphPortProvider.fixed(session(g)), limits())
+    val stage = new DeterministicRetrieval(FixedGraphPortProvider(session(g)), limits())
     val rep = stage.run(planned(q, ready), "snap").toOption.get
     assert(rep.runId == g.runId)
     assert(rep.results.map(_.getClass.getSimpleName) == Vector(
@@ -95,7 +95,7 @@ class DeterministicRetrievalSpec extends AnyFunSuite:
     g.onCall = _ => now += 5_000_000L
     val targets = Vector(OperationTarget(Op.ComponentLookup, Vector(rid(1), rid(2)), None, None))
     val q = multiPlan(targets, Vector(rid(1), rid(2)))
-    val stage = new DeterministicRetrieval(GraphPortProvider.fixed(session(g)), limits(), () => now)
+    val stage = new DeterministicRetrieval(FixedGraphPortProvider(session(g)), limits(), () => now)
     val rep = stage.run(
       planned(q, Vector(OperationReadiness.Ready(Op.ComponentLookup, Vector(rid(1), rid(2))))),
       "s"
@@ -114,7 +114,7 @@ class DeterministicRetrievalSpec extends AnyFunSuite:
     g.onCall = _ => retried += 1
     val s = GraphSession(g, g.runId, g.served.map(_.key), 1L, () => retried)
     val targets = Vector(OperationTarget(Op.ComponentLookup, Vector(rid(1)), None, None))
-    val stage = new DeterministicRetrieval(GraphPortProvider.fixed(s), limits())
+    val stage = new DeterministicRetrieval(FixedGraphPortProvider(s), limits())
     val rep = stage
       .execute(
         s,
@@ -136,7 +136,7 @@ class DeterministicRetrievalSpec extends AnyFunSuite:
     )
     val targets = Vector(OperationTarget(Op.ComponentLookup, Vector(rid(1)), None, None))
     val q = multiPlan(targets, Vector(rid(1)))
-    val stage = new DeterministicRetrieval(GraphPortProvider.fixed(session(g)), limits())
+    val stage = new DeterministicRetrieval(FixedGraphPortProvider(session(g)), limits())
     val r = stage.run(
       planned(
         q,
@@ -168,7 +168,7 @@ class DeterministicRetrievalSpec extends AnyFunSuite:
     val ready = Vector(OperationReadiness.Ready(Op.ComponentLookup, Vector(rid(1), rid(2))))
     val max = limits().runtime.maxGraphEvidenceItems
     val s = session(g)
-    val stage = new DeterministicRetrieval(GraphPortProvider.fixed(s), limits())
+    val stage = new DeterministicRetrieval(FixedGraphPortProvider(s), limits())
     // all but one item are used by the identity stage: the first researcher fits, the second does not
     val rep = stage.execute(s, s.context("s"), q, ready, max - 1).toOption.get
     val result = rep.results.head.asInstanceOf[CommunityResult]

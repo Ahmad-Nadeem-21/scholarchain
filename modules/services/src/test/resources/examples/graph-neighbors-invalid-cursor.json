@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/graph/nodes/scr:v2:0000000000000000000000000000000a/neighbors?window=2015-2019&limit=3&cursor=cc1.tampered.00000000000000000000000000000000",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "X-Request-Id": "example-req-0111",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    }
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "X-Request-Id": "example-req-0111",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "error": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request failed validation. cursor is not valid for this node, window and run.",
+        "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "requestId": "example-req-0111"
+      }
+    }
+  },
+  "description": "A cursor that was altered, or that belongs to another node, window or run, is 400 VALIDATION_FAILED. The cursor is not echoed."
+}

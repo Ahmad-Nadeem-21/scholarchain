@@ -1,0 +1,31 @@
+{
+  "description": "A question whose only constraint is an institution filter, which this release never answers, is 422 UNSUPPORTED_CONSTRAINT. The error carries the query ID. It is an error and not a 200 abstention because the caller can fix it by rephrasing.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/query",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "Content-Type": "application/json",
+      "Idempotency-Key": "example-key-0004",
+      "X-Request-Id": "example-req-0007",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    },
+    "body": { "question": "What do researchers at Quorvane Institute publish?" }
+  },
+  "response": {
+    "status": 422,
+    "headers": {
+      "X-Request-Id": "example-req-0007",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "error": {
+        "code": "UNSUPPORTED_CONSTRAINT",
+        "message": "The question uses a constraint this release does not support.",
+        "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "requestId": "example-req-0007",
+        "queryId": "qs:v1:33e9c54233003f27719404b94537e2fa"
+      }
+    }
+  }
+}

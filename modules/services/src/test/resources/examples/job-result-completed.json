@@ -1,0 +1,73 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/jobs/qs:v1:50239a2776eb22a420890231eec9fe97/result",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "X-Request-Id": "example-req-0103",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    }
+  },
+  "before": [
+    {
+      "method": "POST",
+      "path": "/v1/query",
+      "headers": {
+        "Authorization": "Bearer <api-key>",
+        "X-Request-Id": "example-pre-0001",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "example-key-0001"
+      },
+      "body": {
+        "question": "Compare the communities of Alda Quorvane and Sered Vask between 2015 and 2019."
+      }
+    }
+  ],
+  "response": {
+    "status": 200,
+    "headers": {
+      "X-Request-Id": "example-req-0103",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "queryId": "qs:v1:50239a2776eb22a420890231eec9fe97",
+      "status": "ANSWERED",
+      "verificationStatus": "VERIFIED",
+      "summary": "Alda Quorvane (scr:v2:00000000000000000000000000000001): distinct coauthor count (C, collaboration breadth) is 3 in window 2015-2019. [evidence: ev:v1:2841682ada0343c145dc7b0eab94a464]\nSered Vask (scr:v2:00000000000000000000000000000002): distinct coauthor count (C, collaboration breadth) is 9 in window 2015-2019. [evidence: ev:v1:dc3be915b02234d0958e9bfba90db381]\nNote: collaboration breadth (C) counts distinct coauthors; it does not say how often they work together (intensity: W, T) or how large the teams are (team size: A, M).",
+      "claims": [
+        {
+          "claimId": "claim-1",
+          "text": "Alda Quorvane (scr:v2:00000000000000000000000000000001): distinct coauthor count (C, collaboration breadth) is 3 in window 2015-2019. [evidence: ev:v1:2841682ada0343c145dc7b0eab94a464]",
+          "evidenceIds": [
+            "ev:v1:2841682ada0343c145dc7b0eab94a464"
+          ],
+          "verificationStatus": "VERIFIED",
+          "uncertainty": null
+        },
+        {
+          "claimId": "claim-2",
+          "text": "Sered Vask (scr:v2:00000000000000000000000000000002): distinct coauthor count (C, collaboration breadth) is 9 in window 2015-2019. [evidence: ev:v1:dc3be915b02234d0958e9bfba90db381]",
+          "evidenceIds": [
+            "ev:v1:dc3be915b02234d0958e9bfba90db381"
+          ],
+          "verificationStatus": "VERIFIED",
+          "uncertainty": null
+        }
+      ],
+      "evidenceIds": [
+        "ev:v1:2841682ada0343c145dc7b0eab94a464",
+        "ev:v1:dc3be915b02234d0958e9bfba90db381"
+      ],
+      "evidenceBundleId": "evb:v1:b7f38b82bb3e34bca5fe67de1092874b",
+      "limitations": [],
+      "provenance": {
+        "runId": "run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "snapshot": "2024-06-01",
+        "promptVersion": "answer-synthesis-v3",
+        "modelVersion": "v1"
+      }
+    }
+  },
+  "description": "The result of a COMPLETED job: the same body POST /v1/query returns for a synchronous answer. A job that is not finished answers 202 with the job state and Retry-After; a failed job answers its typed error (or a 200 ABSTAINED body when the system could not answer from the evidence)."
+}

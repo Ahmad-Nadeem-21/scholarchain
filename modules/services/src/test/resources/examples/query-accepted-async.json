@@ -1,0 +1,35 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/query",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "X-Request-Id": "example-req-0101",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      "Content-Type": "application/json",
+      "Idempotency-Key": "example-async-0001"
+    },
+    "body": {
+      "question": "Compare the communities of Alda Quorvane and Sered Vask between 2015 and 2019.",
+      "mode": "async"
+    }
+  },
+  "response": {
+    "status": 202,
+    "headers": {
+      "X-Request-Id": "example-req-0101",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "Location": "/v1/jobs/qs:v1:bc2b5af2d19eb4cc8a7ef1e7fa30344b"
+    },
+    "body": {
+      "queryId": "qs:v1:bc2b5af2d19eb4cc8a7ef1e7fa30344b",
+      "jobId": "qs:v1:bc2b5af2d19eb4cc8a7ef1e7fa30344b",
+      "status": "QUEUED",
+      "links": {
+        "job": "/v1/jobs/qs:v1:bc2b5af2d19eb4cc8a7ef1e7fa30344b",
+        "result": "/v1/jobs/qs:v1:bc2b5af2d19eb4cc8a7ef1e7fa30344b/result"
+      }
+    }
+  },
+  "description": "An asynchronous query: the request is accepted and a job reference comes back at once (202). The job ID is the query ID. The same reference is returned when a synchronous query outlasts services.sync_wait_ms, and when the same key is repeated while the run is going; read the state from links.job and the answer from links.result."
+}

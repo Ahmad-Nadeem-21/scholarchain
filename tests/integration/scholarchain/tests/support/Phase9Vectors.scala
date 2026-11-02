@@ -14,6 +14,7 @@ import scholarchain.core.modelcall.{DeterministicTextEmbedder, EmbeddingModelIde
 import scholarchain.rag.embedding.PinnedQueryEmbedder
 import scholarchain.rag.pipeline.RuntimeLimits
 import scholarchain.rag.retrieval.SemanticRetriever
+import scholarchain.rag.runtime.VectorSession
 import scholarchain.rag.semantic.{SemanticContextAgent, SemanticContextBounds}
 import scholarchain.spark.SparkAnalytics
 import scholarchain.storage.StorageError
@@ -30,6 +31,7 @@ import scholarchain.storage.vectors.{
   DynamoVectorLoadLedger,
   DynamoVectorPointerReader,
   EmbeddingModels,
+  EmbeddingTextSource,
   ExecutorVectorQueryPort,
   InMemoryVectorIndexAdmin,
   InMemoryVectorQueryExecutor,
@@ -183,6 +185,12 @@ object Phase9Vectors:
 
     val runId: String = loaded.runId
 
+    /** The vector session a service opens over this deployment (T1). */
+    def session: VectorSession = VectorSession.of(port)
+
+    /** The summary-text source over this deployment's text store. */
+    def texts: EmbeddingTextSource = new ObjectStoreEmbeddingTextSource(textStore)
+
     def agent(
         limits: RuntimeLimits,
         rag: RagBounds = ragBounds(),
@@ -193,7 +201,7 @@ object Phase9Vectors:
         identity
       )
       val pinned = PinnedQueryEmbedder.of(embedder, model)
-        .fold(m => throw new IllegalStateException(m), identity)
+        .fold(m => throw new IllegalStateException(m.message), identity)
       new SemanticContextAgent(
         new SemanticRetriever(pinned, port, new ObjectStoreEmbeddingTextSource(textStore), bounds),
         limits,

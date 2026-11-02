@@ -1,0 +1,53 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/jobs/qs:v1:50239a2776eb22a420890231eec9fe97",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "X-Request-Id": "example-req-0111",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    }
+  },
+  "faultFirst": "session-writes-down",
+  "before": [
+    {
+      "method": "POST",
+      "path": "/v1/query",
+      "headers": {
+        "Authorization": "Bearer <api-key>",
+        "X-Request-Id": "example-pre-0001",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "example-key-0001"
+      },
+      "body": {
+        "question": "Compare the communities of Alda Quorvane and Sered Vask between 2015 and 2019."
+      }
+    }
+  ],
+  "response": {
+    "status": 200,
+    "headers": {
+      "X-Request-Id": "example-req-0111",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "jobId": "qs:v1:50239a2776eb22a420890231eec9fe97",
+      "queryId": "qs:v1:50239a2776eb22a420890231eec9fe97",
+      "status": "FAILED",
+      "stage": null,
+      "createdAt": "2027-01-15T08:00:00Z",
+      "updatedAt": "2027-01-15T08:00:00Z",
+      "links": {
+        "job": "/v1/jobs/qs:v1:50239a2776eb22a420890231eec9fe97",
+        "result": "/v1/jobs/qs:v1:50239a2776eb22a420890231eec9fe97/result"
+      },
+      "expiresAt": "2027-01-16T08:00:00Z",
+      "error": {
+        "code": "DOWNSTREAM_UNAVAILABLE",
+        "reasonCode": "STORE_UNAVAILABLE"
+      }
+    }
+  },
+  "description": "A job whose run ended in a store failure and whose session could not be ended: FAILED, with the typed code and the closed reason code (STORE_UNAVAILABLE, WORKER_FAILED, or STALE_SESSION for a session that no worker holds and that has not changed for longer than the stale bound derived from configuration). The result route and a repeat of the same Idempotency-Key answer 503 DOWNSTREAM_UNAVAILABLE and tell the client to use a new key."
+}

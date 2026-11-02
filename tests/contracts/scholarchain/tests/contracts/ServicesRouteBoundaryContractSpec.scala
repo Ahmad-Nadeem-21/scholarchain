@@ -1,0 +1,373 @@
+package scholarchain.tests.contracts
+
+import java.nio.charset.StandardCharsets.UTF_8
+import java.nio.file.{Files, Path}
+
+import scala.jdk.CollectionConverters.*
+
+import org.scalatest.funsuite.AnyFunSuite
+
+import scholarchain.tests.support.MrFixture
+
+/** Phase 10 gate, "routes do not embed retrieval algorithms" (T1, item 10). The main sources of
+  * `modules/services` may import from `rag` and `storage` only what is listed here, file by file,
+  * each with the reason. The list was derived from the imports present when this test was written
+  * (10b), and the test fails in both directions: an import that is not listed (new coupling), and a
+  * listed import that is gone (the list must stay a record of the truth).
+  *
+  * Three further rules hold for every services main file, comments excluded:
+  *   - no storage query-building or store-client identifier is named (query text, rendered queries,
+  *     templates, executors, connections): a route reaches the graph only through the typed port
+  *     methods (`ResearcherLookup`, `CoauthorsPageQuery`), and no Cypher keyword sequence is
+  *     written;
+  *   - no `rag` algorithm package other than the public API below is imported by any file: graph
+  *     retrieval, resolution, verification, templates and chunking stay inside `rag`;
+  *   - the stage agents and the semantic retriever (the pieces of the pipeline) are imported only
+  *     by `ServiceComposition`, the composition root; routes and application services never
+  *     construct them.
+  *
+  * Non-vacuity: every rule is shown to fire on a planted source, and the real tree is shown to have
+  * imports of each kind (so the scan cannot pass on an empty parse).
+  */
+class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
+  private val root: Path =
+    MrFixture.repoRoot.resolve("modules/services/src/main/scala/scholarchain/services")
+  private val CompositionFile = "ServiceComposition.scala"
+
+  // ---------------------------------------------------------------- the allowed set
+
+  private val rag = "scholarchain.rag."
+  private val st = "scholarchain.storage."
+
+  /** file (relative to the services package) -> import -> why that file needs it. */
+  private val Allowed: Map[String, Map[String, String]] = Map(
+    CompositionFile -> Map(
+      s"${rag}answer.AnswerSynthesisAgent" -> "composition root: builds the synthesis stage the pipeline runs",
+      s"${rag}embedding.PinnedQueryEmbedder" -> "composition root: pins the query embedder to the configured model",
+      s"${rag}evidence.EvidenceBuilderAgent" -> "composition root: builds the evidence stage",
+      s"${rag}graph.GraphSession" -> "ServicePorts: the type the graph open function returns",
+      s"${rag}pipeline.ObjectStoreAnswerArchive" -> "composition root: the pipeline's answer archive over the object store port",
+      s"${rag}pipeline.PipelineClock" -> "composition root: injects the service clock into the pipeline",
+      s"${rag}pipeline.PipelineStores" -> "composition root: hands the store ports to the pipeline",
+      s"${rag}pipeline.QueryPipeline" -> "composition root: the one pipeline all queries run through",
+      s"${rag}pipeline.RuntimeLimits" -> "composition root: bounds the stages from configuration",
+      s"${rag}plan.QueryPlannerAgent" -> "composition root: builds the planner stage",
+      s"${rag}prompt.PromptLibrary" -> "composition root: loads the versioned prompts from the classpath",
+      s"${rag}retrieval.SemanticRetriever" -> "composition root: wires the semantic retriever over the vector provider",
+      s"${rag}runtime.PortRefresher" -> "port refresh (P-6): the provider every query and graph route reads from",
+      s"${rag}runtime.RefreshOutcome" -> "result of opening the ports now",
+      s"${rag}runtime.RuntimeHealth" -> "readiness input written by the refresher and the pipeline",
+      s"${rag}runtime.VectorSession" -> "ServicePorts: the type the vector open function returns",
+      s"${rag}semantic.SemanticContextAgent" -> "composition root: builds the semantic stage",
+      s"${rag}semantic.SemanticContextBounds" -> "composition root: bounds the semantic stage from configuration",
+      s"${st}StorageError" -> "typed error of the port open functions",
+      s"${st}dynamodb.DynamoStore" -> "ServicePorts: the DynamoDB port",
+      s"${st}dynamodb.LedgerLayout" -> "table layout, passed to the pipeline and the reads",
+      s"${st}s3.ObjectStore" -> "ServicePorts: the ordinary S3 port",
+      s"${st}s3.RuntimeKeys" -> "runtime key layout, passed to the pipeline and the reads",
+      s"${st}vectors.EmbeddingTextSource" -> "ServicePorts: reads the text a vector hit points at"
+    ),
+    "graph/GraphRoutes.scala" -> Map(
+      s"${rag}graph.GraphSession" -> "the session whose port the route calls and whose served windows it checks",
+      s"${rag}runtime.PortRefresher" -> "the current graph session (refreshed outside the request)",
+      s"${st}StorageError" -> "maps a typed port error to the API error",
+      s"${st}neptune.read.CoauthorPage" -> "the page the port returns (cursor opaque)",
+      s"${st}neptune.read.CoauthorView" -> "one neighbour, rendered to JSON",
+      s"${st}neptune.read.CoauthorsPageQuery" -> "typed request to the port: no query text",
+      s"${st}neptune.read.GraphQueryLimits" -> "the port's timeout range, a constant, not query building",
+      s"${st}neptune.read.ResearcherLookup" -> "typed request to the port: no query text",
+      s"${st}neptune.read.ResearcherView" -> "the node the port returns, rendered to JSON",
+      s"${st}neptune.read.WindowMetricsView" -> "metrics the port returns, rendered field by field"
+    ),
+    "ops/OpsRoutes.scala" -> Map(
+      s"${rag}prompt.PromptLibrary" -> "readiness: the required prompts are loaded",
+      s"${rag}runtime.RuntimeHealth" -> "readiness: the health signal of the ports"
+    ),
+    "resilience/PortRefreshScheduler.scala" -> Map(
+      s"${rag}runtime.PortRefresher" -> "the timer drives the refresher's tick",
+      s"${rag}runtime.RefreshOutcome" -> "the tick's result"
+    ),
+    "query/QueryModel.scala" -> Map(
+      s"${rag}json.StrictJson" -> "bounded strict JSON parse of the untrusted request body",
+      s"${st}dynamodb.JobPhase" -> "job state names in the reply"
+    ),
+    "query/QueryService.scala" -> Map(
+      s"${rag}answer.Abstentions" -> "the reason code that maps to 422 (a constant)",
+      s"${rag}pipeline.PipelineResult" -> "the pipeline's result, mapped to a reply",
+      s"${rag}pipeline.QueryPipeline" -> "the single entry point: run(request)",
+      s"${rag}pipeline.QueryRequest" -> "the pipeline's request, built from the validated body",
+      s"${st}StorageError" -> "typed port errors mapped to API errors",
+      s"${st}dynamodb.DynamoStore" -> "session lookup for async replays",
+      s"${st}dynamodb.JobPhase" -> "job state in the reply",
+      s"${st}dynamodb.LedgerLayout" -> "table layout for the session lookup",
+      s"${st}dynamodb.QuerySessions" -> "session lookup and the stored-answer hash",
+      s"${st}dynamodb.SessionLookup" -> "result of the session lookup",
+      s"${st}dynamodb.SessionRecord" -> "the stored session",
+      s"${st}dynamodb.SessionStatus" -> "session status in a replay",
+      s"${st}s3.ObjectRef" -> "locates the stored answer",
+      s"${st}s3.ObjectStore" -> "reads the stored answer back",
+      s"${st}s3.S3Location" -> "parses the stored answer's location"
+    ),
+    "query/Jobs.scala" -> Map(
+      s"${st}dynamodb.JobPhase" -> "job state in the reply",
+      s"${st}dynamodb.SessionRecord" -> "a job is a session"
+    ),
+    "read/StoreReads.scala" -> Map(
+      s"${st}dynamodb.DynamoStore" -> "the read side's store port",
+      s"${st}dynamodb.LedgerLayout" -> "table layout",
+      s"${st}dynamodb.QuerySessions" -> "ID shape check and session lookup",
+      s"${st}dynamodb.SessionLookup" -> "live or expired",
+      s"${st}dynamodb.SessionRecord" -> "the stored session",
+      s"${st}s3.ObjectStore" -> "the read side's object port",
+      s"${st}s3.RuntimeKeys" -> "runtime key layout"
+    ),
+    "evidence/EvidenceRoute.scala" -> Map(
+      s"${st}dynamodb.EvidenceIndex" -> "the principal-scoped evidence lookup",
+      s"${st}dynamodb.EvidenceLookup" -> "found, expired or missing",
+      s"${st}dynamodb.EvidenceView" -> "the item to render"
+    ),
+    "explain/ExplainRoute.scala" -> Map(
+      s"${st}dynamodb.EvidenceBundles" -> "loads the integrity-checked stored bundle",
+      s"${st}dynamodb.JobPhase" -> "status in the reply",
+      s"${st}dynamodb.PlanRef" -> "the stored plan reference, rendered",
+      s"${st}dynamodb.QueryAudits" -> "the stored audit",
+      s"${st}dynamodb.SessionRecord" -> "the stored session"
+    ),
+    "auth/ApiKeyAuth.scala" -> Map(
+      s"${st}dynamodb.QuerySessions" -> "the principal format is storage's own check"
+    ),
+    "resilience/Resilience.scala" -> Map(
+      s"${st}StorageError" -> "which storage errors are transient"
+    ),
+    "resilience/GuardedPorts.scala" -> Map(
+      s"${st}StorageError" -> "port signatures",
+      s"${st}dynamodb.AttrValue" -> "DynamoStore signature (decorator passes through)",
+      s"${st}dynamodb.Condition" -> "DynamoStore signature",
+      s"${st}dynamodb.DynamoItem" -> "DynamoStore signature",
+      s"${st}dynamodb.DynamoLimits" -> "DynamoStore signature",
+      s"${st}dynamodb.DynamoStore" -> "the port being decorated",
+      s"${st}dynamodb.ItemKey" -> "DynamoStore signature",
+      s"${st}dynamodb.QueryPage" -> "DynamoStore signature",
+      s"${st}dynamodb.SortCondition" -> "DynamoStore signature",
+      s"${st}dynamodb.TableDef" -> "DynamoStore signature",
+      s"${st}dynamodb.WriteResult" -> "DynamoStore signature",
+      s"${st}neptune.read.*" -> "GraphReadPort decorator names every typed query and view of the port; the identifier rule below shows no query-building name is used",
+      s"${st}s3.ListPage" -> "ObjectStore signature",
+      s"${st}s3.ObjectHead" -> "ObjectStore signature",
+      s"${st}s3.ObjectRef" -> "ObjectStore signature",
+      s"${st}s3.ObjectStore" -> "the port being decorated",
+      s"${st}s3.ObjectStoreLimits" -> "ObjectStore signature",
+      s"${st}s3.PutOutcome" -> "ObjectStore signature",
+      s"${st}s3.StoredObject" -> "ObjectStore signature",
+      s"${st}vectors.EmbeddingTextSource" -> "the text port being decorated",
+      s"${st}vectors.EmbeddingWorkItem" -> "EmbeddingTextSource signature",
+      s"${st}vectors.VectorQuery" -> "VectorQueryPort signature",
+      s"${st}vectors.VectorQueryPort" -> "the port being decorated",
+      s"${st}vectors.VectorQueryResult" -> "VectorQueryPort signature"
+    )
+  )
+
+  /** Public rag API a route or application service may use (everything else in `rag` is the
+    * retrieval, resolution, verification and rendering inside the pipeline).
+    */
+  private val PublicRag: Set[String] = Set(
+    s"${rag}pipeline.QueryPipeline",
+    s"${rag}pipeline.PipelineResult",
+    s"${rag}pipeline.QueryRequest",
+    s"${rag}runtime.PortRefresher",
+    s"${rag}runtime.RefreshOutcome",
+    s"${rag}runtime.RuntimeHealth",
+    s"${rag}graph.GraphSession",
+    s"${rag}prompt.PromptLibrary",
+    s"${rag}json.StrictJson",
+    s"${rag}answer.Abstentions"
+  )
+
+  /** Algorithm packages no services file may import from, except the named public types above. */
+  private val AlgorithmPackages: Vector[String] =
+    Vector("graph", "resolve", "verify", "templates", "chunking").map(p => s"$rag$p.")
+
+  private val ForbiddenIdentifiers: Vector[String] = Vector(
+    "GraphQueryText",
+    "RenderedQuery",
+    "GraphTemplate",
+    "QueryParam",
+    "GraphQueryExecutor",
+    "ExecutorGraphReadPort",
+    "ReadOnlyGraphConnection",
+    "GraphQuery",
+    "RankTexts",
+    "ExecutorVectorQueryPort",
+    "VectorQueryExecutor",
+    "DeterministicRetrieval",
+    "CollaborationMetricsAgent",
+    "CommunityAnalystAgent",
+    "PathFinderAgent",
+    "ResearcherReads",
+    "ResearcherResolver",
+    "ClaimVerifier",
+    "MetricGuard",
+    "VerificationRules",
+    "SummaryTemplate"
+  )
+
+  // ---------------------------------------------------------------- the scan
+
+  private val ImportRe =
+    """(?m)^[ \t]*import[ \t]+(scholarchain\.(?:rag|storage)(?:\.[A-Za-z0-9_]+)*?)(?:\.\{([^}]*)\}|\.(\*)|\.([A-Za-z0-9_]+))[ \t]*$""".r
+
+  /** Fully qualified imports of `scholarchain.rag` and `scholarchain.storage` in `src`. */
+  def importsOf(src: String): Vector[String] =
+    ImportRe.findAllMatchIn(src).toVector.flatMap { m =>
+      val base = m.group(1)
+      Option(m.group(2)) match
+        case Some(names) =>
+          names.split(",").toVector.map(_.trim).filter(_.nonEmpty).map(n => s"$base.$n")
+        case None => Vector(s"$base.${Option(m.group(3)).getOrElse(m.group(4))}")
+    }
+
+  def stripComments(src: String): String =
+    src.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("(?m)(^|\\s)//.*$", "$1")
+
+  def identifierHits(src: String, names: Vector[String]): Vector[String] =
+    val code = stripComments(src)
+    names.filter(n => s"\\b${java.util.regex.Pattern.quote(n)}\\b".r.findFirstIn(code).isDefined)
+
+  def cypherHits(src: String): Vector[String] =
+    val code = stripComments(src)
+    Vector("""\bMATCH\s*\(""", """\bRETURN\s+\w""", """\bWHERE\s+\w+\.""", """\bMERGE\s*\(""")
+      .filter(re => re.r.findFirstIn(code).isDefined)
+
+  /** Problems of one file against its allowed imports. */
+  def problems(file: String, src: String, allowed: Map[String, String]): Vector[String] =
+    val imports = importsOf(src)
+    val notListed = imports.filterNot(allowed.contains).map(i => s"$file: import not allowed: $i")
+    val stale = allowed.keys.toVector.sorted.filterNot(imports.contains)
+      .map(i => s"$file: allowed import not present (stale entry): $i")
+    val algo = imports.filter(i =>
+      AlgorithmPackages.exists(i.startsWith) && !PublicRag.contains(i)
+    ).map(i => s"$file: imports retrieval/verification internals: $i")
+    val composition =
+      if file == CompositionFile then Vector.empty
+      else
+        imports.filter(i =>
+          i.startsWith(rag) && !PublicRag.contains(i)
+        ).map(i => s"$file: only the composition root may import $i")
+    notListed ++ stale ++ algo ++ composition ++
+      identifierHits(src, ForbiddenIdentifiers).map(n => s"$file: names $n") ++
+      cypherHits(src).map(n => s"$file: writes query text ($n)")
+
+  private def files: Vector[(String, String)] =
+    val s = Files.walk(root)
+    try
+      s.iterator.asScala.filter(p => Files.isRegularFile(p) && p.toString.endsWith(".scala"))
+        .map(p =>
+          root.relativize(p).toString.replace('\\', '/') -> new String(Files.readAllBytes(p), UTF_8)
+        )
+        .toVector.sortBy(_._1)
+    finally s.close()
+
+  // ---------------------------------------------------------------- tests
+
+  test("the services main tree is where the test looks, and the scan sees real imports") {
+    assert(Files.isDirectory(root))
+    val fs = files
+    assert(fs.size >= 20, fs.map(_._1).toString)
+    val all = fs.flatMap((_, s) => importsOf(s))
+    assert(
+      all.exists(_.startsWith(rag)) && all.exists(_.startsWith(st)),
+      "the import parser found nothing"
+    )
+    assert(fs.exists((n, s) => n == CompositionFile && importsOf(s).size >= 20))
+  }
+
+  test(
+    "every rag and storage import of services main is on the justified list, and every listed import is still there"
+  ) {
+    val fs = files.toMap
+    val unlisted = fs.keySet.filter(f => importsOf(fs(f)).nonEmpty && !Allowed.contains(f))
+    assert(unlisted.isEmpty, s"files with imports and no entry: $unlisted")
+    val missing = Allowed.keySet.filterNot(fs.contains)
+    assert(missing.isEmpty, s"entries for files that do not exist: $missing")
+    val all = Allowed.toVector.sortBy(_._1).flatMap((f, allowed) => problems(f, fs(f), allowed))
+    assert(all.isEmpty, all.mkString("\n"))
+    assert(
+      Allowed.values.forall(_.values.forall(_.trim.length >= 10)),
+      "every entry needs a reason"
+    )
+  }
+
+  test(
+    "routes and application services import nothing from rag that is not the public pipeline, refresher, health, prompt and JSON API"
+  ) {
+    val offenders =
+      for
+        (f, src) <- files
+        if f != CompositionFile
+        i <- importsOf(src)
+        if i.startsWith(rag) && !PublicRag.contains(i)
+      yield s"$f: $i"
+    assert(offenders.isEmpty, offenders.mkString("\n"))
+  }
+
+  test("no services main file names a storage query-building identifier or writes query text") {
+    val bad = files.flatMap((f, s) =>
+      identifierHits(s, ForbiddenIdentifiers).map(n => s"$f: $n") ++ cypherHits(s).map(n =>
+        s"$f: $n"
+      )
+    )
+    assert(bad.isEmpty, bad.mkString("\n"))
+  }
+
+  // ---------------------------------------------------------------- non-vacuity
+
+  private val route = Map(s"${rag}pipeline.QueryPipeline" -> "the pipeline entry point")
+
+  test(
+    "control: a planted rag internals import, a planted query-text identifier and planted Cypher are all reported"
+  ) {
+    val clean = "package x\nimport scholarchain.rag.pipeline.QueryPipeline\nobject A\n"
+    assert(problems("Route.scala", clean, route).isEmpty)
+    val internals = clean + "import scholarchain.rag.graph.DeterministicRetrieval\n"
+    val p1 = problems("Route.scala", internals, route)
+    assert(
+      p1.exists(_.contains("import not allowed")) && p1.exists(_.contains("internals")),
+      p1.toString
+    )
+    assert(p1.exists(_.contains("names DeterministicRetrieval")) || p1.exists(
+      _.contains("only the composition root")
+    ))
+    val agent = clean + "import scholarchain.rag.plan.QueryPlannerAgent\n"
+    assert(problems("Route.scala", agent, route).exists(_.contains("only the composition root")))
+    assert(problems(
+      CompositionFile,
+      agent,
+      route + (s"${rag}plan.QueryPlannerAgent" -> "wiring in the root")
+    )
+      .isEmpty)
+    val query =
+      clean + "import scholarchain.storage.neptune.read.GraphQueryText\nval q = GraphQueryText.ResearcherById\n"
+    val p2 = problems("Route.scala", query, route)
+    assert(
+      p2.exists(_.contains("names GraphQueryText")) && p2.exists(_.contains("import not allowed")),
+      p2.toString
+    )
+    val cypher = clean + """val q = "MATCH (n:Researcher) WHERE n.id = 1 RETURN n""" + "\"\n"
+    assert(problems("Route.scala", cypher, route).exists(_.contains("writes query text")))
+    val brace = "import scholarchain.rag.verify.{ClaimVerifier, MetricGuard}\n"
+    assert(importsOf(brace) == Vector(s"${rag}verify.ClaimVerifier", s"${rag}verify.MetricGuard"))
+    // a listed import that disappears is reported as stale
+    assert(problems("Route.scala", "package x\n", route).exists(_.contains("stale entry")))
+    // comments do not count
+    assert(identifierHits(
+      "// GraphQueryText\n/* RenderedQuery */\nval a = 1\n",
+      ForbiddenIdentifiers
+    ).isEmpty)
+    // and a wildcard is recorded as such
+    assert(
+      importsOf("import scholarchain.storage.neptune.read.*\n") == Vector(s"${st}neptune.read.*")
+    )
+    // a multi-line brace list is read whole
+    val multi = "import scholarchain.storage.dynamodb.{\n  A,\n  B\n}\n"
+    assert(importsOf(multi) == Vector(s"${st}dynamodb.A", s"${st}dynamodb.B"))
+  }

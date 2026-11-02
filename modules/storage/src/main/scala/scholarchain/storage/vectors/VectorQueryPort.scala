@@ -9,7 +9,7 @@ import scholarchain.core.modelcall.EmbeddingModelIdentity
 import scholarchain.core.validation.Checks
 import scholarchain.storage.StorageError
 import scholarchain.storage.dynamodb.{DynamoStore, LedgerLayout, RetryPolicy}
-import scholarchain.storage.s3.{KeyLayout, ObjectRef, ObjectStoreRules}
+import scholarchain.storage.s3.{ObjectRef, ObjectStoreRules, RuntimeKeys}
 
 // ------------------------------------------------------------------ bounds
 
@@ -401,7 +401,7 @@ final class ExecutorVectorQueryPort private (
     executor: VectorQueryExecutor,
     policy: RetryPolicy,
     layout: VectorLayout,
-    keys: KeyLayout,
+    keys: RuntimeKeys,
     bounds: VectorQueryBounds,
     val pointer: VectorRunPointer
 ) extends VectorQueryPort:
@@ -500,7 +500,7 @@ object ExecutorVectorQueryPort:
       pointers: VectorPointerReader,
       admin: VectorIndexAdmin,
       layout: VectorLayout,
-      keys: KeyLayout,
+      keys: RuntimeKeys,
       bounds: VectorQueryBounds,
       policy: RetryPolicy = RetryPolicy.Default
   ): Either[StorageError, ExecutorVectorQueryPort] =

@@ -1,0 +1,45 @@
+{
+  "description": "The same Idempotency-Key with a different request body is 409 IDEMPOTENCY_CONFLICT. Nothing runs; the query ID is the one of the original request.",
+  "before": [
+    {
+      "method": "POST",
+      "path": "/v1/query",
+      "headers": {
+        "Authorization": "Bearer <api-key>",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "example-key-0005",
+        "X-Request-Id": "example-req-0008",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+      },
+      "body": { "question": "Compare the communities of Alda Quorvane and Sered Vask between 2015 and 2019." }
+    }
+  ],
+  "request": {
+    "method": "POST",
+    "path": "/v1/query",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "Content-Type": "application/json",
+      "Idempotency-Key": "example-key-0005",
+      "X-Request-Id": "example-req-0009",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    },
+    "body": { "question": "Compare the communities of Sered Vask and Alda Quorvane." }
+  },
+  "response": {
+    "status": 409,
+    "headers": {
+      "X-Request-Id": "example-req-0009",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "error": {
+        "code": "IDEMPOTENCY_CONFLICT",
+        "message": "This Idempotency-Key was already used with a different request.",
+        "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "requestId": "example-req-0009",
+        "queryId": "qs:v1:e74f2b9cae358858d121b99ac1b004a7"
+      }
+    }
+  }
+}

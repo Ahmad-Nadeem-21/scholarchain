@@ -1,0 +1,404 @@
+# ScholarChain integration contract (`integration-contract-v1`)
+
+**Status: APPROVED (Phase 10 D-02, 2026-11-01).** Changes need the human's approval (Phase 8 D-02 item 5).
+
+Author: documentation-engineer, from repository state read on 2026-11-01. No AWS or network call was made. The human approved the draft with changes in Phase 10 D-02 (`docs/agent-runs/phase-10/decisions.md`); every value marked `PROPOSED` below was approved by D-02 (see section 11), except where an item says "to be verified by infra-engineer", which stays unverified. Values taken from the repository carry a `file:line` citation. Paths are relative to the repository root.
+
+Placeholders: `<ACCOUNT_ID>`, `<REGION>`, `<env>`, `<scope>`, and Terraform output names written as `tf:<output_name>`. No ARN, account ID, or secret value appears here.
+
+## 1. Scope, approval, versioning
+
+| Item | Statement |
+|---|---|
+| Purpose | Shared contract between the app track (Phase 10 services; Nov 12-14 real adapters) and the infra track (Phase 12 Terraform). Source: `docs/agent-runs/phase-08/decisions.md:21` (D-02 item 5). |
+| Approval | Only the human approves this document and every later change to it (same line). The status line above reads APPROVED (Phase 10 D-02). Values labelled `PROPOSED` in the sections below are approved by D-02 (section 11); labels are kept only as a record of which values the repository did not already fix. AWS facts labelled "to be verified by infra-engineer" remain unverified. |
+| Authoring | documentation-engineer writes this file (`docs/**`). It changes no implementation. A value that the app track must change in code is routed to that module's owner, and a Terraform value is routed to infra-engineer. |
+| Versioning | Contract version `integration-contract-v1`. A change to a name, key, port, environment variable, or IAM action after approval bumps the version (`-v2`) and is listed in a changelog at the end of this file. Wording-only edits do not bump it. |
+| Environments | `dev` (default) and `staging` only. `modules/core/src/main/scala/scholarchain/core/config/Config.scala:493-495` (`DeploymentEnvironment`), validated at `Config.scala:751-760`; `CLAUDE.md` "Approved environments". |
+| Run scopes | `bounded` and `full` only. `modules/core/src/main/scala/scholarchain/core/model/Enums.scala:197-199`; validated at `Config.scala:772-782`; reference default `bounded` at `modules/core/src/main/resources/scholarchain/config/reference-v1.yaml:19-20`. |
+
+## 2. Naming scheme
+
+Single pattern, approved (D-02; originally `PROPOSED`, reason: the storage code already composes DynamoDB names as `<prefix>-<env>-<scope>-<logical>`, `modules/storage/src/main/scala/scholarchain/storage/dynamodb/DynamoModel.scala:605,622`, so one pattern for all resources keeps names greppable):
+
+```
+scholarchain-<env>-<scope>-<resource>        (scope-bound resources)
+scholarchain-<env>-<resource>                (env-bound resources, shared by scopes)
+```
+
+`SCHOLARCHAIN_DYNAMODB_TABLE_PREFIX` is therefore `scholarchain` (PROPOSED). Globally unique names (S3 buckets) append `-<ACCOUNT_ID>` (PROPOSED, reason: S3 bucket names are global; the account ID is a placeholder here and a Terraform variable there, never hardcoded).
+
+### 2.1 Length and character limits
+
+| Resource | Limit | Source |
+|---|---|---|
+| DynamoDB table | 3 to 255 chars of `[a-zA-Z0-9_.-]` | `DynamoModel.scala:312-327` |
+| DynamoDB prefix (`stores.dynamodb_table_prefix`) | 1 to 64 chars of `[A-Za-z0-9_.-]` | `Config.scala:811` |
+| S3 bucket (`storage.*_bucket`, `stores.vector_bucket`) as accepted by core | `^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`, so 3 to 63 chars | `Config.scala:747` |
+| S3 Vectors bucket | 3 to 63 chars, lowercase letters, digits, hyphens | `modules/storage/src/main/scala/scholarchain/storage/vectors/VectorLayout.scala:195` |
+| S3 Vectors index | 3 to 63 chars of `a-z0-9-.` | `VectorLayout.scala:197,202`; `modules/storage/README.md:224` |
+| Neptune endpoint | host `[A-Za-z0-9.-]+` with optional `:port` | `Config.scala:748,809` |
+| SQS queue name, Neptune cluster identifier, IAM role name, ECR repository, ECS cluster/service, CloudWatch log group, Step Functions state machine, KMS alias | limit to be verified by infra-engineer | not stated in the repository |
+
+Worst-case lengths for the `PROPOSED` pattern (env `staging`, scope `bounded`, 12-digit account): `scholarchain-staging-bounded-curated-<12 digits>` is 48 chars, inside 63. Longest vector index `topic-institution-summary-v1-staging-bounded` is 44 chars, inside 63.
+
+### 2.2 Instantiation for env `dev`
+
+The run scopes the repository uses are `bounded` and `full` (section 1). `bounded` is the only scope the schedule covers (smoke deploy Nov 14, bounded session Nov 17-19, `phase-08/decisions.md:22-23`). `full` rows show the name only. Whether `full` is created at all is decided by C-2 (section 11): `full` is named but not created until a human approves its cost.
+
+| Resource | Name for `dev`, `bounded` | `dev`, `full` | Basis |
+|---|---|---|---|
+| DynamoDB `run-ledger` | `scholarchain-dev-bounded-run-ledger` | `scholarchain-dev-full-run-ledger` | logical name `RunLedger.scala:91` |
+| DynamoDB `entity-link-cache` | `scholarchain-dev-bounded-entity-link-cache` | same pattern | `EntityLinkCache.scala:89` |
+| DynamoDB `artifact-registry` | `scholarchain-dev-bounded-artifact-registry` | same pattern | `ArtifactRegistry.scala:43` |
+| DynamoDB `query-session` | `scholarchain-dev-bounded-query-session` | same pattern | `QuerySession.scala:490` |
+| DynamoDB `evidence-bundle` | `scholarchain-dev-bounded-evidence-bundle` | same pattern | `EvidenceBundle.scala:281` |
+| S3 vector bucket | `scholarchain-dev-vectors-<ACCOUNT_ID>` | same bucket | one vector bucket, scopes kept apart by index name and claim: `modules/storage/README.md:217-220` |
+| S3 vector indexes | `researcher-profile-v1-dev-bounded`, `collaboration-community-v1-dev-bounded`, `paper-abstract-v1-dev-bounded`, `collaboration-path-v1-dev-bounded`, `topic-institution-summary-v1-dev-bounded` | `...-dev-full` | `modules/storage/README.md:224` |
+| S3 buckets | see section 3 | see section 3 | PROPOSED |
+| Neptune cluster | `scholarchain-dev-bounded-graph` | `scholarchain-dev-full-graph` | PROPOSED (reason: one cluster per scope keeps the graph, the `RunPointer` and the scope claim of a scope apart; see C-5) |
+| SQS embedding queue / DLQ | `scholarchain-dev-bounded-embedding-work` / `scholarchain-dev-bounded-embedding-work-dlq` | same pattern | PROPOSED |
+| ECR repository | `scholarchain-dev-services` | shared | PROPOSED (one image, `docker/services/Dockerfile`; tags are immutable Git SHAs, `CLAUDE.md`) |
+| ECS cluster | `scholarchain-dev-bounded` | `scholarchain-dev-full` | PROPOSED |
+| ECS services | `scholarchain-dev-bounded-api`, `scholarchain-dev-bounded-embedding-worker` | same pattern | PROPOSED, see C-4 |
+| KMS key alias | `alias/scholarchain-dev` | shared | PROPOSED (one key per environment) |
+| CloudWatch log groups | `/scholarchain/dev/bounded/<service>` | same pattern | PROPOSED |
+| Secrets Manager | `scholarchain/dev/api-auth` | shared | PROPOSED, see section 8 |
+
+## 3. S3 layout and the Phase 7 Q3 decision
+
+### 3.1 What the code already fixes
+
+| Fact | Source |
+|---|---|
+| Config has three ordinary buckets: `raw`, `curated`, `artifact` | `reference-v1.yaml:26-29`; `Config.scala:498` |
+| Zone to bucket: `raw` -> raw; `curated`, `graph`, `semantic-context` -> curated; `reports`, `logs`, `runs` -> artifact | `modules/storage/src/main/scala/scholarchain/storage/s3/KeyLayout.scala:76-83,119-123` |
+| Raw key: `raw/<datasetId>/snapshot_date=<YYYY-MM-DD>/<relative>`; it has no scope and no env | `KeyLayout.scala:100-101,146` |
+| Run-scoped key: `<zone>/env=<env>/scope=<scope>/run=<runDir>/<relative>` | `KeyLayout.scala:102-103,157` |
+| Stable key (semantic summary text, evidence bundles): `<zone>/env=<env>/<kind>/<name>`; no scope | `KeyLayout.scala:104-107,195,207-211` |
+| Scope marker `scholarchain-target/env=<env>/scope.json`, written once by conditional put. "A load target is one bucket in one environment. It records its run scope in one marker object ... a bounded run and a full run can never share an S3 load target. To run both scopes in one environment, a deployment configures different buckets for them." | `modules/storage/src/main/scala/scholarchain/storage/s3/TargetScope.scala:12-21`; marker claimed for the `runs` zone and the `semantic-context` zone, `S3RunLoader.scala:161-165` |
+| Dataset manifest raw prefix `s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/<dataset_id>/snapshot_date=${SNAPSHOT_DATE}/` | `datasets/dataset-manifest.yaml:41` |
+
+Consequence (verified from the text above): the artifact bucket (zone `runs`) and the curated bucket (zone `semantic-context`) can serve only one run scope per environment as the code stands. The raw bucket carries no marker and no scope in its keys.
+
+### 3.2 The two options (Phase 7 Q3, deferred to Phase 12: `phase-07/decisions.md:169`)
+
+| Concern | Option A: bucket per (env, scope) for curated and artifact | Option B: one bucket per env, prefix per scope |
+|---|---|---|
+| Fit with current code | Matches it. `TargetScope` already refuses a second scope in one bucket. | Needs a storage change: the marker and `KeyLayout.scopeMarker` would have to become scope-aware (`storage-engineer`, plus tests). Config would also need the same bucket twice or a scope-prefixed key base. |
+| IAM scoping | Resource policy by bucket ARN. A bounded-scope role cannot name a `full` bucket at all. | Resource policy by prefix (`.../env=dev/scope=bounded/*`). One wrong wildcard widens it to other scopes. Stable keys (`semantic-context/env=<env>/summaries/`, `reports/env=<env>/evidence-bundles/`) have no scope segment, so they cannot be scoped by prefix at all. |
+| Lifecycle and deletion safeguards | Per-bucket versioning, lifecycle, and `prevent_destroy` per scope. Bounded buckets can be marked ephemeral and `full` persistent. | One lifecycle configuration with prefix filters. Versioning and deletion protection are all-or-nothing for the bucket. |
+| Bucket-count quota | 2 buckets per (env, scope) plus raw: `dev` and `staging` with both scopes is up to 9 ordinary buckets. S3 general-purpose bucket quota per account: limit to be verified by infra-engineer (not stated in the repository). | 3 buckets per env: 6 for two environments. |
+| Cleanup blast radius | Cleanup of a scope removes whole buckets of that scope only; `scripts/cleanup.sh` lists them first (`docs/course-spec.md:1857`). Graded `full` evidence is not in the same bucket as a throwaway `bounded` run. | Cleanup of a scope is a prefix deletion inside a shared bucket: closer to the "recursive S3 delete" that `CLAUDE.md` blocks for agents, and a prefix typo can reach another scope. |
+| Raw data | Not duplicated if one raw bucket per environment is shared (raw is scope-free). | Same. |
+
+Decided: **Option A**, approved as C-1 (D-02; originally `PROPOSED`, reason: it is the only option that works with the code as merged and gives bucket-level IAM and deletion safeguards; Option B costs a storage change and weakens both). Raw bucket: one per environment, shared by scopes, `PROPOSED` (reason: raw keys carry no scope, `KeyLayout.scala:100-101`).
+
+### 3.3 Area map (Option A, env `dev`, scope `bounded`)
+
+| Area (spec Phase 12, `course-spec.md:1785`) | Bucket (`PROPOSED` name) | Config variable | Key prefix as coded |
+|---|---|---|---|
+| raw | `scholarchain-dev-raw-<ACCOUNT_ID>` | `SCHOLARCHAIN_RAW_BUCKET` | `raw/` (`KeyLayout.scala:146`); `subset/` per `dataset-manifest.yaml:42` |
+| curated | `scholarchain-dev-bounded-curated-<ACCOUNT_ID>` | `SCHOLARCHAIN_CURATED_BUCKET` | `curated/env=dev/scope=bounded/run=<runDir>/` |
+| graph (Spark output; Neptune bulk-load source) | same curated bucket | same | `graph/env=dev/scope=bounded/run=<runDir>/` |
+| rag (semantic-context summary text) | same curated bucket | same | `semantic-context/env=dev/summaries/<summaryId>.txt` (`KeyLayout.scala:195`) |
+| artifact (run manifests, load records) | `scholarchain-dev-bounded-artifact-<ACCOUNT_ID>` | `SCHOLARCHAIN_ARTIFACT_BUCKET` | `runs/env=dev/scope=bounded/run=<runDir>/` |
+| report (evidence bundles, reports) | same artifact bucket | same | `reports/env=dev/evidence-bundles/<bundleId>.json` (`KeyLayout.scala:207-211`); `reports/env=dev/scope=bounded/run=<runDir>/` |
+| log | same artifact bucket | same | `logs/env=dev/scope=bounded/run=<runDir>/` |
+| Neptune bulk-load staging | same curated bucket | same | prefix not fixed in the repository (`BulkLoadPlan.stagingPrefix` is an input, `BulkLoadPlan.scala:46-49`). PROPOSED: `graph/env=<env>/scope=<scope>/staging/` (reason: stays inside the loader's `graph` zone). |
+
+Stable-key note: because summary text and evidence bundles have no scope segment (`KeyLayout.scala:104-107`), they are shared by every run in one bucket; Option A keeps that sharing inside one scope.
+
+Bucket properties (versioning, encryption, public-access block, lifecycle, deletion safeguards) are infra-engineer's to define per `course-spec.md:1786-1787`. Proposed minimum, `PROPOSED`: SSE-KMS with the environment key, public access blocked, versioning on for curated and artifact, `prevent_destroy` outside cleanup mode.
+
+## 4. Data stores, queue, registry, compute
+
+### 4.1 DynamoDB (billing mode and PITR are infra-engineer's call, `course-spec.md:1799-1800`)
+
+Table name `<prefix>-<env>-<scope>-<logical>`. All keys are strings. A scope item in each table records its own environment and scope (`RunLedger.scala:84`; `DynamoModel.scala:603-606`).
+
+| Logical name | Partition key | Sort key | TTL attribute | Runtime access | Source |
+|---|---|---|---|---|---|
+| `run-ledger` | `runId` | `sk` | none (audit, `RunLedger.scala:87`) | read (shared vector pointer: `runId = "scholarchain-target"`, `sk = "vector-pointer#current-run"`, `modules/storage/README.md:109-110`) | `RunLedger.scala:91-98` |
+| `entity-link-cache` | `entityId` | `sk` | none (`EntityLinkCache.scala:74`) | read | `EntityLinkCache.scala:89-91` |
+| `artifact-registry` | `runId` | `sk` | none (`ArtifactRegistry.scala:25`) | read | `ArtifactRegistry.scala:43-45` |
+| `query-session` | `sessionId` | `sk` | `expiresAt`, epoch seconds (`QuerySession.scala:163,457-459`) | read and conditional write | `QuerySession.scala:490-492` |
+| `evidence-bundle` | `bundleId` | `sk` | none (`EvidenceBundle.scala:256`) | conditional write (put-if-absent) and read | `EvidenceBundle.scala:281-283` |
+
+No global or local secondary index is coded (`RunLedger.scala:87`, `ArtifactRegistry.scala:22`). Only the `query-session` table needs TTL enabled on `expiresAt`; the others must have none.
+
+Proposals, each `PROPOSED`: billing mode on-demand (reason: bounded, bursty load with no capacity history); point-in-time recovery on for `run-ledger`, `artifact-registry`, `evidence-bundle`, `entity-link-cache` (reason: they are audit or the only runtime source) and off for `query-session` (reason: disposable working state, `QuerySession.scala:457-459`); deletion protection on for non-ephemeral environments (`course-spec.md:1837`); SSE with the environment KMS key.
+
+### 4.2 Neptune
+
+| Item | Value | Source |
+|---|---|---|
+| Cluster name | `scholarchain-<env>-<scope>-graph` | PROPOSED |
+| Port | 8182 (default of `GraphEndpoint`) | `modules/storage/src/main/scala/scholarchain/storage/neptune/GraphCredentials.scala:68` |
+| Endpoint variable | `SCHOLARCHAIN_NEPTUNE_ENDPOINT`, `host` or `host:port` | `Config.scala:151,748`; `GraphCredentials.scala:71` |
+| Authentication | IAM database authentication on. Runtime credential is a reader IAM role holding only `neptune-db:ReadDataViaQuery`; the loader credential is a separate writer role. Credentials are references (IAM role ARN or Secrets Manager secret ARN), never key material. | `GraphCredentials.scala:6-55`; `phase-07/decisions.md:991` |
+| Scope claim | single `ScopeClaim` node with string properties `environment` and `runScope` | `phase-07/decisions.md:993` |
+| Capacity mode | serverless with a low bounded maximum capacity for `bounded`, one cluster per (env, scope): approved as C-5 (D-02). Cost impact stays a human gate. | `course-spec.md:1803` |
+| Encryption, backups, deletion protection (non-ephemeral), subnet and parameter groups | required by spec; values for infra-engineer | `course-spec.md:1805` |
+| Bulk loader | the Neptune `/loader` request uses a cluster-associated IAM role that reads the staging prefix; the plan fixes `format = opencypher`, `mode = NEW`, `parallelism = MEDIUM` | `BulkLoadPlan.scala:21-34` |
+
+### 4.3 S3 Vectors
+
+One vector bucket (`stores.vector_bucket`, `SCHOLARCHAIN_VECTOR_BUCKET`), name `PROPOSED` in section 2.2. Five indexes per (env, scope), created by Terraform only. The loader and the reader only verify them (`modules/storage/README.md:213-220`).
+
+| Index name pattern | `<index type>-<env>-<scope>` | Source |
+|---|---|---|
+| Index types | `researcher-profile-v1`, `collaboration-community-v1`, `paper-abstract-v1`, `collaboration-path-v1`, `topic-institution-summary-v1` | README:224 |
+| Data type | `float32` | README:225 |
+| Embedding model | `amazon.titan-embed-text-v2:0` (approved, C-8, D-02). Availability in us-east-1 to be verified by infra-engineer. | `phase-10/decisions.md` D-02 item 2 |
+| Dimension | `1024` (approved, C-8), set through `models.embedding_dimension` (allowed range 1 to 4096; the repository fixes no value, so 1024 is within range and conflicts with nothing in the code) | README:226; `reference-v1.yaml:62`; `VectorLayout.scala:85` |
+| Distance metric | `cosine` (approved, C-8), set through `models.embedding_distance_metric` (`cosine` or `euclidean`) | README:227; `reference-v1.yaml:63` |
+| Non-filterable metadata keys | exactly `evidenceIds`, `textHash` | README:228 |
+| Tags (the claim) | `scholarchain:claim-version = s3v-index-scope-v1`; `scholarchain:environment`; `scholarchain:run-scope`; `scholarchain:index-type` | README:229 |
+| Index mode | ENHANCED recommended in the Phase 7 record but "open question"; depends on the bucket creation date | README:230; `phase-07/decisions.md:802` |
+| Encryption | open for infra-engineer (SSE-S3 or KMS). `PROPOSED`: KMS with the environment key (reason: one key policy for all stores). | README:231 |
+
+Dimension, metric and non-filterable keys are immutable once an index exists (README:233).
+
+### 4.4 SQS embedding work queue and dead-letter queue
+
+The SQS adapter is built in the Nov 12-14 step (README:133). Semantics the queue must match (README:136-152):
+
+| Item | Value | Source |
+|---|---|---|
+| Message | `embedding-work-item-v1` JSON, never the text, at most 8 KiB | README:136-139 |
+| Batch | 1 to 10 for send and receive | README:144 |
+| Delivery | at-least-once, visibility lease, DLQ after `maxReceiveCount` receives | README:145-148 |
+| Standard or FIFO | Standard. `PROPOSED` (reason: the work key already makes duplicates idempotent, README:140-143, so FIFO ordering is not needed). | |
+| Visibility timeout / `maxReceiveCount` | 300 s / 3. `PROPOSED` (reason: the in-load defaults are a 5-minute lease and 3 receives, README:157-158). | |
+| DLQ | `<queue>-dlq`; readable, never purged by an agent (README:148-149). Retention: to be set by infra-engineer. | |
+| Encryption | SSE with the environment KMS key. `PROPOSED`. | |
+
+### 4.5 ECR and ECS
+
+| Item | Value | Source |
+|---|---|---|
+| Image | one services image from `docker/services/Dockerfile`; fat jar `app.jar`; non-root UID/GID 10001; the Dockerfile declares no `EXPOSE` and no listen port | `docker/services/Dockerfile:14-26` |
+| Local tag | `scholarchain-services:local` | `build.sbt:232` |
+| ECR repository | `scholarchain-<env>-services`, immutable tags, scan on push | name PROPOSED; immutability and scan from `course-spec.md:1819` and `CLAUDE.md` |
+| Image tag | Git SHA | `CLAUDE.md` security invariants |
+| Heap | JVM sets heap to 50% initial and 75% max of the container memory limit; the task size in Terraform decides it | `Dockerfile:24-26` |
+| Services | `modules/services/` has no main sources yet (the Phase 10 deliverable). The spec requires Query, Jobs, Evidence, Graph exploration, Explain/audit APIs and operations endpoints (`course-spec.md:1591-1622`) and allows "a justified consolidation that preserves independent scaling" (`course-spec.md:1821`). `PROPOSED`: one `api` ECS service (all routes) plus one `embedding-worker` service. Approved as C-4 (D-02); justification in 4.5.1. | |
+| Task size, desired count, autoscaling maximum | bounded values from infra-engineer; any raise of a declared maximum is a human gate (`docs/agents.md` escalation rule 6) | |
+
+#### 4.5.1 Why one `api` service plus `embedding-worker` (C-4, D-02)
+
+The course spec's Phase 12 wording allows "services for query, graph retrieval, vector retrieval, ranking, answer synthesis, verification, and workers, or a justified consolidation that preserves independent scaling where needed" (`docs/course-spec.md:1821`). The consolidation into one `api` service is justified by these facts:
+
+- The API routes share one process and one set of read ports (graph, vector, DynamoDB, S3), so separate services would duplicate the same connections and configuration.
+- The slow path (query execution) is isolated inside the process by the bounded in-process async executor that rejects when full (Phase 10 D-02 P-2) and by per-route timeouts, so a slow query cannot starve the cheap routes without hitting an explicit bound.
+- The work that needs independent scaling, embedding, runs in its own `embedding-worker` service and scales on queue depth.
+- Splitting the `api` service later needs no contract change beyond names (service names, log groups, target groups), because the routes, ports, environment variables and IAM actions of section 7.1 are already the same for each part.
+
+## 5. Environment variables
+
+All services load configuration with the core loader. Precedence, lowest to highest: `reference-v1.yaml`, the file named by `SCHOLARCHAIN_CONFIG_FILE`, environment variables (`reference-v1.yaml:10-12`; `Config.scala:363,404`). No key holds a secret (`reference-v1.yaml:12`). Terraform supplies values as ECS task-definition environment entries from the stated output; nothing is baked into the image.
+
+Service columns: **API** = the `api` service(s), **WRK** = `embedding-worker`. "Req" means the loader errors when the value is missing after merging (`ConfigContract.keys` required flag, `Config.scala:127-202`). Which service reads which key is not coded yet (no service sources), so the service columns are `PROPOSED` (reason: derived from what each service must do).
+
+| Variable | API | WRK | Req | Supplied by |
+|---|---|---|---|---|
+| `SCHOLARCHAIN_CONFIG_FILE` | opt | opt | no | not used on ECS; `PROPOSED` unset (all values come from task-definition environment) |
+| `SCHOLARCHAIN_ENV` | yes | yes | yes (reference default `dev`) | Terraform variable `environment` |
+| `SCHOLARCHAIN_RUN_SCOPE` | yes | yes | yes (reference default `bounded`) | Terraform variable `run_scope` |
+| `SCHOLARCHAIN_AWS_REGION` | yes | yes | yes | Terraform variable `region` (section 9) |
+| `SCHOLARCHAIN_AWS_ACCOUNT_ID` | yes | yes | yes | Terraform data source (caller identity), not a literal |
+| `SCHOLARCHAIN_RAW_BUCKET` | no | no | yes (core requires it for any process using `StorageSettings`) | `tf:raw_bucket_name` |
+| `SCHOLARCHAIN_CURATED_BUCKET` | yes | yes | yes | `tf:curated_bucket_name` |
+| `SCHOLARCHAIN_ARTIFACT_BUCKET` | yes | yes | yes | `tf:artifact_bucket_name` |
+| `SCHOLARCHAIN_VECTOR_BUCKET` | yes | yes | yes | `tf:vector_bucket_name` |
+| `SCHOLARCHAIN_NEPTUNE_ENDPOINT` | yes | no | yes | `tf:neptune_reader_endpoint` (reader endpoint for API) |
+| `SCHOLARCHAIN_DYNAMODB_TABLE_PREFIX` | yes | yes | yes | Terraform local `scholarchain` |
+| `SCHOLARCHAIN_OPENSEARCH_ENDPOINT` | no | no | no | unset (optional tier, not planned) |
+| `SCHOLARCHAIN_VECTOR_MAX_REJECTS` | no | no | default 0 | loader only; human decision in Phase 14 (`reference-v1.yaml:30-33`) |
+| `SCHOLARCHAIN_GRAPH_WINDOWS`, `SCHOLARCHAIN_GRAPH_POLICY_VERSION`, `SCHOLARCHAIN_IDENTITY_POLICY_VERSION` | yes | no | yes | Terraform variables from the approved run's config (human-approved values) |
+| `SCHOLARCHAIN_GRAPH_MAX_WINDOWS` | yes | no | default 64 | default |
+| `SCHOLARCHAIN_MATCH_POLICY_VERSION`, `SCHOLARCHAIN_MATCH_ACCEPT_THRESHOLD`, `SCHOLARCHAIN_MATCH_REJECT_THRESHOLD`, `SCHOLARCHAIN_BRIDGE_ALGORITHM`, `SCHOLARCHAIN_BRIDGE_SAMPLE_SIZE`, `SCHOLARCHAIN_BRIDGE_RANDOM_SEED` | no | no | not needed by services after C-9 (narrower view, below); still required by the full core loader used by batch jobs | batch jobs only; Terraform variables from the approved run's config |
+| `SCHOLARCHAIN_EMBEDDING_MODEL_ID` | yes | yes | yes | Terraform variable; value `amazon.titan-embed-text-v2:0` (C-8, D-02). Availability in us-east-1 to be verified by infra-engineer. |
+| `SCHOLARCHAIN_EMBEDDING_MODEL_VERSION` | yes | yes | yes | Terraform variable; value not fixed by D-02 (to be set with the model verification by infra-engineer) |
+| `SCHOLARCHAIN_EMBEDDING_DIMENSION` | yes | yes | yes | Terraform variable; value `1024` (C-8, D-02); the same value creates the vector indexes (section 4.3) |
+| `SCHOLARCHAIN_EMBEDDING_DISTANCE_METRIC` | yes | yes | yes | Terraform variable; value `cosine` (C-8, D-02); the same value creates the vector indexes (section 4.3) |
+| `SCHOLARCHAIN_SYNTHESIS_MODEL_ID` | yes | no | yes | Terraform variable `synthesis_model_id`; value `us.anthropic.claude-haiku-5-5` (`phase-09/spike-runbook.md:31,94`; approved C-8). The same value must appear in the IAM policy of section 7. Availability to be verified by infra-engineer. |
+| Entity-resolution adjudication model (key name fixed by domain-engineer's 10-0d report, or by the existing core key if one exists) | no | no | batch only | the same Haiku inference profile as synthesis, `us.anthropic.claude-haiku-5-5` (C-8, D-02) |
+| `SCHOLARCHAIN_QUERY_MAX_GRAPH_LIMIT`, `SCHOLARCHAIN_QUERY_MAX_VECTOR_LIMIT`, `SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH` | yes | no | yes | Terraform variables (bounded values) |
+| `SCHOLARCHAIN_RUNTIME_*` (14 keys, `reference-v1.yaml:74-95`) and `SCHOLARCHAIN_RAG_*` (8 keys, `reference-v1.yaml:99-107`) | yes | no | have safe defaults | defaults; override by Terraform variable only with a reason |
+
+Gaps: the current core configuration has **no key** for (a) the reader and writer Neptune credential references (`GraphCredentials.scala:6-55` takes an ARN reference), (b) the SQS queue URL or DLQ URL, (c) the HTTP listen port, (d) the API authentication secret reference, (e) the Bedrock Runtime endpoint. The five keys below are approved (C-9, D-02). Adding them to `reference-v1.yaml` is domain-engineer's change in step 10-0d; the exact key names are fixed by domain-engineer's 10-0d report, and the variable names below are the contract's working names until that report is merged:
+
+| Proposed variable | Service | Supplied by |
+|---|---|---|
+| `SCHOLARCHAIN_NEPTUNE_READER_ROLE_ARN` | API | `tf:neptune_reader_role_arn` |
+| `SCHOLARCHAIN_NEPTUNE_WRITER_ROLE_ARN` | loader only | `tf:neptune_loader_role_arn` |
+| `SCHOLARCHAIN_EMBEDDING_QUEUE_URL` | loader, WRK | `tf:embedding_queue_url` |
+| `SCHOLARCHAIN_HTTP_PORT` | API | Terraform local (`PROPOSED` 8080) |
+| `SCHOLARCHAIN_API_AUTH_SECRET_ARN` | API | `tf:api_auth_secret_arn` |
+
+**Narrower config view (C-9, D-02).** Each runtime gets its own configuration view. A service validates only its own sections and needs no Spark or entity-resolution keys to boot; the "no" entries in the API and WRK columns above for those keys reflect that. The section names of each view are fixed by domain-engineer's 10-0d report; this contract does not name them. The earlier rule that the loader requires every key after merge applies to batch processes that use the full view.
+
+Standard AWS SDK variables are not ScholarChain variables: credentials come from the ECS task role through the default provider chain, with no key in the environment (`modules/storage/src/main/scala/scholarchain/storage/modelcall/SdkConverseClient.scala:14-15`). The Bedrock spike variables (`SCHOLARCHAIN_BEDROCK_SPIKE`, `SCHOLARCHAIN_SPIKE_*`) are human-run test inputs and are not deployed (`phase-09/spike-runbook.md:25-27,102-106`).
+
+## 6. Ports and endpoints
+
+| Item | Value | Status |
+|---|---|---|
+| Service HTTP listen port | 8080 | `PROPOSED` (reason: not coded; `docker/services/Dockerfile` has no `EXPOSE`; 8080 is the usual non-privileged port for a non-root user, UID 10001, `Dockerfile:14-22`) |
+| Liveness | `GET /healthz` | `course-spec.md:1620` |
+| Readiness | `GET /readyz` (must differ from liveness: "Health and readiness distinction", `course-spec.md:1645`) | `course-spec.md:1621` |
+| Metrics | `GET /metrics` "when the deployment model permits it" | `course-spec.md:1622`. `PROPOSED`: reachable only inside the VPC; not on the public listener. |
+| ALB/target-group health check | `/readyz` for traffic; container health check `/healthz` | `PROPOSED` |
+| Neptune | 8182, inside private data subnets; security group allows only the API and loader task security groups | port: `GraphCredentials.scala:68`; SG rule `PROPOSED` per `course-spec.md:1776` |
+| API routes | `/v1/query`, `/v1/jobs/{jobId}`, `/v1/jobs/{jobId}/result`, `/v1/evidence/{evidenceId}`, `/v1/graph/nodes/{nodeId}`, `/v1/graph/nodes/{nodeId}/neighbors`, `/v1/explain/{queryId}` | `course-spec.md:1593-1616` |
+| Ingress | public ingress only for approved components; authentication method open (C-6). Any public ingress, security group or auth logic is a human gate (`docs/agents.md` escalation rule 3). | |
+
+VPC endpoints for private subnets with controlled egress. All `PROPOSED` (reason: `course-spec.md:1775` says "where justified"; each service below is called by runtime code or the loader):
+
+| Endpoint | Type | Used by |
+|---|---|---|
+| S3 | gateway | all tasks, EMR |
+| DynamoDB | gateway | API, loaders |
+| S3 Vectors | interface (existence of an interface endpoint to be confirmed by infra-engineer) | API, vector loader |
+| Bedrock Runtime | interface | API, WRK |
+| Secrets Manager | interface | API (auth secret) |
+| ECR API and ECR DKR | interface | Fargate image pull |
+| CloudWatch Logs | interface | all tasks |
+| SQS | interface | WRK, loader |
+| KMS | interface | all tasks using the environment key |
+| STS | interface | tasks assuming roles |
+
+Neptune is reached in-VPC and needs no endpoint.
+
+## 7. IAM actions per role
+
+Separation rule (`course-spec.md:1780`; `CLAUDE.md` least privilege): runtime and deployment permissions are separate roles. Runtime graph access is read-only. The runtime reader roles hold no write, create, or delete action on any store (`modules/storage/README.md:237`). Resource scopes use Terraform outputs. Action names for services other than S3 Vectors, Neptune, and Bedrock come from the storage ports and general AWS naming, and every action list must be re-verified by infra-engineer against current AWS documentation before the policy is written.
+
+### 7.1 Runtime query role (ECS task role of the `api` service)
+
+| Action | Resource scope | Basis |
+|---|---|---|
+| `s3vectors:GetIndex`, `s3vectors:QueryVectors`, `s3vectors:GetVectors` | the five indexes of this (env, scope): index ARNs from `tf:vector_index_arns` | README:234-246. `GetVectors` is required because queries always carry a metadata filter and `returnMetadata`; per the QueryVectors API page "you must have both `s3vectors:QueryVectors` and `s3vectors:GetVectors`" (README:241-246; not verified against a live account) |
+| `neptune-db:ReadDataViaQuery` only | the cluster of this scope: `arn:aws:neptune-db:<REGION>:<ACCOUNT_ID>:<tf:neptune_cluster_resource_id>/*` | `GraphCredentials.scala:36-40`; `phase-07/decisions.md:991` |
+| `dynamodb:GetItem`, `dynamodb:Query` | `run-ledger`, `entity-link-cache`, `artifact-registry` of this scope | read ports; README:236 (pointer read) |
+| `dynamodb:GetItem`, `dynamodb:Query`, `dynamodb:PutItem`, `dynamodb:UpdateItem` | `query-session`, `evidence-bundle` of this scope. Writes are conditional (put-if-absent, replace under condition); the store port has no delete, scan, or batch method (`DynamoModel.scala:251-283`). | `QuerySession.scala:457-468`; `EvidenceBundle.scala:256` |
+| `s3:GetObject` | curated bucket, prefix `semantic-context/env=<env>/summaries/*` (served `textRef`) | README:83-89 |
+| `s3:GetObject`, `s3:PutObject` | artifact bucket, prefix `reports/env=<env>/evidence-bundles/*` (conditional put, write-once) | `KeyLayout.scala:207-211` |
+| `bedrock:InvokeModel` (Converse) | statement 1: inference profile `arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/us.anthropic.claude-haiku-5-5`. Statement 2: the foundation-model ARNs `arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-haiku-5-5`, same for `us-east-2` and `us-west-2`, with `Condition: StringEquals: bedrock:InferenceProfileArn = <the profile ARN>` | `phase-09/spike-runbook.md:45-77` (shape taken verbatim; Regions to be confirmed, section 9). Embedding model statement for `amazon.titan-embed-text-v2:0` (C-8, D-02), ARN form to be verified by infra-engineer. |
+| `kms:Decrypt`, `kms:GenerateDataKey`, `kms:DescribeKey` | the environment key `tf:kms_key_arn` | `PROPOSED` (needed for SSE-KMS buckets, tables, queue, secret) |
+| `secretsmanager:GetSecretValue` | `tf:api_auth_secret_arn` only | `PROPOSED`, only if C-6 selects a secret-based method |
+| `logs:CreateLogStream`, `logs:PutLogEvents` | the service log group | `PROPOSED` (usually via the task execution role) |
+
+### 7.2 Embedding worker role (ECS task role of `embedding-worker`)
+
+| Action | Resource scope | Basis |
+|---|---|---|
+| `sqs:ReceiveMessage`, `sqs:DeleteMessage`, `sqs:ChangeMessageVisibility`, `sqs:GetQueueAttributes` | `tf:embedding_queue_arn` | port: receive, ack, release, depth (README:144-150). `PROPOSED` mapping. |
+| `s3:GetObject` | curated bucket, `semantic-context/env=<env>/summaries/*` | `ObjectStoreEmbeddingTextSource` reads `textRef` (README:166-167) |
+| `bedrock:InvokeModel` | `amazon.titan-embed-text-v2:0` (C-8); statement shape (foundation-model ARN, no inference profile assumed) to be verified by infra-engineer | `PROPOSED` |
+| `kms:Decrypt` | environment key | `PROPOSED` |
+
+The worker returns embeddings to the loader as per the load design; whether it writes vectors itself is not coded (README:159-167 has the loader hold the embedding and put). `PROPOSED`: the worker has no S3 Vectors write action.
+
+### 7.3 Loader roles
+
+The graph loader and the vector loader are separate, run by an approved script or task only. Role names and run mechanism are open (C-7). `PROPOSED`: three roles.
+
+| Role | Action | Resource scope | Basis |
+|---|---|---|---|
+| Graph loader | `neptune-db:ReadDataViaQuery`, `neptune-db:WriteDataViaQuery`, `neptune-db:StartLoaderJob`, `neptune-db:GetLoaderJobStatus`, `neptune-db:ListLoaderJobs` (and `neptune-db:CancelLoaderJob` if the adapter cancels) | the cluster of this scope | loader credential is separate from the reader (`GraphCredentials.scala:47-55`); the exact action list is to be verified by infra-engineer. No `DeleteDataViaQuery`: the port has no delete and deletion is data only (`GraphDeletionPlan.scala:62,87`). |
+| Neptune bulk-load role (associated with the cluster) | `s3:GetObject`, `s3:ListBucket` | curated bucket, the staging prefix | `BulkLoadPlan.scala:21-22`; staging prefix PROPOSED in 3.3 |
+| Graph loader | `s3:GetObject`, `s3:PutObject` | curated bucket `graph/...` (read Spark output; stage bulk files); artifact bucket `runs/...` (run record, scope marker) | `S3RunLoader.scala:161-165`; README:93-105 |
+| Run/S3 loader | `s3:GetObject`, `s3:PutObject` | curated bucket `semantic-context/...`; artifact bucket `runs/...`. Puts are conditional; never `s3:DeleteObject`. | README:93-105 |
+| DynamoDB writer (loaders) | `dynamodb:GetItem`, `dynamodb:Query`, `dynamodb:PutItem`, `dynamodb:UpdateItem`, and `dynamodb:TransactWriteItems` only if the adapter adopts it (`phase-07/decisions.md:970`) | `run-ledger`, `entity-link-cache`, `artifact-registry` of this scope | `RunLedger.scala:71-90`; conditional writes `DynamoModel.scala:251-253` |
+| Vector loader | `s3vectors:GetIndex`, `s3vectors:PutVectors`, `s3vectors:GetVectors`, `s3vectors:ListVectors`, `s3vectors:QueryVectors` | the five indexes of this scope | README:234-237. `QueryVectors` because the loader's inventory may query; the README lists Put/Get/List as additional to the reader's set. No `DeleteVectors`, no `CreateIndex`, no `DeleteIndex`: the port has no delete and indexes are Terraform's (README:64-66,215-216). |
+| Vector loader | `sqs:SendMessage`, `sqs:GetQueueAttributes` | `tf:embedding_queue_arn` | `PROPOSED` |
+| Vector loader | `bedrock:InvokeModel` | embedding model | only if embeddings are made inside the loader (README:155-167: they are); `PROPOSED` |
+| Loaders | `kms:Decrypt`, `kms:GenerateDataKey` | environment key | `PROPOSED` |
+
+### 7.4 EMR job roles
+
+| Role | Action | Resource scope | Status |
+|---|---|---|---|
+| EMR service role | EMR-managed policy for cluster management | account/Region | to be defined by infra-engineer |
+| EMR EC2 instance profile (Hadoop and Spark jobs) | `s3:GetObject`, `s3:ListBucket` on the raw bucket; `s3:GetObject`, `s3:PutObject`, `s3:ListBucket` on curated bucket (`curated/`, `graph/`) and artifact bucket (`runs/`, `logs/`); `kms:Decrypt`, `kms:GenerateDataKey` | prefixes as in 3.3 | `PROPOSED` (reason: batch stages exchange data only through S3, `CLAUDE.md` boundary rule 2). No Neptune, DynamoDB, vector, or Bedrock action. |
+| Spark/Hadoop writes of DynamoDB run records | not done by the jobs; the loaders write them | | `RunLedger.scala:71-82` |
+| Entity-resolution LLM adjudication | `bedrock:InvokeModel` for the adjudication model, only if it runs on EMR; the model is the same Haiku inference profile as synthesis, `us.anthropic.claude-haiku-5-5` (C-8, D-02) | | approved model; policy shape to be verified by infra-engineer |
+
+### 7.5 Deployment role
+
+| Item | Statement |
+|---|---|
+| Separation | Distinct from every runtime role in 7.1 to 7.4. It is assumed only by the approved scripts, in `dev` or `staging`, with an approved plan checksum (`CLAUDE.md` security invariants). |
+| Scope | Terraform state and resource management, ECR push, ECS service update, EMR cluster launch within the bounded default, Step Functions start. The action list is infra-engineer's and needs code review and human approval (`docs/agents.md` escalation rules 3 and 4). Not listed here, `PROPOSED`: no action list in this contract, to avoid a second source of truth. |
+| Forbidden | No `DeleteBucket`, no table, Neptune cluster, vector bucket/index, ECR repository, or KMS key deletion outside the approved cleanup path with human confirmation (`CLAUDE.md`). |
+| Bedrock invoke role | `phase-09/human-gate.md` backlog item: a Terraform-managed Bedrock invoke role replaces the manually created spike profile (`phase-09/spike-runbook.md:77`). In this contract it is the runtime role statements in 7.1 and 7.2. |
+
+## 8. Secrets
+
+Neptune uses IAM authentication, and the AWS SDK clients (S3, DynamoDB, S3 Vectors, SQS, Bedrock) use task-role credentials. None of these needs a stored secret. The credential type stores only an ARN reference (`GraphCredentials.scala:6-34`).
+
+| Secret | Needed? | Referenced by | Notes |
+|---|---|---|---|
+| API authentication secret | `PROPOSED`, only if C-6 selects a shared-secret or API-key method (`course-spec.md:1632` "appropriate to the course deployment") | `tf:api_auth_secret_arn` as `SCHOLARCHAIN_API_AUTH_SECRET_ARN` (proposed variable, section 5) | Value is created and rotated outside Terraform source and plans (`course-spec.md:1782`); never in an environment variable, log, or response. |
+| Neptune, S3, DynamoDB, S3 Vectors, SQS, Bedrock credentials | No | | IAM roles |
+| OpenSearch | No | | tier not planned |
+| LLM provider API key | No | | Bedrock is used through IAM |
+
+## 9. Region and service availability
+
+| Item | Value | Source |
+|---|---|---|
+| Region | `us-east-1` | `PROPOSED`; proposal in `phase-09/spike-runbook.md:31`. Config key `aws.region` has no default (`reference-v1.yaml:23`). |
+| Inference profile | `us.anthropic.claude-haiku-5-5`, routing to us-east-1, us-east-2, us-west-2; "Haiku 5.5 is not served In-Region in us-east-1" | `phase-09/spike-runbook.md:31` (unverified by any agent) |
+| Fallback profiles | `global.anthropic.claude-haiku-5-5`; `us.anthropic.claude-sonnet-5-5` | same line |
+
+Checklist for infra-engineer, to be confirmed from current AWS documentation before Phase 12 modules are written. Nothing below is verified by this document.
+
+- [ ] S3 Vectors is offered in the chosen Region, with the Terraform resources (`vector bucket`, `index`) in the pinned AWS provider version, and whether an interface VPC endpoint exists.
+- [ ] S3 Vectors index mode (ENHANCED vs default) and its dependency on bucket creation date (README:230).
+- [ ] S3 Vectors IAM: `GetVectors` is needed for filtered or metadata-returning `QueryVectors` (README:241-246), and index/bucket ARN formats.
+- [ ] Neptune: availability in the Region, engine version with openCypher bulk load and IAM data-access actions in section 7.3, serverless vs provisioned (C-5), the `neptune-db` ARN format.
+- [ ] Bedrock: `us.anthropic.claude-haiku-5-5` exists in us-east-1; the exact Regions it routes to; foundation-model ARNs for each routed Region; the `bedrock:InferenceProfileArn` condition behaves as in the runbook; model access and Marketplace agreement are accounted for (`spike-runbook.md:33-35`).
+- [ ] Service Control Policies allow every routed Region (`spike-runbook.md:76`).
+- [ ] Bedrock quotas for tokens per minute and requests per minute for the chosen profile (`spike-runbook.md:37`).
+- [ ] The embedding model `amazon.titan-embed-text-v2:0` (C-8) is available in us-east-1 and supports output dimension 1024 and cosine use, matching `SCHOLARCHAIN_EMBEDDING_DIMENSION`.
+- [ ] The Haiku inference profile `us.anthropic.claude-haiku-5-5` serves both synthesis and entity-resolution adjudication in us-east-1 (C-8).
+- [ ] Length limits left open in section 2.1.
+
+## 10. Cost and teardown (C-11, D-02)
+
+| Item | Decision |
+|---|---|
+| Project budget | An AWS Budget of USD 50 for the project, with alerts at USD 15, USD 30 and USD 45 (`phase-10/decisions.md` D-02 item 4). The Budget resource itself is infra-engineer's Terraform work and is not yet verified or created. |
+| Teardown | Teardown after every AWS session is mandatory, because of Neptune's cost. It runs through the approved cleanup path with human confirmation (`docs/agents.md`, Cleanup row), after resource inventories. Evidence needed for grading is kept until the instructor approves its archive location. |
+| Per-run and per-scale thresholds | The USD 10 per run, 50% of budget, 100 concurrent clients and 5 EMR instances placeholders in `docs/agents.md` are unchanged by D-02. Restating them against the USD 50 budget is a constitutional text change (factory-engineer) and is in the backlog unless the human orders it (`phase-10/decisions.md`, D-02 routing notes). |
+| Task counts and capacity maxima | Terraform maxima derive from these numbers; any raise of a declared maximum stays a human gate (`docs/agents.md` escalation rule 6). |
+
+## 11. Resolved questions
+
+All rows were decided by the human in Phase 10 D-02 (`docs/agent-runs/phase-10/decisions.md`, entry D-02, 2026-11-01).
+
+| ID | Question | Decision (D-02) |
+|---|---|---|
+| C-1 | Q3: bucket per (env, scope) or one bucket per env with a prefix per scope? (`phase-07/decisions.md:169`) | Approved as drafted: Option A (section 3.2), bucket per (env, scope) for curated and artifact, one raw bucket per environment. D-02 item 1. |
+| C-2 | Which run scopes are provisioned in `dev` and `staging`? | Approved as drafted: `dev`: `bounded` only. `full` is named but not created until a human approves its cost. `staging`: decided by the human. D-02 item 1. |
+| C-3 | Service HTTP listen port. | Approved as drafted: 8080. D-02 item 1. |
+| C-4 | One consolidated `api` ECS service, or separate services? | Approved as drafted: one `api` service plus `embedding-worker`, with the justification in 4.5.1. D-02 item 1. |
+| C-5 | Neptune serverless or provisioned; one cluster per scope or per environment? | Approved as drafted: serverless with a low bounded maximum capacity for `bounded`; one cluster per (env, scope). Cost impact stays a human gate. D-02 item 1. |
+| C-6 | Authentication method for the course deployment (`course-spec.md:1632`). | Approved as drafted: bearer API key checked against a Secrets Manager secret, plus network restriction. Any auth logic change is still a security change needing human approval. D-02 item 1. |
+| C-7 | How loaders run in AWS and which role each uses. | Approved as drafted: ECS one-off tasks started by `scripts/run-bounded-pipeline.sh`, three roles as in 7.3. D-02 item 1. |
+| C-8 | Embedding model, dimension, metric, and the adjudication model. | `amazon.titan-embed-text-v2:0`, dimension 1024, cosine. Entity-resolution adjudication uses the same Haiku inference profile as synthesis, `us.anthropic.claude-haiku-5-5`. Availability in us-east-1 is to be verified by infra-engineer. D-02 item 2. See sections 4.3, 5, 7.2, 7.4, 9. |
+| C-9 | Add the config keys listed as gaps in section 5; narrower runtime config view. | The five keys are approved (domain-engineer, step 10-0d). Each runtime gets a narrower config view: services validate only their own sections and need no Spark or entity-resolution keys to boot. Exact key and section names are fixed by domain-engineer's 10-0d report. D-02 item 3. |
+| C-10 | How runtime prompts and JSON schemas reach the image. | Approved as drafted: package them as classpath resources in the services jar; no S3 fetch at runtime. D-02 item 1. |
+| C-11 | Real cost numbers. | AWS Budget of USD 50 with alerts at USD 15, 30 and 45; teardown after every AWS session is mandatory. D-02 item 4. See section 10. |
+| C-12 | Per-scope Neptune load lease location. | Approved as drafted: decide with storage-engineer when the real adapter is built; until then "one load per (env, scope) at a time" is the operating rule. D-02 item 1. |
+
+## Changelog
+
+| Version | Date | Change |
+|---|---|---|
+| `integration-contract-v1` (PROPOSED) | 2026-11-01 | First draft. Not approved. |
+| `integration-contract-v1` (APPROVED) | 2026-11-01 | Approved with changes in Phase 10 D-02. Status line changed to APPROVED. C-1 to C-7, C-10, C-12 approved as drafted. C-4 justification added (4.5.1). C-8 values added (embedding model, dimension 1024, cosine; adjudication model) in 4.3, 5, 7.2, 7.4, 9. C-9 five keys approved and narrower config view recorded (section 5). C-11 budget and mandatory teardown added (new section 10). Open questions replaced by "Resolved questions" (section 11). Wording and decision edits only; no name, key, port, variable or IAM action of the draft was changed, so the version stays `v1`. |

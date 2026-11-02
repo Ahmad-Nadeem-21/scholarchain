@@ -168,7 +168,10 @@ class ConfigHygieneSpec extends AnyFunSuite:
       Settings.embedding,
       Settings.queryBounds,
       Settings.runtimeBounds,
-      Settings.ragBounds
+      Settings.ragBounds,
+      ProfileSettings.services,
+      ProfileSettings.neptuneWriterRoleArn,
+      ProfileSettings.embeddingQueueUrl
     )
     ConfigContract.keys.foreach { k =>
       val v = values(Map(k.envVar -> "a\u200Bb"))

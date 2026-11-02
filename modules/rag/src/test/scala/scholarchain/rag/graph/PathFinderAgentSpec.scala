@@ -336,11 +336,17 @@ class PathFinderAgentSpec extends AnyFunSuite:
     assert(r.evidence.isEmpty)
   }
 
-  test("a verification failure in the store is also an unverified path") {
+  test(
+    "a store failure while verifying a hop is a typed failure (the query fails), with no store text"
+  ) {
     val g = chainGraph(3)
     g.failing = Map("coauthorEdge" -> StorageError.Transient("throttled"))
     val (r, _) = path(g, 1, 3)
-    assert(r.outcome.isInstanceOf[PathOutcome.HopNotVerified])
+    r.outcome match
+      case PathOutcome.Failed(e, Some(_)) =>
+        assert(e.isInstanceOf[RetrievalError.Unavailable] && e.infrastructure)
+      case other => fail(s"unexpected $other")
+    assert(r.evidence.isEmpty)
   }
 
   test("too little evidence budget for the path and its hops shows no path and verifies nothing") {

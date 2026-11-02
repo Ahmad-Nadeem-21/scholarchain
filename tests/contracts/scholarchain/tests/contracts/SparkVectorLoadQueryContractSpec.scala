@@ -874,7 +874,7 @@ class SparkVectorLoadQueryContractSpec extends AnyFunSuite with BeforeAndAfterAl
 
   private def retrieverFor(dep: Dep, port: ExecutorVectorQueryPort): SemanticRetriever =
     val pinned = PinnedQueryEmbedder.of(new DeterministicTextEmbedder(model), model)
-      .fold(m => fail(m), identity)
+      .fold(m => fail(m.message), identity)
     new SemanticRetriever(
       pinned,
       port,

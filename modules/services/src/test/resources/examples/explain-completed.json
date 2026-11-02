@@ -1,0 +1,205 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/explain/qs:v1:50239a2776eb22a420890231eec9fe97",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "X-Request-Id": "example-req-0112",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    }
+  },
+  "before": [
+    {
+      "method": "POST",
+      "path": "/v1/query",
+      "headers": {
+        "Authorization": "Bearer <api-key>",
+        "X-Request-Id": "example-pre-0001",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "example-key-0001"
+      },
+      "body": {
+        "question": "Compare the communities of Alda Quorvane and Sered Vask between 2015 and 2019."
+      }
+    }
+  ],
+  "response": {
+    "status": 200,
+    "headers": {
+      "X-Request-Id": "example-req-0112",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "queryId": "qs:v1:50239a2776eb22a420890231eec9fe97",
+      "status": "COMPLETED",
+      "stage": "VERIFY",
+      "createdAt": "2027-01-15T08:00:00Z",
+      "updatedAt": "2027-01-15T08:00:00Z",
+      "expiresAt": "2027-01-16T08:00:00Z",
+      "plan": {
+        "planVersion": "plan-v2",
+        "planHash": "sha256:a428efa181c34bbfbb128359ddf606b25b18b139e853fb774a5d2b765196436b",
+        "operations": [
+          "COMMUNITY_COMPARISON"
+        ],
+        "windows": [
+          "2015-2019"
+        ],
+        "limits": {
+          "graphLimit": 100,
+          "vectorLimit": 10,
+          "maxPathDepth": 4
+        },
+        "runId": "run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "snapshot": "2024-06-01"
+      },
+      "audit": {
+        "stages": [
+          {
+            "stage": "RESOLVE",
+            "latencyMs": 0,
+            "retryCount": 0,
+            "inputTokens": null,
+            "outputTokens": null,
+            "modelId": null,
+            "modelVersion": null,
+            "promptVersion": null,
+            "outputSchemaVersion": null
+          },
+          {
+            "stage": "PLAN",
+            "latencyMs": 0,
+            "retryCount": 0,
+            "inputTokens": 10,
+            "outputTokens": 10,
+            "modelId": "test-planner",
+            "modelVersion": "v1",
+            "promptVersion": "query-planner-v1",
+            "outputSchemaVersion": "query-planner-output-v1"
+          },
+          {
+            "stage": "RETRIEVE",
+            "latencyMs": 0,
+            "retryCount": 0,
+            "inputTokens": null,
+            "outputTokens": null,
+            "modelId": null,
+            "modelVersion": null,
+            "promptVersion": null,
+            "outputSchemaVersion": null
+          },
+          {
+            "stage": "SYNTHESIZE",
+            "latencyMs": 0,
+            "retryCount": 0,
+            "inputTokens": 10,
+            "outputTokens": 10,
+            "modelId": "test-synth",
+            "modelVersion": "v1",
+            "promptVersion": "answer-synthesis-v3",
+            "outputSchemaVersion": "answer-synthesis-output-v2"
+          },
+          {
+            "stage": "VERIFY",
+            "latencyMs": 0,
+            "retryCount": 0,
+            "inputTokens": null,
+            "outputTokens": null,
+            "modelId": null,
+            "modelVersion": null,
+            "promptVersion": null,
+            "outputSchemaVersion": null
+          }
+        ],
+        "versions": {
+          "promptVersion": "answer-synthesis-v3",
+          "modelVersion": "v1",
+          "metricVersions": [
+            "metrics-test-v1"
+          ],
+          "graphRunId": "run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "auditSchemaVersion": "query-audit-v1"
+        },
+        "researcherIds": [
+          "scr:v2:00000000000000000000000000000001",
+          "scr:v2:00000000000000000000000000000002"
+        ],
+        "evidence": {
+          "bundleId": "evb:v1:b7f38b82bb3e34bca5fe67de1092874b",
+          "evidenceIds": [
+            "ev:v1:1b436182ef177c12d866ede65f0fb667",
+            "ev:v1:7e729d9c019a509ec4c088be8b946216",
+            "ev:v1:2841682ada0343c145dc7b0eab94a464",
+            "ev:v1:7ac3724c844c2310dca3fb071efb3cec",
+            "ev:v1:81a1476138d4ab7dabed0ed7c9958758",
+            "ev:v1:dc3be915b02234d0958e9bfba90db381",
+            "ev:v1:dca8b63d0c98ea7b3d77f47d84ef5a97",
+            "ev:v1:dbffbd7ba821c45a5256bf9e8883e0d9"
+          ],
+          "scores": [
+            {
+              "evidenceId": "ev:v1:1b436182ef177c12d866ede65f0fb667",
+              "evidenceType": "IDENTITY_MATCH",
+              "score": null
+            },
+            {
+              "evidenceId": "ev:v1:7e729d9c019a509ec4c088be8b946216",
+              "evidenceType": "IDENTITY_MATCH",
+              "score": null
+            },
+            {
+              "evidenceId": "ev:v1:2841682ada0343c145dc7b0eab94a464",
+              "evidenceType": "METRIC",
+              "score": null
+            },
+            {
+              "evidenceId": "ev:v1:7ac3724c844c2310dca3fb071efb3cec",
+              "evidenceType": "COMMUNITY",
+              "score": null
+            },
+            {
+              "evidenceId": "ev:v1:81a1476138d4ab7dabed0ed7c9958758",
+              "evidenceType": "METRIC",
+              "score": null
+            },
+            {
+              "evidenceId": "ev:v1:dc3be915b02234d0958e9bfba90db381",
+              "evidenceType": "METRIC",
+              "score": null
+            },
+            {
+              "evidenceId": "ev:v1:dca8b63d0c98ea7b3d77f47d84ef5a97",
+              "evidenceType": "COMMUNITY",
+              "score": null
+            },
+            {
+              "evidenceId": "ev:v1:dbffbd7ba821c45a5256bf9e8883e0d9",
+              "evidenceType": "METRIC",
+              "score": null
+            }
+          ]
+        },
+        "verification": {
+          "status": "VERIFIED",
+          "counts": {
+            "verified": 2,
+            "partiallySupported": 0,
+            "unsupported": 0,
+            "conflicting": 0
+          }
+        },
+        "counters": {
+          "totalLatencyMs": 0,
+          "stageCount": 5,
+          "retryCount": 0,
+          "evidenceCount": 8,
+          "researcherCount": 2
+        },
+        "answerHash": "sha256:fcd71739173eca0dd405f8eb162597f39503143ffbd0f4aa630a70d38f64638d",
+        "abstentionReason": null
+      }
+    }
+  },
+  "description": "How an answer was made, from stored records: the plan (operations, windows, plan hash and version, limits), the stages with latency, retries, tokens, model, prompt and schema versions, the evidence IDs and the retrieval score of each item, the claim counts and the verification status. It never contains the question, a prompt, a model output or reasoning. Needs the audit permission."
+}

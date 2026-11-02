@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/jobs/qs:v1:ffffffffffffffffffffffffffffffff",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "X-Request-Id": "example-req-0104",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    }
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "X-Request-Id": "example-req-0104",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "No such resource.",
+        "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "requestId": "example-req-0104"
+      }
+    }
+  },
+  "description": "A job that does not exist, or that belongs to another principal, is 404 NOT_FOUND. The two cases give the same body, so existence does not leak."
+}

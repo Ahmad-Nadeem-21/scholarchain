@@ -119,10 +119,61 @@ object ConfigContract:
   /** Contract ceiling of a Phase 9 runtime or rag integer key; None for any other key. */
   def ceilingOf(key: String): Option[Int] = IntCeilings.get(key)
 
+  /** Largest graph page the REST runtime may serve. It equals the storage `GraphQuery` MaxResults
+    * (100); core cannot depend on storage, so a cross-module test pins the equality.
+    */
+  val MaxGraphPage: Int = 100
+
+  /** Phase 10 `services.*` integer keys (10-0d): name, inclusive minimum, inclusive maximum. The
+    * bounds limit the configuration itself; the values (reference defaults) come from
+    * `reference-v1.yaml`. The authentication mode and the ARN keys are not integers and are not
+    * listed here.
+    */
+  val ServicesIntBounds: Vector[(String, Int, Int)] = Vector(
+    ("services.http_port", 1024, 65535),
+    ("services.request_timeout_ms", 100, 600000),
+    ("services.max_concurrent_requests", 1, 1000),
+    ("services.async_workers", 1, 64),
+    ("services.async_queue_capacity", 1, 10000),
+    ("services.sync_wait_ms", 0, 60000),
+    ("services.graph_page_default", 1, MaxGraphPage),
+    ("services.graph_page_max", 1, MaxGraphPage),
+    ("services.port_refresh_interval_ms", 1000, 3600000),
+    ("services.retry_max_attempts", 1, 10),
+    ("services.retry_backoff_ms", 1, 60000),
+    ("services.retry_backoff_max_ms", 1, 600000),
+    ("services.breaker_failure_threshold", 1, 100),
+    ("services.breaker_open_ms", 100, 3600000),
+    // 10-1d. Request limits and session retention. The session bounds equal the storage
+    // QuerySessions.Bounds (60 s to 30 days); core cannot depend on storage, so a cross-module
+    // test may pin the equality.
+    ("services.max_request_body_bytes", 1024, 1048576),
+    ("services.max_question_chars", 1, 100000),
+    ("services.session_retention_seconds", 60, 2592000),
+    ("services.stale_refresh_min_gap_ms", 0, 3600000)
+  )
+
+  /** Key of the services authentication mode (closed set, see [[ServicesAuthMode]]). */
+  val ServicesAuthModeKey: String = "services.auth_mode"
+
+  /** Keys added in Phase 10 (10-0d), in declaration order. They are appended after every earlier
+    * key; the earlier keys, their environment variables and meanings are unchanged (pinned by a
+    * test).
+    */
+  val Phase10Keys: Vector[String] =
+    Vector(
+      "stores.neptune_reader_role_arn",
+      "stores.neptune_writer_role_arn",
+      "stores.embedding_queue_url",
+      "services.api_auth_secret_arn",
+      ServicesAuthModeKey
+    ) ++ ServicesIntBounds.map(_._1)
+
   /** Keys whose reference value may be non-null. */
   val ReferenceValueAllowed: Set[String] =
     Set(VersionKey, "environment", "run.scope", MaxWindowsKey, VectorMaxRejectsKey) ++
-      (RuntimeKeyCeilings ++ RagKeyCeilings).map(_._1)
+      (RuntimeKeyCeilings ++ RagKeyCeilings).map(_._1) ++
+      ServicesIntBounds.map(_._1) + ServicesAuthModeKey
 
   val keys: Vector[Key] = Vector(
     Key("environment", "SCHOLARCHAIN_ENV", true, "dev or staging"),
@@ -347,6 +398,147 @@ object ConfigContract:
       "SCHOLARCHAIN_RAG_CHUNK_MAX_INPUT_CHARS",
       true,
       "longest normalized text accepted for chunking"
+    ),
+    // Phase 10 step 10-0d (integration contract C-9), additive (config_version stays 1). Deploy-time
+    // values are null in the reference file; the services.* limits have safe reference defaults.
+    // Read by ServicesConfig / ProfileSettings. Never a secret: ARNs and URLs are references.
+    Key(
+      "stores.neptune_reader_role_arn",
+      "SCHOLARCHAIN_NEPTUNE_READER_ROLE_ARN",
+      false,
+      "read-only Neptune IAM role ARN (services profile requires it); deploy-time"
+    ),
+    Key(
+      "stores.neptune_writer_role_arn",
+      "SCHOLARCHAIN_NEPTUNE_WRITER_ROLE_ARN",
+      false,
+      "Neptune loader IAM role ARN (loader only; the services profile refuses it); deploy-time"
+    ),
+    Key(
+      "stores.embedding_queue_url",
+      "SCHOLARCHAIN_EMBEDDING_QUEUE_URL",
+      false,
+      "SQS embedding work queue URL (embedding worker profile requires it); deploy-time"
+    ),
+    Key(
+      "services.api_auth_secret_arn",
+      "SCHOLARCHAIN_API_AUTH_SECRET_ARN",
+      false,
+      "Secrets Manager ARN of the API bearer key (services profile requires it); never the secret"
+    ),
+    Key(
+      ServicesAuthModeKey,
+      "SCHOLARCHAIN_SERVICES_AUTH_MODE",
+      false,
+      "authentication mode, closed set; only bearer_api_key exists"
+    ),
+    Key(
+      "services.http_port",
+      "SCHOLARCHAIN_HTTP_PORT",
+      false,
+      "HTTP listen port, integer in [1024, 65535]"
+    ),
+    Key(
+      "services.request_timeout_ms",
+      "SCHOLARCHAIN_SERVICES_REQUEST_TIMEOUT_MS",
+      false,
+      "wall-clock limit of one HTTP request, ms, in [100, 600000]"
+    ),
+    Key(
+      "services.max_concurrent_requests",
+      "SCHOLARCHAIN_SERVICES_MAX_CONCURRENT_REQUESTS",
+      false,
+      "size of the bounded request pool, in [1, 1000]"
+    ),
+    Key(
+      "services.async_workers",
+      "SCHOLARCHAIN_SERVICES_ASYNC_WORKERS",
+      false,
+      "workers of the bounded async job executor, in [1, 64]"
+    ),
+    Key(
+      "services.async_queue_capacity",
+      "SCHOLARCHAIN_SERVICES_ASYNC_QUEUE_CAPACITY",
+      false,
+      "queued async jobs before submission is rejected, in [1, 10000]"
+    ),
+    Key(
+      "services.sync_wait_ms",
+      "SCHOLARCHAIN_SERVICES_SYNC_WAIT_MS",
+      false,
+      "how long a query waits before it returns a job reference, ms, in [0, 60000], <= request timeout"
+    ),
+    Key(
+      "services.graph_page_default",
+      "SCHOLARCHAIN_SERVICES_GRAPH_PAGE_DEFAULT",
+      false,
+      "default graph page size, in [1, 100], <= services.graph_page_max"
+    ),
+    Key(
+      "services.graph_page_max",
+      "SCHOLARCHAIN_SERVICES_GRAPH_PAGE_MAX",
+      false,
+      "largest graph page size, in [1, 100]; also <= query.max_graph_limit when that is set"
+    ),
+    Key(
+      "services.port_refresh_interval_ms",
+      "SCHOLARCHAIN_SERVICES_PORT_REFRESH_INTERVAL_MS",
+      false,
+      "interval between graph and vector port refreshes, ms, in [1000, 3600000]"
+    ),
+    Key(
+      "services.retry_max_attempts",
+      "SCHOLARCHAIN_SERVICES_RETRY_MAX_ATTEMPTS",
+      false,
+      "most attempts of one downstream call, first included, in [1, 10]"
+    ),
+    Key(
+      "services.retry_backoff_ms",
+      "SCHOLARCHAIN_SERVICES_RETRY_BACKOFF_MS",
+      false,
+      "initial retry backoff, ms, in [1, 60000], <= services.retry_backoff_max_ms"
+    ),
+    Key(
+      "services.retry_backoff_max_ms",
+      "SCHOLARCHAIN_SERVICES_RETRY_BACKOFF_MAX_MS",
+      false,
+      "largest retry backoff, ms, in [1, 600000]"
+    ),
+    Key(
+      "services.breaker_failure_threshold",
+      "SCHOLARCHAIN_SERVICES_BREAKER_FAILURE_THRESHOLD",
+      false,
+      "consecutive failures that open a circuit breaker, in [1, 100]"
+    ),
+    Key(
+      "services.breaker_open_ms",
+      "SCHOLARCHAIN_SERVICES_BREAKER_OPEN_MS",
+      false,
+      "how long an open circuit breaker rejects calls, ms, in [100, 3600000]"
+    ),
+    Key(
+      "services.max_request_body_bytes",
+      "SCHOLARCHAIN_SERVICES_MAX_REQUEST_BODY_BYTES",
+      false,
+      "largest HTTP request body, bytes, in [1024, 1048576], >= 6 x services.max_question_chars"
+    ),
+    Key(
+      "services.max_question_chars",
+      "SCHOLARCHAIN_SERVICES_MAX_QUESTION_CHARS",
+      false,
+      "longest question, UTF-16 code units, in [1, 100000], <= runtime.prompt_budget_chars"
+    ),
+    Key(
+      "services.session_retention_seconds",
+      "SCHOLARCHAIN_SERVICES_SESSION_RETENTION_SECONDS",
+      false,
+      "retention (TTL) of API query sessions, seconds, in [60, 2592000]"
+    ),
+    Key(
+      "services.stale_refresh_min_gap_ms",
+      "SCHOLARCHAIN_SERVICES_STALE_REFRESH_MIN_GAP_MS",
+      false,
+      "minimum gap between stale-hint port refreshes, ms, in [0, 3600000], <= port_refresh_interval_ms"
     )
   )
 
@@ -620,7 +812,7 @@ final case class RagBounds(
 )
 
 /** Collects every error of one section instead of stopping at the first. */
-private final class SectionReader(values: ConfigValues):
+private[config] final class SectionReader(values: ConfigValues):
   private val errs = Vector.newBuilder[ConfigError]
   private def fail(k: String, m: String): Unit = errs += ConfigError(k, m)
 
@@ -703,6 +895,26 @@ private final class SectionReader(values: ConfigValues):
           )
           0
 
+  /** An ASCII-digit integer in [min, max]; 0 when invalid or unset (an error is recorded in both
+    * cases). Phase 10 services keys.
+    */
+  def rangedInt(k: String, min: Int, max: Int): Int =
+    val v = str(k)
+    if v.isEmpty then 0
+    else
+      (if v.matches(ConfigLoader.AsciiDigits) then v.toIntOption else None) match
+        case Some(n) if n >= min && n <= max => n
+        case Some(n) =>
+          fail(k, s"must be in [$min, $max], got $n${envNote(k)}")
+          0
+        case None =>
+          fail(
+            k,
+            s"must be an integer in [$min, $max] written with ASCII digits 0-9, got " +
+              ConfigText.escape(v) + envNote(k)
+          )
+          0
+
   def long(k: String): Long =
     val v = str(k)
     (if v.matches(SectionReader.AsciiSignedInt) then v.toLongOption else None).getOrElse {
@@ -744,8 +956,8 @@ private object SectionReader:
   val AsciiDecimal: String = "^[0-9]+(\\.[0-9]+)?$"
 
 object Settings:
-  private val Bucket = "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
-  private val Host = "^[A-Za-z0-9.-]+(:[0-9]{1,5})?$"
+  private[config] val Bucket = "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+  private[config] val Host = "^[A-Za-z0-9.-]+(:[0-9]{1,5})?$"
   private val Window = "^([0-9]{4})-([0-9]{4})$".r
 
   def environment(v: ConfigValues): Either[Vector[ConfigError], DeploymentEnvironment] =

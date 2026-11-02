@@ -28,7 +28,10 @@ class EvidenceBundleSpec extends AnyFunSuite:
   private val Table = ok(L.evidenceBundleTable)
 
   private def bundles(s: InMemoryDynamoStore) =
-    s.items(Table).filter(_.str("bundleId").exists(_ != "scholarchain-target"))
+    s.items(Table).filter(_.str("recordVersion").contains(EvidenceBundles.Version))
+
+  private def indexItems(s: InMemoryDynamoStore) =
+    s.items(Table).filter(_.str("recordVersion").contains(EvidenceIndex.Version))
 
   private val Sid = ok(QuerySessions.sessionIdFor("user-1", "key-1"))
   private val OtherSid = ok(QuerySessions.sessionIdFor("user-2", "key-2"))
@@ -187,7 +190,9 @@ class EvidenceBundleSpec extends AnyFunSuite:
     val rerun = ok(record(inner, o, b))
     assert(rerun.objectOutcome == DynamoLoadOutcome.Unchanged)
     assert(rerun.itemOutcome == DynamoLoadOutcome.Created)
-    assert(inner.writeCount == before + 1)
+    // the bundle item, then the write-once index item of each of the four evidence IDs
+    assert(inner.writeCount == before + 1 + 4)
+    assert(rerun.indexOutcome == DynamoLoadOutcome.Created)
     assert(ok(EvidenceBundles.load(inner, o, L, S3L, b.bundleId)).contains(b))
   }
 
@@ -347,7 +352,10 @@ class EvidenceBundleSpec extends AnyFunSuite:
       Sid,
       standardBundle()
     ))
-    assert(bundles(s).size == 1 && s.items(ok(full.evidenceBundleTable)).size == 2)
+    val fullItems = s.items(ok(full.evidenceBundleTable))
+    // the full table: the scope item, the bundle item and its four evidence-index items
+    assert(bundles(s).size == 1 && fullItems.size == 2 + 4)
+    assert(indexItems(s).size == 4)
   }
 
   test("a record stored under another scope or environment is refused on read") {

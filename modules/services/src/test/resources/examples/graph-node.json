@@ -1,0 +1,89 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/graph/nodes/scr:v2:00000000000000000000000000000001",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "X-Request-Id": "example-req-0109",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "X-Request-Id": "example-req-0109",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "nodeId": "scr:v2:00000000000000000000000000000001",
+      "displayName": "Alda Quorvane",
+      "identity": {
+        "status": "LINKED",
+        "policyVersion": "identity-test-v1",
+        "mentionCount": 3
+      },
+      "sourceDatasets": [
+        "dblp"
+      ],
+      "metrics": [
+        {
+          "window": "2015-2019",
+          "publicationCount": 5,
+          "distinctCoauthorCount": 3,
+          "totalCoauthorOccurrences": 9,
+          "averageCoauthorsPerPaper": 2.5,
+          "maximumCoauthorsOnOnePaper": 4,
+          "weightedDegree": 6,
+          "componentId": "cmp:v1:11111111111111111111111111111111",
+          "componentSize": 40,
+          "inLargestComponent": true,
+          "metricVersion": "metrics-test-v1",
+          "communityId": "cmty:v1:22222222222222222222222222222222",
+          "communitySize": 12,
+          "bridgeScore": 0.25,
+          "bridgeMethod": "betweenness-test-v1",
+          "coreness": 3,
+          "crossCommunityDegree": 2,
+          "crossCommunityWeight": 3,
+          "otherCommunitiesConnected": 1,
+          "maximumTeamWorkCount": 1,
+          "oversizeWorkCount": 0,
+          "maximumTeamWorkIds": [
+            "scw:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        },
+        {
+          "window": "2020-2024",
+          "publicationCount": 8,
+          "distinctCoauthorCount": 3,
+          "totalCoauthorOccurrences": 9,
+          "averageCoauthorsPerPaper": 2.5,
+          "maximumCoauthorsOnOnePaper": 4,
+          "weightedDegree": 6,
+          "componentId": "cmp:v1:11111111111111111111111111111111",
+          "componentSize": 40,
+          "inLargestComponent": true,
+          "metricVersion": "metrics-test-v1",
+          "communityId": "cmty:v1:22222222222222222222222222222222",
+          "communitySize": 12,
+          "bridgeScore": 0.25,
+          "bridgeMethod": "betweenness-test-v1",
+          "coreness": 3,
+          "crossCommunityDegree": 2,
+          "crossCommunityWeight": 3,
+          "otherCommunitiesConnected": 1,
+          "maximumTeamWorkCount": 1,
+          "oversizeWorkCount": 0,
+          "maximumTeamWorkIds": [
+            "scw:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        }
+      ],
+      "runId": "run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "links": {
+        "neighbors": "/v1/graph/nodes/scr:v2:00000000000000000000000000000001/neighbors"
+      }
+    }
+  },
+  "description": "One researcher in the served graph run: identity facts and every metric of every served window, each metric a field of its own."
+}

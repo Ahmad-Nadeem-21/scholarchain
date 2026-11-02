@@ -2,6 +2,7 @@ package scholarchain.rag.embedding
 
 import scholarchain.core.config.EmbeddingModelSettings
 import scholarchain.core.modelcall.{EmbeddingModelIdentity, ModelCallError, TextEmbedder}
+import scholarchain.storage.StorageError
 
 /** How the embedding model identity flows through ScholarChain (Phase 8, D-04), and the rag-side
   * rules that follow from it.
@@ -80,15 +81,40 @@ final class PinnedQueryEmbedder private (
 object PinnedQueryEmbedder:
   /** Refuses an embedder whose identity is not exactly `runModel` (the model the served run's
     * vectors were made by). There is no fallback model.
+    *
+    * A different model is the SAME typed error the vector port raises at query time,
+    * [[StorageError.EmbeddingModelMismatch]] (`expected` = the run's fingerprint, `got` = the
+    * embedder's), so a deployment whose configured embedder is not the run's model is reported the
+    * same way at construction and at query time (Phase 10, P-7). A missing argument is
+    * [[StorageError.InvalidArgument]].
     */
   def of(
       embedder: TextEmbedder,
       runModel: EmbeddingModelIdentity
-  ): Either[String, PinnedQueryEmbedder] =
-    if embedder == null || runModel == null then Left("embedder and run model are required")
+  ): Either[StorageError, PinnedQueryEmbedder] =
+    if embedder == null || runModel == null then
+      Left(StorageError.InvalidArgument("embedder and run model are required"))
     else if embedder.model != runModel then
-      Left(
-        s"query embedder is ${embedder.model.fingerprint} but the run was loaded with " +
-          s"${runModel.fingerprint}; a query vector from another model is refused"
-      )
+      Left(StorageError.EmbeddingModelMismatch(runModel.fingerprint, embedder.model.fingerprint))
     else Right(new PinnedQueryEmbedder(embedder, runModel))
+
+/** A query embedding model that is not the model of the served vector run (Phase 10, P-7). Both
+  * values are model fingerprints (`modelId@modelVersion/dimension/metric`).
+  *
+  * @param expected
+  *   the model the served run's vectors were made by
+  * @param actual
+  *   the model the query would be embedded with
+  */
+final case class ModelMismatch(expected: String, actual: String):
+  /** A fixed sentence; the fingerprints are configuration values. */
+  def describe: String = s"query embedding model $actual is not the served run's model $expected"
+
+object ModelMismatch:
+  /** The stable code of this condition in the audit, the answer limitation and readiness. */
+  val Code: String = "EMBEDDING_MODEL_MISMATCH"
+
+  /** The typed mismatch of a storage error, if it is one. */
+  def from(e: StorageError): Option[ModelMismatch] = e match
+    case m: StorageError.EmbeddingModelMismatch => Some(ModelMismatch(m.expected, m.got))
+    case _ => None

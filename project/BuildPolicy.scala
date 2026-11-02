@@ -276,4 +276,92 @@ object BuildPolicy {
   private def mismatch(what: String, found: Option[String], expected: String): Option[String] =
     if (found.contains(expected)) None
     else Some(s"$what is ${found.getOrElse("missing")}; the ledger pins $expected")
+
+  // ---------------------------------------------------------------- prompt resources and jar checks
+
+  /** Classpath root of the packaged prompts and schemas (integration contract C-10). */
+  val promptResourceRoot = "scholarchain/prompts"
+
+  /** Repository directories packaged under `promptResourceRoot`, as (repo-relative dir, subdir). */
+  val promptSourceDirs: Seq[(String, String)] =
+    Seq(("prompts/runtime", "runtime"), ("prompts/schemas", "schemas"))
+
+  /** (resource path, repository file) for every prompt and schema file; the repo stays the source.
+    */
+  def promptResources(root: File): Seq[(String, File)] =
+    promptSourceDirs.flatMap { case (dir, sub) =>
+      val base = new File(root, dir)
+      Option(base.listFiles).map(_.toSeq).getOrElse(Nil).filter(_.isFile).sortBy(_.getName).map {
+        f => (s"$promptResourceRoot/$sub/${f.getName}", f)
+      }
+    }
+
+  // Entries that must not be in a services jar, by prefix.
+  private val forbiddenPrefixes = Seq("org/apache/hadoop/", "org/apache/spark/")
+
+  /** Problems found in a built services fat jar; empty when the jar is as expected. */
+  def servicesJarProblems(root: File, jar: File): Seq[String] = {
+    val zip = new java.util.zip.ZipFile(jar)
+    try {
+      val names = scala.collection.JavaConverters
+        .enumerationAsScalaIterator(zip.entries)
+        .map(_.getName)
+        .toList
+      val nameSet = names.toSet
+      def bytes(name: String): Option[Array[Byte]] =
+        Option(zip.getEntry(name)).map(e => IO.readBytes(zip.getInputStream(e)))
+      def lines(name: String): Seq[String] =
+        bytes(name).toSeq.flatMap(b => new String(b, UTF_8).split("\r?\n").toSeq)
+
+      val apache =
+        if (nameSet("software/amazon/awssdk/http/apache/ApacheHttpClient.class")) Nil
+        else Seq("apache-client classes are missing (ApacheHttpClient.class)")
+
+      val serviceFiles = names.filter(n => n.startsWith("META-INF/services/") && !n.endsWith("/"))
+      val interceptorFiles = names.filter(_.endsWith("execution.interceptors"))
+      val dupes = (serviceFiles ++ interceptorFiles).flatMap { n =>
+        val data = lines(n).map(_.trim).filter(l => l.nonEmpty && !l.startsWith("#"))
+        data.diff(data.distinct).distinct.map(l => s"$n has a duplicate line '$l'")
+      }
+      val httpService =
+        if (
+          lines("META-INF/services/software.amazon.awssdk.http.SdkHttpService").exists(
+            _.contains("ApacheSdkHttpService")
+          )
+        ) Nil
+        else Seq("META-INF/services/software.amazon.awssdk.http.SdkHttpService lacks apache-client")
+      // This SDK release ships no execution.interceptors files; if one appears, it must be merged
+      // without duplicate lines (checked above), so absence is not an error.
+
+      val prompts = promptResources(root)
+      val manifest = s"$promptResourceRoot/runtime/manifest.json"
+      val promptProblems =
+        (if (prompts.exists(_._1 == manifest)) Nil
+         else Seq(s"repository prompts/runtime/manifest.json is missing")) ++
+          prompts.flatMap { case (resource, file) =>
+            bytes(resource) match {
+              case None => Seq(s"$resource is missing from the jar")
+              case Some(b) if !java.util.Arrays.equals(b, IO.readBytes(file)) =>
+                Seq(s"$resource differs from ${file.getName} in the repository")
+              case _ => Nil
+            }
+          }
+
+      val forbidden = names
+        .filter(n => forbiddenPrefixes.exists(n.startsWith))
+        .take(5)
+        .map(n => s"forbidden Hadoop or Spark entry $n")
+      val moduleInfo = names
+        .filter(n =>
+          n == "module-info.class" || n.matches("""META-INF/versions/.*/module-info\.class""")
+        )
+        .map(n => s"$n must be discarded")
+      val signatures = names
+        .filter(n => n.matches("""META-INF/[^/]+\.(SF|DSA|RSA|EC)"""))
+        .map(n => s"$n is a signature file and must be discarded")
+
+      apache ++ httpService ++ dupes ++ promptProblems ++ forbidden ++ moduleInfo ++
+        signatures
+    } finally zip.close()
+  }
 }

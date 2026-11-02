@@ -1,0 +1,31 @@
+{
+  "description": "A wrong or missing API key is 401 with a Bearer challenge. The message is the same for a missing, unknown and wrong key.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/query",
+    "headers": {
+      "Authorization": "Bearer <wrong-api-key>",
+      "Content-Type": "application/json",
+      "Idempotency-Key": "example-key-0003",
+      "X-Request-Id": "example-req-0005",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    },
+    "body": { "question": "Compare the communities of Alda Quorvane and Sered Vask between 2015 and 2019." }
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "X-Request-Id": "example-req-0005",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "WWW-Authenticate": "Bearer realm=\"scholarchain\""
+    },
+    "body": {
+      "error": {
+        "code": "UNAUTHORIZED",
+        "message": "A valid bearer API key is required.",
+        "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "requestId": "example-req-0005"
+      }
+    }
+  }
+}

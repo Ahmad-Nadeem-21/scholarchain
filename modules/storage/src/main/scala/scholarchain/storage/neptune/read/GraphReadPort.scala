@@ -192,6 +192,16 @@ trait GraphReadPort:
   def researcher(q: ResearcherLookup): Either[StorageError, Option[ResearcherView]]
   def coauthors(q: CoauthorsQuery): Either[StorageError, Vector[CoauthorView]]
 
+  /** One page of the coauthors of a researcher in a window, ordered by coauthor researcher ID, with
+    * the opaque cursor of the next page (P-5, `coauthors-page-v1`). A cursor issued for another
+    * run, window or researcher, or one that was altered, is refused with `InvalidArgument`.
+    *
+    * The default refuses: a port that does not page says so instead of answering with a different
+    * order. [[ExecutorGraphReadPort]] implements it; the fakes of other modules need not.
+    */
+  def coauthorsPage(q: CoauthorsPageQuery): Either[StorageError, CoauthorPage] =
+    Left(StorageError.InvalidArgument("this graph read port does not page coauthors"))
+
   /** `None` when the two researchers have no edge in the window. */
   def coauthorEdge(q: CoauthorEdgeQuery): Either[StorageError, Option[CoauthorEdgeView]]
   def neighbourhood(q: NeighbourhoodQuery): Either[StorageError, Vector[NeighbourView]]
@@ -326,6 +336,9 @@ final class ExecutorGraphReadPort private (
 
   def coauthors(q: CoauthorsQuery): Either[StorageError, Vector[CoauthorView]] =
     run(q).flatMap(ResultDecoder.coauthors(q, _))
+
+  override def coauthorsPage(q: CoauthorsPageQuery): Either[StorageError, CoauthorPage] =
+    run(q).flatMap(ResultDecoder.coauthorsPage(q, pointer, _))
 
   def coauthorEdge(q: CoauthorEdgeQuery): Either[StorageError, Option[CoauthorEdgeView]] =
     run(q).flatMap(ResultDecoder.coauthorEdge(q, _))
@@ -819,28 +832,69 @@ private[storage] object ResultDecoder:
       )
     else None
 
-  def coauthors(
-      q: CoauthorsQuery,
-      rows: Vector[ujson.Value]
-  ): Either[StorageError, Vector[CoauthorView]] =
-    val template = GraphTemplate.CoauthorsInWindow
-    val problems = ArrayBuffer.empty[String]
+  /** The coauthor rows shared by `coauthors-in-window` and `coauthors-page`: strict columns, no row
+    * for another researcher or window, no coauthor twice.
+    */
+  private def coauthorViews(
+      template: GraphTemplate,
+      researcherId: String,
+      window: YearWindow,
+      rows: Vector[ujson.Value],
+      problems: ArrayBuffer[String]
+  ): Vector[CoauthorView] =
     val views = objects(rows, template.id, problems).flatMap { (row, path) =>
       val f = new JsonFields(row, path)
       val id = f.str("coauthorId")
       val name = f.str("coauthorName")
-      val l = link(f, q.window)
+      val l = link(f, window)
       f.noOtherKeys(LinkKeys ++ Set("coauthorId", "coauthorName"))
       if id.nonEmpty && !ResearcherId.isAnchored(id) then
         f.problems += s"$path.coauthorId: ${ObjectStoreRules.show(id)} is not a scr:v2 researcher ID"
-      if id == q.researcherId then f.problems += s"$path.coauthorId: is the requested researcher"
+      if id == researcherId then f.problems += s"$path.coauthorId: is the requested researcher"
       problems ++= f.problems
       if f.problems.isEmpty then l.map(CoauthorView(id, name, _)) else None
     }
     duplicates(views.map(_.coauthorId)).foreach(d =>
       problems += s"coauthor ${ObjectStoreRules.show(d)} appears more than once"
     )
+    views
+
+  def coauthors(
+      q: CoauthorsQuery,
+      rows: Vector[ujson.Value]
+  ): Either[StorageError, Vector[CoauthorView]] =
+    val template = GraphTemplate.CoauthorsInWindow
+    val problems = ArrayBuffer.empty[String]
+    val views = coauthorViews(template, q.researcherId, q.window, rows, problems)
     if problems.nonEmpty then fail(template, problems) else Right(views)
+
+  /** A page of `coauthors-page-v1`. The rows must already be in the template's order (strictly
+    * ascending coauthor ID) and strictly after the cursor's `after`; a store that returns them in
+    * another order would make the page chain skip or repeat rows, so it is refused. At most
+    * `limit + 1` rows were asked for: the extra row is not returned, it only yields `next`.
+    */
+  def coauthorsPage(
+      q: CoauthorsPageQuery,
+      run: RunPointer,
+      rows: Vector[ujson.Value]
+  ): Either[StorageError, CoauthorPage] =
+    val template = GraphTemplate.CoauthorsPage
+    val problems = ArrayBuffer.empty[String]
+    val after = q.cursor.flatMap(c => CoauthorCursor.decode(c).toOption).map(_.after).getOrElse("")
+    val views = coauthorViews(template, q.researcherId, q.window, rows, problems)
+    val ids = views.map(_.coauthorId)
+    if ids.exists(_ <= after) then problems += "coauthor IDs must sort after the cursor"
+    if ids.zip(ids.drop(1)).exists((a, b) => a >= b) then
+      problems += "coauthor IDs must be in strictly ascending order"
+    if problems.nonEmpty then fail(template, problems)
+    else
+      val page = views.take(q.limit)
+      val next = Option.when(views.size > q.limit)(
+        CoauthorCursor.encode(
+          CoauthorCursor.Fields(run.runId, q.window.key, q.researcherId, page.last.coauthorId)
+        )
+      )
+      Right(CoauthorPage(page, next))
 
   def coauthorEdge(
       q: CoauthorEdgeQuery,

@@ -34,11 +34,11 @@ class GraphQuerySpec extends AnyFunSuite:
   // ------------------------------------------------------------------ the templates
 
   test(
-    "there are exactly fifteen templates: the scope read, the run read, four queries, the name " +
+    "there are exactly sixteen templates: the scope read, the run read, four queries, the page query, the name " +
       "lookup and eight rank templates; ids unique"
   ) {
-    assert(GraphTemplate.All.size == 15)
-    assert(GraphTemplate.All.map(_.id).distinct.size == 15)
+    assert(GraphTemplate.All.size == 16)
+    assert(GraphTemplate.All.map(_.id).distinct.size == 16)
     assert(GraphTemplate.Ranking.size == 8)
     assert(GraphTemplate.All.take(2) == Vector(
       GraphTemplate.RecordedScope,
@@ -58,7 +58,7 @@ class GraphQuerySpec extends AnyFunSuite:
 
   test("every data template filters on the current run by a parameter, never a literal") {
     val data = GraphTemplate.All.drop(2)
-    assert(data.size == 13)
+    assert(data.size == 14)
     data.foreach { t =>
       assert(t.parameterNames.contains("runId"), t.id)
       assert(t.text.contains("prov_runId = $runId"), t.id)

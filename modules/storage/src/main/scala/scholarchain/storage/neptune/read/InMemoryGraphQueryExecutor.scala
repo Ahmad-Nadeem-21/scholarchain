@@ -170,6 +170,28 @@ final class InMemoryGraphQueryExecutor(
               ): ujson.Value
             }
         )
+      case GraphTemplate.CoauthorsPage =>
+        // ORDER BY id(c) ASC with `id(c) > $after` (the empty string for the first page) and
+        // LIMIT $fetchLimit: the same total order the template's text says
+        val me = text(q, "researcherId")
+        val window = text(q, "window")
+        val after = text(q, "after")
+        coauthorEdges(text(q, "runId")).map(
+          _.filter(e => inWindow(e, window) && (e.fromId == me || e.toId == me))
+            .map(e => (e, if e.fromId == me then e.toId else e.fromId))
+            .filter((_, other) => other > after)
+            .sortBy((_, other) => other)
+            .take(whole(q, "fetchLimit"))
+            .map { (e, other) =>
+              ujson.Obj.from(
+                Vector(
+                  "edgeId" -> ujson.Str(e.id),
+                  "coauthorId" -> ujson.Str(other),
+                  "coauthorName" -> displayName(other)
+                ) ++ linkColumns(e).tail
+              ): ujson.Value
+            }
+        )
       case GraphTemplate.CoauthorEdgeBetween =>
         val a = text(q, "researcherA")
         val b = text(q, "researcherB")

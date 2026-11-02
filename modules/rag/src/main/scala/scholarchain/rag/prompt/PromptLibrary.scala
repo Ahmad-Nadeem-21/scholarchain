@@ -1,7 +1,7 @@
 package scholarchain.rag.prompt
 
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Path}
+import java.nio.file.{Files, Path, Paths}
 import java.util.regex.Matcher
 
 import scholarchain.core.ids.{ContentHash, IdSyntax}
@@ -100,7 +100,40 @@ object PromptLibrary:
 
   /** Loads and verifies `<runtimeDir>/manifest.json` and everything it names. */
   def load(runtimeDir: Path): Either[Vector[String], PromptLibrary] =
-    val root = runtimeDir.toAbsolutePath.normalize
+    loadFrom(runtimeDir.toAbsolutePath.normalize, readText)
+
+  /** The classpath resource root the build packages the prompts under (build-engineer, Phase 10
+    * 10-0b): `scholarchain/prompts/runtime/manifest.json`, `.../runtime/<file>` and
+    * `.../schemas/<file>`. They are generated from the files of `prompts/runtime` and
+    * `prompts/schemas`, so the classpath is identical to the repository directory (checked by a
+    * test).
+    */
+  val ClasspathRoot: String = "scholarchain/prompts"
+
+  /** Loads the same library from the classpath resources of `loader` (the jar of a service has no
+    * `prompts/` directory). Every check of [[load]] applies, with the same results: the manifest
+    * names files relative to `runtime/`, and a name that leaves `prompts/` is refused.
+    */
+  def loadFromClasspath(
+      loader: ClassLoader = classOf[PromptLibrary].getClassLoader
+  ): Either[Vector[String], PromptLibrary] =
+    // a virtual path: never touches the file system, only resolves and compares names
+    val promptsRoot = Paths.get("/" + ClasspathRoot)
+    def read(p: Path): Either[String, String] =
+      val name = ClasspathRoot + "/" + promptsRoot.relativize(p).toString.replace('\\', '/')
+      try
+        Option(loader.getResourceAsStream(name)) match
+          case None => Left(s"cannot read ${p.getFileName}: not on the classpath")
+          case Some(in) =>
+            try Right(new String(in.readAllBytes(), UTF_8).replace("\r\n", "\n"))
+            finally in.close()
+      catch case e: Exception => Left(s"cannot read ${p.getFileName}: ${e.getClass.getSimpleName}")
+    loadFrom(promptsRoot.resolve("runtime").normalize, read)
+
+  private def loadFrom(
+      root: Path,
+      read: Path => Either[String, String]
+  ): Either[Vector[String], PromptLibrary] =
     val promptsRoot = Option(root.getParent).getOrElse(root)
     val problems = Vector.newBuilder[String]
     val built = scala.collection.mutable.LinkedHashMap.empty[String, PromptSpec]
@@ -162,9 +195,9 @@ object PromptLibrary:
             ) =>
           val texts =
             for
-              s <- readText(sysPath)
-              u <- readText(userPath)
-              o <- readText(schPath)
+              s <- read(sysPath)
+              u <- read(userPath)
+              o <- read(schPath)
             yield (s, u, o)
           texts match
             case Left(m) => problems += s"$what: $m"
@@ -214,7 +247,7 @@ object PromptLibrary:
 
     val manifest =
       for
-        text <- readText(root.resolve(ManifestFile))
+        text <- read(root.resolve(ManifestFile))
         json <- StrictJson.parse(text).left.map(e => s"$ManifestFile: ${e.code}: ${e.message}")
       yield json
     manifest match

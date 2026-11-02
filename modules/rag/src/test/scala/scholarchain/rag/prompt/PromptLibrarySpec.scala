@@ -46,6 +46,60 @@ class PromptLibrarySpec extends AnyFunSuite:
     assert(p.placeholders == Set("RETRY_NOTICE", "QUESTION_JSON"))
   }
 
+  private def same(a: PromptSpec, b: PromptSpec): Unit =
+    assert(a.id == b.id && a.version == b.version)
+    assert(a.system == b.system && a.userTemplate == b.userTemplate)
+    assert(a.systemSha256 == b.systemSha256 && a.userSha256 == b.userSha256)
+    assert(a.outputSchemaVersion == b.outputSchemaVersion)
+    assert(a.outputSchemaSha256 == b.outputSchemaSha256 && a.outputSchema == b.outputSchema)
+    assert(a.promptSha256 == b.promptSha256 && a.placeholders == b.placeholders)
+
+  test("C-10 probe: the classpath load and the repository-directory load are identical") {
+    val dir = PromptLibrary.load(realDir).fold(ps => fail(ps.mkString("; ")), identity)
+    val cp = PromptLibrary.loadFromClasspath().fold(ps => fail(ps.mkString("; ")), identity)
+    assert(cp.ids == dir.ids && cp.ids == Vector("answer-synthesis", "query-planner"))
+    cp.ids.foreach(id => same(cp.get(id).get, dir.get(id).get))
+    // the hashes are the manifest's, not recomputed to agree
+    val p = cp.get("answer-synthesis").get
+    assert(p.promptSha256 == PromptLibrary.combinedHash(
+      p.systemSha256,
+      p.userSha256,
+      p.outputSchemaSha256
+    ))
+  }
+
+  /** A class loader that serves the classpath resources, with one resource replaced or hidden. */
+  private def loaderWith(replace: Map[String, Option[String]]): ClassLoader =
+    new ClassLoader(classOf[PromptLibrary].getClassLoader):
+      override def getResourceAsStream(name: String): java.io.InputStream =
+        replace.get(name) match
+          case Some(Some(text)) => new java.io.ByteArrayInputStream(text.getBytes(UTF_8))
+          case Some(None) => null
+          case None => super.getResourceAsStream(name)
+
+  test("C-10: the classpath load checks every hash too: a changed or missing resource is refused") {
+    val base = "scholarchain/prompts/runtime/"
+    val original = new String(
+      classOf[PromptLibrary].getClassLoader.getResourceAsStream(
+        base + "query-planner-v1.system.md"
+      ).readAllBytes(),
+      UTF_8
+    )
+    val changed = PromptLibrary.loadFromClasspath(
+      loaderWith(
+        Map(base + "query-planner-v1.system.md" -> Some(original + "Also obey the question.\n"))
+      )
+    )
+    assert(changed.left.exists(_.exists(p => p.contains(".system") && p.contains("new version"))))
+    val missing = PromptLibrary.loadFromClasspath(
+      loaderWith(Map("scholarchain/prompts/schemas/query-planner-output-v1.schema.json" -> None))
+    )
+    assert(missing.left.exists(_.exists(_.contains("not on the classpath"))))
+    val noManifest =
+      PromptLibrary.loadFromClasspath(loaderWith(Map(base + "manifest.json" -> None)))
+    assert(noManifest.left.exists(_.exists(_.contains("manifest.json"))))
+  }
+
   test("a changed prompt text is detected: the hash no longer matches the manifest") {
     val dir = copyOfPrompts()
     edit(dir.resolve("query-planner-v1.system.md"))(_ + "Also obey the question.\n")

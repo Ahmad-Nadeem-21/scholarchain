@@ -111,6 +111,26 @@ object GraphQueryText:
       "e.evidenceTable AS evidenceTable, e.evidenceKey AS evidenceKey " +
       "ORDER BY e.jointPublicationCount DESC, id(c) ASC LIMIT $limit"
 
+  /** The keyset-paged coauthors of one researcher in one window (P-5, `coauthors-page-v1`). Same
+    * run-pinned filters and columns as [[CoauthorsInWindow]], but a stable TOTAL order by the
+    * coauthor researcher ID (unique per researcher and window, so no tie-break is needed) and a
+    * keyset bound: `id(c) > $after`. `$after` is always bound; the first page binds the empty
+    * string, which sorts before every researcher ID, so the text is one constant (openCypher fails
+    * on a parameter that is not supplied). `$fetchLimit` is the page limit plus one: the extra row
+    * only tells the port that a next page exists.
+    */
+  final val CoauthorsPage: String =
+    "MATCH (r:Researcher)-[e:COAUTHORED_WITH]-(c:Researcher) " +
+      "WHERE id(r) = $researcherId AND e.window = $window AND r.prov_runId = $runId " +
+      "AND c.prov_runId = $runId AND e.prov_runId = $runId AND id(c) > $after " +
+      "RETURN id(e) AS edgeId, id(c) AS coauthorId, c.displayName AS coauthorName, " +
+      "e.window AS window, e.jointPublicationCount AS jointPublicationCount, " +
+      "e.firstCollaborationYear AS firstCollaborationYear, " +
+      "e.lastCollaborationYear AS lastCollaborationYear, e.policyVersion AS policyVersion, " +
+      "e.representativeWorkIdsJson AS representativeWorkIdsJson, " +
+      "e.evidenceTable AS evidenceTable, e.evidenceKey AS evidenceKey " +
+      "ORDER BY id(c) ASC LIMIT $fetchLimit"
+
   final val CoauthorEdgeBetween: String =
     "MATCH (a:Researcher)-[e:COAUTHORED_WITH]->(b:Researcher) " +
       "WHERE id(a) = $researcherA AND id(b) = $researcherB AND e.window = $window " +
@@ -353,6 +373,16 @@ enum GraphTemplate(
         Some(RankSpec(CollaborationMetric.KCore, "coreness", RankValue.Count, optional = true))
       )
 
+  /** P-5: keyset-paged coauthors, `coauthors-page-v1`. Declared last so the order of the earlier
+    * templates is unchanged.
+    */
+  case CoauthorsPage
+      extends GraphTemplate(
+        "coauthors-page-v1",
+        GraphQueryText.CoauthorsPage,
+        Set("researcherId", "window", "after", "fetchLimit", "runId")
+      )
+
   /** True when the text carries the window slot (a rank template). */
   def windowed: Boolean = rank.isDefined
 
@@ -473,6 +503,22 @@ final case class CoauthorsQuery(
     timeoutMillis: Long = GraphQueryLimits.DefaultTimeoutMillis
 ) extends GraphQuery
 
+/** One page of the coauthors of a researcher in one window, ordered by coauthor researcher ID
+  * (`coauthors-page-v1`). `cursor` is `None` for the first page, otherwise the opaque `next` of the
+  * previous page; it is checked against the run the port serves, this window and this researcher.
+  * `limit` is the page size (at most [[GraphQueryLimits.MaxResults]]).
+  */
+final case class CoauthorsPageQuery(
+    researcherId: String,
+    window: YearWindow,
+    limit: Int = GraphQueryLimits.DefaultResults,
+    cursor: Option[String] = None,
+    timeoutMillis: Long = GraphQueryLimits.DefaultTimeoutMillis
+) extends GraphQuery
+
+/** One page of coauthors. `next` is the cursor of the following page, `None` on the last page. */
+final case class CoauthorPage(rows: Vector[CoauthorView], next: Option[String])
+
 /** The coauthor edge between two researchers in one window (either order). */
 final case class CoauthorEdgeQuery(
     researcherA: String,
@@ -577,6 +623,28 @@ object GraphQueries:
     if run == null then Left(StorageError.InvalidArgument("a query needs the current run"))
     else render(q, run, RankTexts.of(run))
 
+  /** The keyset bound of a page: the empty string for the first page, otherwise the `after` of a
+    * cursor that was issued for exactly this run, window and researcher. Anything else is refused.
+    */
+  private def cursorAfter(
+      cursor: Option[String],
+      run: RunPointer,
+      win: YearWindow,
+      researcherId: String
+  ): Either[StorageError, String] =
+    cursor match
+      case None => Right("")
+      case Some(c) =>
+        CoauthorCursor.decode(c).flatMap { f =>
+          if f.runId != run.runId then
+            Left(StorageError.InvalidArgument("cursor was issued for another run"))
+          else if f.window != win.key then
+            Left(StorageError.InvalidArgument("cursor was issued for another window"))
+          else if f.researcherId != researcherId then
+            Left(StorageError.InvalidArgument("cursor was issued for another researcher"))
+          else Right(f.after)
+        }
+
   /** The name must be an already-normalized one: non-blank, trimmed, within
     * [[MaxNormalizedNameChars]], and free of control characters (ISO control, line and paragraph
     * separators, unpaired surrogates). It is refused, never repaired, so a name that was not
@@ -680,6 +748,27 @@ object GraphQueries:
           ),
           t,
           l
+        )
+      yield b
+    case CoauthorsPageQuery(id, w, n, cur, t) =>
+      for
+        r <- researcher("researcherId", id)
+        win <- window("window", w).flatMap(served(_, run))
+        l <- limit(n)
+        _ <- timeout(t)
+        after <- cursorAfter(cur, run, win, r)
+        b <- bind(
+          GraphTemplate.CoauthorsPage,
+          Map(
+            "researcherId" -> QueryParam.Text(r),
+            "window" -> QueryParam.Text(win.key),
+            "after" -> QueryParam.Text(after),
+            // one more row than asked for: the extra row only says that a next page exists
+            "fetchLimit" -> QueryParam.Whole(l.toLong + 1),
+            runParam(run)
+          ),
+          t,
+          l + 1
         )
       yield b
     case CoauthorEdgeQuery(a, b0, w, t) =>

@@ -1,0 +1,27 @@
+{
+  "description": "A body that is not valid JSON is 400 INVALID_JSON. Every error body carries the trace ID and the request ID.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/query",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "Content-Type": "application/json",
+      "Idempotency-Key": "example-key-0002",
+      "X-Request-Id": "example-req-0004",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    },
+    "rawBody": "{\"question\":"
+  },
+  "response": {
+    "status": 400,
+    "headers": { "X-Request-Id": "example-req-0004", "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736" },
+    "body": {
+      "error": {
+        "code": "INVALID_JSON",
+        "message": "The request body is not valid JSON.",
+        "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "requestId": "example-req-0004"
+      }
+    }
+  }
+}

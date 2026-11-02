@@ -37,6 +37,11 @@ object GraphSession:
   def of(port: GraphReadPort, runId: String, servedWindows: Vector[String]): GraphSession =
     GraphSession(port, runId, servedWindows, 1L, () => 0)
 
+  /** The session of a real port: the facts come from the pointer the port opened on. */
+  def fromPort(port: ExecutorGraphReadPort): GraphSession =
+    val p = port.pointer
+    GraphSession(port, p.runId, p.windows, p.generation, () => port.retries)
+
 /** Hands out the current read port, one session per query (Phase 7 backlog D-33 item 4). The
   * storage read port is pinned to the run whose pointer it read when it opened, so a long-lived
   * process must reopen it after each load. Storage exposes no cheap pointer check on the port, so
@@ -48,15 +53,11 @@ trait GraphPortProvider:
 
   /** Drops the held port and opens a new one, which reads the pointer again. If the reopen fails,
     * no port is held (the next [[current]] tries again): the old port is never served again, since
-    * after a load it would find nothing of the new run.
+    * after a load it would find nothing of the new run. ([[ExecutorGraphPortProvider]] does this.
+    * The services-facing [[scholarchain.rag.runtime.PortRefresher]] is the other policy: it keeps
+    * the old port when a reopen fails and records the failure.)
     */
   def refresh(): Either[StorageError, GraphSession]
-
-object GraphPortProvider:
-  /** A provider that always returns `session` (fakes and tests). */
-  def fixed(session: GraphSession): GraphPortProvider = new GraphPortProvider:
-    def current(): Either[StorageError, GraphSession] = Right(session)
-    def refresh(): Either[StorageError, GraphSession] = Right(session)
 
 /** A provider over the real storage read port. `open` is the caller's reopen function, usually
   * `() => ExecutorGraphReadPort.open(executor, expectedScope)`; each call reads the scope and the
@@ -95,8 +96,7 @@ final class ExecutorGraphPortProvider(open: () => Either[StorageError, ExecutorG
             )
           )
     opened.map { port =>
-      val p = port.pointer
-      val session = GraphSession(port, p.runId, p.windows, p.generation, () => port.retries)
+      val session = GraphSession.fromPort(port)
       held = Some(session)
       session
     }

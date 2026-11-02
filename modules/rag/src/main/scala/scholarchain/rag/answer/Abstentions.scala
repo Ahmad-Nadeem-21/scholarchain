@@ -1,8 +1,10 @@
 package scholarchain.rag.answer
 
 import scholarchain.core.model.{EvidenceItem, EvidenceType, QueryOperation}
+import scholarchain.rag.embedding.ModelMismatch
 import scholarchain.rag.evidence.{EvidenceBuildResult, OperationEvidence, OperationStatus}
 import scholarchain.rag.resolve.{NameOutcome, OperationReadiness, ResolverCandidate}
+import scholarchain.rag.semantic.{CallOutcome, SemanticReport}
 
 /** A statement the system makes itself, with no model: an abstention (the operation cannot be
   * answered) or a deterministic answer (a path search that found no path).
@@ -92,6 +94,38 @@ object Abstentions:
   def statements(build: EvidenceBuildResult): Vector[SystemStatement] =
     build.operations.flatMap(statementFor(_, build)) ++ identityConfidenceStatements(build) ++
       windowStatement(build).toVector
+
+  // ---------------------------------------------------------------- semantic limitation
+
+  /** The code of the limitation line when semantic context is unavailable because the query
+    * embedding model is not the served run's model (also the audit and readiness code,
+    * `EMBEDDING_MODEL_MISMATCH`).
+    */
+  val SemanticUnavailable: String = ModelMismatch.Code
+
+  /** The limitation line for a query whose vector calls were refused for a model mismatch (Phase
+    * 10, P-7). Composed by code from two configured model fingerprints; no model text, no evidence
+    * IDs (it states a fact about the deployment, not about the graph). It is NOT an abstention and
+    * never changes whether the graph answer is given: the caller adds it to the statements AFTER
+    * the answer-or-abstain decision. Absent when no call was refused for a mismatch, or when the
+    * report names no operation to attach it to.
+    */
+  def semanticLimitation(report: SemanticReport): Vector[SystemStatement] =
+    (for
+      m <- report.modelMismatch
+      op <- report.calls.collectFirst {
+        case CallOutcome.Failed(call, e) if e.mismatch.isDefined => call.operations.headOption
+      }.flatten.orElse(report.contextOnly.headOption)
+    yield SystemStatement(
+      op,
+      SemanticUnavailable,
+      "Limitation: descriptive semantic context is unavailable for this answer because the " +
+        s"query embedding model (${m.actual}) is not the model the served vector run was loaded " +
+        s"with (${m.expected}) [$SemanticUnavailable]. Collaboration facts come from the " +
+        "graph and are not affected.",
+      Vector.empty,
+      abstains = false
+    )).toVector
 
   // ---------------------------------------------------------------- basis statements
 
@@ -214,7 +248,8 @@ object Abstentions:
       (s"""The name "${clean(u.typedName)}" cannot be looked up: ${clean(u.reason)}.""", None)
     case l: NameOutcome.LookupFailed =>
       (
-        s"""The name "${clean(l.typedName)}" could not be looked up: ${clean(l.error.message)}.""",
+        // fixed wording and a closed code; store or breaker text is never shown
+        s"""The name "${clean(l.typedName)}" could not be looked up [${l.error.code}].""",
         Some(l.lookupKey)
       )
     case r: NameOutcome.Resolved =>

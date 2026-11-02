@@ -1,0 +1,90 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/graph/nodes/scr:v2:0000000000000000000000000000000a/neighbors?window=2015-2019&limit=3",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "X-Request-Id": "example-req-0110",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "X-Request-Id": "example-req-0110",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "nodeId": "scr:v2:0000000000000000000000000000000a",
+      "edgeType": "COAUTHORED_WITH",
+      "window": "2015-2019",
+      "depth": 1,
+      "limit": 3,
+      "runId": "run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "neighbors": [
+        {
+          "nodeId": "scr:v2:0000000000000000000000000000000b",
+          "displayName": "Pager Number1",
+          "edge": {
+            "edgeId": "cae:v1:3a940f4e5e381087abf4d38e564f625d",
+            "type": "COAUTHORED_WITH",
+            "window": "2015-2019",
+            "jointPublicationCount": 11,
+            "firstCollaborationYear": 2015,
+            "lastCollaborationYear": 2019,
+            "policyVersion": "graph-test-v1",
+            "representativeWorkIds": [
+              "scw:v1:3a940f4e5e381087abf4d38e564f625d"
+            ],
+            "evidence": {
+              "table": "coauthor_edges",
+              "key": "cae:v1:3a940f4e5e381087abf4d38e564f625d"
+            }
+          }
+        },
+        {
+          "nodeId": "scr:v2:0000000000000000000000000000000c",
+          "displayName": "Pager Number2",
+          "edge": {
+            "edgeId": "cae:v1:4bf3bb6d7dc9d1bca4bf99c37e90b52f",
+            "type": "COAUTHORED_WITH",
+            "window": "2015-2019",
+            "jointPublicationCount": 12,
+            "firstCollaborationYear": 2015,
+            "lastCollaborationYear": 2019,
+            "policyVersion": "graph-test-v1",
+            "representativeWorkIds": [
+              "scw:v1:4bf3bb6d7dc9d1bca4bf99c37e90b52f"
+            ],
+            "evidence": {
+              "table": "coauthor_edges",
+              "key": "cae:v1:4bf3bb6d7dc9d1bca4bf99c37e90b52f"
+            }
+          }
+        },
+        {
+          "nodeId": "scr:v2:0000000000000000000000000000000d",
+          "displayName": "Pager Number3",
+          "edge": {
+            "edgeId": "cae:v1:6cf4d5fc2afe8ea4b89afbf11661b883",
+            "type": "COAUTHORED_WITH",
+            "window": "2015-2019",
+            "jointPublicationCount": 13,
+            "firstCollaborationYear": 2015,
+            "lastCollaborationYear": 2019,
+            "policyVersion": "graph-test-v1",
+            "representativeWorkIds": [
+              "scw:v1:6cf4d5fc2afe8ea4b89afbf11661b883"
+            ],
+            "evidence": {
+              "table": "coauthor_edges",
+              "key": "cae:v1:6cf4d5fc2afe8ea4b89afbf11661b883"
+            }
+          }
+        }
+      ],
+      "next": "cc1.eyJ2IjoxLCJydW4iOiJydW46djE6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJ3aW5kb3ciOiIyMDE1LTIwMTkiLCJyZXNlYXJjaGVyIjoic2NyOnYyOjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDBhIiwiYWZ0ZXIiOiJzY3I6djI6MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMGQifQ.0aad8654c1caebb84d2f1c5777560350"
+    }
+  },
+  "description": "One page of a researcher's coauthors in one window (depth 1, edge type COAUTHORED_WITH). limit defaults to services.graph_page_default and is capped at services.graph_page_max. `next` is an opaque cursor, present only when another page exists; send it back unchanged as ?cursor=."
+}

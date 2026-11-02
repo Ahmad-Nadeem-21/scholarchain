@@ -13,6 +13,7 @@ import scholarchain.core.modelcall.{
 }
 import scholarchain.rag.TestSupport.model
 import scholarchain.rag.templates.SummaryTemplate
+import scholarchain.storage.StorageError
 
 class EmbeddingSpec extends AnyFunSuite:
   private def vec(e: TextEmbedder, text: String): Vector[Float] =
@@ -170,9 +171,22 @@ class EmbeddingSpec extends AnyFunSuite:
     )
       .foreach { other =>
         val r = PinnedQueryEmbedder.of(new HashingTextEmbedder(other), model())
-        assert(r.left.exists(_.contains("refused")), other.fingerprint)
+        // P-7 probe 1a: the construction-time mismatch is the SAME typed error the port raises
+        // at query time, with both identities, not a bare string
+        assert(
+          r.left.toOption.contains(
+            StorageError.EmbeddingModelMismatch(model().fingerprint, other.fingerprint)
+          ),
+          other.fingerprint
+        )
+        assert(r.left.toOption.flatMap(ModelMismatch.from).exists(m =>
+          m.expected == model().fingerprint && m.actual == other.fingerprint
+        ))
       }
-    assert(PinnedQueryEmbedder.of(null, model()).isLeft)
+    assert(PinnedQueryEmbedder.of(
+      null,
+      model()
+    ).left.exists(_.isInstanceOf[StorageError.InvalidArgument]))
   }
 
   test("pinned query embedder: model errors surface as typed errors") {

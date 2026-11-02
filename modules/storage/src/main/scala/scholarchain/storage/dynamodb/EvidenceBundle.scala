@@ -10,13 +10,13 @@ import scholarchain.core.validation.Validation
 import scholarchain.core.validation.Validators.given
 import scholarchain.storage.StorageError
 import scholarchain.storage.s3.{
-  KeyLayout,
+  RuntimeKeys,
+  RuntimeZone,
   ObjectHash,
   ObjectStore,
   ObjectStoreRules,
   PutOutcome,
   S3Location,
-  StorageZone,
   TargetScope
 }
 
@@ -218,11 +218,14 @@ final case class BundleReport(
     dynamoScope: LedgerScope.Result,
     s3Scope: TargetScope.Result,
     objectOutcome: DynamoLoadOutcome,
-    itemOutcome: DynamoLoadOutcome
+    itemOutcome: DynamoLoadOutcome,
+    indexOutcome: DynamoLoadOutcome = DynamoLoadOutcome.Unchanged
 ):
-  /** `Created` when either the S3 object or the table item was written, otherwise `Unchanged`. */
+  /** `Created` when the S3 object, the table item or any evidence-index item was written, otherwise
+    * `Unchanged`.
+    */
   def outcome: DynamoLoadOutcome =
-    if objectOutcome == DynamoLoadOutcome.Created || itemOutcome == DynamoLoadOutcome.Created then
+    if Vector(objectOutcome, itemOutcome, indexOutcome).contains(DynamoLoadOutcome.Created) then
       DynamoLoadOutcome.Created
     else DynamoLoadOutcome.Unchanged
 
@@ -247,8 +250,12 @@ final case class BundleReport(
   * Access patterns, and the keys that serve them (no scan, no secondary index):
   *   1. the bundle behind an answer: `GetItem(bundleId, sk = "bundle")`. The bundle ID is core's
   *      `BundleId.of(queryId, evidence IDs)`, so it is derived from content;
-  *   2. nothing else. "Which bundles belong to this query" is answered through the
-  *      [[QuerySessions]] item (it names the bundle ID), not by an index.
+  *   2. the bundles that hold an evidence ID: `Query` of the partition `evidx#v1#<evidenceId>`, the
+  *      write-once [[EvidenceIndex]] items that [[record]] writes after the bundle item (same
+  *      table, distinct key prefix, no TTL; see [[EvidenceIndex]] for keys, bound and scoping).
+  *
+  * "Which bundles belong to this query" is answered through the [[QuerySessions]] item (it names
+  * the bundle ID), not by an index.
   *
   * Keys: partition `bundleId` (S), sort `sk` (S, always `bundle` today; the sort key keeps the
   * table shape the same as every other table and leaves room for per-evidence child items).
@@ -375,7 +382,7 @@ object EvidenceBundles:
           val found = p.result()
           if found.nonEmpty then Left(StorageError.Invalid("evidence bundle", found)) else Right(())
 
-  private def sameDeployment(layout: LedgerLayout, s3: KeyLayout): Either[StorageError, Unit] =
+  private def sameDeployment(layout: LedgerLayout, s3: RuntimeKeys): Either[StorageError, Unit] =
     if layout.environment != s3.environment then
       Left(
         StorageError.ScopeMismatch(
@@ -406,7 +413,7 @@ object EvidenceBundles:
       store: DynamoStore,
       objects: ObjectStore,
       layout: LedgerLayout,
-      s3: KeyLayout,
+      s3: RuntimeKeys,
       sessionId: String,
       bundle: EvidenceBundle
   ): Either[StorageError, BundleReport] =
@@ -439,16 +446,19 @@ object EvidenceBundles:
       )
       item = rec.toItem
       _ <- DynamoRules.checkItem(table, item, store.limits)
+      indexRecords = EvidenceIndex.recordsFor(rec)
+      _ <- EvidenceIndex.checkBeforeWrite(store, table, indexRecords)
       dynamoScope <- LedgerScope.verifyOrClaimIn(
         store,
         table,
         layout.environment,
         layout.runScope
       )
-      s3Scope <- TargetScope.verifyOrClaim(objects, s3, StorageZone.Reports)
+      s3Scope <- TargetScope.verifyOrClaim(objects, s3, RuntimeZone.Reports)
       put <- objects.putIfAbsent(ref, bytes, "application/json", Map.empty)
       stored <- writeItem(store, table, item)
-    yield BundleReport(table.name, ref.uri, dynamoScope, s3Scope, outcomeOf(put), stored)
+      indexed <- EvidenceIndex.write(store, table, indexRecords)
+    yield BundleReport(table.name, ref.uri, dynamoScope, s3Scope, outcomeOf(put), stored, indexed)
 
   private def outcomeOf(put: PutOutcome): DynamoLoadOutcome = put match
     case PutOutcome.Created(_) => DynamoLoadOutcome.Created
@@ -525,20 +535,32 @@ object EvidenceBundles:
       store: DynamoStore,
       objects: ObjectStore,
       layout: LedgerLayout,
-      s3: KeyLayout,
+      s3: RuntimeKeys,
       bundleId: String
   ): Either[StorageError, Option[EvidenceBundle]] =
+    loadRecorded(store, objects, layout, s3, bundleId).map(_.map(_._2))
+
+  /** As [[load]], with the index record the bundle was checked against (the evidence index needs
+    * the recording session and query).
+    */
+  private[dynamodb] def loadRecorded(
+      store: DynamoStore,
+      objects: ObjectStore,
+      layout: LedgerLayout,
+      s3: RuntimeKeys,
+      bundleId: String
+  ): Either[StorageError, Option[(BundleRecord, EvidenceBundle)]] =
     for
       _ <- sameDeployment(layout, s3)
       found <- getRecord(store, layout, bundleId)
       out <- found match
         case None => Right(None)
-        case Some(rec) => loadObject(objects, s3, rec).map(Some(_))
+        case Some(rec) => loadObject(objects, s3, rec).map(b => Some((rec, b)))
     yield out
 
   private def loadObject(
       objects: ObjectStore,
-      s3: KeyLayout,
+      s3: RuntimeKeys,
       rec: BundleRecord
   ): Either[StorageError, EvidenceBundle] =
     for

@@ -4,7 +4,9 @@ import scala.util.control.NonFatal
 
 import scholarchain.core.model.YearWindow
 import scholarchain.core.modelcall.EmbeddingModelIdentity
-import scholarchain.rag.embedding.{PinnedQueryEmbedder, QueryVector}
+import scholarchain.rag.embedding.{ModelMismatch, PinnedQueryEmbedder, QueryVector}
+import scholarchain.rag.runtime.VectorPortProvider
+import scholarchain.storage.StorageError
 import scholarchain.rag.semantic.{
   RefusedHit,
   RetrievedHit,
@@ -88,8 +90,22 @@ final case class SemanticRetrieval(
 
 /** Why a retrieval produced no result. `stage` is `embed` (the query could not be embedded) or
   * `query` (the vector port refused or failed). The message is printable ASCII.
+  *
+  * @param mismatch
+  *   set when the cause is that the query model is not the served run's model (storage's
+  *   `EmbeddingModelMismatch`). It stays typed, with both identities, instead of being flattened
+  *   into the message (Phase 10, P-7).
   */
-final case class RetrievalError(stage: String, message: String)
+final case class RetrievalError(
+    stage: String,
+    message: String,
+    mismatch: Option[ModelMismatch] = None
+)
+
+object RetrievalError:
+  /** The retrieval error of a vector port failure: a model mismatch stays typed. */
+  def ofPort(e: StorageError): RetrievalError =
+    RetrievalError("query", e.message, ModelMismatch.from(e))
 
 /** The result of adapting storage hits.
   *
@@ -197,12 +213,30 @@ final class StorageSemanticTextSource(
   * adds the run filter itself. A texts-reader or a bound that is wrong is a construction error of
   * the caller, not something a question can change.
   */
-final class SemanticRetriever(
+final class SemanticRetriever private (
     embedder: PinnedQueryEmbedder,
-    port: VectorQueryPort,
+    portOf: () => Either[StorageError, VectorQueryPort],
     texts: EmbeddingTextSource,
     bounds: SemanticContextBounds
 ):
+  /** A retriever over one fixed port. */
+  def this(
+      embedder: PinnedQueryEmbedder,
+      port: VectorQueryPort,
+      texts: EmbeddingTextSource,
+      bounds: SemanticContextBounds
+  ) = this(embedder, () => Right(port), texts, bounds)
+
+  /** The retriever fixed to the port this one holds NOW. A retriever built over a
+    * [[VectorPortProvider]] asks the provider on every call; one query calls this once and uses the
+    * result for all its vector calls, so the whole query is answered from one run even if a refresh
+    * swaps the port meanwhile. A fixed retriever returns itself. A provider failure is kept and
+    * returned by every call of the snapshot (a typed `query` error).
+    */
+  def snapshot(): SemanticRetriever =
+    val held = portOf()
+    new SemanticRetriever(embedder, () => held, texts, bounds)
+
   /** The model the run was loaded with (the only model a query is embedded with). */
   def pinned: EmbeddingModelIdentity = embedder.pinned
 
@@ -228,8 +262,8 @@ final class SemanticRetriever(
       request.entityId == null || request.window == null
     then Left(RetrievalError("query", "a semantic request is incomplete"))
     else
-      for result <- port
-          .query(
+      for result <- portOf().flatMap(
+          _.query(
             VectorQuery(
               request.documentType,
               q.vector,
@@ -240,7 +274,7 @@ final class SemanticRetriever(
               request.topicIds
             )
           )
-          .left.map(e => RetrievalError("query", e.message))
+        ).left.map(RetrievalError.ofPort)
       yield
         val adapted = VectorHitAdapter.adapt(result, embedder.pinned)
         val built = new SemanticContextBuilder(
@@ -255,3 +289,17 @@ final class SemanticRetriever(
           result.hits.size,
           adapted.snapshots
         )
+
+object SemanticRetriever:
+  /** A retriever that asks `ports` for the current vector port on every call (use
+    * [[SemanticRetriever.snapshot]] once per query to pin it). The pinned embedder is the
+    * deployment's model: a refresh to a run of another model is reported as a typed
+    * `EmbeddingModelMismatch` by the port, never served.
+    */
+  def over(
+      embedder: PinnedQueryEmbedder,
+      ports: VectorPortProvider,
+      texts: EmbeddingTextSource,
+      bounds: SemanticContextBounds
+  ): SemanticRetriever =
+    new SemanticRetriever(embedder, () => ports.current().map(_.port), texts, bounds)

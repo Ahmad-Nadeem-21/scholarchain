@@ -17,7 +17,7 @@ import scholarchain.rag.embedding.{HashingTextEmbedder, PinnedQueryEmbedder}
 import scholarchain.rag.graph.{
   DeterministicRetrieval,
   GraphFake,
-  GraphPortProvider,
+  FixedGraphPortProvider,
   RetrievalReport
 }
 import scholarchain.rag.pipeline.{FrontEndResult, RunContext, RuntimeLimits}
@@ -224,7 +224,7 @@ object EvidenceFx:
       snapshot: String,
       lim: RuntimeLimits = TestConfig.limits()
   ): RetrievalReport =
-    new DeterministicRetrieval(GraphPortProvider.fixed(GraphFake.session(g)), lim)
+    new DeterministicRetrieval(FixedGraphPortProvider(GraphFake.session(g)), lim)
       .run(p, snapshot)
       .fold(e => sys.error(e.message), identity)
 

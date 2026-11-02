@@ -287,13 +287,17 @@ final class PathFinderAgent:
     else
       var verified = 0
       var problem: Option[(Int, String)] = None
+      var storeFailure: Option[RetrievalError] = None
       val views = hops.zipWithIndex.map { case ((from, to, link), i) =>
         if problem.isDefined then None
         else
           verified += 1
           ctx.call(_.coauthorEdge(CoauthorEdgeQuery(from, to, window, ctx.callTimeoutMs))) match
             case Left(e) =>
-              problem = Some(i -> s"the edge could not be read: ${e.message}")
+              // fixed wording: store text never enters a result's text; a store or graph failure
+              // is a typed failure (the query fails), not an unverified path
+              problem = Some(i -> "the edge could not be read")
+              if e.infrastructure then storeFailure = Some(e)
               None
             case Right(None) =>
               problem =
@@ -311,6 +315,8 @@ final class PathFinderAgent:
               else Some(v)
       }
       problem match
+        case Some(_) if storeFailure.isDefined =>
+          fail(PathOutcome.Failed(storeFailure.get, Some(bounds(verified))))
         case Some((i, why)) => fail(PathOutcome.HopNotVerified(i, why, bounds(verified)))
         case None =>
           val bd = bounds(verified)

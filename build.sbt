@@ -45,6 +45,9 @@ lazy val verifyBuildPins = taskKey[Unit](
 lazy val verifySourceCoverage = taskKey[Unit](
   "Fail when a watched Scala file is outside every project that sbt check compiles"
 )
+lazy val verifyServicesAssembly = taskKey[File](
+  "Assemble the services jar and fail unless its contents (SDK, merged files, prompts) are right"
+)
 lazy val dockerBuildLocal = taskKey[Unit](
   "Build the local services image from docker/services/Dockerfile"
 )
@@ -127,14 +130,36 @@ lazy val awsBedrockRuntime = "software.amazon.awssdk" % "bedrockruntime" % Versi
 lazy val awsApacheClient = "software.amazon.awssdk" % "apache-client" % Versions.awsSdk
 
 // Fat-jar packaging shared by job and service artifacts. Provided dependencies are left out.
+// Merge rules (first match wins; anything else keeps the plugin default):
+//   module-info.class, META-INF/versions/*/module-info.class -> discard (a fat jar is not a module)
+//   META-INF/MANIFEST.MF, INDEX.LIST                          -> discard (assembly writes its own manifest;
+//                                                                a merged index would list stale jars)
+//   META-INF/*.SF, *.DSA, *.RSA, *.EC                         -> discard (signatures no longer match)
+//   META-INF/services/**                                      -> filterDistinctLines (ServiceLoader
+//                                                                files from many jars must all survive)
+//   **/execution.interceptors (AWS SDK global and per-service)-> filterDistinctLines (same reason)
+//   META-INF/io.netty.versions.properties                     -> filterDistinctLines (one entry set per jar)
+//   META-INF/LICENSE*, NOTICE*, DEPENDENCIES*                 -> rename (keep every notice, no clash)
+//   mime.types                                                -> first (identical copies)
+//   reference.conf                                            -> concat (HOCON defaults of every jar)
 lazy val packagingSettings = Seq(
   assembly / assemblyJarName := s"scholarchain-${name.value}-${version.value}.jar",
   assembly / assemblyMergeStrategy := {
     val previous = (assembly / assemblyMergeStrategy).value
+    val signature = """(?i)meta-inf/[^/]+\.(sf|dsa|rsa|ec)""".r
+    val notice = """(?i)meta-inf/(license|notice|dependencies)[^/]*""".r
 
     {
       case "module-info.class" => MergeStrategy.discard
       case PathList("META-INF", "versions", _, "module-info.class") => MergeStrategy.discard
+      case "META-INF/MANIFEST.MF" | "META-INF/INDEX.LIST" => MergeStrategy.discard
+      case signature() => MergeStrategy.discard
+      case path if path.startsWith("META-INF/services/") => MergeStrategy.filterDistinctLines
+      case path if path.endsWith("/execution.interceptors") => MergeStrategy.filterDistinctLines
+      case "META-INF/io.netty.versions.properties" => MergeStrategy.filterDistinctLines
+      case notice() => MergeStrategy.rename
+      case "mime.types" => MergeStrategy.first
+      case "reference.conf" => MergeStrategy.concat
       case other => previous(other)
     }
   }
@@ -200,7 +225,22 @@ lazy val rag = (project in file("modules/rag"))
   .settings(commonSettings, forkedTestSettings)
   .settings(
     name := "rag",
-    libraryDependencies += slf4jApi
+    libraryDependencies += slf4jApi,
+    // C-10: package prompts/runtime/** and prompts/schemas/** as classpath resources under
+    // scholarchain/prompts/{runtime,schemas}/. The repository files stay the single source: they
+    // are copied into target/ at build time and no copy is committed. They live in rag so the
+    // PromptLibrary classpath loader and its tests see them, and the services jar (which depends
+    // on rag) carries them.
+    Compile / resourceGenerators += Def.task {
+      val root = (ThisBuild / baseDirectory).value
+      val out = (Compile / resourceManaged).value
+      IO.delete(out / BuildPolicy.promptResourceRoot)
+      BuildPolicy.promptResources(root).map { case (resource, source) =>
+        val target = out / resource
+        IO.copyFile(source, target, preserveLastModified = true)
+        target
+      }
+    }.taskValue
   )
 
 lazy val services = (project in file("modules/services"))
@@ -213,9 +253,24 @@ lazy val services = (project in file("modules/services"))
       // The logging implementation stays in Runtime scope.
       "ch.qos.logback" % "logback-classic" % Versions.logback % Runtime
     ),
-    dockerBuildLocal := {
+    // Opens the built fat jar and fails with a message per problem. Standalone, and run by
+    // dockerBuildLocal (so `sbt dockerLocal`). Not part of `check` or `packageJobs`: it needs a
+    // full services assembly, which is too slow for the gate.
+    verifyServicesAssembly := {
       val log = streams.value.log
       val jar = assembly.value
+      val problems = BuildPolicy.servicesJarProblems((ThisBuild / baseDirectory).value, jar)
+      problems.foreach(p => log.error(s"verifyServicesAssembly: $p"))
+      if (problems.nonEmpty)
+        throw new MessageOnlyException(
+          s"verifyServicesAssembly: ${problems.size} problem(s) in ${jar.getName}"
+        )
+      log.info(s"verifyServicesAssembly: ${jar.getName} is as expected")
+      jar
+    },
+    dockerBuildLocal := {
+      val log = streams.value.log
+      val jar = verifyServicesAssembly.value
       val repo = (ThisBuild / baseDirectory).value
       val context = target.value / "docker-context"
       IO.delete(context)
