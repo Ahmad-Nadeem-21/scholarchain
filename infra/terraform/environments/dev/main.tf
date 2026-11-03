@@ -1,0 +1,62 @@
+# ScholarChain `dev` environment root (integration-contract-v1). Default environment.
+# Run scope: bounded only (contract C-2); `full` is named in the contract but not provisioned.
+
+locals {
+  # Required tags on every taggable resource, applied through the provider default_tags block.
+  required_tags = {
+    Project     = "scholarchain"
+    Environment = "dev"
+    RunScope    = var.run_scope
+    Owner       = var.owner
+    ManagedBy   = "terraform"
+    Contract    = "integration-contract-v1"
+  }
+}
+
+provider "aws" {
+  region = var.region
+
+  # Optional guard against applying to the wrong account. The ID is a variable, never a literal.
+  allowed_account_ids = var.allowed_account_id == null ? null : [var.allowed_account_id]
+
+  default_tags {
+    tags = local.required_tags
+  }
+}
+
+module "foundation" {
+  source = "../../modules/foundation"
+
+  create_budget       = var.create_budget
+  budget_alert_emails = var.budget_alert_emails
+}
+
+module "stack" {
+  source = "../../modules/stack"
+
+  environment                   = "dev"
+  permissions_boundary_arn      = var.permissions_boundary_arn
+  run_scope                     = var.run_scope
+  region                        = var.region
+  vpc_cidr                      = "10.20.0.0/16"
+  required_tags                 = local.required_tags
+  deletion_protection           = false # dev is ephemeral: session teardown must be able to remove Neptune and tables
+  protect_stateful              = false # phase-11 D-02 item 4: dev has NO prevent_destroy (the cleanup destroys everything after confirmation)
+  endpoint_az_count             = 1     # phase-11 D-02 item 1: dev interface endpoints in ONE Availability Zone
+  enable_demo_access            = true  # phase-11 D-03 item 1: SSM port-forwarding host plus its three SSM endpoints
+  alb_certificate_arn           = var.alb_certificate_arn
+  image_tag                     = var.image_tag
+  deploy_trusted_principal_arns = var.deploy_trusted_principal_arns
+  extra_environment             = var.extra_environment
+  neptune_max_ncu               = var.neptune_max_ncu
+  api_min_tasks                 = var.api_min_tasks
+  api_max_tasks                 = var.api_max_tasks
+  worker_min_tasks              = var.worker_min_tasks
+  worker_max_tasks              = var.worker_max_tasks
+  api_command                   = var.api_command
+  worker_command                = var.worker_command
+  loader_commands               = var.loader_commands
+  alarm_actions                 = var.alarm_actions
+  alarm_emails                  = var.alarm_emails
+  emr_max_total_instances       = var.emr_max_total_instances
+}

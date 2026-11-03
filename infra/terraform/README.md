@@ -1,0 +1,150 @@
+# ScholarChain Terraform (Phase 12a and 12b)
+
+Authority: integration contract `integration-contract-v1` (`docs/integration-contract.md`) and the decisions in `docs/agent-runs/phase-10/decisions.md` and `docs/agent-runs/phase-11/decisions.md` (D-02, D-03). Owner: infra-engineer. Only a human approves applying anything here. No agent runs apply or destroy.
+
+## Layout
+
+```
+bootstrap/              apply and cleanup identities (contract 7.5); own state; applied once per environment by the human
+environments/dev        root for dev (default environment): provider, tags, budget, calls modules/stack
+environments/staging    root for staging (persistent: protected variants, deletion protection)
+modules/stack           composition of one (environment, run scope)
+modules/foundation      project AWS Budget (USD 50; alerts at 15, 30, 45)
+modules/kms             one customer-managed key per environment
+modules/access_logs     S3 server access log and ALB access log bucket (SSE-S3, disposable)
+modules/network         VPC, two AZs, private subnets only, endpoints with policies, security groups
+modules/data_lake       raw, curated and artifact buckets (contract C-1 option A), access logging
+modules/dynamodb        five tables
+modules/s3_vectors      vector bucket and the five indexes
+modules/neptune         Neptune Serverless cluster, subnet and parameter groups, bulk-load role
+modules/messaging       SQS work queue and dead-letter queue
+modules/ecr             services repository (immutable tags, scan on push)
+modules/api_auth        API auth secret CONTAINER (no value); the human sets the value
+modules/observability   log groups, alarm SNS topic, DLQ alarm
+modules/iam             task, loader and deployment roles
+modules/alb             INTERNAL application load balancer, fixed-404 default, forwarded paths only
+modules/ecs             cluster, api and worker services, three loader task definitions, autoscaling
+modules/emr             EMR roles, security configuration, bootstrap script (no always-on cluster)
+modules/pipeline        Step Functions bounded pipeline: transient EMR then the three loaders
+modules/monitoring      dashboard and alarms (API latency and errors, ECS, SQS, Neptune, DynamoDB, pipeline, Bedrock)
+modules/demo_access     SSM port-forwarding host (dev only by default)
+```
+
+## Checks that need no account
+
+```
+terraform -chdir=infra/terraform fmt -check -recursive
+terraform -chdir=infra/terraform/environments/dev init -backend=false
+terraform -chdir=infra/terraform/environments/dev validate
+terraform -chdir=infra/terraform/environments/dev test
+terraform -chdir=infra/terraform/environments/staging init -backend=false
+terraform -chdir=infra/terraform/environments/staging validate
+terraform -chdir=infra/terraform/environments/staging test
+terraform -chdir=infra/terraform/bootstrap init -backend=false
+terraform -chdir=infra/terraform/bootstrap validate
+terraform -chdir=infra/terraform/bootstrap test
+python -m checkov.main -d infra/terraform --framework terraform --skip-path .terraform --compact --quiet
+tflint --chdir=infra/terraform --recursive --config=infra/terraform/.tflint.hcl
+```
+
+`terraform test` uses mock providers only: no credentials, no AWS call. The tests pin (a) the internal load balancer routing policy (`/metrics` is never routed, including `/metrics/`, `/metrics/x` and case variants), (b) the protected or unprotected tier of every stateful resource per environment and the ACTUAL deletion-protection attributes of Neptune, DynamoDB and the load balancer, (c) the endpoint Availability Zone count, (d) that every IAM role of the stack carries the permissions boundary and that the S3 endpoint policy deletes objects on job output prefixes only, and (e) in `bootstrap/` the boundary and the scoping of the apply and cleanup roles, including the policy sizes. A plan needs credentials and variables and is a separate, human-approved step (`scripts/plan.sh`, 12c).
+
+## Remote state
+
+See `environments/dev/backend.tf`. The state bucket is a one-time human bootstrap outside this stack. Until then state is local and untracked. The apply and cleanup roles may touch only the objects under `<environment>/` in that bucket.
+
+## Protected and unprotected variants (phase-11 D-02 item 4)
+
+`lifecycle { prevent_destroy }` must be a literal, so it cannot come from a variable. Dev must have none and staging must keep it. Each stateful resource therefore exists as two mutually exclusive resources chosen by `protect_stateful`:
+
+| Module | Protected (staging) | Unprotected (dev) |
+|---|---|---|
+| kms | `aws_kms_key.protected` | `aws_kms_key.unprotected` |
+| data_lake | `aws_s3_bucket.protected` (3) | `aws_s3_bucket.unprotected` (3) |
+| dynamodb | `aws_dynamodb_table.durable_protected` (4) | `aws_dynamodb_table.durable_unprotected` (4) |
+| s3_vectors | `aws_s3vectors_vector_bucket.protected`, `aws_s3vectors_index.protected` (5) | `...unprotected` |
+| ecr | `aws_ecr_repository.protected` | `aws_ecr_repository.unprotected` (`force_delete = true`) |
+
+Rules for this mechanism:
+
+- The tier of an environment is fixed (dev false, staging true). Flipping it moves a resource to another address, which a plan shows as destroy plus create. In staging the destroy of a protected resource is refused by `prevent_destroy`; in dev there is nothing to protect. Never flip the tier of an environment that holds data.
+- There are no `moved` blocks: a `moved` block cannot be conditional, and a move into a `count = 0` address would destroy the data.
+- `environments/*/tests/stateful_tier.tftest.hcl` asserts which variant is built, so a tier change is a visible test change.
+- Neptune, DynamoDB and the load balancer use their service deletion protection (`var.deletion_protection`): true in staging, false in dev.
+- The query-session table is disposable in both tiers.
+
+## Access path (phase-11 D-03 item 1)
+
+- No internet gateway, NAT gateway, public subnet or public IP exists anywhere. The load balancer is INTERNAL, in the private application subnets.
+- Listener default action: a fixed 404. Priority 1: a fixed 404 for path-normalisation tricks and anything containing `metrics`. Priority 10 and up forward exactly `/v1/*`, `/healthz` and `/readyz`. `/metrics` is never routed; it is reachable only inside the VPC, directly on the task port, and is protected by its own bearer key.
+- Security groups are chained by role: `client` -> `alb` -> `api`. The `client` group is used by the demo-access host and by the Phase 15 load-generator ECS tasks (they run inside the VPC with `sg_client_id`).
+- Without `alb_certificate_arn` the listener is HTTP on 80 inside the private network. Supplying an ACM certificate switches it to HTTPS on 443 (a TLS 1.2 and 1.3 policy); the ALB-to-task hop stays HTTP either way.
+- The listener rules use only legal ALB path-pattern characters (the ALB rejects `%`), and the ALB normalises the URI before it evaluates rules, so no percent-encoded block pattern exists. Pattern matching is case-sensitive; `/Metrics` is not blocked at priority 1 but no forwarding rule matches it, so it ends in the default 404. An ALB rule allows at most 5 wildcard characters; the default block rule uses 4 (`*..*`, `*metrics*`).
+
+### Transport encryption: human-ratified exception (phase-11 D-04 item 4)
+
+The CLAUDE.md rule "data is encrypted in transit" has one ratified exception, decided by the human in phase-11 D-04 (no TLS work is done for it):
+
+- The load balancer is INTERNAL only (D-03): no internet gateway, NAT gateway, public subnet or public IP exists anywhere.
+- Access from an operator's machine is through SSM port forwarding, which is an encrypted tunnel from the operator to the VPC.
+- The only plaintext hops are client to ALB to task (HTTP on 80 and then HTTP on the service port) and the `/metrics` scrape directly on the task port. All of them are inside the VPC, on security-group-chained paths (`client` -> `alb` -> `api`).
+- There is no end-to-end TLS. The bearer API key therefore crosses those in-VPC hops unencrypted.
+- The exception is extended by phase-11 D-05 item 5 to **EMR intra-cluster traffic** (Hadoop and Spark shuffle, HDFS, YARN, Spark RPC between the nodes of one cluster; the security configuration sets `EnableInTransitEncryption = false`). It is accepted on four conditions that the code enforces: the cluster is in private subnets only (no public IP, no internet route), it is short-lived (created per run, idle auto-termination), it is single-tenant (one run scope per cluster, one security group chain) and it is bounded (at most 5 instances in total). EMR at-rest encryption stays on (`EnableAtRestEncryption = true`). The cluster's calls to S3, KMS and other AWS APIs use TLS.
+- There are therefore exactly two plaintext paths: (1) the API path above and (2) EMR intra-cluster traffic. Everything else is encrypted in transit: the endpoints, S3 (bucket policy denies non-TLS), SQS, DynamoDB, Neptune IAM-authenticated TLS, Bedrock and KMS calls.
+- The checkov skips `CKV_AWS_2`, `CKV_AWS_103` and `CKV_AWS_378` in `modules/alb` cite D-04, and the skip `CKV_AWS_351` in `modules/emr` cites D-05. Supplying `alb_certificate_arn` changes the client hop only; it does not remove the exception.
+
+Demo access with SSM port forwarding (dev has the host; `enable_demo_access`):
+
+```
+aws ssm start-session --target <demo_access_instance_id> \
+  --document-name AWS-StartPortForwardingSessionToRemoteHost \
+  --parameters '{"host":["<alb_dns_name>"],"portNumber":["80"],"localPortNumber":["8080"]}'
+curl -H "Authorization: Bearer <key>" http://localhost:8080/readyz
+```
+
+The host needs three more interface endpoints (`ssm`, `ssmmessages`, `ec2messages`): about USD 0.03 per hour in one Availability Zone, plus a t3.nano instance (about USD 0.006 per hour). Session Manager itself is free. The operator needs the `ssm:StartSession` permission on that instance.
+
+## Safeguards, cost and teardown
+
+- Provider pinned exactly (`6.71.0`) with a committed lock file per environment and for `bootstrap`.
+- Interface endpoints: one Availability Zone in dev, two in staging (`endpoint_az_count`).
+- Bounded capacity: ECS service maxima 2 (ceiling 4), Neptune 4 NCU (ceiling 16), EMR at most 5 instances in total (primary included, validated), every pipeline task has a timeout, the EMR cluster has an idle-timeout auto-termination policy and is created per run, on-demand only.
+- Session teardown (after every AWS session) removes what bills by the hour: `module.stack.module.demo_access`, `module.stack.module.ecs`, `module.stack.module.alb`, `module.stack.module.pipeline`, `module.stack.module.monitoring`, `module.stack.module.neptune` and `module.stack.module.network` (interface endpoints). Terraform also destroys their dependents (the roles). Dev takes NO final Neptune snapshot (`skip_final_snapshot = true`, phase-11 D-04 m5), so a dev teardown leaves no database snapshot behind (S3 data stays until the buckets are emptied in the confirmed cleanup step, and the KMS key sits in its 30-day deletion window). Staging keeps a final snapshot with a unique name per creation; a snapshot is never deleted by teardown and bills snapshot storage, so "idle cost after teardown is zero" is NOT true for staging (it holds the persistent tier by design). `scripts/cleanup.sh` (12c) lists them before any deletion and needs human confirmation.
+- Dev full cleanup destroys everything after confirmation. S3 buckets have `force_destroy = false`, so the cleanup script must empty them in an explicit, confirmed step after the evidence is archived; the access-log bucket and the ECR repository are removed without that step in dev. The environment KMS key goes into its 30-day deletion window.
+- Staging keeps `prevent_destroy` on the KMS key, the three buckets, the four durable tables, the vector bucket and indexes and ECR, and deletion protection on Neptune, DynamoDB and the load balancer.
+
+## Identities (contract 7.5)
+
+`bootstrap/` creates, per environment, the permissions boundary `scholarchain-<env>-stack-boundary`, `scholarchain-<env>-tf-apply` (create and update only; no delete of any stateful store; no secret value access; IAM writes only on `scholarchain-<env>-*` roles and instance profiles and only with the boundary; cannot create an internet gateway, NAT gateway or Elastic IP; cannot modify itself or the cleanup role) and `scholarchain-<env>-tf-cleanup` (the only delete identity; MFA required; every delete scoped to the environment). It has its own state and is never destroyed by a stack cleanup.
+
+### Permissions boundary (phase-11 D-04, review M1)
+
+- The apply role can `iam:CreateRole`, `UpdateAssumeRolePolicy`, `PutRolePolicy`, `AttachRolePolicy` and `PutRolePermissionsBoundary` on `role/scholarchain-<env>-*` only when `iam:PermissionsBoundary` equals the boundary ARN. It is explicitly denied `DeleteRolePermissionsBoundary`, any other boundary on `CreateRole` or `PutRolePermissionsBoundary`, and `CreatePolicyVersion`, `SetDefaultPolicyVersion`, `DeletePolicy` and `DeletePolicyVersion` on the boundary policy. So it cannot mint a role more powerful than the boundary, and the boundary cannot be loosened through it.
+- The boundary allows what the stack roles legitimately need (S3 on `scholarchain-<env>-*` buckets with `DeleteObject` on job output prefixes only, DynamoDB, SQS, S3 Vectors, Neptune data access, Bedrock InvokeModel, KMS on keys tagged with the environment, `GetSecretValue` on the api auth secret only (`scholarchain/<env>/api-auth-` plus the six-character suffix Secrets Manager appends), the actions that have no resource-level support (EC2 including `RunInstances`, `TerminateInstances` and `CreateFleet`, bound to the approved Region with `aws:RequestedRegion`), `RunJobFlow` (Environment request tag and the approved Region), ECR, logs, ECS, Step Functions, EMR, the actions of `AmazonEMRServicePolicy_v2` and `AmazonSSMManagedInstanceCore`, and `iam:PassRole`). It allows no other `iam:` action, no public networking (explicit Deny), no secret value write, no store deletion and nothing on the state bucket (explicit Deny).
+- Every IAM role of the stack carries it: environment roots take `permissions_boundary_arn` (the bootstrap output), `modules/stack` validates that it is `scholarchain-<env>-stack-boundary`, and every module with an `aws_iam_role` sets `permissions_boundary`. `scripts/plan.sh` (12c) must pass the bootstrap output as `-var permissions_boundary_arn=...`.
+- The two `tf-*` roles do not carry it (the human creates them outside the stack).
+- Apply order: `bootstrap/` first (creates the boundary), then the environment root.
+
+### Cleanup role scoping (phase-11 D-04, review M2 and M3)
+
+Every cleanup delete is scoped to this environment, by `aws:ResourceTag/Environment` where the service evaluates it (every stack resource carries `Environment` through the provider `default_tags`; EMR clusters through the cluster tags), else by `scholarchain-<env>-*` name ARNs. No wildcard action remains (`rds:Delete*`, `rds:Modify*`, `ec2:Delete*` were replaced by explicit lists). Exceptions, each in its own named statement and pinned by `bootstrap/tests/boundary.tftest.hcl`: `ec2:DeleteFlowLogs` and `ec2:DisassociateRouteTable` (tag support not confirmed from the documentation available; Region condition only; to be tightened or confirmed by the destroy rehearsal), `application-autoscaling:DeleteScalingPolicy` and `DeregisterScalableTarget` (no resource-level permissions), and `elasticmapreduce:DeleteSecurityConfiguration` (no resource type). `kms:DeleteAlias` is split into the environment's alias and keys tagged for the environment. Deleting a Cloud Map private DNS namespace deletes its Route 53 private hosted zone with the caller's credentials, so the cleanup role has `route53:GetHostedZone`, `DeleteHostedZone` (hosted zone ARNs) and `ListHostedZonesByName`; the apply role has `CreateHostedZone`, `GetHostedZone` and `ListHostedZonesByName` for the create (source: https://docs.aws.amazon.com/cloud-map/latest/dg/security_iam_id-based-policy-examples.html, phase-11 D-05 Q-b). Route 53 is global and a hosted zone has no name or tag the policy can use: see residual R9 below. The apply role's `rds:Create*` and `rds:Modify*` are name-scoped the same way. The project budget (account level) belongs to the dev root, so only the dev roles get `budgets:ModifyBudget` (create, update and delete of a budget).
+
+## Security: accepted residuals (phase-11 D-04, D-05)
+
+Each entry is a risk the code does NOT remove, with the human decision that accepts it. A reviewer or operator who finds one of them changed in the code must stop and ask the human.
+
+| # | Residual | Decision | What bounds it |
+|---|---|---|---|
+| R1 | Two plaintext paths: (a) client to ALB to task and the `/metrics` scrape (HTTP inside the VPC, the bearer key crosses them); (b) EMR intra-cluster traffic (`EnableInTransitEncryption = false`, M5 and B3). | D-04 item 4 (a); D-05 item 5 (b) | Private subnets only, no internet gateway, NAT or public IP; clusters are transient, single-tenant (one run scope) and at most 5 instances; operator access through SSM port forwarding. |
+| R2 | **Staging is never applied in this account.** There is one AWS account; `environments/staging` and the staging bootstrap are code, validated and tested, and never applied here. This is also an operating rule for every operator and script. | D-05 item 2 | It is what makes R3 to R6 acceptable: there is no staging resource in the account for a dev identity to reach. If staging is ever applied here, R3 to R6 must be re-reviewed and re-decided first. |
+| R3 | Tag mutation. The cleanup role trusts the `Environment` tag. Remaining ways to make a resource deletable by tagging: `kms:TagResource` on a key that has NO `Environment` tag yet (for example a customer-managed state bucket key with no such tag); `servicediscovery:TagResource` on an untagged Cloud Map resource; and, through R5/R6, `ec2:CreateTags` and `ec2:DeleteTags` on any EC2 resource in the Region by a boundary-carrying role. Closed by D-05: the apply role cannot re-tag a key, an EC2 resource or a Cloud Map resource that carries another environment's tag; `ec2:CreateTags` only at create time (`ec2:CreateAction`) or on resources tagged for this environment; all of it bound to the approved Region. No explicit cleanup Deny exists on the state bucket key (its ARN is not known to the code). | D-05 item 3 | R2 (no other environment to capture); human action: the state-bucket key, and any other customer-managed KMS key in the account, must carry an `Environment` tag whose value is NOT an approved environment (for example `Environment=shared`), set by the human. Then neither `TagNewKeyForThisEnvironment` (its `Null` check on `aws:ResourceTag/Environment` fails, bootstrap/main.tf:887-901) nor `ManageKeysOfThisEnvironment` (:909-927) matches the key, and the cleanup role cannot schedule its deletion. A key with NO `Environment` tag is the dangerous case (the apply role can tag it `dev`, after which the cleanup role can schedule its deletion, :1371-1377), and an `Environment=dev` tag is also dangerous. An AWS-managed key (`aws/s3`) for the state bucket is not affected. Open option for the human, not implemented: a state-key ARN input with an explicit cleanup Deny. |
+| R4 | Apply role and boundary. The apply role can create a role under the boundary, give it any inline policy and trust itself (IAM cannot constrain trust-policy content or inline policy content, only the boundary caps it), then assume it. IAM does not bound the number of instances: the 5-instance EMR ceiling is a Terraform validation and the agent guard, not an IAM limit. | D-05 item 4 | The apply role is operated only by the human, in the foreground; the plan is reviewed before every apply. |
+| R5 | Region-only EC2 actions. The boundary's no-resource-level statement (`RunInstances`, `CreateFleet`, `TerminateInstances`, launch template, network interface and security group actions, `CreateTags`, `DeleteTags`) and the apply role's `ec2:Create*`, `Modify*`, `Authorize*` actions have no tag or ID scope; they carry only `aws:RequestedRegion` = us-east-1. | D-05 item 4 | Region bound; R4 (human in the foreground); R2. |
+| R6 | Trust-policy content (see R4). Reach of a boundary-carrying role beyond `scholarchain-<env>-*` names: every EC2 instance, security group, network interface and launch template in us-east-1; Neptune data access (`neptune-db`) on every cluster of the account in us-east-1; `bedrock:InvokeModel` on every foundation model and inference profile; Application Auto Scaling policies and targets of any resource; `logs:PutResourcePolicy` and log deliveries; `ssm:GetParameter*` and `ssm:PutInventory`; `ecs:RegisterTaskDefinition`; the `StepFunctionsGetEvents*` EventBridge rules; CloudWatch alarms named `*_EMR_Auto_Scaling` in any Region (the alarm ARN has `*` for Region and account, bootstrap/main.tf:305); `ssmmessages:*` and `ec2messages:*` (:331, Resource `*`); `scholarchain-<env>-*` names in other Regions and accounts, because several boundary ARNs carry `*` for the Region and account parts (DynamoDB :218, SQS :224, S3 Vectors :230, ECR :261, ECS :273, Step Functions :279, and the `StepFunctionsGetEvents*` EventBridge rules :285); KMS keys tagged for the environment. | D-05 item 6 | R2 (no other environment's data in the account); R4. |
+| R7 | `secretsmanager:CreateSecret` can carry a secret value. IAM has no condition key for it. | D-04 (m1) | The source has no secret version resource; the plan is human-reviewed; the apply role cannot read a value back (explicit Deny); `UpdateSecret` is not granted. |
+| R8 | Unmeasured policy sizes. The boundary is measured (dev 5918, worst case staging with a 63-character state bucket 6084, of 6144). The apply `network-compute` and `data` parts are policy-document data sources whose json is not available under the mock provider; they are ESTIMATED below 5500 by `bootstrap/tests/boundary.tftest.hcl`. The IAM service rejects an over-limit policy at apply time. | D-05 item 7 | The boundary test fails above 6144; the estimate test fails above 5500. |
+| R9 | Route 53 hosted zones. Cloud Map creates and deletes its private hosted zone with the caller's credentials, and Route 53 is global with no name or tag condition possible. The apply role has `CreateHostedZone`, `GetHostedZone`, `ListHostedZonesByName`; the cleanup role has `GetHostedZone`, `DeleteHostedZone` (any hosted zone ARN) and `ListHostedZonesByName`. | D-05 Q-b (reported; pending human decision, not an accepted residual yet) | Route 53 deletes only empty hosted zones; neither role can write records; cleanup is MFA-gated and human-confirmed; `scripts/cleanup.sh` (12c) should inventory hosted zones before deleting any. Apply-side reach: `CreateHostedZone` on `*` allows a public zone, or a private zone associated with any VPC in the account. The zone is empty, but a private zone can shadow names in the VPCs it is associated with. This entry does NOT rely on the account having no other hosted zone (R2 does not bound it). |
+
+## Secrets
+
+No secret value is in source, variables, state outputs or plans. `modules/api_auth` creates the Secrets Manager secret container with no `aws_secretsmanager_secret_version`; the human sets the value with the console or `aws secretsmanager put-secret-value`. Terraform exports only the ARN. The apply role is explicitly denied `GetSecretValue` and `PutSecretValue`.

@@ -1,0 +1,244 @@
+# Outputs named as in integration contract section 5 (tf:<output_name>). No secret value is an
+# output; the auth secret appears as an ARN only.
+
+output "raw_bucket_name" {
+  description = "tf:raw_bucket_name (SCHOLARCHAIN_RAW_BUCKET)."
+  value       = module.data_lake.raw_bucket_name
+}
+
+output "curated_bucket_name" {
+  description = "tf:curated_bucket_name (SCHOLARCHAIN_CURATED_BUCKET)."
+  value       = module.data_lake.curated_bucket_name
+}
+
+output "artifact_bucket_name" {
+  description = "tf:artifact_bucket_name (SCHOLARCHAIN_ARTIFACT_BUCKET)."
+  value       = module.data_lake.artifact_bucket_name
+}
+
+output "vector_bucket_name" {
+  description = "tf:vector_bucket_name (SCHOLARCHAIN_VECTOR_BUCKET)."
+  value       = module.s3_vectors.vector_bucket_name
+}
+
+output "vector_index_arns" {
+  description = "tf:vector_index_arns, by index type."
+  value       = module.s3_vectors.index_arns
+}
+
+output "dynamodb_table_prefix" {
+  description = "SCHOLARCHAIN_DYNAMODB_TABLE_PREFIX."
+  value       = module.dynamodb.table_prefix
+}
+
+output "dynamodb_table_names" {
+  description = "DynamoDB table names by logical name."
+  value       = module.dynamodb.table_names
+}
+
+output "neptune_cluster_resource_id" {
+  description = "tf:neptune_cluster_resource_id."
+  value       = module.neptune.cluster_resource_id
+}
+
+output "neptune_reader_endpoint" {
+  description = "tf:neptune_reader_endpoint (host); SCHOLARCHAIN_NEPTUNE_ENDPOINT is host:port."
+  value       = module.neptune.reader_endpoint
+}
+
+output "neptune_endpoint_with_port" {
+  description = "Value for SCHOLARCHAIN_NEPTUNE_ENDPOINT."
+  value       = "${module.neptune.reader_endpoint}:${module.neptune.port}"
+}
+
+output "neptune_reader_role_arn" {
+  description = "tf:neptune_reader_role_arn (SCHOLARCHAIN_NEPTUNE_READER_ROLE_ARN): the api task role."
+  value       = module.iam.api_task_role_arn
+}
+
+output "neptune_loader_role_arn" {
+  description = "tf:neptune_loader_role_arn (SCHOLARCHAIN_NEPTUNE_WRITER_ROLE_ARN): the graph loader role."
+  value       = module.iam.graph_loader_role_arn
+}
+
+output "neptune_bulk_load_role_arn" {
+  description = "Cluster-associated bulk-load role ARN (the loader request names it)."
+  value       = module.neptune.bulk_load_role_arn
+}
+
+output "neptune_staging_prefix" {
+  description = "Bulk-load staging prefix in the curated bucket."
+  value       = module.neptune.staging_prefix
+}
+
+output "embedding_queue_url" {
+  description = "tf:embedding_queue_url (SCHOLARCHAIN_EMBEDDING_QUEUE_URL)."
+  value       = module.messaging.queue_url
+}
+
+output "embedding_queue_arn" {
+  description = "tf:embedding_queue_arn."
+  value       = module.messaging.queue_arn
+}
+
+output "embedding_dlq_url" {
+  description = "Embedding dead-letter queue URL."
+  value       = module.messaging.dlq_url
+}
+
+output "api_auth_secret_arn" {
+  description = "tf:api_auth_secret_arn (SCHOLARCHAIN_API_AUTH_SECRET_ARN). ARN only; the container has no value until the human sets it."
+  value       = module.api_auth.secret_arn
+}
+
+output "api_auth_secret_name" {
+  description = "API auth secret name (for the human's put-secret-value command)."
+  value       = module.api_auth.secret_name
+}
+
+output "kms_key_arn" {
+  description = "tf:kms_key_arn."
+  value       = module.kms.key_arn
+}
+
+output "ecr_repository_url" {
+  description = "ECR repository URL (image = url:<git sha>)."
+  value       = module.ecr.repository_url
+}
+
+output "ecs_cluster_name" {
+  description = "ECS cluster name."
+  value       = module.ecs.cluster_name
+}
+
+output "api_service_name" {
+  description = "api service name."
+  value       = module.ecs.api_service_name
+}
+
+output "worker_service_name" {
+  description = "embedding-worker service name."
+  value       = module.ecs.worker_service_name
+}
+
+output "api_internal_dns_name" {
+  description = "Internal DNS name of the api service (Cloud Map, in-VPC only)."
+  value       = module.ecs.service_discovery_name
+}
+
+output "alb_dns_name" {
+  description = "Internal ALB DNS name (resolves to private addresses; reach it through SSM port forwarding or from in-VPC clients)."
+  value       = module.alb.dns_name
+}
+
+output "alb_listener_port" {
+  description = "Internal ALB listener port (80 without a certificate, 443 with one)."
+  value       = module.alb.listener_port
+}
+
+output "alb_routing_policy" {
+  description = "The built load balancer routing policy (internal flag, default 404, forwarded paths)."
+  value       = module.alb.routing_policy
+}
+
+output "demo_access_instance_id" {
+  description = "SSM port-forwarding target instance ID (null when demo access is off)."
+  value       = one(module.demo_access[*].instance_id)
+}
+
+output "pipeline_state_machine_arn" {
+  description = "Bounded pipeline state machine ARN (scripts/run-bounded-pipeline.sh starts it)."
+  value       = module.pipeline.state_machine_arn
+}
+
+output "emr_log_uri" {
+  description = "EMR LogUri."
+  value       = module.emr.log_uri
+}
+
+output "emr_code_prefix_uri" {
+  description = "s3:// prefix for the Hadoop and Spark job jars."
+  value       = module.emr.code_prefix_uri
+}
+
+output "loader_task_definition_arns" {
+  description = "Loader task definition ARNs by loader (graph, run, vector)."
+  value       = module.ecs.loader_task_definition_arns
+}
+
+output "access_log_bucket_name" {
+  description = "Access-log bucket (S3 server access logs and ALB logs)."
+  value       = module.access_logs.bucket_name
+}
+
+output "alarm_topic_arn" {
+  description = "Alarm SNS topic ARN."
+  value       = module.observability.alarm_topic_arn
+}
+
+output "stateful_protection" {
+  description = "Which stateful resources are the prevent_destroy variant, derived from the resources that exist (staging: all true; dev: all false)."
+  value = {
+    kms     = module.kms.protected
+    buckets = module.data_lake.protected
+    tables  = module.dynamodb.protected
+    vectors = module.s3_vectors.protected
+    ecr     = module.ecr.protected
+    # The ACTUAL resource attributes (12b review m3), not the input variable: Neptune
+    # deletion_protection, every DynamoDB table's deletion_protection_enabled (all five must agree,
+    # so the value is false if any table differs), the ALB enable_deletion_protection.
+    neptune           = module.neptune.deletion_protection
+    neptune_skip_snap = module.neptune.skip_final_snapshot
+    dynamodb          = alltrue(values(module.dynamodb.deletion_protection))
+    dynamodb_any      = anytrue(values(module.dynamodb.deletion_protection))
+    alb               = module.alb.deletion_protection
+    endpoints         = module.network.endpoint_az_count
+  }
+}
+
+output "role_permissions_boundaries" {
+  description = "permissions_boundary attribute of EVERY IAM role of the stack, by role. The terraform tests assert each equals the bootstrap boundary ARN."
+  value = merge(concat(
+    [
+      module.iam.role_permissions_boundaries,
+      module.emr.role_permissions_boundaries,
+      module.pipeline.role_permissions_boundaries,
+      module.network.role_permissions_boundaries,
+      module.neptune.role_permissions_boundaries,
+    ],
+    [for m in module.demo_access : m.role_permissions_boundaries],
+  )...)
+}
+
+output "s3_endpoint_delete_resources" {
+  description = "Object ARNs on which the S3 gateway endpoint policy allows s3:DeleteObject (job output prefixes only)."
+  value       = module.network.s3_endpoint_delete_resources
+}
+
+output "interface_endpoint_count" {
+  description = "Interface VPC endpoints created (billed per endpoint per AZ)."
+  value       = module.network.interface_endpoint_count
+}
+
+output "role_arns" {
+  description = "Runtime, loader and deployment role ARNs."
+  value = {
+    execution     = module.iam.execution_role_arn
+    api           = module.iam.api_task_role_arn
+    worker        = module.iam.worker_task_role_arn
+    graph_loader  = module.iam.graph_loader_role_arn
+    run_loader    = module.iam.run_loader_role_arn
+    vector_loader = module.iam.vector_loader_role_arn
+    deploy        = module.iam.deploy_role_arn
+  }
+}
+
+output "environment_variables_api" {
+  description = "Environment entries given to the api container (names and non-secret values)."
+  value       = local.api_environment
+}
+
+output "environment_variables_worker" {
+  description = "Environment entries given to the embedding-worker container (names and non-secret values)."
+  value       = local.worker_environment
+}

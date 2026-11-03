@@ -1,0 +1,75 @@
+output "contract_outputs" {
+  description = "Outputs named as in integration contract section 5. No secret value."
+  value = {
+    raw_bucket_name             = module.stack.raw_bucket_name
+    curated_bucket_name         = module.stack.curated_bucket_name
+    artifact_bucket_name        = module.stack.artifact_bucket_name
+    vector_bucket_name          = module.stack.vector_bucket_name
+    vector_index_arns           = module.stack.vector_index_arns
+    dynamodb_table_prefix       = module.stack.dynamodb_table_prefix
+    dynamodb_table_names        = module.stack.dynamodb_table_names
+    neptune_cluster_resource_id = module.stack.neptune_cluster_resource_id
+    neptune_reader_endpoint     = module.stack.neptune_reader_endpoint
+    neptune_endpoint_with_port  = module.stack.neptune_endpoint_with_port
+    neptune_reader_role_arn     = module.stack.neptune_reader_role_arn
+    neptune_loader_role_arn     = module.stack.neptune_loader_role_arn
+    neptune_bulk_load_role_arn  = module.stack.neptune_bulk_load_role_arn
+    neptune_staging_prefix      = module.stack.neptune_staging_prefix
+    embedding_queue_url         = module.stack.embedding_queue_url
+    embedding_queue_arn         = module.stack.embedding_queue_arn
+    embedding_dlq_url           = module.stack.embedding_dlq_url
+    api_auth_secret_arn         = module.stack.api_auth_secret_arn
+    kms_key_arn                 = module.stack.kms_key_arn
+    ecr_repository_url          = module.stack.ecr_repository_url
+    ecs_cluster_name            = module.stack.ecs_cluster_name
+    api_service_name            = module.stack.api_service_name
+    worker_service_name         = module.stack.worker_service_name
+    api_internal_dns_name       = module.stack.api_internal_dns_name
+    api_auth_secret_name        = module.stack.api_auth_secret_name
+    alb_dns_name                = module.stack.alb_dns_name
+    alb_listener_port           = module.stack.alb_listener_port
+    demo_access_instance_id     = module.stack.demo_access_instance_id
+    pipeline_state_machine_arn  = module.stack.pipeline_state_machine_arn
+    emr_log_uri                 = module.stack.emr_log_uri
+    emr_code_prefix_uri         = module.stack.emr_code_prefix_uri
+    loader_task_definition_arns = module.stack.loader_task_definition_arns
+    access_log_bucket_name      = module.stack.access_log_bucket_name
+    alarm_topic_arn             = module.stack.alarm_topic_arn
+    role_arns                   = module.stack.role_arns
+  }
+}
+
+output "environment_variables_api" {
+  description = "Environment entries given to the api container."
+  value       = module.stack.environment_variables_api
+}
+
+output "environment_variables_worker" {
+  description = "Environment entries given to the embedding-worker container."
+  value       = module.stack.environment_variables_worker
+}
+
+output "stateful_protection" {
+  description = "Which stateful resources carry prevent_destroy or deletion protection, and the interface-endpoint AZ count (derived from the resources that exist)."
+  value       = module.stack.stateful_protection
+}
+
+output "budget_name" {
+  description = "Project budget name (null when not created in this root)."
+  value       = module.foundation.budget_name
+}
+
+output "alb_routing_policy" {
+  description = "The built internal load balancer routing policy (internal flag, default 404, forwarded paths)."
+  value       = module.stack.alb_routing_policy
+}
+
+output "role_permissions_boundaries" {
+  description = "permissions_boundary attribute of every IAM role of the stack, by role (pinned by tests/permissions_boundary.tftest.hcl)."
+  value       = module.stack.role_permissions_boundaries
+}
+
+output "s3_endpoint_delete_resources" {
+  description = "Object ARNs on which the S3 gateway endpoint policy allows s3:DeleteObject (job output prefixes only)."
+  value       = module.stack.s3_endpoint_delete_resources
+}
