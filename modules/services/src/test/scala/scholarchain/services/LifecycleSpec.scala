@@ -18,7 +18,7 @@ class LifecycleSpec extends AnyFunSuite with SpecSupport:
       val accepted = postAsync(rig, CommunityQuestion, "lifecycle-key-0001")
       assert(accepted.status == 202, accepted.body)
       val id = accepted.json("jobId").str
-      assert(id == queryIdOf("alice", "lifecycle-key-0001"))
+      assert(id == sessionIdOf("alice", "lifecycle-key-0001"))
 
       // 2. the job
       val job = awaitJob(rig, id, Set("COMPLETED"))
@@ -29,6 +29,10 @@ class LifecycleSpec extends AnyFunSuite with SpecSupport:
       val result = get(rig, job.json("links")("result").str)
       assert(result.status == 200, result.body)
       val answer = result.json
+      // the query ID (qi:) is the incarnation of the session; the job ID is the session ID
+      val qid = answer("queryId").str
+      assert(qid == queryIdOf(rig, "alice", "lifecycle-key-0001") && qid != id)
+      assert(job.json("jobId").str == id && job.json("queryId").str == qid)
       assert(answer("status").str == "ANSWERED" && answer("verificationStatus").str == "VERIFIED")
       val claims = answer("claims").arr.toVector
       assert(claims.nonEmpty && claims.forall(_("evidenceIds").arr.nonEmpty))
@@ -47,7 +51,7 @@ class LifecycleSpec extends AnyFunSuite with SpecSupport:
         val r = get(rig, s"/v1/evidence/$e")
         assert(r.status == 200, s"$e: ${r.body}")
         val j = r.json
-        assert(j("evidenceId").str == e && j("queryId").str == id)
+        assert(j("evidenceId").str == e && j("queryId").str == qid)
         val item = stored(e)
         assert(j("sourceUri").str == item.sourceUri)
         assert(j("provenance")("runId").str == item.provenance.runId)
@@ -59,9 +63,10 @@ class LifecycleSpec extends AnyFunSuite with SpecSupport:
       assert(served.forall(_("provenance")("runId").str == answer("provenance")("runId").str))
 
       // 5. explain: the same evidence, the plan, the stages and the verification
-      val explained = get(rig, s"/v1/explain/$id")
+      val explained = get(rig, s"/v1/explain/$qid")
       assert(explained.status == 200, explained.body)
       val ex = explained.json
+      assert(ex("queryId").str == qid)
       assert(ex("audit")("evidence")(
         "evidenceIds"
       ).arr.map(_.str).toSet.intersect(cited.toSet) == cited.toSet)
@@ -97,8 +102,11 @@ class LifecycleSpec extends AnyFunSuite with SpecSupport:
   test("the same lifecycle holds for a synchronous query, and a repeat changes nothing") {
     withRig(new Rig()) { rig =>
       val a = answered(rig, "lifecycle-key-0002")
-      val id = a("queryId").str
+      val qid = a("queryId").str
+      val id = sessionIdOf("alice", "lifecycle-key-0002")
+      assert(qid != id)
       assert(get(rig, s"/v1/jobs/$id").json("status").str == "COMPLETED")
+      assert(get(rig, s"/v1/jobs/$id").json("queryId").str == qid)
       assert(get(rig, s"/v1/jobs/$id/result").json == a)
       val cited = a("evidenceIds").arr.map(_.str).toVector
       assert(cited.forall(e => get(rig, s"/v1/evidence/$e").status == 200))
@@ -106,7 +114,7 @@ class LifecycleSpec extends AnyFunSuite with SpecSupport:
       assert(again.status == 200 && again.json == a)
       assert(again.header("idempotent-replay").contains("true"))
       assert(rig.plannerLlm.calls.get == 1 && rig.synthLlm.calls.get == 1, "a replay runs nothing")
-      assert(get(rig, s"/v1/explain/$id").status == 200)
+      assert(get(rig, s"/v1/explain/$qid").status == 200)
     }
   }
 
@@ -123,7 +131,13 @@ class LifecycleSpec extends AnyFunSuite with SpecSupport:
       c("evidenceIds").arr.map(_.str).foreach(e =>
         assert(get(rig, s"/v1/evidence/$e", CarolKey).json("queryId") == c("queryId"))
       )
-      assert(get(rig, s"/v1/jobs/${a("queryId").str}", CarolKey).status == 404)
+      assert(
+        get(
+          rig,
+          s"/v1/jobs/${sessionIdOf("alice", "shared-lifecycle-0001")}",
+          CarolKey
+        ).status == 404
+      )
       assert(get(rig, s"/v1/explain/${c("queryId").str}", QueryKey).status == 404)
     }
   }

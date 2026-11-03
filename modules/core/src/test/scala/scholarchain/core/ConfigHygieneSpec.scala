@@ -182,18 +182,20 @@ class ConfigHygieneSpec extends AnyFunSuite:
     assert(Settings.checkAllValues(values()) == Right(()))
   }
 
-  test("error messages show the bad value only in escaped form") {
+  test("error messages never echo the bad value (D-C4) and hold no raw forbidden character") {
     // Fixture: the real characters U+001F and U+202E (written as Scala escapes, so the value holds
-    // them). Expectation: the six-character text backslash-u-0-0-1-F etc., as ConfigText.escape
-    // prints them, and no raw U+001F or U+202E in the message.
+    // them). Expectation: neither the raw characters, nor their escaped form, nor the letters of
+    // the value appear in the message; it names the reason.
     val raw = "\u001Ffull\u202E"
     assert(raw.length == 6 && raw.codePointAt(0) == 0x1f && raw.codePointAt(5) == 0x202e)
     val e = Settings.runScope(values(Map("SCHOLARCHAIN_RUN_SCOPE" -> raw))).left.toOption.get.head
-    assert(e.message.contains("\"\\u001Ffull\\u202E\""), e.message)
+    assert(e.message.contains("forbidden control character"), e.message)
+    assert(!e.message.contains("full") && !e.message.contains("\\u001F"), e.message)
     assert(!e.message.contains("\u202E") && !e.message.contains("\u001F"), e.message)
     assert(!e.message.exists(ch => ConfigText.isForbidden(ch.toInt)), e.message)
     val y = YamlSubset.parse("\u001Fa: x\n", "t").left.toOption.get.head
-    assert(y.message.contains("\\u001Fa: x"), y.message)
+    assert(y.message.contains("unsupported syntax"), y.message)
+    assert(!y.message.contains("a: x") && !y.message.contains("\\u001F"), y.message)
     assert(!y.message.exists(ch => ConfigText.isForbidden(ch.toInt)), y.message)
   }
 

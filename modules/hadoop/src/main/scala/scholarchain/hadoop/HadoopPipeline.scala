@@ -4,6 +4,7 @@ import org.apache.hadoop.conf.{Configuration, Configured}
 import org.apache.hadoop.fs.Path
 import org.apache.hadoop.util.{Tool, ToolRunner}
 
+import scholarchain.core.config.ConfigText
 import scholarchain.hadoop.blocking.BlockingJob
 import scholarchain.hadoop.common.*
 import scholarchain.hadoop.dblp.DblpExtractJob
@@ -50,7 +51,12 @@ object HadoopPipeline:
   /** Runs the named stages in graph order and returns their results. */
   def run(conf: Configuration, stages: Vector[String]): Vector[JobResult] =
     val unknown = stages.filterNot(Stages.contains)
-    require(unknown.isEmpty, s"unknown stages: ${unknown.mkString(", ")}")
+    // CLI arguments are untrusted text: escaped, so a line feed cannot forge a log line (R-H3).
+    require(
+      unknown.isEmpty,
+      s"unknown stages: ${unknown.map(ConfigText.escape).mkString(", ")}; " +
+        s"valid stages: ${Stages.mkString(", ")}"
+    )
     val common = CommonSettings.orThrow(CommonSettings.read(conf))
     // Before any job is skipped or started: the run directory must have been written from these
     // inputs (or be new). Phase 4 repair-05, see RunInputs.

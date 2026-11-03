@@ -45,6 +45,7 @@ import scholarchain.storage.dynamodb.{
   EvidenceBundles,
   LedgerLayout,
   QueryAudits,
+  QueryRefStatus,
   QuerySessions,
   SessionLookup,
   SessionRecord,
@@ -86,11 +87,12 @@ final class ObjectStoreAnswerArchive(objects: ObjectStore, keys: RuntimeKeys) ex
       _ <- objects.putIfAbsent(ref, bytes, "application/json", Map.empty)
     yield ref.uri
 
-/** One query as the service hands it over. The query ID is caller-supplied and distinct for every
-  * query (Phase 9 D-02 Q7); for the API it is the SESSION ID (Phase 10 D-02, P-3), so the caller
-  * supplies none: build the request with [[QueryRequest.forSession]]. The pipeline accepts a query
-  * ID equal to the session ID: uniqueness is enforced at `QuerySessions.begin`, which is keyed by
-  * (principal, Idempotency-Key) and never reads the query ID, so the equality is not a conflict.
+/** One query as the service hands it over. The caller supplies a SESSION ID (the job ID, derived
+  * from (principal, Idempotency-Key); build the request with [[QueryRequest.forSession]]) and no
+  * query ID. The query ID is the incarnation ID `qi:v1:...` (core `QueryId.forIncarnation`) that
+  * `QuerySessions.begin` returns (`Begun.queryId`): the pipeline builds the plan, bundle, answer
+  * and audit with it and never with the session ID or any other text (Phase 11 D-05 item 1). Two
+  * incarnations of one session key therefore get different query IDs and bundle IDs.
   *
   * @param requestDigest
   *   `sha256:<hex>` of the canonical request, computed by the service
@@ -98,7 +100,7 @@ final class ObjectStoreAnswerArchive(objects: ObjectStore, keys: RuntimeKeys) ex
   *   the configured session retention
   */
 final case class QueryRequest(
-    queryId: String,
+    sessionId: String,
     question: String,
     principal: String,
     idempotencyKey: String,
@@ -108,7 +110,7 @@ final case class QueryRequest(
 )
 
 object QueryRequest:
-  /** The request of an API call: `queryId` is the session ID derived from (principal,
+  /** The request of an API call: `sessionId` is the session ID derived from (principal,
     * Idempotency-Key) by storage's `QuerySessions.sessionIdFor` (this method calls it; the
     * derivation is not repeated here). A principal or key storage refuses is its
     * `StorageError.Invalid`.
@@ -146,7 +148,10 @@ final case class AbstentionAnswer(
 
 /** How a query ended. */
 sealed trait PipelineResult:
-  def queryId: String
+  /** The session (job) ID. The query ID is on each result that has one: `Answered`, `Abstained` and
+    * `Replayed` always; `StoreFailed` only when the session began.
+    */
+  def sessionId: String
 
 object PipelineResult:
   /** A synthesized (or deterministic) answer, verified, stored and audited.
@@ -179,14 +184,20 @@ object PipelineResult:
   ) extends PipelineResult
 
   /** The idempotency key was seen before: nothing was executed (storage `Begun.Replay`). */
-  final case class Replayed(queryId: String, record: SessionRecord) extends PipelineResult
+  final case class Replayed(record: SessionRecord) extends PipelineResult:
+    def sessionId: String = record.sessionId
+    def queryId: String = record.queryId
 
   /** A store call failed after the session began. The pipeline made one best-effort attempt to end
     * the session FAILED with `QueryPipeline.StoreUnavailable` (`QueryPipeline.storeFailed`). If
     * that attempt also failed, the session stays in its last state.
     */
-  final case class StoreFailed(queryId: String, stage: String, error: StorageError)
-      extends PipelineResult
+  final case class StoreFailed(
+      sessionId: String,
+      queryId: Option[String],
+      stage: String,
+      error: StorageError
+  ) extends PipelineResult
 
 /** QueryPipeline: one question, end to end, over storage ports and the stage agents (Phase 9, step
   * 9d). Order:
@@ -221,9 +232,20 @@ final class QueryPipeline(
     snapshot: String,
     clock: PipelineClock = PipelineClock.system,
     health: RuntimeHealth = new RuntimeHealth(),
-    onStageWriteFailure: StageWriteFailure => Unit = _ => ()
+    onStageWriteFailure: StageWriteFailure => Unit = _ => (),
+    onQueryRefWarning: QueryRefWarning => Unit = _ => ()
 ):
   import QueryPipeline.*
+
+  /** Reports a query reference that storage could not confirm (`QueryRefStatus.warning`) to
+    * `onQueryRefWarning`. Observability only: the outcome, status code and audit never change. The
+    * hook is called at most once per storage call; a hook that throws is contained.
+    */
+  private def noteRef(sessionId: String, phase: String, status: QueryRefStatus): Unit =
+    status.warning.foreach { w =>
+      try onQueryRefWarning(QueryRefWarning(sessionId, phase, w))
+      catch case scala.util.control.NonFatal(_) => ()
+    }
 
   private def ms(fromNanos: Long): Long = math.max(0L, (clock.nanoTime() - fromNanos) / 1000000L)
 
@@ -254,9 +276,13 @@ final class QueryPipeline(
       req.ttlSeconds
     )
     QuerySessions.begin(stores.dynamo, stores.ledger, sessionRequest, clock.nowEpochSeconds()) match
-      case Left(e) => PipelineResult.StoreFailed(req.queryId, "begin", e)
-      case Right(Begun.Replay(r)) => PipelineResult.Replayed(req.queryId, r)
-      case Right(Begun.Started(r)) => execute(req, new StageTrail(r), t0)
+      case Left(e) => PipelineResult.StoreFailed(req.sessionId, None, "begin", e)
+      case Right(b @ Begun.Replay(r)) =>
+        noteRef(r.sessionId, "begin", b.queryRef)
+        PipelineResult.Replayed(r)
+      case Right(b @ Begun.Started(r)) =>
+        noteRef(r.sessionId, "begin", b.queryRef)
+        execute(req, new StageTrail(r), t0)
 
   // ---------------------------------------------------------------- stage reports
 
@@ -318,12 +344,11 @@ final class QueryPipeline(
     *     returned (the session may then stay RECEIVED or PLANNED).
     */
   private def storeFailed(
-      req: QueryRequest,
-      sessionId: String,
+      rec: SessionRecord,
       step: String,
       e: StorageError
   ): PipelineResult =
-    QuerySessions.get(stores.dynamo, stores.ledger, sessionId, clock.nowEpochSeconds()) match
+    QuerySessions.get(stores.dynamo, stores.ledger, rec.sessionId, clock.nowEpochSeconds()) match
       case Right(SessionLookup.Live(fresh)) if !fresh.status.isTerminal =>
         QuerySessions.recordFailure(
           stores.dynamo,
@@ -333,7 +358,7 @@ final class QueryPipeline(
           clock.nowEpochSeconds()
         ): Unit
       case _ => ()
-    PipelineResult.StoreFailed(req.queryId, step, e)
+    PipelineResult.StoreFailed(rec.sessionId, Some(rec.queryId), step, e)
 
   /** The readiness signal after a query used the vector side: a model mismatch is reported (a
     * service maps it to not-ready); a served vector call clears it. A query that made no vector
@@ -360,11 +385,12 @@ final class QueryPipeline(
       code,
       clock.nowEpochSeconds()
     ) match
-      case Left(e) => storeFailed(req, rec.sessionId, "recordFailure", e)
-      case Right(_) =>
+      case Left(e) => storeFailed(rec, "recordFailure", e)
+      case Right(t) =>
+        noteRef(rec.sessionId, "recordFailure", t.queryRef)
         PipelineResult.Abstained(
-          req.queryId,
-          AbstentionAnswer(req.queryId, code, text, Vector.empty, None),
+          rec.queryId,
+          AbstentionAnswer(rec.queryId, code, text, Vector.empty, None),
           None,
           rec.sessionId,
           None
@@ -377,7 +403,7 @@ final class QueryPipeline(
       case Right(session) =>
         val run = session.context(snapshot)
         enter(trail, QueryStage.Plan)
-        val planResult = planner.plan(req.queryId, req.question, run)
+        val planResult = planner.plan(trail.rec.queryId, req.question, run)
         planResult.outcome match
           case Left(failure) =>
             earlyFailure(
@@ -394,7 +420,7 @@ final class QueryPipeline(
               planned.plan,
               clock.nowEpochSeconds()
             ) match
-              case Left(e) => storeFailed(req, trail.rec.sessionId, "recordPlan", e)
+              case Left(e) => storeFailed(trail.rec, "recordPlan", e)
               case Right(t) =>
                 trail.rec = t.sessionRecord
                 // resolve, graph retrieval, semantic retrieval and the builder follow the plan
@@ -495,10 +521,11 @@ final class QueryPipeline(
           bundle
         ).map(_ => Some(bundle.bundleId))
     recorded match
-      case Left(e) => storeFailed(req, trail.rec.sessionId, "recordBundle", e)
+      case Left(e) => storeFailed(trail.rec, "recordBundle", e)
       case Right(bundleId) =>
         val base = Abstentions.statements(build)
-        val statements = base ++ Abstentions.semanticLimitation(semanticReport)
+        val statements = base ++ Abstentions.semanticLimitation(semanticReport) ++
+          Abstentions.semanticOutageLimitation(build)
         val modelOps = Abstentions.modelOperations(build)
         def abstain(code: String, text: String, synth: Option[SynthesisResult]) =
           abstainAfterPlan(
@@ -592,7 +619,7 @@ final class QueryPipeline(
     (promptVersion, modelVersion) match
       case (Some(p), Some(m)) =>
         val assembled = AnswerAssembler.assemble(
-          req.queryId,
+          rec.queryId,
           bundleId,
           run.snapshot,
           run.runId,
@@ -616,12 +643,16 @@ final class QueryPipeline(
               location,
               clock.nowEpochSeconds()
             )
-          yield (location, t.sessionRecord)
+          yield (location, t)
         outcome match
-          case Left(e) => storeFailed(req, rec.sessionId, "recordAnswer", e)
-          case Right((location, _)) =>
+          case Left(e) => storeFailed(rec, "recordAnswer", e)
+          case Right((location, t)) =>
+            noteRef(rec.sessionId, "recordAnswer", t.queryRef)
             val abstaining = statements.filter(_.abstains)
-            val degraded = statements.filter(_.code == Abstentions.SemanticUnavailable)
+            val degraded = statements.filter(s =>
+              s.code == Abstentions.SemanticUnavailable ||
+                s.code == Abstentions.SemanticContextUnavailable
+            )
             val verifyStage = verified.map { (_, millis) =>
               StageAudit(QueryStage.Verify, millis, 0, None, None, None, None, None, None)
             }
@@ -651,10 +682,11 @@ final class QueryPipeline(
               audit,
               clock.nowEpochSeconds()
             ) match
-              case Left(e) => PipelineResult.StoreFailed(req.queryId, "recordAudit", e)
+              case Left(e) =>
+                PipelineResult.StoreFailed(rec.sessionId, Some(rec.queryId), "recordAudit", e)
               case Right(_) =>
                 PipelineResult.Answered(
-                  req.queryId,
+                  rec.queryId,
                   response,
                   assembled,
                   verified.map(_._1),
@@ -703,8 +735,9 @@ final class QueryPipeline(
       code,
       clock.nowEpochSeconds()
     ) match
-      case Left(e) => storeFailed(req, rec.sessionId, "recordFailure", e)
-      case Right(_) =>
+      case Left(e) => storeFailed(rec, "recordFailure", e)
+      case Right(t) =>
+        noteRef(rec.sessionId, "recordFailure", t.queryRef)
         val recorded =
           build.exists(b => b.bundle.graphEvidence.nonEmpty || b.bundle.semanticContext.nonEmpty)
         val summary =
@@ -736,12 +769,13 @@ final class QueryPipeline(
           audit,
           clock.nowEpochSeconds()
         ) match
-          case Left(e) => PipelineResult.StoreFailed(req.queryId, "recordAudit", e)
+          case Left(e) =>
+            PipelineResult.StoreFailed(rec.sessionId, Some(rec.queryId), "recordAudit", e)
           case Right(_) =>
             PipelineResult.Abstained(
-              req.queryId,
+              rec.queryId,
               AbstentionAnswer(
-                req.queryId,
+                rec.queryId,
                 code,
                 summary,
                 statements,
@@ -811,7 +845,7 @@ final class QueryPipeline(
     val researcherIds = build.fold(resolved)(b => b.bundle.researcherIds.distinct)
     val total = math.max(ms(t0), stages.map(_.latencyMs).max)
     QueryAudit(
-      queryId = req.queryId,
+      queryId = rec.queryId,
       sessionId = Some(rec.sessionId),
       planHash = QuerySessions.planHash(plan),
       researcherIds = researcherIds,
@@ -832,7 +866,7 @@ final class QueryPipeline(
       abstentionReason = abstentionReason,
       provenance = Provenance(
         SourceType.Scholarchain,
-        req.queryId,
+        rec.queryId,
         run.snapshot,
         run.runId,
         RecordKind.QueryAudit.current,
@@ -849,6 +883,18 @@ end QueryPipeline
   */
 final private class StageTrail(var rec: SessionRecord):
   var live: Boolean = true
+
+/** A query reference (the lookup behind `GET /v1/explain/{queryId}`) that storage could not
+  * confirm. The query went on and its answer, status code and audit are unchanged;
+  * `GET .../explain` for this query may be 404 until a later call repairs the reference.
+  *
+  * @param phase
+  *   `begin`, `recordAnswer` or `recordFailure` (a closed set)
+  * @param warning
+  *   storage's `QueryRefStatus.warning` text (transient or integrity, plus the store's reason); it
+  *   holds no question text
+  */
+final case class QueryRefWarning(sessionId: String, phase: String, warning: String)
 
 /** A stage write that failed; the query went on (see `QueryPipeline.enter`). */
 final case class StageWriteFailure(sessionId: String, stage: QueryStage, error: StorageError)

@@ -235,7 +235,9 @@ class ServicesInjectionSpec extends AnyFunSuite with BeforeAndAfterAll:
     "a" * 5000,
     "scr:v2:" + "a" * 32 + "/neighbors",
     "ev:v1:" + "0" * 32 + "'",
-    "qs:v1:" + "0" * 32 + " OR 1=1"
+    "qs:v1:" + "0" * 32 + " OR 1=1",
+    "qi:v1:" + "0" * 32 + " OR 1=1",
+    "qi:v1:" + "0" * 32 + "'"
   )
 
   test("a hostile ID in any path is 400 and no graph or store port is called") {

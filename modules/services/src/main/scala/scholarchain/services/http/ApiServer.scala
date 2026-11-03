@@ -15,6 +15,7 @@ import scholarchain.core.config.ServicesSettings
 import scholarchain.services.{IdSource, ServiceClock, ServiceLimits}
 import scholarchain.services.auth.{ApiKeyVerifier, ApiKeys, AuthFailure, Authenticated}
 import scholarchain.services.ops.{AccessEntry, Metrics, ServiceLog}
+import scholarchain.services.resilience.RequestDeadline
 
 /** A running listener. */
 final class RunningServer(val port: Int, stopFn: () => Unit) extends AutoCloseable:
@@ -75,7 +76,8 @@ final class ApiServer(
     clock: ServiceClock,
     ids: IdSource,
     metrics: Metrics,
-    log: ServiceLog
+    log: ServiceLog,
+    queueProbe: Int => Unit = _ => ()
 ):
   private val Unmatched = "UNMATCHED"
   private val overflow = new ThreadLocal[java.lang.Boolean]()
@@ -102,7 +104,12 @@ final class ApiServer(
         overflow.set(java.lang.Boolean.TRUE)
         try task.run()
         finally overflow.remove()
-    )
+    ):
+      // Test-only observation point: after each submission, on the accepting thread, the queue
+      // depth is reported. The default probe does nothing and no production code supplies one.
+      override def execute(task: Runnable): Unit =
+        super.execute(task)
+        queueProbe(getQueue.size())
     val server = HttpServer.create(new InetSocketAddress(host, port), 0)
     server.createContext("/", new HttpHandler { def handle(ex: HttpExchange): Unit = serve(ex) })
     server.setExecutor(pool)
@@ -133,7 +140,8 @@ final class ApiServer(
     var label = Unmatched
     var result: Either[ApiFailure, ApiResponse] = Left(ApiFailure.of(ApiError.Internal))
     try
-      val d = dispatch(ex, base)
+      // authentication, the body read and the route all run under the request's own deadline
+      val d = RequestDeadline.within(base.deadlineNanos)(dispatch(ex, base))
       label = d._1
       ctx = d._2
       result = d._3

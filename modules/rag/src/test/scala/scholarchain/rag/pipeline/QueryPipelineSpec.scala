@@ -2,6 +2,7 @@ package scholarchain.rag.pipeline
 
 import org.scalatest.funsuite.AnyFunSuite
 
+import scholarchain.core.ids.QueryId
 import scholarchain.core.json.WireCodec
 import scholarchain.core.model.{QueryStage as QS, VerificationStatus as VS}
 import scholarchain.rag.answer.AnswerFx.*
@@ -139,7 +140,10 @@ class QueryPipelineSpec extends AnyFunSuite:
     assert(read.contains(a.audit))
     val au = a.audit
     val plan = a.build.bundle
-    assert(au.queryId == "q-1" && au.sessionId.contains(a.sessionId))
+    assert(QueryId.isValid(au.queryId) && au.queryId == a.queryId)
+    assert(au.queryId == rig.session(a.sessionId).queryId && au.queryId != a.sessionId)
+    assert(au.sessionId.contains(a.sessionId) && a.answer.queryId == au.queryId)
+    assert(au.provenance.sourceRecordId == au.queryId)
     assert(au.planHash.startsWith("sha256:"))
     assert(au.researcherIds == Vector(Alda, Sered))
     assert(au.evidenceBundleId.contains(a.answer.evidenceBundleId))
@@ -475,19 +479,50 @@ class QueryPipelineSpec extends AnyFunSuite:
     val first = answered(rig.pipeline.run(rig.request()))
     val calls = (rig.plannerLlm.calls, rig.synthLlm.calls, rig.provider.currents)
     rig.pipeline.run(rig.request(requestId = "req-2")) match
-      case PipelineResult.Replayed(_, r) => assert(r.sessionId == first.sessionId)
+      case rep: PipelineResult.Replayed =>
+        assert(rep.record.sessionId == first.sessionId && rep.queryId == first.queryId)
       case other => fail(other.toString)
     assert((rig.plannerLlm.calls, rig.synthLlm.calls, rig.provider.currents) == calls)
   }
 
-  test("another query ID with another key is another session, bundle and audit") {
+  test("another key is another session, query ID, bundle and audit") {
     val rig = new Rig(QComm, commPlan, honest)
-    val a = answered(rig.pipeline.run(rig.request("q-1", "key-1", "req-1")))
-    val b = answered(rig.pipeline.run(rig.request("q-2", "key-2", "req-2")))
-    assert(a.sessionId != b.sessionId && a.answer.evidenceBundleId != b.answer.evidenceBundleId)
-    assert(rig.storedAudit(a.sessionId).get.queryId == "q-1" && rig.storedAudit(
-      b.sessionId
-    ).get.queryId == "q-2")
+    val a = answered(rig.pipeline.run(rig.request("key-1", "req-1")))
+    val b = answered(rig.pipeline.run(rig.request("key-2", "req-2")))
+    assert(a.sessionId != b.sessionId && a.queryId != b.queryId)
+    assert(a.answer.evidenceBundleId != b.answer.evidenceBundleId)
+    assert(rig.storedAudit(a.sessionId).get.queryId == a.queryId)
+    assert(rig.storedAudit(b.sessionId).get.queryId == b.queryId)
     assert(rig.provider.currents == 2)
+  }
+
+  test("two incarnations of one session key: different query IDs and bundle IDs, both answer") {
+    val rig = new Rig(QComm, commPlan, honest)
+    val first = answered(rig.pipeline.run(rig.request()))
+    // past the retention (3600 s): the key is free and begin creates a new incarnation
+    rig.now = Rig.Now + 7200L
+    val second = answered(rig.pipeline.run(rig.request()))
+    assert(first.sessionId == second.sessionId, "the job ID (session ID) is stable")
+    assert(first.queryId != second.queryId && QueryId.isValid(second.queryId))
+    assert(second.queryId == rig.session(second.sessionId).queryId)
+    assert(first.answer.evidenceBundleId != second.answer.evidenceBundleId)
+    assert(
+      first.build.bundle.queryId == first.queryId && second.build.bundle.queryId == second.queryId
+    )
+    // the same evidence IDs back both bundles; only the incarnation differs
+    val ids = (b: scholarchain.core.model.EvidenceBundle) =>
+      (b.graphEvidence ++ b.semanticContext).map(_.evidenceId).toSet
+    assert(ids(first.build.bundle) == ids(second.build.bundle))
+    assert(second.answer.queryId == second.queryId && second.audit.queryId == second.queryId)
+    assert(second.answer.verificationStatus == first.answer.verificationStatus)
+  }
+
+  test("the pipeline never uses the session ID as a query ID") {
+    val rig = new Rig(QComm, commPlan, honest)
+    val req = rig.request()
+    val a = answered(rig.pipeline.run(req))
+    assert(a.sessionId == req.sessionId && a.queryId != req.sessionId)
+    assert(a.answer.queryId != req.sessionId && a.audit.queryId != req.sessionId)
+    assert(a.build.bundle.queryId != req.sessionId)
   }
 end QueryPipelineSpec

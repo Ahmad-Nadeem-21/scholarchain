@@ -64,6 +64,9 @@ trait SvcFaults:
   private val counts = new ConcurrentHashMap[String, AtomicInteger]()
   private val injectedCount = new AtomicInteger(0)
 
+  /** Diagnostic trace of refused writes (T-D5): one entry per store write that did not apply. */
+  val refusals = new java.util.concurrent.ConcurrentLinkedQueue[SvcRefusal]()
+
   def calls(op: String): Int = Option(counts.get(op)).fold(0)(_.get)
   def totalCalls: Int = counts.values().asScala.map(_.get).sum
   def injected: Int = injectedCount.get
@@ -102,13 +105,78 @@ object SvcFaults:
   /** Text a leaking error mapper would copy into a response or a log. */
   val Marker = "injected-downstream-detail-q7x"
 
+/** A store write that was refused (condition failed or an error), with both contents. */
+final case class SvcRefusal(
+    store: String,
+    op: String,
+    table: String,
+    key: String,
+    outcome: String,
+    attempted: Map[String, String],
+    existing: Map[String, String]
+)
+
 final class SvcFaultyDynamo(val inner: InMemoryDynamoStore) extends DynamoStore with SvcFaults:
   def limits = inner.limits
+  private def flat(i: DynamoItem): Map[String, String] =
+    i.attributes.map((k, v) => k -> v.toString)
   def put(table: TableDef, item: DynamoItem, condition: Condition) =
-    faulty("put", Seq(s"put@${table.name}"))(inner.put(table, item, condition))
+    val refTag =
+      if item.str("sk").contains(SvcFaultyDynamo.QueryRefSort) then
+        Seq(SvcFaultyDynamo.QueryRefPutTag)
+      else Nil
+    val r = faulty("put", Seq(s"put@${table.name}") ++ refTag)(inner.put(table, item, condition))
+    val k = s"${table.schema.partitionKey}=${item.str(table.schema.partitionKey).getOrElse("?")}" +
+      table.schema.sortKey.fold("")(s => s" $s=${item.str(s).getOrElse("?")}")
+    r match
+      case Right(scholarchain.storage.dynamodb.WriteResult.ConditionFailed(ex)) =>
+        refusals.add(
+          SvcRefusal(
+            "dynamo",
+            "put",
+            table.name,
+            k,
+            "ConditionFailed",
+            flat(item),
+            ex.map(flat).getOrElse(Map.empty)
+          )
+        )
+      case Left(e) =>
+        refusals.add(SvcRefusal("dynamo", "put", table.name, k, e.toString, flat(item), Map.empty))
+      case _ => ()
+    r
   def get(table: TableDef, key: ItemKey) = faulty("get")(inner.get(table, key))
   def update(table: TableDef, key: ItemKey, set: Map[String, AttrValue], condition: Condition) =
-    faulty("update", SvcFaultyDynamo.updateTags(set))(inner.update(table, key, set, condition))
+    val r =
+      faulty("update", SvcFaultyDynamo.updateTags(set))(inner.update(table, key, set, condition))
+    val k = s"${key.partition} ${key.sort.getOrElse("")}"
+    r match
+      case Right(scholarchain.storage.dynamodb.WriteResult.ConditionFailed(ex)) =>
+        refusals.add(
+          SvcRefusal(
+            "dynamo",
+            "update",
+            table.name,
+            k,
+            "ConditionFailed",
+            set.map((a, v) => a -> v.toString),
+            ex.map(flat).getOrElse(Map.empty)
+          )
+        )
+      case Left(e) =>
+        refusals.add(
+          SvcRefusal(
+            "dynamo",
+            "update",
+            table.name,
+            k,
+            e.toString,
+            set.map((a, v) => a -> v.toString),
+            Map.empty
+          )
+        )
+      case _ => ()
+    r
   def query(
       table: TableDef,
       partition: String,
@@ -118,6 +186,11 @@ final class SvcFaultyDynamo(val inner: InMemoryDynamoStore) extends DynamoStore 
   ) = faulty("query")(inner.query(table, partition, sort, pageSize, startAfter))
 
 object SvcFaultyDynamo:
+  /** Sort key of the query-ID lookup item (`QueryRef.Sort`), and the `failOnly` tag of a put of it.
+    */
+  val QueryRefSort: String = "query-ref#v1"
+  val QueryRefPutTag: String = "put:queryRef"
+
   /** What a session update writes, as tags: a stage report, the plan, the answer or a failure. */
   def updateTags(set: Map[String, AttrValue]): Seq[String] =
     val b = Seq.newBuilder[String]
@@ -140,7 +213,24 @@ final class SvcFaultyObjects(val inner: InMemoryObjectStore) extends ObjectStore
       bytes: Array[Byte],
       contentType: String,
       userMetadata: Map[String, String]
-  ) = faulty("putIfAbsent")(inner.putIfAbsent(ref, bytes, contentType, userMetadata))
+  ) =
+    val r = faulty("putIfAbsent")(inner.putIfAbsent(ref, bytes, contentType, userMetadata))
+    r match
+      case Left(e) =>
+        val ex = inner.get(ref, Long.MaxValue).toOption.flatten
+        refusals.add(
+          SvcRefusal(
+            "object",
+            "putIfAbsent",
+            ref.bucket,
+            ref.key,
+            e.toString,
+            Map("body" -> new String(bytes, "UTF-8")),
+            ex.map(o => Map("body" -> o.text)).getOrElse(Map.empty)
+          )
+        )
+      case _ => ()
+    r
   def head(ref: ObjectRef) = faulty("head")(inner.head(ref))
   def get(ref: ObjectRef, maxBytes: Long) =
     faulty("get")(inner.get(ref, maxBytes)).map(_.map { o =>

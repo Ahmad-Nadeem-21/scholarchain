@@ -129,12 +129,34 @@ object WorkId:
   private def stripPrefixIgnoreCase(s: String, prefixes: Seq[String]): String =
     prefixes.find(p => s.regionMatches(true, 0, p, 0, p.length)).fold(s)(p => s.drop(p.length))
 
-  /** DOI normalization: trim, drop a resolver URL or `doi:` prefix, lower-case (DOIs are
-    * case-insensitive). Must then start with `10.<registrant>/`.
+  private def isEdgeSpace(c: Char): Boolean =
+    c <= ' ' || Character.isWhitespace(c) || Character.isSpaceChar(c)
+
+  /** Strips leading and trailing control, whitespace, and Unicode space-separator characters.
+    * Interior characters are never touched.
+    */
+  private def stripEdgeSpace(s: String): String =
+    var start = 0
+    var end = s.length
+    while start < end && isEdgeSpace(s.charAt(start)) do start += 1
+    while end > start && isEdgeSpace(s.charAt(end - 1)) do end -= 1
+    s.substring(start, end)
+
+  /** Lower-cases ASCII A-Z only. DOI case-insensitivity covers ASCII letters; every other code
+    * point is kept, so no non-ASCII letter (KELVIN SIGN, dotted capital I) folds onto ASCII.
+    */
+  private def asciiLower(s: String): String =
+    val sb = new java.lang.StringBuilder(s.length)
+    s.foreach(c => sb.append(if c >= 'A' && c <= 'Z' then (c + 32).toChar else c))
+    sb.toString
+
+  /** DOI normalization: strip edge whitespace and space separators, drop a resolver URL or `doi:`
+    * prefix, lower-case ASCII letters only (DOIs are ASCII case-insensitive). Must then start with
+    * `10.<registrant>/`.
     */
   def normalizeDoi(raw: String): Either[String, String] =
-    val s = stripPrefixIgnoreCase(raw.trim, DoiPrefixes).toLowerCase(java.util.Locale.ROOT)
-    Either.cond(DoiPattern.matches(s), s, s"malformed DOI '$raw'")
+    val s = asciiLower(stripPrefixIgnoreCase(stripEdgeSpace(raw), DoiPrefixes))
+    Either.cond(DoiPattern.matches(s), s, "malformed DOI: must be 10.<registrant>/<suffix>")
 
   def normalize(ns: WorkNamespace, raw: String): Either[String, String] =
     val t = raw.trim
@@ -143,14 +165,14 @@ object WorkId:
       case WorkNamespace.OpenAlex =>
         val s =
           stripPrefixIgnoreCase(t, Seq("https://openalex.org/")).toUpperCase(java.util.Locale.ROOT)
-        Either.cond(OpenAlexWork.matches(s), s, s"malformed OpenAlex work ID '$raw'")
+        Either.cond(OpenAlexWork.matches(s), s, "malformed OpenAlex work ID")
       case WorkNamespace.Arxiv =>
         val s = stripPrefixIgnoreCase(t, Seq("arxiv:")).replaceFirst("v[0-9]+$", "")
-        Either.cond(ArxivNew.matches(s) || ArxivOld.matches(s), s, s"malformed arXiv ID '$raw'")
+        Either.cond(ArxivNew.matches(s) || ArxivOld.matches(s), s, "malformed arXiv ID")
       case WorkNamespace.SemanticScholar =>
-        Either.cond(S2.matches(t), t, s"malformed Semantic Scholar paper ID '$raw'")
+        Either.cond(S2.matches(t), t, "malformed Semantic Scholar paper ID")
       case WorkNamespace.Dblp =>
-        Either.cond(NoSpace.matches(t), t, s"malformed DBLP key '$raw'")
+        Either.cond(NoSpace.matches(t), t, "malformed DBLP key")
 
   /** `<namespace>:<normalized id>`, for example `dblp:journals/scsynth/QuorvaneTA19`. */
   def fromSource(ns: WorkNamespace, raw: String): Either[String, String] =
@@ -934,6 +956,49 @@ object BundleId:
       Right("evb:v1:" + Digest.fields("scholarchain/evidence-bundle/v1", queryId +: ids))
 
   def isValid(id: String): Boolean = id != null && Pattern.matches(id)
+
+/** Incarnation-scoped query ID `qi:v1:<32 lowercase hex>` (Phase 11 D-05 option A).
+  *
+  * A query session ID (`qs:v1:...`, derived from principal and idempotency key) is reused when a
+  * session is retained, expires, and is created again; each such incarnation has its own
+  * `createdAt` (epoch milliseconds, the session record's creation time). The query ID is
+  * `f(sessionId, createdAt)`, so two incarnations of one session never share a query ID and
+  * therefore never share an evidence-bundle ID (BundleId.of takes the query ID).
+  *
+  * Formula: `qi:v1:` + Digest.fields("scholarchain/query-incarnation/v1", Seq(sessionId,
+  * createdAt.toString)), where `createdAt` is rendered as canonical decimal digits (no sign, no
+  * leading zeros). The ID is URL-safe (`[a-z0-9:]`, fixed 38 characters) and is one-way: the
+  * session ID and createdAt are not recoverable from it, so storage keeps them as record fields.
+  *
+  * Roles: jobId stays the session ID (Phase 10 P-2). queryId is this ID (narrows Phase 10 P-3 for
+  * the API). Old form: before this rule queryId equaled the session ID (`qs:v1:...`). The two forms
+  * are told apart by prefix alone: `qi:` is incarnation-scoped, `qs:` is the legacy session-valued
+  * form. New code produces only `qi:`; `isLegacy` lets readers recognise stored `qs:` values.
+  */
+object QueryId:
+  private val Pattern = IdSyntax.hashed("qi")
+  private val SessionPattern = IdSyntax.hashed("qs")
+  private val Domain = "scholarchain/query-incarnation/v1"
+
+  def forIncarnation(sessionId: String, createdAt: Long): Either[String, String] =
+    for
+      _ <- Either.cond(
+        sessionId != null && SessionPattern.matches(sessionId),
+        (),
+        "malformed session ID: must be qs:v1:<32 hex>"
+      )
+      _ <- Either.cond(createdAt >= 0L, (), s"session createdAt $createdAt is negative")
+    yield "qi:v1:" + Digest.fields(Domain, Seq(sessionId, createdAt.toString))
+
+  /** Strict syntax check for the incarnation-scoped form only. */
+  def isValid(id: String): Boolean = id != null && Pattern.matches(id)
+
+  /** Strict parser for path parameters and storage keys: the valid ID or a refusal message. */
+  def parse(id: String): Either[String, String] =
+    if isValid(id) then Right(id) else Left("malformed query ID: must be qi:v1:<32 hex>")
+
+  /** The legacy form (queryId equal to a session ID, `qs:v1:<32 hex>`). Never produced any more. */
+  def isLegacy(id: String): Boolean = id != null && SessionPattern.matches(id)
 
 /** Run ID: hash of the immutable run manifest (stage, code version, config digest, policy version,
   * sorted inputs with their checksums, attempt). No timestamp is involved: the same manifest always

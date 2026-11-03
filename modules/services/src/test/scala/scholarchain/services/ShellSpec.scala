@@ -266,7 +266,9 @@ class ShellSpec extends AnyFunSuite:
     val method = "GET"
     val pattern = "/block"
     val auth: AuthRequirement = AuthRequirement.Public
+    val started = new java.util.concurrent.atomic.AtomicInteger(0)
     def handle(ctx: RequestContext, req: ApiRequest): Either[ApiFailure, ApiResponse] =
+      started.incrementAndGet()
       entered.countDown()
       gate.await()
       Right(ApiResponse.json(200, ujson.Obj("ok" -> true)))
@@ -318,15 +320,18 @@ class ShellSpec extends AnyFunSuite:
     val cfg = config(Map("SCHOLARCHAIN_SERVICES_MAX_CONCURRENT_REQUESTS" -> "1"))
     val entered = new CountDownLatch(1)
     val gate = new CountDownLatch(1)
+    val slotTaken = new CountDownLatch(1)
+    val block = new BlockingRoute(entered, gate)
     val server = new ApiServer(
-      Vector(new HealthzRoute, new BlockingRoute(entered, gate)),
+      Vector(new HealthzRoute, block),
       new HashedApiKeyVerifier(new FakeKeyStore),
       cfg.services,
       ServiceLimits.of(cfg),
       ServiceClock.system,
       IdSource.secure,
       new Metrics(),
-      new RecordingLog
+      new RecordingLog,
+      depth => if depth >= 1 then slotTaken.countDown()
     )
     val running = server.start("127.0.0.1", 0)
     val base = s"http://127.0.0.1:${running.port}"
@@ -337,9 +342,12 @@ class ShellSpec extends AnyFunSuite:
       val blocked = async("/block")
       assert(entered.await(5, TimeUnit.SECONDS))
       val queued = async("/block") // fills the one queue slot
-      Thread.sleep(300)
+      // the server reports the queue depth when it accepts the request: no timing guess
+      assert(slotTaken.await(5, TimeUnit.SECONDS), "the queued request never took the slot")
       // the pool is now full: another /block is refused at once ...
       assertTypedError(Http.send(base, "GET", "/block"), 503, "OVERLOADED")
+      // ... and nothing extra started: only the first request runs, the second still waits
+      assert(block.started.get == 1)
       // ... while liveness still answers 200, with IDs, on every probe of a burst
       val burst = Vector.fill(8)(async("/healthz")).map(_.get(5, TimeUnit.SECONDS))
       burst.foreach { r =>

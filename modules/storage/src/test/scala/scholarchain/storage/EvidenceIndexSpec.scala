@@ -229,8 +229,8 @@ class EvidenceIndexSpec extends AnyFunSuite:
     val o = Fixtures.targetStore()
     val sid1 = session(s, "user-1", "key-1")
     val sid2 = session(s, "user-2", "key-2")
-    val b1 = standardBundle("qry-one")
-    val b2 = standardBundle("qry-two")
+    val b1 = standardBundle(qi(911))
+    val b2 = standardBundle(qi(912))
     assert(b1.bundleId != b2.bundleId && b1.graphEvidence.map(_.evidenceId) == b2.graphEvidence.map(
       _.evidenceId
     ))
@@ -267,7 +267,7 @@ class EvidenceIndexSpec extends AnyFunSuite:
     // the same caller has a newer live session whose bundle holds the same evidence: it is served
     val later = Now + Ttl + 100
     val sid1b = session(s, "user-1", "key-1b", later)
-    val b2 = standardBundle("qry-later")
+    val b2 = standardBundle(qi(913))
     ok(record(s, o, b2, sid1b))
     ok(get(s, o, ChunkId, "user-1", later + 1)) match
       case EvidenceLookup.Found(v) => assert(v.bundleId == b2.bundleId && v.sessionId == sid1b)
@@ -293,15 +293,15 @@ class EvidenceIndexSpec extends AnyFunSuite:
     val o = Fixtures.targetStore()
     val sid = session(s, "user-1", "key-1")
     val max = EvidenceIndex.Bounds.MaxBundlesPerEvidence
-    (1 to max).foreach(i => ok(record(s, o, standardBundle(s"qry-$i"), sid)))
+    (1 to max).foreach(i => ok(record(s, o, standardBundle(qi(i.toLong)), sid)))
     assert(ok(EvidenceIndex.bundlesOf(s, L, ChunkId)).size == max)
     val writes = s.writeCount
     val owrites = o.writeCount
-    val e = err(record(s, o, standardBundle(s"qry-${max + 1}"), sid))
+    val e = err(record(s, o, standardBundle(qi((max + 1).toLong)), sid))
     assert(e.isInstanceOf[StorageError.TooLarge], e.message)
     assert(s.writeCount == writes && o.writeCount == owrites, "zero writes")
     // a bundle that is already indexed is still Unchanged at the bound
-    assert(ok(record(s, o, standardBundle("qry-1"), sid)).outcome == DynamoLoadOutcome.Unchanged)
+    assert(ok(record(s, o, standardBundle(qi(1)), sid)).outcome == DynamoLoadOutcome.Unchanged)
     // the bundle bound of core's evidence count still applies
     assert(EvidenceBundles.Bounds.MaxEvidenceItems == 128)
   }
@@ -363,7 +363,7 @@ class EvidenceIndexSpec extends AnyFunSuite:
     val o = Fixtures.targetStore()
     ok(record(s, o, Standard, session(s, "user-1", "key-1")))
     val foreign = ok(EvidenceIndex.bundlesOf(s, L, ChunkId)).head.copy(
-      bundleId = standardBundle("qry-foreign").bundleId,
+      bundleId = standardBundle(qi(903)).bundleId,
       runScope = RunScope.Full
     )
     ok(s.putIfAbsent(Table, foreign.toItem))

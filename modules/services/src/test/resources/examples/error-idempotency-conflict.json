@@ -1,5 +1,5 @@
 {
-  "description": "The same Idempotency-Key with a different request body is 409 IDEMPOTENCY_CONFLICT. Nothing runs; the query ID is the one of the original request.",
+  "description": "The same Idempotency-Key with a different request body is 409 IDEMPOTENCY_CONFLICT. Nothing runs. The conflict is found while the session is begun, before any session record is read back, so the error carries no queryId; the client has the query ID from the response to the original request.",
   "before": [
     {
       "method": "POST",
@@ -37,8 +37,7 @@
         "code": "IDEMPOTENCY_CONFLICT",
         "message": "This Idempotency-Key was already used with a different request.",
         "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
-        "requestId": "example-req-0009",
-        "queryId": "qs:v1:e74f2b9cae358858d121b99ac1b004a7"
+        "requestId": "example-req-0009"
       }
     }
   }

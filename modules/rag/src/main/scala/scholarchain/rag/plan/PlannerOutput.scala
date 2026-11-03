@@ -125,7 +125,8 @@ end PlannerOutput
   * schema cannot say. Deterministic: no model, no store.
   *
   * Mapping:
-  *   - `queryId`: supplied by the caller (decision D-02 Q7), never by the model;
+  *   - `queryId`: supplied by the caller (the incarnation ID `qi:v1:...`, D-05 item 1), never by
+  *     the model;
   *   - `question`: the user's text, stored as data;
   *   - `operations`, `targets`, `researcherNames`, `windows`, `topics`, `institutions`, `venues`:
   *     the model's values, unchanged (no trimming, no reordering, no default);

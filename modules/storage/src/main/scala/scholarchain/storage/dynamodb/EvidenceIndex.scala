@@ -1,7 +1,7 @@
 package scholarchain.storage.dynamodb
 
 import scholarchain.core.config.DeploymentEnvironment
-import scholarchain.core.ids.{BundleId, ContentHash, EvidenceId}
+import scholarchain.core.ids.{BundleId, ContentHash, EvidenceId, QueryId}
 import scholarchain.core.model.{EvidenceItem, EvidenceType, RunScope}
 import scholarchain.storage.StorageError
 import scholarchain.storage.s3.{ObjectStore, RuntimeKeys, ObjectStoreRules}
@@ -96,8 +96,8 @@ object EvidenceIndexRecord:
       r.problem(s"environment: ${r.show(envText)} is not dev or staging")
     if sessionId.nonEmpty && !QuerySessions.isSessionId(sessionId) then
       r.problem(s"${EvidenceBundles.SessionAttribute}: not a query session ID")
-    if queryId.nonEmpty && !QuerySessions.isPlainText(queryId) then
-      r.problem("queryId: too long or has a control character")
+    if queryId.nonEmpty && !QueryId.isValid(queryId) then
+      r.problem("queryId: not a core incarnation query ID (qi:v1:...)")
     val evidenceType = EvidenceType.values.find(_.wire == typeText)
     if typeText.nonEmpty && evidenceType.isEmpty then
       r.problem(s"evidenceType: ${r.show(typeText)} is not an evidence type")

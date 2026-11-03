@@ -44,7 +44,7 @@ class LimitationBackingSpec extends AnyFunSuite:
       metric = Some(scholarchain.core.model.CollaborationMetric.PublicationCount),
       limit = Some(3)
     )),
-    queryId = "q-N",
+    queryId = scholarchain.rag.TestSupport.queryId("N"),
     windows = Vector(GraphFake.W3)
   )
 
@@ -81,7 +81,7 @@ class LimitationBackingSpec extends AnyFunSuite:
       metric = Some(scholarchain.core.model.CollaborationMetric.PublicationCount),
       limit = Some(1)
     )),
-    queryId = "q-I"
+    queryId = scholarchain.rag.TestSupport.queryId("I")
   )
 
   test("EVIDENCE_INCOMPLETE: refused when nothing records a cut") {
@@ -217,7 +217,7 @@ class LimitationBackingSpec extends AnyFunSuite:
   test("an unbacked limitation is not displayed and is counted; a backed one shows its phrase") {
     def assemble(s: Scn, backing: LimitationBacking, c: SynthClaim): Assembled =
       AnswerAssembler.assemble(
-        "q-L",
+        scholarchain.rag.TestSupport.queryId("L"),
         s.bundle.bundleId,
         Snap,
         RunId,

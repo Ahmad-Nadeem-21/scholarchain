@@ -256,7 +256,9 @@ class ServicesConfigSpec extends AnyFunSuite:
     assert(services(Map("SCHOLARCHAIN_SERVICES_GRAPH_PAGE_MAX" -> "101")).isLeft)
     val r = services(Map("SCHOLARCHAIN_QUERY_MAX_GRAPH_LIMIT" -> "50"))
     assert(r.left.exists(_.exists(e =>
-      e.key == "services.graph_page_max" && e.message.contains("50")
+      e.key == "services.graph_page_max" && e.message.contains(
+        "query.max_graph_limit"
+      ) && !e.message.contains("50")
     )))
     assert(services(Map("SCHOLARCHAIN_QUERY_MAX_GRAPH_LIMIT" -> "100")).isRight)
   }

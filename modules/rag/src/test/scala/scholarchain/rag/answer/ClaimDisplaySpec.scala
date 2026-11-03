@@ -33,7 +33,7 @@ class ClaimDisplaySpec extends AnyFunSuite:
   private def composeWith(s: Scn, backing: LimitationBacking, claims: SynthClaim*): Assembled =
     val report = new ClaimVerifier(s.bundle, backing).verify(claims.toVector)
     AnswerAssembler.assemble(
-      "q-D",
+      scholarchain.rag.TestSupport.queryId("D"),
       s.bundle.bundleId,
       Snap,
       RunId,

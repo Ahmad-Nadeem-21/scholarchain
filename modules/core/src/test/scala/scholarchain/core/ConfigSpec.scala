@@ -186,7 +186,16 @@ class ConfigSpec extends AnyFunSuite:
     val bad = Vector("Bounded", "BOUNDED", "Full", "FULL", "partial", "sample", "full-run")
     bad.foreach { b =>
       val fromEnv = Settings.runScope(values(Map("SCHOLARCHAIN_RUN_SCOPE" -> b), None))
-      assert(fromEnv.left.exists(_.exists(e => e.key == "run.scope" && e.message.contains(b))), b)
+      // D-C4: the key and the reason are named; the rejected value is not echoed.
+      assert(
+        fromEnv.left.exists(
+          _.exists(e =>
+            e.key == "run.scope" && e.message.contains("exactly one of bounded, full") &&
+              !e.message.contains("\"" + b + "\"")
+          )
+        ),
+        b
+      )
       assert(Settings.runScope(values(file = scopeFile(b))).isLeft, s"file accepted '$b'")
     }
   }

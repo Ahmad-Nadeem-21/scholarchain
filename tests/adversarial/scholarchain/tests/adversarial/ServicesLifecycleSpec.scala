@@ -71,6 +71,8 @@ class ServicesLifecycleSpec extends AnyFunSuite with BeforeAndAfterAll:
   private val question = SvcQuestions.Ok
   private val key = Api.fresh("e2e-sync")
   private lazy val posted: Reply = rig.post(question, key)
+  // D-C5 option A: the job ID is the session ID; the query ID is the incarnation's `qi:` ID
+  private lazy val sessionId: String = QuerySessions.sessionIdFor("alice", key).toOption.get
   private lazy val queryId: String = posted.json("queryId").str
   private lazy val bundle: EvidenceBundle =
     EvidenceBundles
@@ -84,7 +86,7 @@ class ServicesLifecycleSpec extends AnyFunSuite with BeforeAndAfterAll:
     assert(posted.status == 200, posted.body)
     val a = posted.json
     assert(a("status").str == "ANSWERED" && a("verificationStatus").str == "VERIFIED", posted.body)
-    assert(queryId == QuerySessions.sessionIdFor("alice", key).toOption.get)
+    assert(queryId.startsWith("qi:v1:") && queryId != sessionId, queryId)
     val claims = a("claims").arr
     assert(claims.size >= 2, "the question compares two researchers")
     val cited = a("evidenceIds").arr.map(_.str).toVector
@@ -188,7 +190,7 @@ class ServicesLifecycleSpec extends AnyFunSuite with BeforeAndAfterAll:
     assert(r.status == 200, r.body)
     val ex = r.json
     val audit = QueryAudits
-      .getAudit(rig.dynamo, rig.ledger, queryId, System.currentTimeMillis() / 1000L)
+      .getAudit(rig.dynamo, rig.ledger, sessionId, System.currentTimeMillis() / 1000L)
       .fold(e => fail(e.message), identity)
       .getOrElse(fail("no stored audit"))
     val a = ex("audit")
@@ -236,11 +238,11 @@ class ServicesLifecycleSpec extends AnyFunSuite with BeforeAndAfterAll:
   }
 
   test("the job and its result agree with the synchronous answer and carry no question") {
-    val job = rig.get(s"/v1/jobs/$queryId")
+    val job = rig.get(s"/v1/jobs/$sessionId")
     assert(job.status == 200 && job.json("status").str == "COMPLETED", job.body)
     assert(job.json("stage") == ujson.Str("VERIFY"), s"job stage: ${job.json("stage")}")
     assert(!job.body.contains("Compare the communities"))
-    val result = rig.get(s"/v1/jobs/$queryId/result")
+    val result = rig.get(s"/v1/jobs/$sessionId/result")
     assert(result.status == 200)
     assert(result.json == posted.json, "the stored result differs from the synchronous reply")
   }
@@ -288,7 +290,8 @@ class ServicesLifecycleSpec extends AnyFunSuite with BeforeAndAfterAll:
     // same question, same stores: same claims and the same content-addressed evidence IDs
     assert(res.json("evidenceIds") == posted.json("evidenceIds"))
     assert(res.json("claims").arr.map(_("text")) == posted.json("claims").arr.map(_("text")))
-    assert(res.json("queryId").str == id && id != queryId)
+    assert(res.json("queryId").str.startsWith("qi:v1:") && res.json("queryId").str != id)
+    assert(id != sessionId && res.json("queryId").str != queryId, "two sessions, two query IDs")
   }
 
   test(
@@ -300,7 +303,9 @@ class ServicesLifecycleSpec extends AnyFunSuite with BeforeAndAfterAll:
     val reason = r.json("abstention")("reasonCode").str
     assert(reason.nonEmpty && r.json.obj.get("claims").isEmpty)
     val id = r.json("queryId").str
-    val res = rig.get(s"/v1/jobs/$id/result")
+    val jobId = QuerySessions.sessionIdFor("alice", k).toOption.get
+    assert(id.startsWith("qi:v1:") && id != jobId, id)
+    val res = rig.get(s"/v1/jobs/$jobId/result")
     assert(
       res.status == 200 && res.json("status").str == "ABSTAINED" && res.json("abstention")(
         "reasonCode"

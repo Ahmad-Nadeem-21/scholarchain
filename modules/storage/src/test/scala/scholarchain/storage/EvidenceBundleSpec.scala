@@ -82,7 +82,7 @@ class EvidenceBundleSpec extends AnyFunSuite:
     val b = standardBundle()
     ok(record(s, o, b))
     assert(ok(EvidenceBundles.load(s, o, L, S3L, b.bundleId)).contains(b))
-    val other = standardBundle(queryId = "qry-unknown")
+    val other = standardBundle(queryId = qi(901))
     assert(ok(EvidenceBundles.load(s, o, L, S3L, other.bundleId)).isEmpty)
     assert(ok(EvidenceBundles.getRecord(
       s,
@@ -290,7 +290,7 @@ class EvidenceBundleSpec extends AnyFunSuite:
     val m0 = metric()
     val bad = Vector(
       "bundle ID not derived from the evidence" -> good.copy(bundleId =
-        standardBundle("qry-other").bundleId
+        standardBundle(qi(902)).bundleId
       ),
       "too many evidence items" ->
         bundleOf(QueryId, (1 to 129).map(n => metric(n)).toVector, Vector.empty),
@@ -364,7 +364,7 @@ class EvidenceBundleSpec extends AnyFunSuite:
     val b = standardBundle()
     ok(record(s, o, b))
     val foreign = BundleRecord(
-      EvidenceBundles.stripText(standardBundle("qry-foreign")),
+      EvidenceBundles.stripText(standardBundle(qi(903))),
       Sid,
       "s3://sc-test-artifacts/y",
       ContentHash.of("z"),
@@ -452,7 +452,7 @@ class EvidenceBundleSpec extends AnyFunSuite:
       "unknown record version" -> item(attrs + ("recordVersion" -> S("v0"))),
       "wrong sort key" -> item(attrs + ("sk" -> S("other"))),
       "bundle ID does not match the evidence" -> item(
-        attrs + ("bundleId" -> S(standardBundle("qry-z").bundleId))
+        attrs + ("bundleId" -> S(standardBundle(qi(904)).bundleId))
       ),
       "evidence not a list" -> item(attrs + ("graphEvidence" -> S("x"))),
       "evidence entry not a map" -> item(attrs + ("graphEvidence" -> AttrValue.L(Vector(S("x")))))

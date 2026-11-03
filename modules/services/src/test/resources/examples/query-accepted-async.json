@@ -22,7 +22,7 @@
       "Location": "/v1/jobs/qs:v1:bc2b5af2d19eb4cc8a7ef1e7fa30344b"
     },
     "body": {
-      "queryId": "qs:v1:bc2b5af2d19eb4cc8a7ef1e7fa30344b",
+      "queryId": null,
       "jobId": "qs:v1:bc2b5af2d19eb4cc8a7ef1e7fa30344b",
       "status": "QUEUED",
       "links": {
@@ -31,5 +31,5 @@
       }
     }
   },
-  "description": "An asynchronous query: the request is accepted and a job reference comes back at once (202). The job ID is the query ID. The same reference is returned when a synchronous query outlasts services.sync_wait_ms, and when the same key is repeated while the run is going; read the state from links.job and the answer from links.result."
+  "description": "An asynchronous query: the request is accepted and a job reference comes back at once (202). The job ID is the session ID. queryId is null because the session has not begun yet; it is the incarnation query ID (qi:...) and appears in the job state once the session exists. The same reference is returned when a synchronous query outlasts services.sync_wait_ms, and when the same key is repeated while the run is going; read the state from links.job and the answer from links.result."
 }

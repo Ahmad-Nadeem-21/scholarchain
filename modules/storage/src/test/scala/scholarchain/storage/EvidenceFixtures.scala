@@ -121,7 +121,24 @@ object EvidenceFixtures:
       provenance = prov(RecordKind.EvidenceBundle, queryId)
     )
 
-  val QueryId = "qry-test-1"
+  /** The session the specs start (principal `user-1`, key `key-1`) and the clock they start it at.
+    */
+  val StdSessionId: String = orFail(
+    scholarchain.storage.dynamodb.QuerySessions.sessionIdFor("user-1", "key-1").left.map(_.message)
+  )
+  val StdCreatedAt: Long = 1_750_000_000L
+
+  /** A core incarnation query ID (`qi:v1:...`) for a session incarnation. */
+  def incarnationOf(sessionId: String, createdAt: Long): String =
+    orFail(scholarchain.core.ids.QueryId.forIncarnation(sessionId, createdAt))
+
+  /** The incarnation query ID of the standard session started at [[StdCreatedAt]]. */
+  val QueryId: String = incarnationOf(StdSessionId, StdCreatedAt)
+
+  /** Other valid, distinct query IDs (incarnations of the standard session at tiny clock values).
+    */
+  def qi(n: Long): String = incarnationOf(StdSessionId, n)
+
   val ChunkText = "A synthetic abstract about coauthorship ledgers."
 
   def standardBundle(queryId: String = QueryId, text: String = ChunkText): EvidenceBundle =

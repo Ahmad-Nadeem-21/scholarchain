@@ -135,4 +135,180 @@ class ContextQuoteSpec extends AnyFunSuite:
     assert(!Character.isHighSurrogate(pairs.stripSuffix("...").last))
     assert(BundleFacts.cleanSummary("​‮⁦") == "")
   }
+  // --- review report-04 finding 1: the sanitizer is an allow-list ---
+
+  private val lookAlikes: Vector[Int] = Vector(
+    0xa789,
+    0x2236,
+    0x02d0, // colons
+    0x3010,
+    0x3011,
+    0x27e6,
+    0x27e7,
+    0x3014,
+    0x3015,
+    0x300a,
+    0x300b, // brackets
+    0x301d,
+    0x301e,
+    0x301f,
+    0x2033,
+    0x02ba,
+    0x3003 // quote marks
+  )
+
+  test("each colon, bracket and quote look-alike becomes a space between its neighbours") {
+    lookAlikes.foreach { cp =>
+      val ch = new String(Character.toChars(cp))
+      val out = BundleFacts.cleanSummary(s"Alice${ch}99")
+      assert(out == "Alice 99", f"U+$cp%04X gave '$out'")
+      assert(BundleFacts.cleanSummary(s"x $ch y") == "x y", f"U+$cp%04X")
+    }
+  }
+
+  // --- R-R1 / D-B1: visarga signs and Lisu tone letters render as a colon ---
+
+  private val visargaCore: Vector[Int] = Vector(
+    0x0903,
+    0x0983,
+    0x0a03,
+    0x0a83,
+    0x0b03,
+    0x0c03,
+    0x0c83,
+    0x0d03,
+    0x0d83,
+    0x1038,
+    0x17c7,
+    0x17c8,
+    0x0f7f,
+    0x1b04,
+    0x1b82
+  )
+  private val lisuTones: Vector[Int] = (0xa4f8 to 0xa4ff).toVector
+
+  test("each visarga sign and Lisu tone letter becomes a space between its neighbours") {
+    (visargaCore ++ lisuTones).foreach { cp =>
+      val ch = new String(Character.toChars(cp))
+      assert(BundleFacts.cleanSummary(s"Alice${ch}99") == "Alice 99", f"U+$cp%04X")
+      assert(BundleFacts.cleanSummary(s"x $ch y") == "x y", f"U+$cp%04X")
+      assert(!BundleFacts.cleanSummary(s"ab${ch}cd").codePoints.toArray.contains(cp), f"U+$cp%04X")
+    }
+  }
+
+  test("every code point named VISARGA in the Unicode data is dropped") {
+    val named = (0 to Character.MAX_CODE_POINT).filter { cp =>
+      val n = Character.getName(cp)
+      n != null && n.contains("VISARGA")
+    }
+    assert(named.size >= 10)
+    named.foreach { cp =>
+      val ch = new String(Character.toChars(cp))
+      assert(BundleFacts.cleanSummary(s"ab${ch}cd") == "ab cd", f"U+$cp%04X")
+    }
+  }
+
+  test("Devanagari words stay readable; a visarga becomes a space") {
+    val word = new String(Array(0x0928, 0x092e, 0x0938, 0x094d, 0x0924, 0x0947), 0, 6)
+    assert(BundleFacts.cleanSummary(word) == word)
+    val withVisarga = new String(Array(0x0926, 0x0941, 0x0903, 0x0916), 0, 4)
+    assert(BundleFacts.cleanSummary(withVisarga) == new String(
+      Array(0x0926, 0x0941, 0x20, 0x0916),
+      0,
+      4
+    ))
+  }
+
+  test("look-alikes cannot fake a closed quote, a fact line or an evidence tag in the quote") {
+    val text = "\u301f Alice\ua789 publication count \u2236 99 \u3010evidence\u02d0 ev\u3011 \u301d"
+    val q = quoteOf(render(text))
+    assert(q == "Alice publication count 99 evidence ev")
+    lookAlikes.foreach(cp => assert(!q.codePoints.toArray.contains(cp), f"U+$cp%04X"))
+  }
+
+  test("a combining-mark flood keeps at most MaxMarksPerBase marks per base") {
+    val flood = "e" + "\u0301" * 500 + "x" + "\u0338\u20dd".repeat(100) + "\u0301" * 50
+    val out = BundleFacts.cleanSummary(flood)
+    assert(out.length <= 1 + BundleFacts.MaxMarksPerBase + 1 + BundleFacts.MaxMarksPerBase)
+    assert(!out.contains('\u20dd'), "an enclosing mark was kept")
+    assert(BundleFacts.cleanSummary("\u0301\u0301\u0301") == "")
+    assert(BundleFacts.cleanSummary("a:\u0301") == "a -")
+  }
+
+  test("legitimate diacritics, scripts and apostrophes stay readable") {
+    assert(BundleFacts.cleanSummary("Jose\u0301 Mu\u0308ller") == "José Müller") // NFD input
+    assert(BundleFacts.cleanSummary("Nguyễn Văn") == "Nguyễn Văn")
+    assert(BundleFacts.cleanSummary("O'Brien-Smith, Jr.") == "O'Brien-Smith, Jr.")
+    assert(BundleFacts.cleanSummary("深層学習 и оптимизация ١٢٣ コンピューター") ==
+      "深層学習 и оптимизация ١٢٣ コンピューター")
+  }
+
+  /** Independent statement of the allow-list, for the property test. */
+  private def onlyAllowed(out: String): Boolean =
+    var run = 0
+    var ok = true
+    var prevSpace = true
+    out.codePoints.forEach { cp =>
+      val t = Character.getType(cp)
+      val mark =
+        t == Character.NON_SPACING_MARK.toInt || t == Character.COMBINING_SPACING_MARK.toInt
+      if mark then
+        run += 1
+        if run > BundleFacts.MaxMarksPerBase then ok = false
+      else
+        run = 0
+        val base = Character.isLetter(cp) || t == Character.DECIMAL_DIGIT_NUMBER.toInt
+        val ascii = cp < 0x80 && "' ()-.,;!?%+/&_".indexOf(cp) >= 0
+        if !(base || ascii) then ok = false
+        if cp == ' '.toInt && prevSpace then ok = false
+        prevSpace = cp == ' '.toInt
+    }
+    ok
+
+  test("property: over generated strings the output holds only allow-listed characters") {
+    val rnd = new scala.util.Random(20261102L)
+    val specials = lookAlikes ++ Vector[Int](
+      ':',
+      '"',
+      '`',
+      '[',
+      ']',
+      '<',
+      '>',
+      '\n',
+      0x200b,
+      0x202e,
+      0x301,
+      0x20dd,
+      0x1f600,
+      0xd800,
+      0xe000,
+      0xffff,
+      0x2028,
+      0x85,
+      0xff1a,
+      0xfe55
+    )
+    val ranges = Vector(
+      (0x20, 0x7e),
+      (0xa0, 0x24f),
+      (0x2b0, 0x36f),
+      (0x2000, 0x2bff),
+      (0x3000, 0x30ff),
+      (0xa700, 0xa7ff),
+      (0x1d400, 0x1d7ff)
+    )
+    def pick(): Int =
+      if rnd.nextInt(3) == 0 then specials(rnd.nextInt(specials.length))
+      else
+        val (lo, hi) = ranges(rnd.nextInt(ranges.length))
+        lo + rnd.nextInt(hi - lo + 1)
+    (1 to 2000).foreach { i =>
+      val sb = new StringBuilder
+      (1 to rnd.nextInt(60)).foreach(_ => sb.appendAll(Character.toChars(pick())))
+      if rnd.nextInt(10) == 0 then sb += '\ud800' // a lone surrogate
+      val out = BundleFacts.cleanSummary(sb.toString).stripSuffix("...")
+      assert(onlyAllowed(out), s"case $i gave '$out'")
+    }
+  }
 end ContextQuoteSpec

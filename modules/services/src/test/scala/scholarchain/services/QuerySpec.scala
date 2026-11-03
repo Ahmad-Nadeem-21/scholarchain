@@ -16,24 +16,8 @@ import scholarchain.storage.dynamodb.{
 /** `POST /v1/query` end to end: the real HTTP shell, the real `QueryPipeline` and the real stage
   * agents, over in-process fakes of the ports.
   */
-class QuerySpec extends AnyFunSuite:
+class QuerySpec extends AnyFunSuite with SpecSupport:
   import TestKit.*
-
-  private def withRig[A](rig: => Rig)(body: Rig => A): A =
-    val r = rig
-    try body(r)
-    finally r.close()
-
-  private def queryIdOf(principal: String, key: String): String =
-    QuerySessions.sessionIdFor(principal, key).toOption.get
-
-  private def assertTypedError(r: Reply, status: Int, code: String): ujson.Value =
-    assert(r.status == status, r.body)
-    val e = r.json("error")
-    assert(e("code").str == code, r.body)
-    assert(e("traceId").str == r.header("x-trace-id").get)
-    assert(e("requestId").str == r.header("x-request-id").get)
-    e
 
   private def nowSeconds: Long = System.currentTimeMillis() / 1000L
 
@@ -46,8 +30,9 @@ class QuerySpec extends AnyFunSuite:
       assert(r.header("idempotent-replay").isEmpty)
       assert(r.header("x-request-id").nonEmpty && r.header("x-trace-id").nonEmpty)
       val j = r.json
-      val id = queryIdOf("alice", "sync-key-0001")
-      assert(j("queryId").str == id)
+      val id = queryIdOf(rig, "alice", "sync-key-0001")
+      assert(j("queryId").str == id && id.startsWith("qi:v1:"))
+      assert(id != sessionIdOf("alice", "sync-key-0001"), "the query ID is not the session ID")
       assert(j("status").str == "ANSWERED")
       assert(j("verificationStatus").str == VerificationStatus.Verified.wire)
       val claims = j("claims").arr.toVector
@@ -78,14 +63,16 @@ class QuerySpec extends AnyFunSuite:
       assert(cited.forall(stored.contains), "every cited evidence ID is an item of the bundle")
       assert(bundle.graphEvidence.forall(_.provenance.runId == RunId))
 
-      QuerySessions.get(rig.dynamo, rig.ledger, id, nowSeconds) match
+      val sessionId = sessionIdOf("alice", "lifecycle-key-0001")
+      QuerySessions.get(rig.dynamo, rig.ledger, sessionId, nowSeconds) match
         case Right(SessionLookup.Live(s)) =>
+          assert(s.queryId == id, "the answer carries the session's incarnation query ID")
           assert(s.status == SessionStatus.Answered && s.principal == "alice")
           assert(s.plan.exists(_.operations == Vector(QueryOperation.CommunityComparison.wire)))
           assert(s.answer.exists(_.bundleId == bundle.bundleId))
         case other => fail(other.toString)
 
-      val audit = QueryAudits.getAudit(rig.dynamo, rig.ledger, id, nowSeconds)
+      val audit = QueryAudits.getAudit(rig.dynamo, rig.ledger, sessionId, nowSeconds)
         .fold(e => fail(e.message), identity)
         .getOrElse(fail("no audit"))
       assert(audit.queryId == id && cited.forall(audit.evidenceIds.contains))
@@ -131,7 +118,8 @@ class QuerySpec extends AnyFunSuite:
       val b = Http.post(rig, CommunityQuestion, "shared-key-0001", auth = OtherKey)
       assert(a.status == 200 && b.status == 200)
       assert(a.json("queryId") != b.json("queryId"))
-      assert(b.json("queryId").str == queryIdOf("bob", "shared-key-0001"))
+      assert(b.json("queryId").str == queryIdOf(rig, "bob", "shared-key-0001"))
+      assert(a.json("queryId").str == queryIdOf(rig, "alice", "shared-key-0001"))
       assert(b.header("idempotent-replay").isEmpty)
       assert(rig.plannerLlm.calls.get == 2)
     }
@@ -143,7 +131,8 @@ class QuerySpec extends AnyFunSuite:
     withRig(new Rig()) { rig =>
       val r = Http.post(rig, InstitutionQuestion, "unsupported-key-0001")
       val e = assertTypedError(r, 422, "UNSUPPORTED_CONSTRAINT")
-      assert(e("queryId").str == queryIdOf("alice", "unsupported-key-0001"))
+      val qid = queryIdOf(rig, "alice", "unsupported-key-0001")
+      assert(e("queryId").str == qid && qid != sessionIdOf("alice", "unsupported-key-0001"))
       assert(rig.synthLlm.calls.get == 0)
       // the same key again returns the same typed error from the stored failure
       val again = Http.post(rig, InstitutionQuestion, "unsupported-key-0001")
@@ -176,7 +165,7 @@ class QuerySpec extends AnyFunSuite:
     withRig(new Rig(Map("SCHOLARCHAIN_SERVICES_SYNC_WAIT_MS" -> "300"))) { rig =>
       val gate = new CountDownLatch(1)
       rig.plannerLlm.gate = Some(gate)
-      val id = queryIdOf("alice", "slow-key-0001")
+      val id = sessionIdOf("alice", "slow-key-0001")
       // the client sends its own X-Request-Id; it must not be what storage sees as the request
       val first = Http.post(
         rig,
@@ -185,7 +174,8 @@ class QuerySpec extends AnyFunSuite:
         extra = Map("X-Request-Id" -> "client-retry-1")
       )
       assert(first.status == 202, first.body)
-      assert(first.json("queryId").str == id && first.json("jobId").str == id)
+      // the job ID is the session ID; the reply holds no session record, so no query ID yet
+      assert(first.json("jobId").str == id && first.json("queryId") == ujson.Null)
       assert(first.json("links")("job").str == s"/v1/jobs/$id")
       assert(first.json("links")("result").str == s"/v1/jobs/$id/result")
       assert(first.header("location").contains(s"/v1/jobs/$id"))
@@ -198,7 +188,11 @@ class QuerySpec extends AnyFunSuite:
         extra = Map("X-Request-Id" -> "client-retry-1")
       )
       assert(inFlight.status == 202, inFlight.body)
-      assert(inFlight.json("queryId").str == id && inFlight.json("status").str == "RUNNING")
+      // a repeat reads the stored session, so it carries the incarnation query ID
+      val qid = queryIdOf(rig, "alice", "slow-key-0001")
+      assert(inFlight.json("jobId").str == id && inFlight.json("queryId").str == qid)
+      assert(qid.startsWith("qi:v1:") && qid != id)
+      assert(inFlight.json("status").str == "RUNNING")
       assert(inFlight.header("idempotent-replay").contains("true"))
       assert(rig.plannerLlm.calls.get == 1, "the retry did not start the query again")
 
@@ -209,7 +203,7 @@ class QuerySpec extends AnyFunSuite:
         val r = Http.post(rig, CommunityQuestion, "slow-key-0001")
         if r.status == 200 then done = Some(r) else Thread.sleep(50)
       val finished = done.getOrElse(fail("the query did not finish"))
-      assert(finished.json("status").str == "ANSWERED" && finished.json("queryId").str == id)
+      assert(finished.json("status").str == "ANSWERED" && finished.json("queryId").str == qid)
       assert(finished.header("idempotent-replay").contains("true"))
       assert(rig.plannerLlm.calls.get == 1 && rig.synthLlm.calls.get == 1)
     }
@@ -221,7 +215,20 @@ class QuerySpec extends AnyFunSuite:
       "SCHOLARCHAIN_RUNTIME_STAGE_TIMEOUT_MS" -> "100",
       "SCHOLARCHAIN_SERVICES_SYNC_WAIT_MS" -> "50"
     )
-    withRig(new Rig(env)) { rig =>
+    // No wall clock: the services clock moves only when the stalled body stream moves it. The
+    // server takes its deadline from this clock as the first thing it does on a request thread
+    // (`sc-http-*`); that call releases `taken`, and only then does the stream advance the clock
+    // past the 100 ms limit and release the body. So the deadline is always taken before the body
+    // read, and the body always "arrives" after it, whatever the load.
+    val taken = new CountDownLatch(1)
+    val pure = new PureClock()
+    val clock = new ServiceClock:
+      def epochMillis(): Long = pure.epochMillis()
+      def nanoTime(): Long =
+        val now = pure.nanoTime()
+        if Thread.currentThread().getName.startsWith("sc-http-") then taken.countDown()
+        now
+    withRig(new Rig(env, clock = clock)) { rig =>
       val bytes = ujson.write(ujson.Obj("question" -> CommunityQuestion)).getBytes("UTF-8")
       // the body arrives after the 100 ms limit, so the route starts with no time left
       val stalled = () =>
@@ -230,7 +237,8 @@ class QuerySpec extends AnyFunSuite:
           private var first = true
           def read(): Int =
             if first then
-              Thread.sleep(400)
+              assert(taken.await(10, TimeUnit.SECONDS), "the server never took a deadline")
+              pure.advance(400)
               first = false
             if pos < bytes.length then
               pos += 1
@@ -248,7 +256,7 @@ class QuerySpec extends AnyFunSuite:
         bodyStream = Some(stalled)
       )
       val e = assertTypedError(r, 504, "TIMEOUT")
-      assert(e("queryId").str == queryIdOf("alice", "deadline-key-0001"))
+      assert(!e.obj.contains("queryId"), "no session began, so there is no query ID")
       assert(rig.plannerLlm.calls.get == 0, "nothing was started")
     }
   }
@@ -288,7 +296,7 @@ class QuerySpec extends AnyFunSuite:
     withRig(new Rig(graphOpens = false)) { rig =>
       val r = Http.post(rig, CommunityQuestion, "graph-down-0001")
       val e = assertTypedError(r, 503, "DOWNSTREAM_UNAVAILABLE")
-      assert(e("queryId").str == queryIdOf("alice", "graph-down-0001"))
+      assert(e("queryId").str == queryIdOf(rig, "alice", "graph-down-0001"))
       assert(!r.body.contains("graph is down"), "the downstream message is not copied")
       assert(rig.synthLlm.calls.get == 0)
     }
@@ -298,7 +306,8 @@ class QuerySpec extends AnyFunSuite:
     withRig(new Rig()) { rig =>
       rig.faultyDynamo.failAll = true
       val store = Http.post(rig, CommunityQuestion, "store-down-0001")
-      assertTypedError(store, 503, "DOWNSTREAM_UNAVAILABLE")
+      val storeError = assertTypedError(store, 503, "DOWNSTREAM_UNAVAILABLE")
+      assert(!storeError.obj.contains("queryId"), "the session never began: no query ID")
       assert(store.header("retry-after").nonEmpty)
       assert(rig.plannerLlm.calls.get == 0)
       rig.faultyDynamo.failAll = false
@@ -307,7 +316,67 @@ class QuerySpec extends AnyFunSuite:
       val model = Http.post(rig, CommunityQuestion, "model-down-0001")
       val e = assertTypedError(model, 503, "DOWNSTREAM_UNAVAILABLE")
       assert(!model.body.contains("not available"), "the model's message is not copied")
-      assert(e("queryId").str == queryIdOf("alice", "model-down-0001"))
+      assert(e("queryId").str == queryIdOf(rig, "alice", "model-down-0001"))
+    }
+  }
+
+  // ---------------------------------------------------------------- query ID versus job ID (D-05)
+
+  test("the query ID is never the job ID, in every kind of response that carries one") {
+    withRig(new Rig()) { rig =>
+      def isQuery(id: String, session: String): Unit =
+        assert(id.startsWith("qi:v1:") && id != session, s"$id vs $session")
+
+      // 200 answered, its replay, the job and its result, and explain
+      val s1 = sessionIdOf("alice", "kinds-key-0001")
+      val a = Http.post(rig, CommunityQuestion, "kinds-key-0001")
+      isQuery(a.json("queryId").str, s1)
+      val q1 = a.json("queryId").str
+      assert(Http.post(rig, CommunityQuestion, "kinds-key-0001").json("queryId").str == q1)
+      val job = Calls.get(rig, s"/v1/jobs/$s1").json
+      assert(job("jobId").str == s1 && job("queryId").str == q1)
+      assert(Calls.get(rig, s"/v1/jobs/$s1/result").json("queryId").str == q1)
+      assert(Calls.get(rig, s"/v1/explain/$q1").json("queryId").str == q1)
+      assert(job("links")("job").str == s"/v1/jobs/$s1", "links name the job, not the query")
+
+      // 200 abstained (first run and replay) and its job result
+      val s2 = sessionIdOf("alice", "kinds-key-0002")
+      val ab = Http.post(rig, UnknownNamesQuestion, "kinds-key-0002")
+      isQuery(ab.json("queryId").str, s2)
+      val q2 = ab.json("queryId").str
+      assert(Http.post(rig, UnknownNamesQuestion, "kinds-key-0002").json("queryId").str == q2)
+      assert(Calls.get(rig, s"/v1/jobs/$s2/result").json("queryId").str == q2)
+
+      // 422 typed error, its replay, and the job result of the same failure
+      val s3 = sessionIdOf("alice", "kinds-key-0003")
+      val un = Http.post(rig, InstitutionQuestion, "kinds-key-0003")
+      val q3 = assertTypedError(un, 422, "UNSUPPORTED_CONSTRAINT")("queryId").str
+      isQuery(q3, s3)
+      val unAgain = Http.post(rig, InstitutionQuestion, "kinds-key-0003")
+      assert(assertTypedError(unAgain, 422, "UNSUPPORTED_CONSTRAINT")("queryId").str == q3)
+      val unJob = Calls.get(rig, s"/v1/jobs/$s3/result")
+      assert(assertTypedError(unJob, 422, "UNSUPPORTED_CONSTRAINT")("queryId").str == q3)
+
+      // 202 of an async repeat, and the 409 of an async request with another body
+      val s4 = sessionIdOf("alice", "kinds-key-0004")
+      Calls.postAsync(rig, CommunityQuestion, "kinds-key-0004")
+      Calls.awaitJob(rig, s4, Set("COMPLETED"))
+      val rep = Calls.postAsync(rig, CommunityQuestion, "kinds-key-0004").json
+      isQuery(rep("queryId").str, s4)
+      assert(rep("jobId").str == s4)
+      val clash = Calls.postAsync(rig, SecondQuestion, "kinds-key-0004")
+      assert(assertTypedError(
+        clash,
+        409,
+        "IDEMPOTENCY_CONFLICT"
+      )("queryId").str == rep("queryId").str)
+
+      // a conflict found by the pipeline's begin has no session record in hand: no query ID
+      val syncClash = Http.post(rig, SecondQuestion, "kinds-key-0001")
+      assert(!assertTypedError(syncClash, 409, "IDEMPOTENCY_CONFLICT").obj.contains("queryId"))
+
+      // four different keys, four different query IDs
+      assert(Set(q1, q2, q3, rep("queryId").str).size == 4)
     }
   }
 

@@ -74,8 +74,7 @@ object YamlSubset:
           case _ =>
             fail(
               lineNo,
-              "unsupported syntax (only 'key: scalar' mappings are allowed): " +
-                ConfigText.escape(rest)
+              "unsupported syntax (only 'key: scalar' mappings are allowed)"
             )
     }
     pending.foreach(p => out += (p.key -> None))
@@ -128,11 +127,9 @@ object YamlSubset:
         s.charAt(i + 1) match
           case '"' => sb += '"'
           case '\\' => sb += '\\'
-          // The escaped character is shown only in escaped form (Phase 7 D-09, m2).
-          case o =>
-            return Left(
-              s"unsupported escape: backslash followed by ${ConfigText.escape(o.toString)}"
-            )
+          // The escaped character is not echoed (Phase 11 D-C4).
+          case _ =>
+            return Left("unsupported escape: backslash followed by an unsupported character")
         i += 2
       else if c == '"' then return Left("unescaped quote in double-quoted string")
       else

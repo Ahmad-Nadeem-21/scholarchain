@@ -14,8 +14,17 @@ trait SpecSupport:
     try body(r)
     finally r.close()
 
-  def queryIdOf(principal: String, key: String): String =
+  /** The session (job) ID of a principal and key. It is NOT the query ID. */
+  def sessionIdOf(principal: String, key: String): String =
     QuerySessions.sessionIdFor(principal, key).toOption.get
+
+  /** The incarnation query ID (`qi:`) of the stored session of a principal and key. */
+  def queryIdOf(rig: Rig, principal: String, key: String): String =
+    QuerySessions
+      .get(rig.dynamo, rig.ledger, sessionIdOf(principal, key), System.currentTimeMillis() / 1000L)
+      .fold(e => fail(e.message), identity)
+      .queryId
+      .getOrElse(fail(s"no session for $principal / $key"))
 
   /** A typed error: status and code, and the trace and request IDs of the response inside it. */
   def assertTypedError(r: Reply, status: Int, code: String): ujson.Value =

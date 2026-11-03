@@ -2,7 +2,7 @@ package scholarchain.rag.evidence
 
 import org.scalatest.funsuite.AnyFunSuite
 
-import scholarchain.core.ids.{BundleId, ContentHash, EvidenceId}
+import scholarchain.core.ids.{BundleId, ContentHash, EvidenceId, QueryId}
 import scholarchain.core.json.WireCodec
 import scholarchain.core.model.{
   AnswerClaim,
@@ -31,6 +31,13 @@ import scholarchain.storage.dynamodb.EvidenceBundles
   */
 class EvidenceBuilderAgentSpec extends AnyFunSuite:
 
+  /** Incarnation query IDs (`qi:v1:...`, core `QueryId.forIncarnation`), as the pipeline passes. */
+  private def incarnation(session: Char, createdAt: Long): String =
+    QueryId.forIncarnation("qs:v1:" + session.toString * 32, createdAt).toOption.get
+
+  private val QA: String = incarnation('a', 1000L)
+  private val QB: String = incarnation('b', 1000L)
+
   private val Snap = Deployment.Snapshot
   private val Q = "How do Alda Quorvane and Sered Vask work on deep learning optimization?"
   private val Both = Vector("Alda Quorvane", "Sered Vask")
@@ -51,7 +58,7 @@ class EvidenceBuilderAgentSpec extends AnyFunSuite:
   private final class Scn(
       ops: Vector[Op],
       targets: Vector[scholarchain.core.model.OperationTarget],
-      queryId: String = "q-A",
+      queryId: String = QA,
       env: Map[String, String] = Map.empty,
       ragEnv: Map[String, String] = Map.empty,
       graphRun: String = TestSupport.RunId,
@@ -131,7 +138,7 @@ class EvidenceBuilderAgentSpec extends AnyFunSuite:
     )
 
   private def explanationOnly(
-      queryId: String = "q-S",
+      queryId: String = TestSupport.queryId("S"),
       env: Map[String, String] = Map.empty,
       ragEnv: Map[String, String] = Map.empty
   ) =
@@ -170,10 +177,10 @@ class EvidenceBuilderAgentSpec extends AnyFunSuite:
     assert(EvidenceBundles.check(b) == Right(()))
     assert(Validation.validate(b).isRight)
     assert(b.bundleId == BundleId.of(
-      "q-A",
+      QA,
       ids(b.graphEvidence) ++ ids(b.semanticContext)
     ).toOption.get)
-    assert(b.queryId == "q-A" && b.researcherIds == Vector(Alda, Sered))
+    assert(QueryId.isValid(b.queryId) && b.queryId == QA && b.researcherIds == Vector(Alda, Sered))
     assert(b.provenance.runId == TestSupport.RunId && b.provenance.snapshot == Snap)
   }
 
@@ -279,9 +286,17 @@ class EvidenceBuilderAgentSpec extends AnyFunSuite:
     val other = new Scn(
       rankingOps :+ Op.SemanticExplanation,
       rankingTargets :+ target(Op.SemanticExplanation),
-      queryId = "q-B"
+      queryId = QB
     ).ok()
-    assert(other.bundle.bundleId != a.bundle.bundleId && other.bundle.queryId == "q-B")
+    assert(other.bundle.bundleId != a.bundle.bundleId && other.bundle.queryId == QB)
+    // two incarnations of ONE session (same session ID, other createdAt): other bundle ID too
+    val later = new Scn(
+      rankingOps :+ Op.SemanticExplanation,
+      rankingTargets :+ target(Op.SemanticExplanation),
+      queryId = incarnation('a', 2000L)
+    ).ok()
+    assert(later.bundle.queryId != a.bundle.queryId && later.bundle.bundleId != a.bundle.bundleId)
+    assert(ids(later.bundle.graphEvidence) == ids(a.bundle.graphEvidence))
     assert(ids(other.bundle.graphEvidence) == ids(a.bundle.graphEvidence))
     assert(ids(other.bundle.semanticContext) == ids(a.bundle.semanticContext))
   }

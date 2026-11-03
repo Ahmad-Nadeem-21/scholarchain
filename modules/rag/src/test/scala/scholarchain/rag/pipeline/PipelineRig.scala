@@ -104,6 +104,7 @@ final class Rig(
     runtimeKeys: Option[RuntimeKeys] = None,
     wrapDynamo: DynamoStore => DynamoStore = identity,
     onStageWriteFailure: StageWriteFailure => Unit = _ => (),
+    onQueryRefWarning: QueryRefWarning => Unit = _ => (),
     synthPort: Option[LlmPort] = None
 ):
   import Rig.*
@@ -147,6 +148,11 @@ final class Rig(
   val objects = new InMemoryObjectStore(Set("sc-test-raw", "sc-test-curated", "sc-test-artifacts"))
   val stores = PipelineStores(wrapDynamo(dynamo), objects, ledger, keys)
 
+  /** The session clock (epoch seconds); a test moves it past the retention to start a new
+    * incarnation of a session key.
+    */
+  @volatile var now: Long = Now
+
   val provider = new CountingProvider(
     if breakGraph then
       new GraphPortProvider:
@@ -167,25 +173,30 @@ final class Rig(
     stores,
     new ObjectStoreAnswerArchive(objects, keys),
     AnswerFx.Snap,
-    PipelineClock(() => Now, PlannerTestSupport.stepClock()),
+    PipelineClock(() => now, PlannerTestSupport.stepClock()),
     health,
-    onStageWriteFailure
+    onStageWriteFailure,
+    onQueryRefWarning
   )
 
+  /** The request of an API call: the session ID is derived from (principal, key) by storage; the
+    * query ID is not supplied (the pipeline takes it from `QuerySessions.begin`).
+    */
   def request(
-      queryId: String = "q-1",
       key: String = "key-1",
       requestId: String = "req-1"
   ): QueryRequest =
-    QueryRequest(queryId, question, Principal, key, requestId, ContentHash.of(question), 3600L)
+    QueryRequest
+      .forSession(question, Principal, key, requestId, ContentHash.of(question), 3600L)
+      .fold(e => throw new AssertionError(e.message), identity)
 
   def session(id: String): SessionRecord =
-    QuerySessions.get(dynamo, ledger, id, Now) match
+    QuerySessions.get(dynamo, ledger, id, now) match
       case Right(SessionLookup.Live(r)) => r
       case other => throw new AssertionError(other.toString)
 
   def storedAudit(id: String): Option[QueryAudit] =
-    QueryAudits.getAudit(dynamo, ledger, id, Now).fold(
+    QueryAudits.getAudit(dynamo, ledger, id, now).fold(
       e => throw new AssertionError(e.message),
       identity
     )

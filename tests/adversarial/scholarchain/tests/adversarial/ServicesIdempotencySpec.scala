@@ -63,7 +63,11 @@ class ServicesIdempotencySpec extends AnyFunSuite with BeforeAndAfterAll:
     val replies = parallel(8)(_ => rig.post(SvcQuestions.Ok, key))
     replies.foreach(r => assert(r.status == 200 || r.status == 202, s"${r.status} ${r.body}"))
     val id = sessionId("alice", key)
-    assert(replies.map(_.json("queryId").str).distinct == Vector(id))
+    // D-C5 option A: the job is the session; the query ID is the incarnation's `qi:` ID, and it
+    // is null in a 202 given before the session begins
+    val qids = replies.map(_.json("queryId")).collect { case ujson.Str(q) => q }.distinct
+    assert(qids.size == 1 && qids.head.startsWith("qi:v1:") && qids.head != id, qids.toString)
+    replies.filter(_.status == 202).foreach(r => assert(r.json("jobId").str == id, r.body))
     // whoever got 202 can read the same answer from the job
     val done = Api.awaitJob(rig.base, id, SvcKeys.Alice, Set("COMPLETED", "FAILED"))
     assert(done.json("status").str == "COMPLETED", done.body)
@@ -175,16 +179,18 @@ class ServicesIdempotencySpec extends AnyFunSuite with BeforeAndAfterAll:
     val c = rig.post(SvcQuestions.Ok, key, SvcKeys.Carol)
     assert(a.status == 200 && c.status == 200)
     assert(a.header("Idempotent-Replay").isEmpty && c.header("Idempotent-Replay").isEmpty)
-    assert(a.json("queryId").str == sessionId("alice", key))
-    assert(c.json("queryId").str == sessionId("carol", key))
+    assert(a.json("queryId").str.startsWith("qi:v1:") && c.json("queryId").str.startsWith("qi:v1:"))
+    assert(a.json("queryId").str != sessionId("alice", key))
+    assert(c.json("queryId").str != sessionId("carol", key))
+    assert(sessionId("alice", key) != sessionId("carol", key))
     assert(a.json("queryId") != c.json("queryId"))
     assert(executions(rig) == (2, 2))
     // carol may even use a different body with the key alice used
     val other = rig.post(SvcQuestions.Variant, key, SvcKeys.Bob)
     assert(other.status == 200, other.body)
     // and neither sees the other's session
-    assert(rig.get(s"/v1/jobs/${a.json("queryId").str}", SvcKeys.Carol).status == 404)
-    assert(rig.get(s"/v1/jobs/${c.json("queryId").str}", SvcKeys.Alice).status == 404)
+    assert(rig.get(s"/v1/jobs/${sessionId("alice", key)}", SvcKeys.Carol).status == 404)
+    assert(rig.get(s"/v1/jobs/${sessionId("carol", key)}", SvcKeys.Alice).status == 404)
   }
 
   test("a client-chosen X-Request-Id never causes a re-execution (10a security finding)") {

@@ -12,6 +12,7 @@ import scholarchain.services.resilience.{
   BreakerState,
   CircuitBreaker,
   Downstream,
+  RequestDeadline,
   Resilience,
   ResilienceFaults
 }
@@ -250,6 +251,69 @@ class ResilienceSpec extends AnyFunSuite with SpecSupport:
       u.close()
   }
 
+  // ---------------------------------------------------------------- the request deadline
+
+  test("no retry starts that the request's remaining time cannot cover (injected clock)") {
+    val u = new Harness(tuned ++ Map("SCHOLARCHAIN_SERVICES_RETRY_MAX_ATTEMPTS" -> "4"), 5000L)
+    try
+      val n = new AtomicInteger(0)
+      val deadline = u.clock.nanoTime() + 100L * 1_000_000L
+      val out = RequestDeadline.within(deadline) {
+        u.r.storage(Downstream.Dynamo, idempotentRead = true) {
+          n.incrementAndGet()
+          u.clock.advance(40)
+          transient
+        }
+      }
+      // t=40 (60 left, pause 10) -> t=50 -> t=90 (10 left, pause 20 does not fit): stop
+      assert(out.isLeft && n.get == 2, s"attempts: ${n.get}")
+      assert(u.sleeps.toVector == Vector(10L))
+    finally u.close()
+  }
+
+  test("a call whose request deadline has passed is not started and is a timeout fault") {
+    val u = new Harness()
+    try
+      val n = new AtomicInteger(0)
+      val deadline = u.clock.nanoTime() + 5L * 1_000_000L
+      u.clock.advance(5)
+      val out = RequestDeadline.within(deadline) {
+        u.r.storage(Downstream.Graph, idempotentRead = true) { n.incrementAndGet(); Right(1) }
+      }
+      assert(out == Left(StorageError.Transient(ResilienceFaults.Timeout)))
+      assert(n.get == 0 && u.sleeps.isEmpty)
+      assert(u.r.breaker(Downstream.Graph).view == BreakerState.Closed)
+    finally u.close()
+  }
+
+  test("one attempt waits at most the time the request has left, not the whole call timeout") {
+    val u = new Harness(tuned ++ Map("SCHOLARCHAIN_SERVICES_RETRY_MAX_ATTEMPTS" -> "1"), 60000L)
+    try
+      val latch = new CountDownLatch(1)
+      val deadline = u.clock.nanoTime() + 80L * 1_000_000L // the clock is frozen
+      val t0 = System.nanoTime()
+      val out = RequestDeadline.within(deadline) {
+        u.r.storage(Downstream.Graph, idempotentRead = true) { latch.await(); Right(1) }
+      }
+      val ms = (System.nanoTime() - t0) / 1_000_000L
+      assert(out == Left(StorageError.Transient(ResilienceFaults.Timeout)))
+      assert(ms < 5000, s"waited $ms ms against 80 ms left (call timeout 60000 ms)")
+    finally u.close()
+  }
+
+  test("outside a request there is no deadline, and the deadline does not leak past `within`") {
+    val u = new Harness()
+    try
+      assert(RequestDeadline.current.isEmpty)
+      RequestDeadline.within(7L)(assert(RequestDeadline.current.contains(7L)))
+      assert(RequestDeadline.current.isEmpty)
+      val n = new AtomicInteger(0)
+      u.clock.advance(1_000_000)
+      u.r.storage(Downstream.Dynamo, idempotentRead = true) { n.incrementAndGet(); Right(1) }
+      assert(n.get == 1)
+    finally u.close()
+  }
+
   // ---------------------------------------------------------------- through the HTTP shell
 
   test("a transient failure of a read is retried inside one request and the client sees 200") {
@@ -307,11 +371,69 @@ class ResilienceSpec extends AnyFunSuite with SpecSupport:
       assert(get(rig, "/metrics", MetricsKey).body.contains(
         "scholarchain_stage_write_failures_total 1"
       ))
-      val id = queryIdOf("alice", "stage-fail-0001")
+      val id = sessionIdOf("alice", "stage-fail-0001")
       val lines = rig.log.stageFailures.toVector
       assert(lines.size == 1 && lines.head.startsWith(s"$id PLAN "), lines.toString)
       assert(!rig.log.text.contains("Alda") && !rig.log.text.contains("secret-downstream-detail"))
     }
+  }
+
+  test(
+    "a query reference storage could not write is counted in /metrics and logged once with the session ID, phase and kind only; the query still answers"
+  ) {
+    withRig(new Rig(tuned)) { rig =>
+      val before = get(rig, "/metrics", MetricsKey).body
+      assert(before.contains("""scholarchain_query_ref_missing_total{kind="transient"} 0"""))
+      assert(before.contains("""scholarchain_query_ref_missing_total{kind="integrity"} 0"""))
+      // the first two puts (the key record and the session item) pass; the third is the lookup item
+      rig.faultyDynamo.failOnly = Some(Set("put"))
+      rig.faultyDynamo.passFirst = 2
+      rig.faultyDynamo.failNext = 1
+      val r = Http.post(rig, CommunityQuestion, "query-ref-0001")
+      assert(r.status == 200, r.body)
+      assert(r.json("status").str == "ANSWERED")
+      val body = get(rig, "/metrics", MetricsKey).body
+      assert(body.contains("""scholarchain_query_ref_missing_total{kind="transient"} 1"""), body)
+      assert(body.contains("""scholarchain_query_ref_missing_total{kind="integrity"} 0"""))
+      val id = sessionIdOf("alice", "query-ref-0001")
+      val events = rig.log.queryRefEvents.toVector
+      assert(events == Vector((id, "begin", "transient")), events.toString)
+      assert(!rig.log.text.contains("secret-downstream-detail"))
+      assert(!rig.log.text.contains("Alda"))
+    }
+  }
+
+  test("the query-reference hook keeps the warning text and reason out of the log and metrics") {
+    val metrics = new scholarchain.services.ops.Metrics()
+    val log = new RecordingLog
+    val hook = ServiceComposition.queryRefHook(metrics, log)
+    val sid = "qs:v1:abc"
+    val secret = "secret-store-reason Who is Alda?"
+    hook(
+      scholarchain.rag.pipeline.QueryRefWarning(
+        sid,
+        "recordAnswer",
+        s"query reference not written (transient): $secret"
+      )
+    )
+    hook(
+      scholarchain.rag.pipeline.QueryRefWarning(
+        sid,
+        "weird phase " + secret,
+        s"query reference not written (integrity): $secret"
+      )
+    )
+    assert(
+      log.queryRefEvents.toVector == Vector(
+        (sid, "recordAnswer", "transient"),
+        (sid, "unknown", "integrity")
+      )
+    )
+    val text = metrics.render()
+    assert(text.contains("""scholarchain_query_ref_missing_total{kind="transient"} 1"""))
+    assert(text.contains("""scholarchain_query_ref_missing_total{kind="integrity"} 1"""))
+    assert(!text.contains("secret-store-reason") && !log.text.contains("secret-store-reason"))
+    assert(!log.text.contains("Alda"))
   }
 
   test(

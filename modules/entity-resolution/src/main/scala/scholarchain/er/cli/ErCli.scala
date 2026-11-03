@@ -27,7 +27,7 @@ object ErCli:
     else
       val pairs = args.grouped(2).toVector.map(a => a(0) -> a(1))
       pairs.find(!_._1.startsWith("--")) match
-        case Some((k, _)) => Left(s"unexpected argument '$k'")
+        case Some(_) => Left("unexpected argument: options must start with --")
         case None => Right(Args(pairs.map((k, v) => k.stripPrefix("--") -> v).toMap))
 
   final case class Loaded(
@@ -74,7 +74,7 @@ object ErCli:
       code <- a.req("code-version")
       decidedAt <- a.req("decided-at")
       _ <- scala.util.Try(java.time.Instant.parse(decidedAt)).toEither.left
-        .map(_ => s"--decided-at must be an ISO-8601 instant, got '$decidedAt'")
+        .map(_ => s"--decided-at must be an ISO-8601 instant")
       attempt <- a.get("attempt").getOrElse("1").toIntOption.filter(_ >= 1)
         .toRight("--attempt must be a positive integer")
       policy <- policyOf(a)

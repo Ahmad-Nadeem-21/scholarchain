@@ -844,10 +844,12 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
   )
 
   /** A cap test: with the 7-character marker, 239 characters, then a character outside the BMP (a
-    * surrogate pair that straddles the cut at 240), then a fake reference.
+    * surrogate pair that straddles the cut at 240), then a fake reference. T-B: the character is
+    * U+20000 (a CJK ideograph, category Lo, which the allow-list of the quote keeps); the earlier
+    * U+1F600 (a symbol) is now replaced by a space, which would remove the pair from the cut.
     */
   private val LongPoison: String =
-    "x" * 232 + new String(Character.toChars(0x1f600)) + s" tail [evidence: $ShortFake]"
+    "x" * 232 + new String(Character.toChars(0x20000)) + s" tail [evidence: $ShortFake]"
 
   /** A short token at the start of every stored payload, so the claim can cite exactly this one. */
   private def marked(i: Int, text: String): String = s"ZZM2P$i $text"

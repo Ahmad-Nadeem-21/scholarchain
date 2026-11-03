@@ -39,10 +39,15 @@ class JobFailureSpec extends AnyFunSuite with SpecSupport:
       val result = get(rig, s"/v1/jobs/$id/result")
       val e = assertTypedError(result, 503, "DOWNSTREAM_UNAVAILABLE")
       assert(e("message").str.contains(NewKey), result.body)
-      assert(e("queryId").str == id)
+      // the job ID is the session ID; the query ID is the session's incarnation ID
+      val qid = job.json("queryId").str
+      assert(job.json("jobId").str == id && qid.startsWith("qi:v1:") && qid != id)
+      assert(e("queryId").str == qid)
 
-      val explain = get(rig, s"/v1/explain/$id")
+      val explain = get(rig, s"/v1/explain/$qid")
       assert(explain.status == 200 && explain.json("status").str == "FAILED", explain.body)
+      assert(explain.json("queryId").str == qid)
+      assertTypedError(get(rig, s"/v1/explain/$id"), 404, "NOT_FOUND")
     }
   }
 
@@ -55,6 +60,8 @@ class JobFailureSpec extends AnyFunSuite with SpecSupport:
       assert(job.json("status").str == "FAILED", job.body)
       assert(job.json("error")("reasonCode").str == "STORE_UNAVAILABLE")
       assert(!job.json.obj.contains("expiresAt"), "there is no session, so no retention")
+      assert(job.json("jobId").str == id && job.json("queryId") == ujson.Null)
+      assert(!get(rig, s"/v1/jobs/$id/result").json("error").obj.contains("queryId"))
       assertTypedError(get(rig, s"/v1/jobs/$id/result"), 503, "DOWNSTREAM_UNAVAILABLE")
       // another principal sees nothing of it
       assertTypedError(get(rig, s"/v1/jobs/$id", auth = CarolKey), 404, "NOT_FOUND")
@@ -69,7 +76,11 @@ class JobFailureSpec extends AnyFunSuite with SpecSupport:
       val again = postAsync(rig, CommunityQuestion, "again-down-0001")
       val e = assertTypedError(again, 503, "DOWNSTREAM_UNAVAILABLE")
       assert(e("message").str.contains(NewKey), again.body)
-      assert(e("queryId").str == id)
+      assert(e("queryId").str == queryIdOf(
+        rig,
+        "alice",
+        "again-down-0001"
+      ) && e("queryId").str != id)
       assert(again.header("location").isEmpty)
 
       // a new key is a new job, and it runs (the store is back)
@@ -90,7 +101,10 @@ class JobFailureSpec extends AnyFunSuite with SpecSupport:
       val first = Http.post(rig, CommunityQuestion, "sync-down-0001")
       val e = assertTypedError(first, 503, "DOWNSTREAM_UNAVAILABLE")
       assert(e("message").str.contains(NewKey), first.body)
-      assert(e("message").str == QueryErrors.newKey("x").message)
+      assert(e("message").str == QueryErrors.newKey(None).message)
+      // the session began (only its updates fail), so the failure names its query ID
+      assert(e("queryId").str == queryIdOf(rig, "alice", "sync-down-0001"))
+      assert(e("queryId").str.startsWith("qi:v1:"))
       assert(!first.body.contains("secret-downstream-detail"))
 
       val again = Http.post(rig, CommunityQuestion, "sync-down-0001")
@@ -155,14 +169,16 @@ class JobFailureSpec extends AnyFunSuite with SpecSupport:
         val result = get(rig, s"/v1/jobs/$id/result")
         val e = assertTypedError(result, 503, "DOWNSTREAM_UNAVAILABLE")
         assert(e("message").str.contains(NewKey), result.body)
-        val explain = get(rig, s"/v1/explain/$id")
+        val qid = queryIdOf(rig, "alice", "stale-key-0001")
+        assert(after.json("queryId").str == qid && qid != id)
+        val explain = get(rig, s"/v1/explain/$qid")
         assert(explain.json("status").str == "FAILED", explain.body)
 
         // the same key again: the fixed error, not a 202 for a job that will never finish
         val again = postAsync(rig, CommunityQuestion, "stale-key-0001")
         val e2 = assertTypedError(again, 503, "DOWNSTREAM_UNAVAILABLE")
         assert(e2("message").str.contains(NewKey), again.body)
-        assert(e2("queryId").str == id)
+        assert(e2("queryId").str == qid)
       finally gate.countDown()
     }
   }

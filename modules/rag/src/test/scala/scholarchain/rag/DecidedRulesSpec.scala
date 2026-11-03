@@ -360,7 +360,7 @@ class DecidedRulesSpec extends AnyFunSuite:
     val all = Abstentions.statements(s.build)
     assert(all.contains(st))
     val a = AnswerAssembler.assemble(
-      "q-A",
+      TestSupport.queryId("A"),
       s.bundle.bundleId,
       Snap,
       RunId,
@@ -775,7 +775,7 @@ class DecidedRulesSpec extends AnyFunSuite:
     assert(st.evidenceIds.nonEmpty && st.evidenceIds.forall(ids.contains))
     assert(Abstentions.statements(s.build).contains(st))
     val a = AnswerAssembler.assemble(
-      "q-A",
+      TestSupport.queryId("A"),
       s.bundle.bundleId,
       Snap,
       RunId,

@@ -24,7 +24,7 @@
         "message": "The question uses a constraint this release does not support.",
         "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
         "requestId": "example-req-0007",
-        "queryId": "qs:v1:33e9c54233003f27719404b94537e2fa"
+        "queryId": "qi:v1:21d38cd89649aaecfbd9a90fa9bc606c"
       }
     }
   }

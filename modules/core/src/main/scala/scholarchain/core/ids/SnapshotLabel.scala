@@ -1,7 +1,5 @@
 package scholarchain.core.ids
 
-import scholarchain.core.config.ConfigText
-
 /** The one shared snapshot-label rule (Phase 7 D-12 item 3, review Q2).
   *
   * A snapshot label names one source dataset snapshot (for example `2026-09-01`, taken from the
@@ -41,7 +39,8 @@ import scholarchain.core.config.ConfigText
   * at their configuration boundary first; tightening provenance validation (to [[isValidSet]]) is a
   * later, separately reviewed contract change.
   *
-  * Error messages show the offending value only through `ConfigText.escape` (D-09 m2).
+  * Error messages state the rule and the reason only. They never contain the rejected value, raw or
+  * escaped (Phase 11 D-C4 / P1-M1): a secret pasted into a snapshot setting must not reach a log.
   */
 object SnapshotLabel:
 
@@ -57,35 +56,37 @@ object SnapshotLabel:
   /** Most members a snapshot-set label may have (a format bound, not a tunable threshold). */
   val MaxSetMembers: Int = 8
 
+  private val PlainRule = s"snapshot label must match $Pattern"
+
   private val Compiled = java.util.regex.Pattern.compile(Pattern)
 
   /** True when `s` is a plain snapshot label. */
   def isValid(s: String): Boolean = s != null && Compiled.matcher(s).matches()
 
-  /** `s` unchanged when it is a plain snapshot label; otherwise Left with an escaped message. */
+  /** `s` unchanged when it is a plain snapshot label; otherwise Left with a value-free message. */
   def parse(s: String): Either[String, String] =
     if isValid(s) then Right(s)
-    else Left(s"snapshot label must match $Pattern, got ${shown(s)}")
+    else Left(PlainRule)
 
   /** True when `s` is a snapshot-set label: 1 to MaxSetMembers plain labels, strictly ascending,
     * joined with `+`. A single plain label is a set of one.
     */
   def isValidSet(s: String): Boolean = parseSet(s).isRight
 
-  /** `s` unchanged when it is a snapshot-set label; otherwise Left with an escaped message. */
+  /** `s` unchanged when it is a snapshot-set label; otherwise Left with a value-free message. */
   def parseSet(s: String): Either[String, String] =
     if s == null then Left("snapshot-set label is null")
     else
       val members = s.split(java.util.regex.Pattern.quote(SetSeparator.toString), -1).toVector
       if members.size > MaxSetMembers then
-        Left(s"snapshot-set label has more than $MaxSetMembers members, got ${shown(s)}")
+        Left(s"snapshot-set label has more than $MaxSetMembers members")
       else
         members.find(m => !isValid(m)) match
-          case Some(m) =>
-            Left(s"snapshot-set member must match $Pattern, got ${shown(m)} in ${shown(s)}")
+          case Some(_) =>
+            Left(s"snapshot-set member must match $Pattern")
           case None =>
             if members.zip(members.drop(1)).exists((a, b) => a.compareTo(b) >= 0) then
-              Left(s"snapshot-set members must be distinct and sorted, got ${shown(s)}")
+              Left("snapshot-set members must be distinct and sorted")
             else Right(s)
 
   /** The snapshot-set label of `labels`: distinct, sorted, joined with `+`. Every label must be a
@@ -95,12 +96,10 @@ object SnapshotLabel:
   def combine(labels: Iterable[String]): Either[String, String] =
     val xs = labels.toVector
     xs.find(l => !isValid(l)) match
-      case Some(bad) => Left(s"snapshot label must match $Pattern, got ${shown(bad)}")
+      case Some(_) => Left(PlainRule)
       case None =>
         val distinct = xs.distinct.sorted
         if distinct.isEmpty then Left("snapshot-set label needs at least one label")
         else if distinct.size > MaxSetMembers then
           Left(s"snapshot-set label has more than $MaxSetMembers members (${distinct.size})")
         else Right(distinct.mkString(SetSeparator.toString))
-
-  private def shown(s: String): String = if s == null then "null" else ConfigText.escape(s)

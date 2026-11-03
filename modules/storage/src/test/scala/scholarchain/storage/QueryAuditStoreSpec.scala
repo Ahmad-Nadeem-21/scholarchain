@@ -116,7 +116,7 @@ class QueryAuditStoreSpec extends AnyFunSuite:
   private def newStore(): TtlFakeStore = Fixtures.ttlLedgerStore()
 
   private def auditItems(s: InMemoryDynamoStore) =
-    s.items(Table).filter(_.str("sk").contains(QueryAudits.AuditSort))
+    s.items(Table).filter(_.str("sk").exists(_.startsWith(QueryAudits.AuditSort)))
 
   private def planned(s: DynamoStore): SessionRecord =
     val r0 = ok(QuerySessions.begin(s, L, Request, Now)).sessionRecord
@@ -161,7 +161,7 @@ class QueryAuditStoreSpec extends AnyFunSuite:
     val items = auditItems(s)
     assert(items.size == 1)
     val item = items.head
-    assert(item.str("sessionId").contains(Sid) && item.str("sk").contains("audit#v1"))
+    assert(item.str("sessionId").contains(Sid) && item.str("sk").contains(s"audit#v1#$Now"))
     assert(item.num("expiresAt").contains(BigDecimal(session.expiresAt)))
     assert(item.str("recordVersion").contains("dynamodb-query-audit-v1"))
     assert(ok(AuditRecord.fromItem(item)).audit == answeredAudit)
@@ -257,7 +257,7 @@ class QueryAuditStoreSpec extends AnyFunSuite:
   test("queryId and planHash must equal the session's plan") {
     val s = newStore()
     answered(s)
-    refused(s, answeredAudit.copy(queryId = "qry-other"))(invalid(_, "queryId"))
+    refused(s, answeredAudit.copy(queryId = qi(902)))(invalid(_, "queryId"))
     refused(s, answeredAudit.copy(planHash = ContentHash.of("another plan")))(
       invalid(_, "planHash")
     )
@@ -271,7 +271,7 @@ class QueryAuditStoreSpec extends AnyFunSuite:
     )
     refused(
       s,
-      answeredAudit.copy(evidenceBundleId = Some(standardBundle("qry-other").bundleId))
+      answeredAudit.copy(evidenceBundleId = Some(standardBundle(qi(902)).bundleId))
     )(invalid(_, "evidenceBundleId"))
     refused(
       s,
@@ -356,7 +356,7 @@ class QueryAuditStoreSpec extends AnyFunSuite:
     val full = failedAudit.copy(abstentionReason = Some("x" * 1024))
     val size = ok(
       DynamoRules.itemSize(
-        AuditRecord(full, Sid, L.runScope, L.environment, Now + Ttl).toItem,
+        AuditRecord(full, Sid, L.runScope, L.environment, Now + Ttl, Now).toItem,
         DynamoLimits.Default
       )
     )
@@ -378,7 +378,7 @@ class QueryAuditStoreSpec extends AnyFunSuite:
     )
     val size = ok(
       DynamoRules.itemSize(
-        AuditRecord(big, Sid, L.runScope, L.environment, Now + Ttl).toItem,
+        AuditRecord(big, Sid, L.runScope, L.environment, Now + Ttl, Now).toItem,
         DynamoLimits.Default
       )
     )
@@ -387,12 +387,15 @@ class QueryAuditStoreSpec extends AnyFunSuite:
 
   // ------------------------------------------------------------------ strict decode
 
+  /** Stores the audit item, plus the live session (created at `Now`) that getAudit reads first. */
   private def stored(s: InMemoryDynamoStore, item: DynamoItem): Unit =
+    ok(QuerySessions.begin(s, L, Request, Now))
+    ok(QuerySessions.begin(s, L, Request.copy(principal = "user-2", idempotencyKey = "key-2"), Now))
     ok(s.putIfAbsent(Table, item))
     ()
 
   private def good: DynamoItem =
-    AuditRecord(answeredAudit, Sid, L.runScope, L.environment, Now + Ttl).toItem
+    AuditRecord(answeredAudit, Sid, L.runScope, L.environment, Now + Ttl, Now).toItem
 
   /** The item with new JSON and a hash that matches it, so only the content is wrong. */
   private def withJson(json: String): DynamoItem =
@@ -460,7 +463,7 @@ class QueryAuditStoreSpec extends AnyFunSuite:
     err(QueryAudits.getAudit(s, L, OtherSid, AuditAt)) match
       case StorageError.Invalid(_, ps) => assert(ps.exists(_.contains("sessionId")))
       case x => fail(s"expected Invalid, got $x")
-    readFails(DynamoItem(good.attributes + ("queryId" -> S("qry-other"))), "queryId")
+    readFails(DynamoItem(good.attributes + ("queryId" -> S(qi(902)))), "queryId")
     readFails(
       DynamoItem(good.attributes + ("planHash" -> S(ContentHash.of("p")))),
       "planHash"
@@ -481,6 +484,116 @@ class QueryAuditStoreSpec extends AnyFunSuite:
     stored(s, good)
     assert(ok(QueryAudits.getAudit(s, L, Sid, Now + Ttl - 1)).isDefined)
     assert(ok(QueryAudits.getAudit(s, L, Sid, Now + Ttl)).isEmpty)
+  }
+
+  // ------------------------------------------------------------------ incarnations (D-C5)
+
+  private val Later = Now + Ttl + 5
+
+  /** The second incarnation has its own query ID, so its plan, bundle, answer and audit differ. */
+  private val Query2 = incarnationOf(Sid, Later)
+  private val Bundle2 = standardBundle(Query2)
+  private val Response2 = answer(Bundle2)
+
+  private def answeredAudit2: QueryAudit =
+    answeredAudit.copy(
+      queryId = Query2,
+      planHash = QuerySessions.planHash(plan(Query2)),
+      evidenceBundleId = Some(Bundle2.bundleId),
+      answerHash = Some(QuerySessions.answerHash(Response2)),
+      provenance = prov(
+        RecordKind.QueryAudit,
+        Query2,
+        prompt = Some("synth-v1"),
+        model = Some("model-test-v1")
+      )
+    )
+
+  /** A second incarnation of the same (principal, key): begins after the first one expired. */
+  private def answeredSecondIncarnation(s: InMemoryDynamoStore): SessionRecord =
+    val objects = new InMemoryObjectStore(
+      Set(Fixtures.RawBucket, Fixtures.CuratedBucket, Fixtures.ArtifactBucket)
+    )
+    ok(EvidenceBundles.record(s, objects, L, S3L, Sid, Bundle2))
+    val begun = ok(QuerySessions.begin(s, L, Request.copy(requestId = "req-2"), Later))
+    assert(begun.isInstanceOf[Begun.Started] && begun.queryId == Query2)
+    val planned2 =
+      ok(QuerySessions.recordPlan(s, L, begun.sessionRecord, plan(Query2), Later + 1))
+    ok(
+      QuerySessions.recordAnswer(s, L, planned2.sessionRecord, Response2, AnswerAt, Later + 2)
+    ).sessionRecord
+
+  test("two incarnations of one session ID each get their own write-once audit") {
+    val s = newStore()
+    val first = answered(s)
+    assert(ok(record(s, answeredAudit)) == DynamoLoadOutcome.Created)
+    val second = answeredSecondIncarnation(s)
+    assert(second.createdAt != first.createdAt)
+    // Before the fix this was ConflictingContent: the new incarnation's audit has a new expiresAt.
+    assert(ok(record(s, answeredAudit2, now = Later + 3)) == DynamoLoadOutcome.Created)
+    val keys = auditItems(s).flatMap(_.str("sk")).toSet
+    assert(keys == Set(s"audit#v1#${first.createdAt}", s"audit#v1#${second.createdAt}"))
+  }
+
+  test("the same incarnation: same audit is Unchanged, a different audit conflicts") {
+    val s = newStore()
+    answered(s)
+    answeredSecondIncarnation(s)
+    assert(ok(record(s, answeredAudit2, now = Later + 3)) == DynamoLoadOutcome.Created)
+    val writes = s.writeCount
+    assert(ok(record(s, answeredAudit2, now = Later + 4)) == DynamoLoadOutcome.Unchanged)
+    assert(s.writeCount == writes)
+    val e = err(record(s, answeredAudit2.copy(totalLatencyMs = 3001), now = Later + 4))
+    assert(e.isInstanceOf[StorageError.ConflictingContent])
+    assert(s.writeCount == writes)
+  }
+
+  test("a lost acknowledgement in the second incarnation is an idempotent replay") {
+    val s = newStore()
+    answered(s)
+    ok(record(s, answeredAudit))
+    answeredSecondIncarnation(s)
+    s.injectLostAcknowledgements(1)
+    assert(err(record(s, answeredAudit2, now = Later + 3)).isInstanceOf[StorageError.Transient])
+    assert(ok(record(s, answeredAudit2, now = Later + 3)) == DynamoLoadOutcome.Unchanged)
+  }
+
+  test("getAudit returns the audit of the live generation, never an earlier one") {
+    val s = newStore()
+    answered(s)
+    val firstAudit = answeredAudit
+    ok(record(s, firstAudit))
+    answeredSecondIncarnation(s)
+    // the second incarnation has no audit yet: the first one's must not be returned
+    assert(ok(QueryAudits.getAudit(s, L, Sid, Later + 3)).isEmpty)
+    val secondAudit = answeredAudit2.copy(totalLatencyMs = 4000)
+    ok(record(s, secondAudit, now = Later + 3))
+    assert(ok(QueryAudits.getAudit(s, L, Sid, Later + 4)).contains(secondAudit))
+    assert(secondAudit != firstAudit)
+  }
+
+  test("getAudit reads as absent once the session has expired") {
+    val s = newStore()
+    answered(s)
+    ok(record(s, answeredAudit))
+    assert(ok(QueryAudits.getAudit(s, L, Sid, Now + Ttl - 1)).isDefined)
+    assert(ok(QueryAudits.getAudit(s, L, Sid, Now + Ttl)).isEmpty)
+    assert(ok(QueryAudits.getAudit(s, L, Sid, Now + Ttl + 100)).isEmpty)
+  }
+
+  test("an old bare audit#v1 item is not read as an audit") {
+    val s = newStore()
+    answered(s)
+    val bare = DynamoItem(good.attributes + ("sk" -> S("audit#v1")))
+    ok(s.putIfAbsent(Table, bare))
+    assert(ok(QueryAudits.getAudit(s, L, Sid, AuditAt)).isEmpty)
+  }
+
+  test("decoding refuses a malformed generation in the sort key") {
+    for sk <- Vector("audit#v1", "audit#v1#", "audit#v1#x", "audit#v1#007", "audit#v1#-1") do
+      err(AuditRecord.fromItem(DynamoItem(good.attributes + ("sk" -> S(sk))))) match
+        case StorageError.Invalid(_, ps) => assert(ps.exists(_.contains("sk:")), s"$sk: $ps")
+        case x => fail(s"expected Invalid for $sk, got $x")
   }
 
   test("the audit item carries no answer text, prompt or question") {

@@ -52,5 +52,5 @@ object LabelPathGuard:
     Either.cond(
       !isLabelPath(p),
       p,
-      s"--$key must not point into a gold-label directory: '$p'"
+      s"--$key must not point into a gold-label directory"
     )

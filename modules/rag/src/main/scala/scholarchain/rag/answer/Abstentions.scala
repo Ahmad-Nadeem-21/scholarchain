@@ -127,6 +127,41 @@ object Abstentions:
       abstains = false
     )).toVector
 
+  // ---------------------------------------------------------------- semantic outage (D-C1)
+
+  /** The code of the statement that semantic context is unavailable because a vector call failed
+    * (after the port's bounded retries): distinct from [[NoContext]] (the store answered with
+    * nothing) and from [[SemanticUnavailable]] (a model mismatch).
+    */
+  val SemanticContextUnavailable = "SEMANTIC_CONTEXT_UNAVAILABLE"
+
+  private def outageOps(build: EvidenceBuildResult): Set[QueryOperation] =
+    build.semanticFailures.flatMap(_.operations).toSet
+
+  private def outageText(subject: String): String =
+    s"Limitation: descriptive semantic context is unavailable for $subject because the " +
+      s"semantic store could not be queried [$SemanticContextUnavailable]. This is not a finding " +
+      "that no context exists. Collaboration facts come from the graph and are not affected."
+
+  /** The limitation line for a build that records a failed (non-mismatch) semantic call. Backed by
+    * the build's recorded failures, never by a model. Not an abstention: the caller adds it after
+    * the answer-or-abstain decision, so a graph answer is never lost to a semantic outage. Absent
+    * when no call failed, or when a context-only operation already abstains with this code.
+    */
+  def semanticOutageLimitation(build: EvidenceBuildResult): Vector[SystemStatement] =
+    val covered = statements(build).exists(_.code == SemanticContextUnavailable)
+    if covered then Vector.empty
+    else
+      build.semanticFailures.flatMap(f => f.operations.headOption).headOption.map { op =>
+        SystemStatement(
+          op,
+          SemanticContextUnavailable,
+          outageText("this answer"),
+          Vector.empty,
+          abstains = false
+        )
+      }.toVector
+
   // ---------------------------------------------------------------- basis statements
 
   val IdentityLowConfidence = "IDENTITY_LOW_CONFIDENCE"
@@ -267,7 +302,9 @@ object Abstentions:
         if isPathNotFound(op, build) then pathStatement(op, build) else None
       case OperationStatus.ContextOnly =>
         if op.semanticIds.isEmpty then
-          st(NoContext, s"No descriptive context was found for $name.", op.identityIds)
+          if outageOps(build).contains(op.operation) then
+            st(SemanticContextUnavailable, outageText(name), op.identityIds)
+          else st(NoContext, s"No descriptive context was found for $name.", op.identityIds)
         else None
       case OperationStatus.NotReady(readiness) =>
         readiness match

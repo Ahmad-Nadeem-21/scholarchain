@@ -37,7 +37,7 @@ final class StoreReads(
     */
   def ownSession(principal: Principal, sessionId: String): Either[ApiFailure, SessionRecord] =
     if !QuerySessions.isSessionId(sessionId) then
-      Left(ApiFailure.invalid("The ID is not a query ID."))
+      Left(ApiFailure.invalid("The ID is not a job ID."))
     else
       QuerySessions.get(dynamo, ledger, sessionId, now).left.map(QueryErrors.fromRead(_)).flatMap {
         case SessionLookup.Live(r) if r.principal == principal.keyId => Right(r)

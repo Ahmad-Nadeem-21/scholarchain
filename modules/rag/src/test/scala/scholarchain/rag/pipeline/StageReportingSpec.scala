@@ -195,7 +195,7 @@ class StageReportingSpec extends AnyFunSuite:
       onStageWriteFailure = seen += _
     )
     rig.pipeline.run(rig.request()) match
-      case PipelineResult.StoreFailed(_, step, _: StorageError.StaleState) =>
+      case PipelineResult.StoreFailed(_, _, step, _: StorageError.StaleState) =>
         assert(step == "recordAnswer", step)
       case other => fail(other.toString)
     assert(spy.stages.toVector == Vector("PLAN", "RETRIEVE"), "no retry, no later stage")
@@ -208,7 +208,7 @@ class StageReportingSpec extends AnyFunSuite:
     // the begin attempt is one refused put-if-absent; it is not a stage or a session change
     val (updates, stages) = (spy.updates, spy.stages.toVector)
     rig.pipeline.run(rig.request(requestId = "req-2")) match
-      case PipelineResult.Replayed(_, _) => ()
+      case PipelineResult.Replayed(_) => ()
       case other => fail(other.toString)
     assert((spy.updates, spy.stages.toVector) == (updates, stages))
   }

@@ -128,7 +128,8 @@ class StoreFailureEndsSessionSpec extends AnyFunSuite:
     QuerySessions.sessionIdFor(Rig.Principal, "key-1").toOption.get
 
   private def failedAt(r: PipelineResult, step: String, err: StorageError): Unit = r match
-    case PipelineResult.StoreFailed(_, s, e) =>
+    case PipelineResult.StoreFailed(sid, qid, s, e) =>
+      assert(sid == sessionId && qid.forall(q => q.startsWith("qi:v1:") && q != sid))
       assert(s == step, s)
       assert(e == err, e.toString)
     case other => fail(other.toString)
@@ -138,7 +139,7 @@ class StoreFailureEndsSessionSpec extends AnyFunSuite:
     val s = rig.session(sessionId)
     assert(s.status == SessionStatus.Failed && s.failureCode.contains(Code), s.toString)
     rig.pipeline.run(rig.request(requestId = "req-2")) match
-      case PipelineResult.Replayed(_, rec) =>
+      case PipelineResult.Replayed(rec) =>
         assert(rec.status == SessionStatus.Failed && rec.failureCode.contains(Code))
       case other => fail(other.toString)
 
@@ -313,7 +314,7 @@ class StoreFailureEndsSessionSpec extends AnyFunSuite:
           Condition.AttributeEquals("status", AttrValue.S(SessionStatus.Planned.wire))
         ): Unit
     rig.pipeline.run(rig.request()) match
-      case PipelineResult.StoreFailed(_, "recordAnswer", _: StorageError.StaleState) => ()
+      case PipelineResult.StoreFailed(_, _, "recordAnswer", _: StorageError.StaleState) => ()
       case other => fail(other.toString)
     val s = rig.session(sessionId)
     assert(s.status == SessionStatus.Failed && s.failureCode.contains("OTHER_ATTEMPT"), s.toString)

@@ -25,7 +25,9 @@ class RuntimeKeysSpec extends AnyFunSuite:
       .fold(m => fail(m), identity)
 
   private val bundleId: String =
-    BundleId.of("q1", Vector("ev:1", "ev:2")).fold(m => fail(m), identity)
+    BundleId
+      .of(EvidenceFixtures.qi(1), Vector("ev:1", "ev:2"))
+      .fold(m => fail(m), identity)
 
   private def ok[A](e: Either[StorageError, A]): A =
     e.fold(x => fail(s"unexpected error: ${x.message}"), identity)

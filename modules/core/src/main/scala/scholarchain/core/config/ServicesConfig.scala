@@ -18,7 +18,7 @@ object ServicesAuthMode:
     */
   def parse(s: String): Either[String, ServicesAuthMode] =
     values.find(_.wire == s).toRight(
-      s"must be exactly one of ${values.map(_.wire).mkString(", ")}, got ${ConfigText.escape(s)}"
+      s"must be exactly one of ${values.map(_.wire).mkString(", ")}"
     )
 
 /** The REST runtime's own limits (`services.*`), read by [[ProfileSettings.services]].
@@ -202,7 +202,7 @@ object ServicesConfig:
       if s.maxQuestionChars > rt.promptBudgetChars
     yield ConfigError(
       "services.max_question_chars",
-      s"${s.maxQuestionChars} exceeds runtime.prompt_budget_chars ${rt.promptBudgetChars} " +
+      "must not exceed runtime.prompt_budget_chars " +
         s"(env ${ConfigContract.byName("services.max_question_chars").envVar})"
     )).toVector
 
@@ -219,7 +219,7 @@ object ServicesConfig:
       if s.graphPageMax > q.maxGraphLimit
     yield ConfigError(
       "services.graph_page_max",
-      s"${s.graphPageMax} exceeds query.max_graph_limit ${q.maxGraphLimit}"
+      "must not exceed query.max_graph_limit"
     )).toVector
 
 /** The five runtimes, each with its own configuration view (integration contract C-9). A view
@@ -360,7 +360,7 @@ object ProfileSettings:
       r.check(
         n(small) <= 0 || n(big) <= 0 || n(small) <= n(big),
         small,
-        s"${n(small)} exceeds $big ${n(big)}"
+        s"must not exceed $big"
       )
     le("services.sync_wait_ms", "services.request_timeout_ms")
     le("services.graph_page_default", "services.graph_page_max")

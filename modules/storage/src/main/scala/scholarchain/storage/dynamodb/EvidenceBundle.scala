@@ -3,7 +3,7 @@ package scholarchain.storage.dynamodb
 import java.nio.charset.StandardCharsets.UTF_8
 
 import scholarchain.core.config.DeploymentEnvironment
-import scholarchain.core.ids.{BundleId, ContentHash, SnapshotLabel}
+import scholarchain.core.ids.{BundleId, ContentHash, QueryId, SnapshotLabel}
 import scholarchain.core.json.WireCodec
 import scholarchain.core.model.{EvidenceBundle, EvidenceItem, EvidenceType, RunScope}
 import scholarchain.core.validation.Validation
@@ -193,6 +193,8 @@ object BundleRecord:
       )
     if sessionId.nonEmpty && !QuerySessions.isSessionId(sessionId) then
       r.problem(s"${EvidenceBundles.SessionAttribute}: not a query session ID")
+    if queryId.nonEmpty && !QueryId.isValid(queryId) then
+      r.problem("queryId: not a core incarnation query ID (qi:v1:...)")
     if hash.nonEmpty && !ContentHash.isValid(hash) then
       r.problem("bundleHash: not a sha256 content hash")
     if location.nonEmpty then
@@ -264,13 +266,15 @@ final case class BundleReport(
   * lifetime: a session points at a bundle ID, and the bundle records only the ID string of the
   * session that recorded it (`originSessionId`, provenance; not part of the bundle ID, no reference
   * that needs the session item to exist). That ID binds the bundle to one session ID:
-  * [[QuerySessions.recordAnswer]] accepts a bundle only for the session ID that recorded it. The
-  * binding is per session ID, not per incarnation: after retention the next session with the same
-  * ID (same principal and Idempotency-Key) can be backed by the earlier session's bundle for the
-  * same query ID (same principal, key and evidence). The same evidence for the same query recorded
-  * by another session is therefore a `ConflictingContent` (the bundle ID is derived from query and
-  * evidence IDs, so the two would share one item); callers use a distinct query ID per query.
-  * Retiring bundles is a deletion plan a human approves.
+  * [[QuerySessions.recordAnswer]] accepts a bundle only for the session ID that recorded it.
+  *
+  * Query ID (D-05). A bundle's `queryId` must be a core incarnation query ID (`qi:v1:...`,
+  * `QueryId.forIncarnation(sessionId, createdAt)`, exposed as `SessionRecord.queryId`); a legacy
+  * `qs:` session ID or any other text is refused on write and on read. Because the bundle ID is
+  * `BundleId.of(queryId, evidence IDs)`, two incarnations of one session ID with the same evidence
+  * get different bundle IDs and S3 keys and never collide; the same evidence recorded again for the
+  * same incarnation is `Unchanged`, or `ConflictingContent` if the content differs. Retiring
+  * bundles is a deletion plan a human approves.
   *
   * Authority. The S3 object is the full record; this table is its index and integrity anchor, not a
   * second copy of the truth: every field here is derived from the object except `originSessionId`,
@@ -355,8 +359,8 @@ object EvidenceBundles:
             p += s"evidence: ${items.size} items, over ${Bounds.MaxEvidenceItems}"
           if b.researcherIds.size > Bounds.MaxResearchers then
             p += s"researcherIds: more than ${Bounds.MaxResearchers}"
-          if !QuerySessions.isPlainText(b.queryId) then
-            p += "queryId: too long or has a control character"
+          if !QueryId.isValid(b.queryId) then
+            p += "queryId: not a core incarnation query ID (qi:v1:...); a legacy qs: ID is refused"
           if !SnapshotLabel.isValidSet(b.provenance.snapshot) then
             p += "provenance.snapshot: not a snapshot label or label set"
           items.zipWithIndex.foreach { (e, i) =>

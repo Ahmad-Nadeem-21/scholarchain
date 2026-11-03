@@ -67,10 +67,16 @@ object InputDigests:
     * result never holds more than `stopAfter` names (the caller treats a full result as possibly
     * truncated).
     */
-  def files(conf: Configuration, root: String, stopAfter: Int): Vector[String] =
+  def files(
+      conf: Configuration,
+      root: String,
+      stopAfter: Int,
+      label: String = "inputs"
+  ): Vector[String] =
     val p = new Path(root)
     val fs = p.getFileSystem(conf)
-    if !fs.exists(p) then throw new IllegalArgumentException(s"input path does not exist: $root")
+    if !fs.exists(p) then
+      throw new IllegalArgumentException(s"$label: a configured input path does not exist")
     val st = fs.getFileStatus(p)
     if st.isFile then Vector(st.getPath.toString)
     else
@@ -122,9 +128,9 @@ object InputDigests:
       val it = inputs.iterator
       while overAt.isEmpty && it.hasNext do
         val (kind, root) = it.next()
-        val fs = files(conf, root, maxFiles - total + 1)
+        val fs = files(conf, root, maxFiles - total + 1, s"inputs.$kind")
         total += fs.size
-        if total > maxFiles then overAt = Some(s"inputs.$kind $root")
+        if total > maxFiles then overAt = Some(s"inputs.$kind")
         else out += ((inputKind(kind).toOption.get, root, fs))
       overAt match
         case Some(at) =>

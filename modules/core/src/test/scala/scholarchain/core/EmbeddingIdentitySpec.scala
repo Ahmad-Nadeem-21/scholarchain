@@ -209,7 +209,8 @@ class EmbeddingIdentitySpec extends AnyFunSuite:
     }
     val e = Settings.embedding(withMetric("Cosine")).left.toOption.get.head
     assert(e.message.contains("cosine, euclidean"))
-    assert(e.message.contains("\"Cosine\""))
+    // D-C4: the rejected value is not echoed.
+    assert(!e.message.contains("Cosine"))
   }
 
   test("metric blank or null never falls back to a default") {

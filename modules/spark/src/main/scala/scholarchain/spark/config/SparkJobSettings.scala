@@ -147,9 +147,85 @@ object SparkJobSettings:
     */
   val MaxInputFilesCeiling: Int = 100000
 
+  /** Every settings key (top level, `inputs.*`, `pathQueries[*].*`). Only a name in this set is
+    * ever printed from a decoder failure, so no input text can reach an error message.
+    */
+  val KnownKeys: Set[String] =
+    Set(
+      "settingsVersion",
+      "codeVersion",
+      "attempt",
+      "snapshot",
+      "inputs",
+      "outputRoot",
+      "checkpointDir",
+      "shufflePartitions",
+      "metricVersion",
+      "checkpointInterval",
+      "maxIdentityIterations",
+      "maxComponentIterations",
+      "maxCommunityIterations",
+      "maxCoreIterations",
+      "representativeWorkLimit",
+      "pathQueries",
+      "pathSampleSources",
+      "pathSampleSeed",
+      "pathSampleMaxDepth",
+      "summaryTopK",
+      "maxPathQueries",
+      "maxInputFiles",
+      "works",
+      "teams",
+      "pairs",
+      "oversizeTeams",
+      "venues",
+      "institutions",
+      "topics",
+      "erDecisions",
+      "queryId",
+      "source",
+      "target"
+    )
+
+  private val MissingKeys = """missing keys in dictionary: (.*?)(?: at index \d+)?$""".r
+  private val PathSegment = """\['([A-Za-z]+)'\]|\[(\d+)\]""".r
+
+  /** Describe a decoder failure from structured parts only: the missing-key list of upickle's
+    * fixed-format message (each name filtered through [[KnownKeys]]) or the JSON path of the
+    * failure (known keys and list positions only). The decoder's free text, which can carry input,
+    * is never printed. Falls back to a generic message naming only the exception class.
+    */
+  private def describe(e: Throwable): String =
+    def chain(t: Throwable, n: Int): List[Throwable] =
+      if t == null || n > 8 then Nil else t :: chain(t.getCause, n + 1)
+    val all = chain(e, 0)
+    val missing = all.iterator.flatMap { t =>
+      Option(t.getMessage).flatMap(m => MissingKeys.findFirstMatchIn(m.takeWhile(_ != '\n')))
+    }.nextOption().map(_.group(1).split(", ").toVector.map(_.trim).filter(KnownKeys.contains))
+    missing match
+      case Some(ks) if ks.nonEmpty =>
+        ks.map(k => s"settings: required field $k is missing").mkString("; ")
+      case _ =>
+        val path = all.iterator.flatMap {
+          case t: upickle.core.TraceVisitor.TraceException => Some(t.jsonPath)
+          case _ => None
+        }.nextOption()
+        path.map(p => PathSegment.findAllMatchIn(p).toVector) match
+          case Some(segs)
+              if segs.nonEmpty && segs.forall(s =>
+                s.group(2) != null || KnownKeys.contains(s.group(1))
+              ) =>
+            val rendered = segs.map(s =>
+              if s.group(2) != null then s"[${s.group(2)}]" else "." + s.group(1)
+            ).mkString
+            s"settings$rendered: wrong type or malformed value"
+          case _ =>
+            s"settings: not a valid settings document (${e.getClass.getSimpleName})"
+
   def parse(json: String): Either[Vector[String], SparkJobSettings] =
-    try validate(upickle.default.read[SparkJobSettings](json))
-    catch case NonFatal(e) => Left(Vector(s"settings: ${Option(e.getMessage).getOrElse("bad")}"))
+    try validate(upickle.default.read[SparkJobSettings](json, trace = true))
+    catch
+      case NonFatal(e) => Left(Vector(describe(e)))
 
   def validate(s: SparkJobSettings): Either[Vector[String], SparkJobSettings] =
     val errs = Vector.newBuilder[String]
@@ -162,7 +238,10 @@ object SparkJobSettings:
     SnapshotLabel.parse(s.snapshot).left.foreach(e => errs += s"snapshot: $e")
     check(!blank(s.outputRoot), "outputRoot is blank")
     check(!blank(s.checkpointDir), "checkpointDir is blank")
-    check(IdSyntax.isVersionToken(s.metricVersion), s"malformed metricVersion '${s.metricVersion}'")
+    check(
+      IdSyntax.isVersionToken(s.metricVersion),
+      "metricVersion is malformed (not a version token)"
+    )
     Vector(
       "shufflePartitions" -> s.shufflePartitions,
       "checkpointInterval" -> s.checkpointInterval,
@@ -201,11 +280,14 @@ object SparkJobSettings:
       s"pathQueries: ${s.pathQueries.size} queries exceed maxPathQueries = ${s.maxPathQueries}"
     )
     if !overLimit then
-      s.pathQueries.foreach { q =>
-        check(IdSyntax.isVersionToken(q.queryId), s"malformed path query ID '${q.queryId}'")
+      s.pathQueries.zipWithIndex.foreach { (q, i) =>
+        check(
+          IdSyntax.isVersionToken(q.queryId),
+          s"pathQueries[$i].queryId is malformed (not a version token)"
+        )
         check(
           !blank(q.source) && !blank(q.target),
-          s"path query ${q.queryId} has a blank endpoint"
+          s"pathQueries[$i] has a blank source or target"
         )
       }
       check(
@@ -380,7 +462,7 @@ object EffectiveConfig:
       val runScope: RunScope = scope.toOption.get
       val more = Vector.newBuilder[String]
       if !BridgeAlgorithms.Supported.contains(bridge.algorithm) then
-        more += s"bridge.algorithm '${bridge.algorithm}' is not implemented " +
+        more += "bridge.algorithm is not implemented " +
           s"(supported: ${BridgeAlgorithms.Supported.toVector.sorted.mkString(", ")})"
       if graph.windows.isEmpty then more += "graph.windows: no window given"
       val es = more.result()

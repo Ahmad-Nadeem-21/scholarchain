@@ -274,7 +274,7 @@ object MatchPolicy:
   /** Strict decode (unknown keys are errors) followed by validation. */
   def fromJson(text: String): Either[Vector[String], MatchPolicy] =
     Try(upickle.default.read[MatchPolicy](text)).toEither.left
-      .map(t => Vector(s"policy decode error: ${Option(t.getMessage).getOrElse(t.toString)}"))
+      .map(t => Vector(s"policy decode error (${t.getClass.getSimpleName})"))
       .flatMap(p =>
         errors(p) match
           case Vector() => Right(p)
@@ -283,22 +283,22 @@ object MatchPolicy:
 
   def fromFile(path: Path): Either[Vector[String], MatchPolicy] =
     try fromJson(new String(Files.readAllBytes(path), UTF_8))
-    catch case NonFatal(t) => Left(Vector(s"cannot read policy '$path': ${t.getMessage}"))
+    catch case NonFatal(t) => Left(Vector("cannot read policy file"))
 
   /** Loads `<ResourceDir>/<version>.json` from the classpath. */
   def fromResource(version: String): Either[Vector[String], MatchPolicy] =
-    if !IdSyntax.isVersionToken(version) then Left(Vector(s"malformed policy version '$version'"))
+    if !IdSyntax.isVersionToken(version) then Left(Vector("malformed policy version"))
     else
       val name = s"$ResourceDir/$version.json"
       Option(getClass.getClassLoader.getResourceAsStream(name)) match
-        case None => Left(Vector(s"policy resource '$name' not found"))
+        case None => Left(Vector("policy resource not found for the requested version"))
         case Some(in) =>
           try
             fromJson(new String(in.readAllBytes(), UTF_8)).flatMap(p =>
               Either.cond(
                 p.policyVersion == version,
                 p,
-                Vector(s"policy file '$name' declares version '${p.policyVersion}'")
+                Vector("policy resource declares a different version than requested")
               )
             )
           finally in.close()

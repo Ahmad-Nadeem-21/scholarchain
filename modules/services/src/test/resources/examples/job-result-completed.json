@@ -31,7 +31,7 @@
       "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
     },
     "body": {
-      "queryId": "qs:v1:50239a2776eb22a420890231eec9fe97",
+      "queryId": "qi:v1:395ff908fcb7424b5474aa06b9f683ff",
       "status": "ANSWERED",
       "verificationStatus": "VERIFIED",
       "summary": "Alda Quorvane (scr:v2:00000000000000000000000000000001): distinct coauthor count (C, collaboration breadth) is 3 in window 2015-2019. [evidence: ev:v1:2841682ada0343c145dc7b0eab94a464]\nSered Vask (scr:v2:00000000000000000000000000000002): distinct coauthor count (C, collaboration breadth) is 9 in window 2015-2019. [evidence: ev:v1:dc3be915b02234d0958e9bfba90db381]\nNote: collaboration breadth (C) counts distinct coauthors; it does not say how often they work together (intensity: W, T) or how large the teams are (team size: A, M).",
@@ -59,7 +59,7 @@
         "ev:v1:2841682ada0343c145dc7b0eab94a464",
         "ev:v1:dc3be915b02234d0958e9bfba90db381"
       ],
-      "evidenceBundleId": "evb:v1:b7f38b82bb3e34bca5fe67de1092874b",
+      "evidenceBundleId": "evb:v1:65a276021d5025b3d2f9f27ef9df9fa3",
       "limitations": [],
       "provenance": {
         "runId": "run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

@@ -602,13 +602,13 @@ object ConfigLoader:
       values <- load(env, ref, file)
     yield values
 
-  /** Error text for an unreadable configuration file (Phase 7 D-09, m2). The path and the exception
-    * message (which usually repeats the path) are shown only in escaped form.
+  /** Error text for an unreadable configuration file (Phase 11 D-C4). Neither the path nor the
+    * exception message (which usually repeats the path) is shown; only the exception class is.
     */
   private[config] def cannotRead(path: String, e: Throwable): String =
-    val detail = Option(e.getMessage).getOrElse("")
-    s"cannot read configuration file ${ConfigText.escape(path)}: " +
-      s"${e.getClass.getSimpleName} ${ConfigText.escape(detail)}"
+    // Neither the path nor the exception text is echoed (Phase 11 D-C4): the variable may hold a
+    // mispasted secret, and the exception message repeats it.
+    s"cannot read the configuration file named by this variable: ${e.getClass.getSimpleName}"
 
   /** ASCII decimal digits only (Phase 7 D-09, Q1). The JDK and Scala parsers also accept every
     * other Unicode decimal digit (for example Arabic-Indic, Devanagari, or fullwidth digits), so
@@ -647,7 +647,6 @@ object ConfigLoader:
             ConfigError(
               s"$o:${ConfigContract.VersionKey}",
               "unsupported or missing config_version " +
-                s"${ConfigText.escape(version.getOrElse(""))} " +
                 s"(supported: ${ConfigContract.SupportedVersions.mkString(", ")}, " +
                 "written with ASCII digits 0-9)"
             )
@@ -841,13 +840,13 @@ private[config] final class SectionReader(values: ConfigValues):
 
   def matching(k: String, pattern: String, what: String): String =
     val v = str(k)
-    if v.nonEmpty && !v.matches(pattern) then fail(k, s"must be $what, got ${ConfigText.escape(v)}")
+    if v.nonEmpty && !v.matches(pattern) then fail(k, s"must be $what${envNote(k)}")
     v
 
   def version(k: String): String =
     val v = str(k)
     if v.nonEmpty && !IdSyntax.isVersionToken(v) then
-      fail(k, s"malformed version ${ConfigText.escape(v)}")
+      fail(k, s"malformed version token${envNote(k)}")
     v
 
   // Numeric readers (Phase 7 D-09, Q1): the value must match an ASCII-only pattern before it is
@@ -861,7 +860,7 @@ private[config] final class SectionReader(values: ConfigValues):
       case _ =>
         fail(
           k,
-          s"must be a positive integer written with ASCII digits 0-9, got ${ConfigText.escape(v)}"
+          s"must be a positive integer written with ASCII digits 0-9${envNote(k)}"
         )
         0
 
@@ -871,7 +870,7 @@ private[config] final class SectionReader(values: ConfigValues):
   def boundedInt(k: String, max: Int): Int =
     val n = posInt(k)
     if n > max then
-      fail(k, s"must be at most $max, got $n")
+      fail(k, s"must be at most $max")
       0
     else n
 
@@ -884,15 +883,11 @@ private[config] final class SectionReader(values: ConfigValues):
     else
       (if v.matches(ConfigLoader.AsciiDigits) then v.toIntOption else None) match
         case Some(n) if n <= max => n
-        case Some(n) =>
-          fail(k, s"must be at most $max, got $n")
+        case Some(_) =>
+          fail(k, s"must be at most $max")
           0
         case None =>
-          fail(
-            k,
-            "must be a non-negative integer written with ASCII digits 0-9, got " +
-              ConfigText.escape(v)
-          )
+          fail(k, "must be a non-negative integer written with ASCII digits 0-9")
           0
 
   /** An ASCII-digit integer in [min, max]; 0 when invalid or unset (an error is recorded in both
@@ -904,15 +899,11 @@ private[config] final class SectionReader(values: ConfigValues):
     else
       (if v.matches(ConfigLoader.AsciiDigits) then v.toIntOption else None) match
         case Some(n) if n >= min && n <= max => n
-        case Some(n) =>
-          fail(k, s"must be in [$min, $max], got $n${envNote(k)}")
+        case Some(_) =>
+          fail(k, s"must be in [$min, $max]${envNote(k)}")
           0
         case None =>
-          fail(
-            k,
-            s"must be an integer in [$min, $max] written with ASCII digits 0-9, got " +
-              ConfigText.escape(v) + envNote(k)
-          )
+          fail(k, s"must be an integer in [$min, $max] written with ASCII digits 0-9${envNote(k)}")
           0
 
   def long(k: String): Long =
@@ -921,8 +912,7 @@ private[config] final class SectionReader(values: ConfigValues):
       if v.nonEmpty then
         fail(
           k,
-          "must be a 64-bit integer written with ASCII digits 0-9 and an optional leading '-', " +
-            s"got ${ConfigText.escape(v)}"
+          "must be a 64-bit integer written with ASCII digits 0-9 and an optional leading '-'"
         )
       0L
     }
@@ -936,7 +926,7 @@ private[config] final class SectionReader(values: ConfigValues):
         fail(
           k,
           "must be a number in [0, 1] written with ASCII digits 0-9 and an optional '.' " +
-            s"fraction (for example 0.85), got ${ConfigText.escape(v)}"
+            "fraction (for example 0.85)"
         )
         0.0
 
@@ -967,7 +957,7 @@ object Settings:
     r.check(
       s.isEmpty || env.isDefined,
       "environment",
-      s"must be dev or staging, got ${ConfigText.escape(s)}"
+      "must be dev or staging"
     )
     r.result(env.get)
 
@@ -988,8 +978,7 @@ object Settings:
     r.check(
       s.isEmpty || scope.isDefined,
       "run.scope",
-      s"must be exactly one of ${RunScope.values.map(_.wire).mkString(", ")}, " +
-        s"got ${ConfigText.escape(s)}"
+      s"must be exactly one of ${RunScope.values.map(_.wire).mkString(", ")}"
     )
     r.result(scope.get)
 
@@ -1027,7 +1016,7 @@ object Settings:
       r.check(
         h.matches(Host),
         "stores.opensearch_endpoint",
-        s"malformed host ${ConfigText.escape(h)}"
+        "malformed host"
       )
     )
     r.result(StoreSettings(neptune, prefix, vector, os))
@@ -1045,7 +1034,7 @@ object Settings:
     r.check(
       maxWindows <= ConfigContract.MaxWindowsCeiling,
       ConfigContract.MaxWindowsKey,
-      s"must be at most ${ConfigContract.MaxWindowsCeiling}, got $maxWindows"
+      s"must be at most ${ConfigContract.MaxWindowsCeiling}"
     )
     val capOk = maxWindows > 0 && maxWindows <= ConfigContract.MaxWindowsCeiling
     val raw = r.str("graph.windows")
@@ -1070,7 +1059,7 @@ object Settings:
         r.check(
           false,
           "graph.windows",
-          s"malformed window ${ConfigText.escape(other)} (expected YYYY-YYYY)"
+          "malformed window (expected YYYY-YYYY)"
         )
         None
     }
@@ -1088,7 +1077,7 @@ object Settings:
     r.check(
       reject <= accept,
       "match.reject_threshold",
-      s"reject threshold $reject exceeds accept threshold $accept"
+      "reject threshold must not exceed match.accept_threshold"
     )
     r.result(MatchSettings(policy, accept, reject))
 
@@ -1123,8 +1112,7 @@ object Settings:
     r.check(
       metricText.isEmpty || metric.isDefined,
       "models.embedding_distance_metric",
-      s"must be exactly one of ${EmbeddingDistanceMetric.values.map(_.wire).mkString(", ")}, " +
-        s"got ${ConfigText.escape(metricText)}"
+      s"must be exactly one of ${EmbeddingDistanceMetric.values.map(_.wire).mkString(", ")}"
     )
     r.result(EmbeddingModelSettings(id, version, dimension, metric.get))
 
@@ -1185,17 +1173,17 @@ object Settings:
     r.check(
       !semanticOk || itemChars <= totalChars,
       "rag.semantic_max_item_chars",
-      s"$itemChars exceeds rag.semantic_max_total_chars $totalChars"
+      "must not exceed rag.semantic_max_total_chars"
     )
     r.check(
       !semanticOk || itemChars <= sourceChars,
       "rag.semantic_max_item_chars",
-      s"$itemChars exceeds rag.semantic_max_source_chars $sourceChars"
+      "must not exceed rag.semantic_max_source_chars"
     )
     r.check(
       chunkChars <= 0 || overlap * 2 < chunkChars,
       "rag.chunk_overlap_chars",
-      s"$overlap must be below half of rag.chunk_max_chars $chunkChars"
+      "must be below half of rag.chunk_max_chars"
     )
     r.result(RagBounds(
       items,

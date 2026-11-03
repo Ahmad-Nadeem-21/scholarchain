@@ -40,7 +40,8 @@ import scholarchain.storage.dynamodb.EvidenceBundles
 /** Everything the evidence builder reads. All of it is typed output of earlier stages.
   *
   * @param planned
-  *   the plan (its `queryId` is the caller-supplied, per-query ID) and the resolver's decisions
+  *   the plan (its `queryId` is the incarnation ID `qi:v1:...` from `QuerySessions.begin`) and the
+  *   resolver's decisions
   * @param retrieval
   *   the deterministic report of step 9b; None if that stage did not run or failed
   * @param semantic
@@ -156,6 +157,20 @@ final case class BundleRuns(
     upstream: UpstreamCheck
 )
 
+/** A semantic call that failed (after the port's bounded retries) for a reason other than a model
+  * mismatch (which stays typed in [[SemanticReport.modelMismatch]]). Recorded with the build so
+  * that an outage of the semantic tier is told apart from "no context found" (D-C1). Closed,
+  * ASCII-only fields: no store or provider text.
+  *
+  * @param operations
+  *   the plan operations the failed call served
+  * @param index
+  *   the document type of the index the call queried
+  * @param stage
+  *   `embed` or `query`
+  */
+final case class SemanticFailure(operations: Vector[QueryOperation], index: String, stage: String)
+
 /** The builder's result: the bundle plus what the answer stage needs.
   *
   * @param operations
@@ -187,7 +202,8 @@ final case class EvidenceBuildResult(
     metricVersions: Vector[String],
     topicIds: Vector[String],
     bounds: BuilderBounds,
-    windowExpansion: Option[WindowExpansion] = None
+    windowExpansion: Option[WindowExpansion] = None,
+    semanticFailures: Vector[SemanticFailure] = Vector.empty
 ):
   def operation(op: QueryOperation): Option[OperationEvidence] = operations.find(_.operation == op)
 
@@ -388,10 +404,11 @@ object SemanticEvidence:
   * `evidenceType.isSemantic` decides its list, and an item in the wrong list is refused. A vector
   * hit never enters `graphEvidence`; a metric-looking number in a vector text stays a text.
   *
-  * Identity. `bundleId = BundleId.of(queryId, evidence IDs)` with the plan's caller-supplied,
-  * per-query `queryId`. Scores and other content are not part of the ID, so the same evidence for
-  * another query has another bundle ID, and the same evidence with another score has the same ID
-  * and other content (storage then reports a conflict rather than overwriting).
+  * Identity. `bundleId = BundleId.of(queryId, evidence IDs)` with the plan's `queryId`: the
+  * incarnation ID `qi:v1:...` that storage's `QuerySessions.begin` returned (the pipeline supplies
+  * it; never the session ID). Scores and other content are not part of the ID, so the same evidence
+  * for another query has another bundle ID, and the same evidence with another score has the same
+  * ID and other content (storage then reports a conflict rather than overwriting).
   *
   * Bounds (all configuration; none in code):
   *   - graph evidence: `runtime.max_graph_evidence_items`, and storage's per-bundle ceiling;
@@ -666,7 +683,15 @@ final class EvidenceBuilderAgent(limits: RuntimeLimits, rag: RagBounds):
           versions,
           in.semantic.topicIds,
           bounds,
-          in.retrieval.flatMap(_.windowExpansion)
+          in.retrieval.flatMap(_.windowExpansion),
+          in.semantic.calls.collect {
+            case scholarchain.rag.semantic.CallOutcome.Failed(call, e) if e.mismatch.isEmpty =>
+              SemanticFailure(
+                call.operations,
+                call.kind.documentType,
+                if e.stage == "embed" then "embed" else "query"
+              )
+          }
         )
       }
     }

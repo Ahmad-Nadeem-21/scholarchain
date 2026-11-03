@@ -3,6 +3,9 @@ package scholarchain.hadoop.common
 import org.apache.hadoop.conf.Configuration
 import org.scalatest.funsuite.AnyFunSuite
 
+import scholarchain.hadoop.blocking.BlockingJob
+import scholarchain.hadoop.dblp.DblpReaderSettings
+
 /** Settings readers use core's `ConfigText` hygiene (Phase 7 D-13 item 4, D-41 item 3): strip
   * surrounding U+0020 only, reject control and other non-printable characters instead of trimming
   * them, accept ASCII digits only for numbers.
@@ -114,9 +117,73 @@ class SettingsHygieneSpec extends AnyFunSuite:
     assert(reader("0042").posInt(Key) == 42)
   }
 
-  test("error messages show the value escaped") {
-    val r = reader("a" + cp(0x07) + "b\"")
+  test("error messages name the key and the reason and never echo the rejected value") {
+    val secret = "zq" + cp(0x07) + "xj\""
+    val r = reader(secret)
     r.str(Key)
     val msg = errsOf(r).mkString
-    assert(msg.contains("\\u0007") && msg.contains(Key))
+    assert(msg.contains(Key) && msg.contains("forbidden"), msg)
+    assertNoEcho(msg, secret)
+  }
+
+  private def assertNoEcho(msg: String, value: String): Unit =
+    assert(!msg.contains(value), s"raw value echoed: $msg")
+    assert(!msg.contains("zq") && !msg.contains("xj"), s"value fragment echoed: $msg")
+    assert(!msg.contains("\\u0007"), s"escaped value echoed: $msg")
+
+  test("numeric and run ID failures name the key and never echo the rejected value") {
+    for v <- Seq("zq+9xj", "zq" + cp(0x0661) + "xj", "zq1.0xj") do
+      val r1 = reader(v); r1.posInt(Key)
+      val m1 = errsOf(r1).mkString("; ")
+      assert(m1.contains(Key) && m1.contains("positive integer"), m1)
+      assertNoEcho(m1, v)
+      val r2 = reader(v); r2.posLong(Key)
+      val m2 = errsOf(r2).mkString("; ")
+      assert(m2.contains(Key) && m2.contains("positive integer"), m2)
+      assertNoEcho(m2, v)
+      val r3 = reader(v); r3.runId(Key)
+      val m3 = errsOf(r3).mkString("; ")
+      assert(m3.contains(Key) && m3.contains("malformed run ID"), m3)
+      assertNoEcho(m3, v)
+  }
+
+  private val Sentinel = "zq" + cp(0x2603) + "xj"
+
+  private def confOf(key: String, value: String): Configuration =
+    val conf = Configuration(false)
+    conf.set(key, value)
+    conf
+
+  test("dblp.record-elements failures name the key and position, never the value") {
+    val r = DblpReaderSettings.read(
+      confOf(SettingKeys.DblpRecordElements, "article,zq9xj")
+    )
+    val msg = r.left.getOrElse(Vector.empty).mkString("; ")
+    assert(msg.contains(SettingKeys.DblpRecordElements) && msg.contains("position 1"), msg)
+    assertNoEcho(msg, "zq9xj")
+    assert(!msg.contains("9"), msg)
+  }
+
+  test("blocking.key-families failures name the key and position, never the value") {
+    val r = BlockingJob.settings(
+      confOf(SettingKeys.BlockingFamilies, "zqfooxj")
+    )
+    val msg = r.left.getOrElse(Vector.empty).mkString("; ")
+    assert(msg.contains(SettingKeys.BlockingFamilies) && msg.contains("position 0"), msg)
+    assert(msg.contains("unknown blocking family"), msg)
+    assertNoEcho(msg, "zqfooxj")
+    assert(!msg.contains("foo"), msg)
+  }
+
+  test("SettingsReader.snapshot names the key and the rule, never the value") {
+    val r = reader("zq" + cp(0x2603) + "xj")
+    r.snapshot(Key)
+    val msg = errsOf(r).mkString("; ")
+    assert(msg.contains(Key) && msg.contains("snapshot label must match"), msg)
+    assertNoEcho(msg, Sentinel)
+    val r2 = reader("zq/xj")
+    r2.snapshot(Key)
+    val msg2 = errsOf(r2).mkString("; ")
+    assert(msg2.contains(Key) && msg2.contains("snapshot label must match"), msg2)
+    assertNoEcho(msg2, "zq/xj")
   }

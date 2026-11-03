@@ -8,7 +8,7 @@ import scala.jdk.CollectionConverters.*
 import org.scalatest.funsuite.AnyFunSuite
 
 import scholarchain.core.config.ConfigText
-import scholarchain.core.ids.{IdSyntax, SnapshotLabel}
+import scholarchain.core.ids.{IdSyntax, InputKind, InputSnapshot, SnapshotLabel}
 
 /** Phase 7 D-12 item 3 (review Q2): the one shared snapshot-label rule. Every non-ASCII, control,
   * and format character below is built from its code point; this source file is ASCII only.
@@ -143,15 +143,15 @@ class SnapshotLabelSpec extends AnyFunSuite:
     assert(!SnapshotLabel.isValid("2024-06-01" + cp(0x0d) + cp(0x0a)))
   }
 
-  test("parse errors name the pattern and show the value only escaped") {
+  test("parse errors name the pattern and never contain the value, raw or escaped") {
     val rlo = cp(0x202e)
     val Left(m) = SnapshotLabel.parse(s"snap${rlo}1"): @unchecked
     assert(m.contains(SnapshotLabel.Pattern))
-    assert(m.contains("\\" + "u202E"))
-    assert(!m.contains(rlo))
+    assert(!m.contains("u202E") && !m.contains("snap1") && !m.contains(rlo))
     assert(ConfigText.firstForbidden(m).isEmpty)
     val Left(m2) = SnapshotLabel.parse("a" + cp(0x0661)): @unchecked
     assert(m2.forall(c => c >= 0x20 && c <= 0x7e), ConfigText.escape(m2))
+    assert(SnapshotLabel.parse(null) == SnapshotLabel.parse("!"))
   }
 
   // ---------------------------------------------------------------- snapshot sets
@@ -207,15 +207,47 @@ class SnapshotLabelSpec extends AnyFunSuite:
     assert(SnapshotLabel.combine(many).isLeft)
   }
 
-  test("set errors show values only escaped") {
+  test("set errors never contain the value, raw or escaped") {
     val zw = cp(0x200b)
     Vector(s"a+b$zw", s"b$zw+a", s"b+a$zw").foreach { s =>
       val Left(m) = SnapshotLabel.parseSet(s): @unchecked
       assert(!m.contains(zw), ConfigText.escape(m))
-      assert(m.contains("\\" + "u200B"), ConfigText.escape(m))
+      assert(!m.contains("u200B"), m)
     }
     val Left(c) = SnapshotLabel.combine(Vector(s"a$zw")): @unchecked
-    assert(!c.contains(zw) && c.contains("\\" + "u200B"))
+    assert(!c.contains(zw) && !c.contains("u200B"))
+  }
+
+  /** Phase 11 P1-M1 / D-C4: a credential-shaped value pasted into a snapshot setting. */
+  private val Sentinel = "AKIAHOSTILE0123456789SECRETPASTE/wJalrXUtnFEMI"
+  private val Pieces = Vector("AKIAHOSTILE", "0123456789SECRET", "SECRETPASTE", "wJalrXUtnFEMI")
+
+  private def noEcho(m: String, where: String): Unit =
+    Pieces.foreach(p => assert(!m.contains(p), s"$where echoes $p: $m"))
+
+  test("a pasted secret is never echoed by parse, parseSet, combine, or InputSnapshot") {
+    val member = "AKIAHOSTILE0123456789SECRETPASTE" // plain-label shaped, valid member alphabet
+    val lefts = Vector(
+      "parse" -> SnapshotLabel.parse(Sentinel),
+      "parse member" -> SnapshotLabel.parse("0123456789SECRET/x"),
+      "parseSet bad member" -> SnapshotLabel.parseSet(s"a+$Sentinel"),
+      "parseSet unsorted" -> SnapshotLabel.parseSet(s"$member+AKIA"),
+      "parseSet duplicate" -> SnapshotLabel.parseSet(s"$member+$member"),
+      "parseSet too many" -> SnapshotLabel.parseSet(
+        (1 to SnapshotLabel.MaxSetMembers).map(i => s"$member$i").mkString("+") + s"+$member"
+      ),
+      "combine bad" -> SnapshotLabel.combine(Vector("a", Sentinel)),
+      "InputSnapshot.of" -> InputSnapshot.of(Sentinel, InputKind.Works).left.map(identity),
+      "InputSnapshot.parse label" -> InputSnapshot.parse(Sentinel + "#works").left.map(identity),
+      "InputSnapshot.parse kind" -> InputSnapshot.parse("a#" + Sentinel).left.map(identity),
+      "InputSnapshot.parse separator" -> InputSnapshot.parse(Sentinel).left.map(identity),
+      "InputKind.parse" -> InputKind.parse(Sentinel)
+    )
+    lefts.foreach { (what, r) =>
+      val m = r.left.getOrElse(fail(s"$what accepted the sentinel"))
+      noEcho(m, what)
+    }
+    assert(lefts.size == 12)
   }
 
   test("every frozen wire example's provenance snapshot is a valid plain label") {

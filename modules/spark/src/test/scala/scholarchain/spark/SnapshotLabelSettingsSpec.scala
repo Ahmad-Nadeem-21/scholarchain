@@ -17,8 +17,8 @@ import scholarchain.spark.testkit.{Fixture, LocalSpark}
   *   - accepted: the Fixture label `fixture-snap`, the PipelineSpec second label `fixture-snap-2`,
   *     the RunScopeSpec label `snap-1`, a dataset date `2026-09-01`, `v1.2_x`, a single character,
   *     and exactly 64 characters;
-  *   - rejected, each with exactly one error `snapshot: snapshot label must match <Pattern>, got
-  *     <escaped value>`: empty, blank, a space inside, a tab, a control character (U+0007), a
+  *   - rejected, each with exactly one error `snapshot: snapshot label must match <Pattern>` (no
+  *     value shown, D-C4): empty, blank, a space inside, a tab, a control character (U+0007), a
   *     format character (U+200B, U+FEFF), a no-break space (U+00A0), non-ASCII letters and digits
   *     (U+00E9, U+FF21 fullwidth A, U+0661 Arabic-Indic one, U+1D7CE mathematical bold zero),
   *     leading `.`, `-`, `_`, 65 characters, and the snapshot-set label `a+b`;
@@ -34,9 +34,9 @@ class SnapshotLabelSettingsSpec extends AnyFunSuite:
 
   private def str(cps: Int*): String = cps.map(cp => new String(Character.toChars(cp))).mkString
 
-  private def expected(v: String): String =
-    s"snapshot: snapshot label must match ${SnapshotLabel.Pattern}, got " +
-      scholarchain.core.config.ConfigText.escape(v)
+  // Phase 11 D-C4: the message names the rule only; the rejected value is never shown.
+  private def expected(@annotation.unused v: String): String =
+    s"snapshot: snapshot label must match ${SnapshotLabel.Pattern}"
 
   test("valid snapshot labels, including the fixture labels, are accepted") {
     assert(job.snapshot == Fixture.Snapshot)
@@ -84,10 +84,10 @@ class SnapshotLabelSettingsSpec extends AnyFunSuite:
       assert(got == Left(Vector(expected(l))), what)
       val msg = got.left.toOption.get.head
       assert(msg.forall(c => c >= 0x20 && c <= 0x7e), s"$what: message not printable ASCII")
-      if l.exists(c => c < 0x20 || c > 0x7e) then assert(!msg.contains(l), what)
+      if l.nonEmpty then assert(!msg.contains(l), what)
     }
     assert(SparkJobSettings.validate(job.copy(snapshot = null)) ==
-      Left(Vector(s"snapshot: snapshot label must match ${SnapshotLabel.Pattern}, got null")))
+      Left(Vector(s"snapshot: snapshot label must match ${SnapshotLabel.Pattern}")))
   }
 
   test("an invalid snapshot is merged with the other settings errors") {

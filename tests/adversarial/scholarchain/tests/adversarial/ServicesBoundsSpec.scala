@@ -310,7 +310,7 @@ class ServicesBoundsSpec extends AnyFunSuite with BeforeAndAfterAll:
       ("GET", job, Some(SvcKeys.Alice)),
       ("GET", job + "/result", Some(SvcKeys.Alice)),
       ("GET", "/v1/evidence/ev:v1:" + "0" * 32, Some(SvcKeys.Alice)),
-      ("GET", "/v1/explain/qs:v1:" + "0" * 32, Some(SvcKeys.Alice)),
+      ("GET", "/v1/explain/qi:v1:" + "0" * 32, Some(SvcKeys.Alice)),
       ("GET", s"/v1/graph/nodes/$Alice", Some(SvcKeys.Alice)),
       ("GET", s"/v1/graph/nodes/$Alice/neighbors?window=$W1", Some(SvcKeys.Alice))
     )

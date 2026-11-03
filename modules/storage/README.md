@@ -365,8 +365,9 @@ it must retire their index items (`evidx#v1#...` partitions) with them.
 
 ### Session as the job (P-2, P-3)
 
-A `QuerySession` is the job: job ID = query ID = session ID (derived from principal and
-Idempotency-Key). `SessionRecord.phase` maps the status to `JobPhase`: `Queued` (RECEIVED, no stage
+A `QuerySession` is the job: job ID = session ID `qs:v1:...` (derived from principal and
+Idempotency-Key). The query ID is a different, per-incarnation ID `qi:v1:...`
+(`SessionRecord.queryId`; see "Query ID to session" below). `SessionRecord.phase` maps the status to `JobPhase`: `Queued` (RECEIVED, no stage
 yet), `Running` (RECEIVED with a stage, or PLANNED), `Completed` (ANSWERED; `answer.location`),
 `Failed` (FAILED; `failureCode`, a code token).
 
@@ -387,7 +388,8 @@ New: `SessionRecord.stage` (core `QueryStage`) and `SessionRecord.updatedAt` (ep
   `/v1/explain` can say what was asked without the question text. Items written before these
   attributes existed still read, with empty lists and no stage.
 
-`/v1/explain/{queryId}` reads, by session ID: `QuerySessions.get` (principal for scoping, plan
+`/v1/explain/{queryId}` first resolves the query ID to the session
+(`QuerySessions.lookupByQueryId`, below), then reads the same items by session ID: `QuerySessions.get` (principal for scoping, plan
 reference with hash, versions, limits, run, operations and windows; answer reference with bundle,
 hash, location, verification, prompt and model versions; timestamps), `QueryAudits.getAudit` (stages
 with latency, retries, tokens, model, prompt and schema versions; evidence IDs; metric versions;
@@ -396,6 +398,55 @@ graph run; verification status and counts; abstention reason; answer hash) and
 is the caller's check on `SessionRecord.principal`; `getAudit` does not check it. The audit item has
 the session's TTL, so explain for an expired session is not available (the bundle and the answer
 object remain).
+
+### Query ID to session: the query reference item (Phase 11, S-6)
+
+The incarnation query ID `qi:v1:...` is a one-way hash of (session ID, `createdAt`), so
+`GET /v1/explain/{queryId}` needs a way back to the session. `QuerySessions.begin` writes a
+write-once **query reference item** into the `query-session` table (`QueryRef`,
+`dynamodb/QueryRef.scala`). No new table, index or IAM action: the table's keys are free strings.
+
+| Part | Value |
+|---|---|
+| Partition `sessionId` (the table's partition attribute) | the query ID `qi:v1:<hex>`; it cannot equal a session ID (`qs:`) or the scope item |
+| Sort `sk` | `query-ref#v1` (session item: `session`; audit item: `audit#v1#<createdAt>`) |
+| Attributes | `recordVersion = dynamodb-query-ref-v1`, `targetSessionId`, `createdAt`, `expiresAt`, `runScope`, `environment`; nothing else |
+| TTL | `expiresAt`, equal to the session's, so both expire together |
+| Write | one conditional put (`attribute_not_exists`), after the session put. Same item = `Unchanged`; a different item under the key = `ConflictingContent`, never replaced |
+| Write cost | one new incarnation: 2 conditional puts (session + reference) instead of 1. Re-ensure on later paths (below): one `GetItem` when the reference exists (no write), one conditional put only when it is missing. Reads for explain: 2 `GetItem` (reference, session) + 1 for the audit |
+
+Crash or transient failure between the two writes: the query is not blocked. The session exists,
+the job works by session ID, and only `explain` by query ID says not found for that incarnation
+until the reference is repaired.
+
+Repair (P2-M1, S-8). A client retry gets a new request ID, so repair cannot depend on reusing the
+request ID. The reference is re-ensured (`GetItem`; one put-if-absent only if missing) on every
+path a query passes after `begin`, with any request ID: a `Replay` of a live session,
+`recordAnswer`, `recordFailure`, and a lost-acknowledgement `Started`. `QueryRefs.ensure(store,
+layout, record)` can also be called at any time.
+
+Visibility (storage has no logger, so the outcome is data). `Begun.queryRef` (both `Started` and
+`Replay`) and `Transition.queryRef` (set by `recordAnswer` and `recordFailure`; `NotChecked` for the
+other transitions) are a `QueryRefStatus`: `Present`, `Written` (this call wrote or repaired it),
+`NotWritten(reason, transient)` or `NotChecked`. `queryRef.warning: Option[String]` is `Some` when
+the reference is not known to be stored: callers log or count it; the call still succeeds, and
+`explain` may be 404 until a later call repairs it. The field is in a second parameter list, so
+`case Begun.Started(rec)` and `Transition.Applied(rec)` patterns and equality are unchanged.
+
+Failures: in `begin`, a transient store failure on the reference is `Started` with
+`NotWritten(_, transient = true)`; an integrity, scope or size failure (including a different item
+under the key) is still `Left`. On a `Replay`, `recordAnswer` and `recordFailure` the session change
+is already committed (or the stored answer is wanted), so every reference failure there, including a
+conflicting item, is reported as `NotWritten` and never as `Left`. A different existing item is never
+replaced.
+
+Read API for services: `QuerySessions.lookupByQueryId(store, ledgerLayout, queryId, now):
+Either[StorageError, QueryLookup]` with `QueryLookup.Live(record, audit)` (audit from `getAudit`,
+`None` while not final), `Expired` and `NotFound` (404 both). A malformed ID, a legacy `qs:` ID or
+any other text is `NotFound` with no store call. It verifies the reference item, its scope, and that
+`QueryId.forIncarnation(session.sessionId, session.createdAt) == queryId` and that the TTLs agree
+(`IntegrityFailure` otherwise). The principal check on `record.principal` stays with the caller.
+Retiring sessions by TTL needs no cleanup: references expire with them.
 
 ### Runtime key layout without a raw bucket (work order 10-1s)
 

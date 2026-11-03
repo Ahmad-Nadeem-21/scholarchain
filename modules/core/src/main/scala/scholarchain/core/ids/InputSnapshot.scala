@@ -1,7 +1,5 @@
 package scholarchain.core.ids
 
-import scholarchain.core.config.ConfigText
-
 /** Kind of one configured Spark input (Phase 7 D-13 item 1). The set is closed: it is exactly the
   * input kinds Spark's `InputPaths.all` emits (`modules/spark/.../config/SparkJobSettings.scala`),
   * in that order. Each case has a frozen, case-sensitive `wire` string; a Scala rename never
@@ -18,13 +16,12 @@ enum InputKind(val wire: String):
   case ErDecisions extends InputKind("er-decisions")
 
 object InputKind:
-  /** The kind whose wire string is exactly `s` (case-sensitive); otherwise Left, escaped. */
+  /** The kind whose wire string is exactly `s` (case-sensitive); otherwise Left, value-free. */
   def parse(s: String): Either[String, InputKind] =
     if s == null then Left("input kind is null")
     else
       values.find(_.wire == s).toRight(
-        s"input kind must be one of ${values.map(_.wire).mkString(", ")}, got " +
-          ConfigText.escape(s)
+        s"input kind must be one of ${values.map(_.wire).mkString(", ")}"
       )
 
 /** The input-snapshot form `<label>#<kind>` of `RunInput.snapshot` (Phase 7 D-13 item 1).
@@ -51,7 +48,7 @@ object InputKind:
   * Laws: `parse(render(l, k)) == Right(InputSnapshot(l, k))` for every plain label `l` and kind
   * `k`, and `parse(s).map(_.rendered) == Right(s)` for every accepted `s`.
   *
-  * Error messages show the offending value only through `ConfigText.escape`.
+  * Error messages state the rule only; they never contain the rejected value (D-C4).
   */
 final case class InputSnapshot private (label: String, kind: InputKind):
   /** This value's string form, `render(label, kind)`. */
@@ -67,23 +64,21 @@ object InputSnapshot:
     */
   def render(label: String, kind: InputKind): String = s"$label#${kind.wire}"
 
-  /** The input snapshot of a plain label and a kind; Left (escaped) when `label` is not plain. */
+  /** The input snapshot of a plain label and a kind; Left (value-free) when `label` is not plain.
+    */
   def of(label: String, kind: InputKind): Either[String, InputSnapshot] =
     SnapshotLabel.parse(label).map(l => new InputSnapshot(l, kind))
 
   /** True when `s` is a valid `<label>#<kind>` string. */
   def isValid(s: String): Boolean = parse(s).isRight
 
-  /** The (label, kind) of `s`, or Left with an escaped, printable-ASCII message. */
+  /** The (label, kind) of `s`, or Left with a value-free message. */
   def parse(s: String): Either[String, InputSnapshot] =
     if s == null then Left("input snapshot is null")
     else
       val parts = s.split(java.util.regex.Pattern.quote(Separator.toString), -1).toVector
       if parts.size != 2 then
-        Left(
-          s"input snapshot must be <label>$Separator<kind> with exactly one '$Separator', got " +
-            ConfigText.escape(s)
-        )
+        Left(s"input snapshot must be <label>$Separator<kind> with exactly one '$Separator'")
       else
         for
           l <- SnapshotLabel.parse(parts(0)).left.map(e => s"input snapshot label: $e")

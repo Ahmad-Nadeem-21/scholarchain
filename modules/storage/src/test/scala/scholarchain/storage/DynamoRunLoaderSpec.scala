@@ -372,13 +372,15 @@ class DynamoRunLoaderSpec extends AnyFunSuite:
     assert(s.writeCount == 0)
   }
 
-  test("a hostile snapshot label is shown only escaped, in printable ASCII") {
+  test("a hostile snapshot label is refused, and the message does not echo it (D-C4)") {
     val hostile = "x" + new String(Character.toChars(0x202e)) + new String(Character.toChars(0xe9))
     val s = ledgerStore()
     val run = sparkRun(metricsSnapshot = hostile)
     val e = err(loader(run, s).load(run.outputRoot))
     assert(e.message.forall(c => c >= ' ' && c <= '~'), e.message)
-    assert(e.message.contains("\\u202E"))
+    assert(!e.message.contains(hostile), e.message)
+    assert(!e.message.contains("\\u202E") && !e.message.contains("\\u00E9"), e.message)
+    assert(!e.message.contains("x\\u"), e.message)
   }
 
   // ------------------------------------------------------------------ transient faults

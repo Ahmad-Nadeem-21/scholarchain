@@ -1,7 +1,7 @@
 {
   "request": {
     "method": "GET",
-    "path": "/v1/explain/qs:v1:50239a2776eb22a420890231eec9fe97",
+    "path": "/v1/explain/qi:v1:395ff908fcb7424b5474aa06b9f683ff",
     "headers": {
       "Authorization": "Bearer <api-key>",
       "X-Request-Id": "example-req-0112",
@@ -31,7 +31,7 @@
       "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
     },
     "body": {
-      "queryId": "qs:v1:50239a2776eb22a420890231eec9fe97",
+      "queryId": "qi:v1:395ff908fcb7424b5474aa06b9f683ff",
       "status": "COMPLETED",
       "stage": "VERIFY",
       "createdAt": "2027-01-15T08:00:00Z",
@@ -39,7 +39,7 @@
       "expiresAt": "2027-01-16T08:00:00Z",
       "plan": {
         "planVersion": "plan-v2",
-        "planHash": "sha256:a428efa181c34bbfbb128359ddf606b25b18b139e853fb774a5d2b765196436b",
+        "planHash": "sha256:37545c6bfdbffeddc12132f52de8d4c5d90306b2f1e05c285b30242288341fd7",
         "operations": [
           "COMMUNITY_COMPARISON"
         ],
@@ -126,7 +126,7 @@
           "scr:v2:00000000000000000000000000000002"
         ],
         "evidence": {
-          "bundleId": "evb:v1:b7f38b82bb3e34bca5fe67de1092874b",
+          "bundleId": "evb:v1:65a276021d5025b3d2f9f27ef9df9fa3",
           "evidenceIds": [
             "ev:v1:1b436182ef177c12d866ede65f0fb667",
             "ev:v1:7e729d9c019a509ec4c088be8b946216",
@@ -196,7 +196,7 @@
           "evidenceCount": 8,
           "researcherCount": 2
         },
-        "answerHash": "sha256:fcd71739173eca0dd405f8eb162597f39503143ffbd0f4aa630a70d38f64638d",
+        "answerHash": "sha256:820f3a14744e827c692e7faa7aac53d8bbc0026eea4bb765113923851eb308d5",
         "abstentionReason": null
       }
     }

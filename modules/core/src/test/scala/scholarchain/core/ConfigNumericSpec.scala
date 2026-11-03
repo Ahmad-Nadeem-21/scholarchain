@@ -105,7 +105,8 @@ class ConfigNumericSpec extends AnyFunSuite:
     val r = Settings.graph(v)
     assert(keyError(r, ConfigContract.MaxWindowsKey), r)
     assert(noRawNonAscii(r), r)
-    assert(r.left.exists(_.exists(_.message.contains("\"\\u0666\\u0664\""))), r)
+    // D-C4: the rejected value is not echoed, not even escaped.
+    assert(r.left.exists(_.forall(!_.message.contains("\\u0666"))), r)
   }
 
   test("positive-integer keys accept ASCII digits and reject signs and other forms") {

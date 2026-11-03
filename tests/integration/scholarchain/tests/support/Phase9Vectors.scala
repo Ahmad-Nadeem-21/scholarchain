@@ -45,6 +45,8 @@ import scholarchain.storage.vectors.{
   VectorLayout,
   VectorLimits,
   VectorQueryBounds,
+  VectorQueryExecutor,
+  VectorQueryPort,
   VectorReaderCredential
 }
 
@@ -181,6 +183,49 @@ object Phase9Vectors:
           )
         ),
         "open the vector query port"
+      )
+
+    /** A second read port over the same stores whose executor is `wrap(executor)`: a test uses it
+      * to make the store return what a damaged or stale store would (T-B).
+      */
+    def openPort(
+        wrap: VectorQueryExecutor => VectorQueryExecutor = identity
+    ): ExecutorVectorQueryPort =
+      right(
+        VectorQueryBounds.of(50).flatMap(b =>
+          ExecutorVectorQueryPort.open(
+            wrap(executor),
+            new DynamoVectorPointerReader(dynamo, ledgerLayout, layout),
+            admin,
+            layout,
+            keys,
+            b,
+            RetryPolicy.NoWait
+          )
+        ),
+        "open a wrapped vector query port"
+      )
+
+    /** A semantic agent over `over` (a port of this deployment) whose queries are embedded and
+      * pinned with `queryModel`, which need not be the model the run was loaded with.
+      */
+    def agentOver(
+        over: VectorQueryPort,
+        queryModel: EmbeddingModelIdentity,
+        limits: RuntimeLimits,
+        rag: RagBounds = ragBounds(),
+        clock: () => Long = () => System.nanoTime()
+    ): SemanticContextAgent =
+      val bounds = SemanticContextBounds.fromRag(rag).fold(
+        ps => throw new IllegalStateException(ps.mkString("; ")),
+        identity
+      )
+      val pinned = PinnedQueryEmbedder.of(new DeterministicTextEmbedder(queryModel), queryModel)
+        .fold(m => throw new IllegalStateException(m.message), identity)
+      new SemanticContextAgent(
+        new SemanticRetriever(pinned, over, new ObjectStoreEmbeddingTextSource(textStore), bounds),
+        limits,
+        clock
       )
 
     val runId: String = loaded.runId

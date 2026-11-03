@@ -44,7 +44,7 @@ object GoldEvalCli:
         withCalibration <- a.get("include-calibration").getOrElse("false") match
           case "true" => Right(true)
           case "false" => Right(false)
-          case v => Left(s"--include-calibration must be true or false, got '$v'")
+          case v => Left(s"--include-calibration must be true or false")
         _ <- Either.cond(
           GoldLabels.labelFiles(labelDir).nonEmpty,
           (),

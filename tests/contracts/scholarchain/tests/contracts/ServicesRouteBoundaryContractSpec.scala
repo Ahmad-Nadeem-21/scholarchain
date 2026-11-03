@@ -50,6 +50,7 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
       s"${rag}pipeline.PipelineClock" -> "composition root: injects the service clock into the pipeline",
       s"${rag}pipeline.PipelineStores" -> "composition root: hands the store ports to the pipeline",
       s"${rag}pipeline.QueryPipeline" -> "composition root: the one pipeline all queries run through",
+      s"${rag}pipeline.QueryRefWarning" -> "public pipeline hook type for P2-M1 visibility (metric and log); phase-11 R-R4/S-9s",
       s"${rag}pipeline.RuntimeLimits" -> "composition root: bounds the stages from configuration",
       s"${rag}plan.QueryPlannerAgent" -> "composition root: builds the planner stage",
       s"${rag}prompt.PromptLibrary" -> "composition root: loads the versioned prompts from the classpath",
@@ -130,7 +131,8 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
       s"${st}dynamodb.EvidenceBundles" -> "loads the integrity-checked stored bundle",
       s"${st}dynamodb.JobPhase" -> "status in the reply",
       s"${st}dynamodb.PlanRef" -> "the stored plan reference, rendered",
-      s"${st}dynamodb.QueryAudits" -> "the stored audit",
+      s"${st}dynamodb.QueryLookup" -> "found, expired or missing incarnation",
+      s"${st}dynamodb.QuerySessions" -> "lookupByQueryId: the incarnation's session and audit",
       s"${st}dynamodb.SessionRecord" -> "the stored session"
     ),
     "auth/ApiKeyAuth.scala" -> Map(

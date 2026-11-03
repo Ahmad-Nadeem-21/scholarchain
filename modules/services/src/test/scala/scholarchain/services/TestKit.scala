@@ -338,6 +338,9 @@ object TestKit:
 
     /** When set, `failNext` and `failAll` apply to these operations only. */
     @volatile var failOnly: Option[Set[String]] = None
+
+    /** The first n calls of the selected operations pass before `failNext` / `failAll` apply. */
+    @volatile var passFirst: Int = 0
     @volatile var hang: Option[CountDownLatch] = None
     private val counts = new ConcurrentHashMap[String, AtomicInteger]()
 
@@ -349,6 +352,9 @@ object TestKit:
       hang.foreach(_.await())
       val fail = synchronized {
         if failOnly.exists(!_.contains(op)) then false
+        else if passFirst > 0 then
+          passFirst -= 1
+          false
         else if failAll then true
         else if failNext > 0 then
           failNext -= 1
@@ -565,8 +571,14 @@ object TestKit:
     val stageFailures: ArrayBuffer[String] = ArrayBuffer.empty
     def stageWriteFailure(sessionId: String, stage: String, errorClass: String): Unit =
       synchronized { stageFailures += s"$sessionId $stage $errorClass" }
+    val queryRefEvents: ArrayBuffer[(String, String, String)] = ArrayBuffer.empty
+    def queryRefMissing(sessionId: String, phase: String, kind: String): Unit =
+      synchronized { queryRefEvents += ((sessionId, phase, kind)) }
     def text: String =
-      synchronized((entries.map(_.toString) ++ faults ++ stageFailures).mkString("\n"))
+      synchronized(
+        (entries.map(_.toString) ++ faults ++ stageFailures ++ queryRefEvents.map(_.toString))
+          .mkString("\n")
+      )
 
   /** One complete service over in-process fakes, listening on an ephemeral loopback port. */
   final class Rig(

@@ -95,7 +95,7 @@ enum BlockingFamily(val wire: String, val memberType: String):
 object BlockingFamily:
   def parse(s: String): Either[String, BlockingFamily] =
     values.find(_.wire == s).toRight(
-      s"unknown blocking family '$s' (implemented: ${values.map(_.wire).mkString(", ")})"
+      s"unknown blocking family (implemented: ${values.map(_.wire).mkString(", ")})"
     )
 
 object BlockingKeys:
@@ -329,10 +329,11 @@ final case class BlockingSettings(
 object BlockingJob:
   def settings(conf: Configuration): Either[Vector[String], BlockingSettings] =
     val r = SettingsReader(conf)
-    val fams = r.list(SettingKeys.BlockingFamilies).flatMap { s =>
+    val fams = r.list(SettingKeys.BlockingFamilies).zipWithIndex.flatMap { (s, i) =>
       BlockingFamily.parse(s) match
         case Right(f) => Some(f)
-        case Left(e) => r.check(false, s"${SettingKeys.BlockingFamilies}: $e"); None
+        case Left(e) =>
+          r.check(false, s"${SettingKeys.BlockingFamilies}: entry at position $i: $e"); None
     }
     val cap = maxBlock(r)
     val team = r.posInt(SettingKeys.MaxTeamSize)
@@ -341,7 +342,7 @@ object BlockingJob:
   /** `blocking.max-block-size`: at least 2. Shared with the match-candidates job. */
   def maxBlock(r: SettingsReader): Int =
     val cap = r.posInt(SettingKeys.MaxBlockSize)
-    r.check(cap == 0 || cap >= 2, s"${SettingKeys.MaxBlockSize}: must be at least 2, got $cap")
+    r.check(cap == 0 || cap >= 2, s"${SettingKeys.MaxBlockSize}: must be at least 2")
     cap
 
   def run(conf: Configuration): JobResult =

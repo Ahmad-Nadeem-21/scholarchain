@@ -3,7 +3,7 @@ package scholarchain.tests.support
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 
-import scholarchain.core.ids.{ContentHash, EvidenceId}
+import scholarchain.core.ids.{ContentHash, EvidenceId, QueryId}
 import scholarchain.core.json.WireCodec
 import scholarchain.core.modelcall.DeterministicTextEmbedder
 import scholarchain.core.model.{
@@ -448,7 +448,11 @@ object Phase9Benchmark:
       case (Some(a), Some(sid)) =>
         val stored = rig.storedAudit(sid)
         check(stored.contains(a), "the stored audit differs from the returned one")
-        check(a.queryId == o.spec.queryId, "queryId")
+        check(
+          a.queryId.startsWith("qi:v1:") && a.queryId != sid &&
+            QueryId.forIncarnation(sid, rig.session(sid).createdAt) == Right(a.queryId),
+          s"queryId ${a.queryId} is not the session's own incarnation ID"
+        )
         check(a.sessionId.contains(sid), "sessionId")
         check(a.graphRunId.contains(Phase9Graph.runId), "graphRunId")
         val bundle =
@@ -927,10 +931,19 @@ object Phase9Benchmark:
     *      apostrophe;
     *   4. square and angle brackets (and their look-alikes) become round brackets;
     *   5. every colon becomes " -";
-    *   6. control, separator, private-use, unassigned and lone-surrogate characters become a space
-    *      and runs of spaces collapse;
+    *   6. (T-B, review report-04 finding 1: an ALLOW-LIST replaces the old list of characters to
+    *      replace) only these remain: letters (`Lu`, `Ll`, `Lt`, `Lo`), decimal digits (`Nd`),
+    *      modifier letters (`Lm`) outside the Spacing Modifier Letters and Modifier Tone Letters
+    *      blocks, the ASCII characters `' ()-.,;!?%+/&_`, and at most two combining marks (`Mn`,
+    *      `Mc`) directly behind a kept letter or digit; every other character (symbols, other
+    *      punctuation, enclosing marks, separators, controls, private-use, unassigned, lone
+    *      surrogates, a mark that has no base) becomes a space, and runs of spaces collapse;
     *   7. a text over 240 characters is cut (never in the middle of a surrogate pair) and gets
     *      "...".
+    *
+    * This exact-output form follows the CONTRACT as documented (decision D-06 and the Phase 11
+    * allow-list report); the independent safety property of the quote is checked by `QuoteOracle`
+    * in `ContextQuoteIndependentOracleSpec`, which uses no list of this kind.
     */
   def cleanSummary(s: String): String =
     // code points, so no formatter turns an escape into an invisible or look-alike character
@@ -941,27 +954,47 @@ object Phase9Benchmark:
     val opens: Set[Int] = Set('<'.toInt, '['.toInt, 0x2329, 0x27e8, 0x3008)
     // > ] and U+232A, U+27E9, U+3009
     val closes: Set[Int] = Set('>'.toInt, ']'.toInt, 0x232a, 0x27e9, 0x3009)
-    val spaceLike = Set(
-      Character.CONTROL,
-      Character.LINE_SEPARATOR,
-      Character.PARAGRAPH_SEPARATOR,
-      Character.SPACE_SEPARATOR,
-      Character.PRIVATE_USE,
-      Character.UNASSIGNED,
-      Character.SURROGATE
+    val letterOrDigit = Set(
+      Character.UPPERCASE_LETTER,
+      Character.LOWERCASE_LETTER,
+      Character.TITLECASE_LETTER,
+      Character.OTHER_LETTER,
+      Character.DECIMAL_DIGIT_NUMBER
     ).map(_.toInt)
-    val pieces = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC)
-      .codePoints.toArray.toVector.flatMap { cp =>
-        val kind = Character.getType(cp)
-        if kind == Character.FORMAT.toInt then Vector.empty[String]
-        else if quoteMarks.contains(cp) then Vector("'")
-        else if opens.contains(cp) then Vector("(")
-        else if closes.contains(cp) then Vector(")")
-        else if cp == ':' then Vector(" -")
-        else if spaceLike.contains(kind) then Vector(" ")
-        else Vector(new String(Character.toChars(cp)))
-      }
-    val flat = pieces.mkString.replaceAll(" +", " ").trim
+    def modifierOutsideLookAlikes(cp: Int, kind: Int) =
+      kind == Character.MODIFIER_LETTER.toInt &&
+        !((cp >= 0x02b0 && cp <= 0x02ff) || (cp >= 0xa700 && cp <= 0xa7ff))
+    val asciiKept = "' ()-.,;!?%+/&_".map(_.toInt).toSet
+    val text = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC)
+      .codePoints.toArray.toVector.filter(cp => Character.getType(cp) != Character.FORMAT.toInt)
+    // walk the characters keeping track of "a letter or digit was kept just before" and how many
+    // marks followed it
+    val out = new StringBuilder
+    var afterBase = false
+    var marks = 0
+    text.foreach { cp =>
+      val kind = Character.getType(cp)
+      val isMark =
+        kind == Character.NON_SPACING_MARK.toInt || kind == Character.COMBINING_SPACING_MARK.toInt
+      if isMark then
+        if afterBase && marks < 2 then
+          out.appendAll(Character.toChars(cp))
+          marks += 1
+        else if !afterBase then out.append(' ')
+      else
+        afterBase = false
+        marks = 0
+        if quoteMarks.contains(cp) then out.append('\'')
+        else if opens.contains(cp) then out.append('(')
+        else if closes.contains(cp) then out.append(')')
+        else if cp == ':' then out.append(" -")
+        else if letterOrDigit.contains(kind) || modifierOutsideLookAlikes(cp, kind) then
+          out.appendAll(Character.toChars(cp))
+          afterBase = true
+        else if asciiKept.contains(cp) then out.append(cp.toChar)
+        else out.append(' ')
+    }
+    val flat = out.toString.replaceAll(" +", " ").trim
     if flat.length <= 240 then flat
     else
       val cut = flat.take(240)

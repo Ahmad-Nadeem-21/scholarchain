@@ -53,7 +53,7 @@ object AnswerFx:
   final class Scn(
       val ops: Vector[Op],
       val targets: Vector[OperationTarget],
-      val queryId: String = "q-A",
+      val queryId: String = TestSupport.queryId("A"),
       val question: String = Q,
       env: Map[String, String] = Map.empty,
       names: Vector[String] = Both,
@@ -101,7 +101,7 @@ object AnswerFx:
   /** Community comparison of both researchers: collaboration, community and structure items. */
   def community(
       env: Map[String, String] = Map.empty,
-      id: String = "q-A"
+      id: String = TestSupport.queryId("A")
   ): Scn =
     new Scn(
       Vector(Op.CommunityComparison),
@@ -111,7 +111,7 @@ object AnswerFx:
     )
 
   /** Temporal comparison of one researcher over two windows: collaboration items per window. */
-  def temporal(id: String = "q-T"): Scn =
+  def temporal(id: String = TestSupport.queryId("T")): Scn =
     new Scn(
       Vector(Op.TemporalComparison),
       Vector(target(Op.TemporalComparison, Vector("Alda Quorvane"))),
@@ -123,7 +123,7 @@ object AnswerFx:
   /** A chain 1-2-3 and a shortest path from Alda to Tamar. With a depth cap of 1 the search stops
     * within its bounds; with the default it finds the path.
     */
-  def path(env: Map[String, String] = Map.empty, id: String = "q-P"): Scn =
+  def path(env: Map[String, String] = Map.empty, id: String = TestSupport.queryId("P")): Scn =
     val g = EvidenceFx.graph()
     g.addEdge(2, 3)
     new Scn(
@@ -137,7 +137,7 @@ object AnswerFx:
     )
 
   /** Semantic explanation of both researchers (profiles with metric-looking numbers). */
-  def semanticExplanation(id: String = "q-S"): Scn =
+  def semanticExplanation(id: String = TestSupport.queryId("S")): Scn =
     new Scn(
       Vector(Op.SemanticExplanation),
       Vector(target(Op.SemanticExplanation)),

@@ -11,6 +11,7 @@ import scholarchain.rag.pipeline.{
   PipelineClock,
   PipelineStores,
   QueryPipeline,
+  QueryRefWarning,
   RuntimeLimits
 }
 import scholarchain.rag.plan.QueryPlannerAgent
@@ -144,6 +145,22 @@ final class ServiceComposition private (
     )
 
 object ServiceComposition:
+  private val QueryRefPhases = Set("begin", "recordAnswer", "recordFailure")
+
+  /** The hook for a query reference storage could not confirm: one counter step and one log event.
+    * Only the session ID, the phase and the kind leave this method. The warning's free text (the
+    * store's reason) is read for its kind and dropped. An unknown phase is logged as `unknown`.
+    */
+  private[services] def queryRefHook(metrics: Metrics, log: ServiceLog): QueryRefWarning => Unit =
+    w =>
+      val kind =
+        if w.warning.startsWith("query reference not written (transient)") then
+          Metrics.KindTransient
+        else Metrics.KindIntegrity
+      val phase = if QueryRefPhases.contains(w.phase) then w.phase else "unknown"
+      metrics.queryRefMissing(kind)
+      log.queryRefMissing(w.sessionId, phase, kind)
+
   def build(
       config: ServicesConfig,
       rawPorts: ServicePorts,
@@ -225,6 +242,8 @@ object ServiceComposition:
         onStageWriteFailure = f =>
           metrics.stageWriteFailed()
           log.stageWriteFailure(f.sessionId, f.stage.wire, f.error.getClass.getSimpleName)
+        ,
+        onQueryRefWarning = queryRefHook(metrics, log)
       )
       resilience.onStorageError(refresher.noteError)
       val scheduler = new PortRefreshScheduler(

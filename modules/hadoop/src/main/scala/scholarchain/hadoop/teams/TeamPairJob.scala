@@ -203,7 +203,7 @@ object TeamPairJob:
   def maxTeam(conf: Configuration): Either[Vector[String], Int] =
     val r = SettingsReader(conf)
     val n = r.posInt(SettingKeys.MaxTeamSize)
-    r.check(n == 0 || n >= 2, s"${SettingKeys.MaxTeamSize}: must be at least 2, got $n")
+    r.check(n == 0 || n >= 2, s"${SettingKeys.MaxTeamSize}: must be at least 2")
     r.result(n)
 
   def run(conf: Configuration): JobResult =

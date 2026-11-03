@@ -385,7 +385,14 @@ final case class RunSpec(
     claims: Option[PromptView] => Vector[ujson.Obj] = _ => Vector.empty,
     env: Map[String, String] = Map.empty,
     dep: () => Phase9Vectors.Dep = () => Phase9Vectors.standard,
-    portWrap: GraphReadPort => GraphReadPort = identity
+    portWrap: GraphReadPort => GraphReadPort = identity,
+    // T-B: another semantic agent over the deployment (a wrapped port, another query model)
+    semantic: Option[(
+        Phase9Vectors.Dep,
+        scholarchain.rag.pipeline.RuntimeLimits,
+        () => Long
+    ) => scholarchain.rag.semantic.SemanticContextAgent] =
+      None
 )
 
 /** One complete in-process pipeline over the real storage path: the real planner, resolver,
@@ -432,7 +439,7 @@ final class Phase9Rig(spec: RunSpec, synthesis: LlmPort, plannerLlm: Option[LlmP
     planner,
     synthesisAgent,
     AlwaysSameGraphPortProvider(graphSession),
-    dep.agent(lim, clock = stepClock()),
+    spec.semantic.fold(dep.agent(lim, clock = stepClock()))(f => f(dep, lim, stepClock())),
     new EvidenceBuilderAgent(lim, Phase9Vectors.ragBounds()),
     lim,
     PipelineStores(dynamo, objects, ledger, keys),

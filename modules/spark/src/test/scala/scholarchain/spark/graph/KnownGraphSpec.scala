@@ -145,6 +145,42 @@ class KnownGraphSpec extends AnyFunSuite:
     assert(stats.converged)
   }
 
+  private def corenessOf(vs: Seq[String], es: Seq[String]): Map[String, Int] =
+    val (core, stats) = KCore.run(Frames.vertices("g", vs*), Frames.edges("g", es*), 20, ckpt)
+    assert(stats.converged)
+    Frames.byVertex[Int](core, "coreness").map((k, v) => k._2 -> v)
+
+  test("coreness is that of the simple graph: duplicate rows of one edge count once") {
+    // a-b written three times (both orientations) plus b-c: a path, so 1, 1, 1 (old code: b = 2).
+    assert(corenessOf(Seq("a", "b", "c"), Seq("a-b", "a-b", "b-a", "b-c")) ==
+      Map("a" -> 1, "b" -> 1, "c" -> 1))
+  }
+
+  test("coreness is that of the simple graph: self-loops are ignored") {
+    assert(corenessOf(Seq("s"), Seq("s-s")) == Map("s" -> 0))
+    // A self-loop at the end of the path a - b - c must not lift c above 1.
+    assert(corenessOf(Seq("a", "b", "c"), Seq("a-b", "b-c", "c-c")) ==
+      Map("a" -> 1, "b" -> 1, "c" -> 1))
+  }
+
+  test("bridges: an edge to a vertex without a community is excluded from the weighted degree") {
+    // a-b (w 1) and a-x (w 3), x has no community. a: k must be 1 (only a-b counts), so
+    // P = 1 - (1/1)^2 = 0 (old code: k = 4, P = 1 - 0.0625 = 0.9375). x gets no row.
+    val e = Frames.weighted("g", ("a", "b", 1L), ("a", "x", 3L))
+    val comm = Frames.of(
+      StructType(Seq(
+        StructField("gk", StringType),
+        StructField("id", StringType),
+        StructField("community", StringType)
+      )),
+      Seq(Row("g", "a", "X"), Row("g", "b", "X"))
+    )
+    val out = Bridges.run(e, comm).collect().map(r => r.getAs[String]("id") -> r).toMap
+    assert(out.keySet == Set("a", "b"))
+    assert(out("a").getAs[Long]("weightedDegree") == 1L)
+    assert(out("a").getAs[Double]("participation") == 0.0)
+  }
+
   /** Sequential peeling (Batagelj-Zaversnik style), the reference for coreness. */
   private def peel(n: Int, es: Set[(Int, Int)]): Map[Int, Int] =
     val adj = (0 until n).map(i =>

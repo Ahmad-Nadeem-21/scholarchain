@@ -245,7 +245,7 @@ class StructuralDisplayProbeSpec extends AnyFunSuite:
     val Vector(first, second) = item.subjectIds.take(2)
     def assemble(c: scholarchain.rag.answer.SynthClaim) =
       AnswerAssembler.assemble(
-        "q-D",
+        scholarchain.rag.TestSupport.queryId("D"),
         s.bundle.bundleId,
         Snap,
         RunId,
@@ -406,7 +406,7 @@ class StructuralDisplayProbeSpec extends AnyFunSuite:
     val report =
       new ClaimVerifier(bundle).verify(Vector(claim(CT.Context, Vector(profile.evidenceId))))
     val a = AnswerAssembler.assemble(
-      "q-D",
+      scholarchain.rag.TestSupport.queryId("D"),
       bundle.bundleId,
       Snap,
       RunId,

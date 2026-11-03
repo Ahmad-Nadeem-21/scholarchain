@@ -3,7 +3,7 @@ package scholarchain.storage.dynamodb
 import java.nio.charset.StandardCharsets.UTF_8
 
 import scholarchain.core.config.DeploymentEnvironment
-import scholarchain.core.ids.ContentHash
+import scholarchain.core.ids.{ContentHash, QueryId}
 import scholarchain.core.json.WireCodec
 import scholarchain.core.model.{QueryAudit, RunScope}
 import scholarchain.core.validation.Validation
@@ -21,13 +21,17 @@ import scholarchain.storage.s3.ObjectStoreRules
   *
   * @param expiresAt
   *   epoch seconds, copied from the session ([[QueryAudits]] explains why)
+  * @param createdAt
+  *   the `createdAt` of the session incarnation this audit belongs to, epoch seconds. It is carried
+  *   only in the sort key (`audit#v1#<createdAt>`), not as a separate attribute
   */
 final case class AuditRecord(
     audit: QueryAudit,
     sessionId: String,
     runScope: RunScope,
     environment: DeploymentEnvironment,
-    expiresAt: Long
+    expiresAt: Long,
+    createdAt: Long
 ):
   /** The exact JSON stored, which is core's encoding of the audit. */
   def json: String = WireCodec.encode(audit)
@@ -38,7 +42,7 @@ final case class AuditRecord(
     DynamoItem(
       Map(
         QuerySessions.PartitionKey -> S(sessionId),
-        QuerySessions.SortKey -> S(QueryAudits.AuditSort),
+        QuerySessions.SortKey -> S(QueryAudits.sortKeyFor(createdAt)),
         "recordVersion" -> S(QueryAudits.Version),
         "runScope" -> S(runScope.wire),
         "environment" -> S(environment.wire),
@@ -66,8 +70,9 @@ object AuditRecord:
 
     if sessionId.nonEmpty && !QuerySessions.isSessionId(sessionId) then
       r.problem(s"sessionId: ${r.show(sessionId)} is not a query session ID")
-    if sk.nonEmpty && sk != QueryAudits.AuditSort then
-      r.problem(s"sk: ${r.show(sk)} is not ${QueryAudits.AuditSort}")
+    val generation = QueryAudits.generationOf(sk)
+    if sk.nonEmpty && generation.isEmpty then
+      r.problem(s"sk: ${r.show(sk)} is not ${QueryAudits.AuditSort}#<session createdAt>")
     if recordVersion.nonEmpty && recordVersion != QueryAudits.Version then
       r.problem(s"recordVersion: ${r.show(recordVersion)} is not ${QueryAudits.Version}")
     val scope = RunScope.parse(scopeText).toOption
@@ -81,6 +86,8 @@ object AuditRecord:
       )
     if planHash.nonEmpty && !ContentHash.isValid(planHash) then
       r.problem("planHash: not a sha256 content hash")
+    if queryId.nonEmpty && !QueryId.isValid(queryId) then
+      r.problem("queryId: not a core incarnation query ID (qi:v1:...)")
     if auditHash.nonEmpty && !ContentHash.isValid(auditHash) then
       r.problem("auditHash: not a sha256 content hash")
     if json.nonEmpty && auditHash.nonEmpty && ContentHash.of(json) != auditHash then
@@ -106,15 +113,23 @@ object AuditRecord:
     val problems = r.problems
     if problems.nonEmpty || audit.isEmpty then
       Left(StorageError.Invalid("query audit item", problems))
-    else Right(AuditRecord(audit.get, sessionId, scope.get, env.get, expiresAt))
+    else Right(AuditRecord(audit.get, sessionId, scope.get, env.get, expiresAt, generation.get))
 
 /** The QueryAudit of a session, stored beside it.
   *
   * Placement. Same table and same partition as the session ([[QuerySessions]]), its own sort key
-  * [[AuditSort]] (`audit#v1`; the session is `session`). The session table was designed for
-  * per-session child items sharing the partition, so no new table, index or permission is needed.
-  * Access patterns, no scan and no index: `GetItem(sessionId, "audit#v1")` and one conditional
-  * `PutItem`. The audit is looked up by the session ID only.
+  * `audit#v1#<createdAt>` ([[sortKeyFor]]; the session is `session`), where `<createdAt>` is the
+  * decimal epoch-second `createdAt` stored in the session item of the incarnation being audited.
+  * The sort key is a free string in the table (Terraform declares `sk` as type S), so no table,
+  * index or permission change is needed. Access patterns, no scan and no index: one
+  * `GetItem(sessionId, "session")` then `GetItem(sessionId, "audit#v1#<createdAt>")`, and one
+  * conditional `PutItem`. The audit is looked up by the session ID only.
+  *
+  * Incarnations. The session ID is a function of (principal, Idempotency-Key). After the session
+  * expires, `QuerySessions.begin` may start a new incarnation under the same ID (new `createdAt`).
+  * Each incarnation has its own audit item, so the first incarnation's audit never conflicts with
+  * the second's. Items written under the older bare `audit#v1` key are no longer read or written;
+  * they carry the session's TTL and expire with it (no cleanup action).
   *
   * Order. The audit is written after the session is terminal (ANSWERED or FAILED), never before.
   * Reason: every cross-check below compares the audit with what the session finally recorded (plan
@@ -122,9 +137,11 @@ object AuditRecord:
   * may never reach, and a write-once item could not be corrected. A session that has no plan
   * reference (a request that failed before planning) has nothing to audit and is refused.
   *
-  * Write-once. One `PutItem` with `attribute_not_exists(sessionId)`. The same audit again is
-  * `Unchanged` (no write); a different audit for the same session is `ConflictingContent` and the
-  * stored one is never changed. The item holds no clock value, so equality is exact.
+  * Write-once per incarnation. One `PutItem` with `attribute_not_exists(sessionId)` on the
+  * generation-scoped key. The same audit again for the same incarnation is `Unchanged` (no write);
+  * a different audit for the same incarnation is `ConflictingContent` and the stored one is never
+  * changed. The only clock value in the item is the session's `expiresAt`, which is fixed per
+  * incarnation, so equality is exact.
   *
   * Cross-checks (all before the write; a failure writes nothing):
   *   - core validation of the audit, and storage bounds (below);
@@ -143,15 +160,19 @@ object AuditRecord:
   * be large ([[Bounds]]); then the item is checked against the port's item limit (400 KB by
   * default), and an over-size item is `TooLarge`. Nothing is truncated.
   *
-  * Retention. The item carries the session's `expiresAt` as its TTL attribute, so it lives exactly
-  * as long as the session. Reason: the session ID is a function of (principal, Idempotency-Key),
-  * and a key is free after retention; a write-once audit that outlived its session would make the
-  * next incarnation's different audit a permanent `ConflictingContent`. Consequence, to be decided
-  * by a human if longer audit retention is needed: this audit is not a durable archive. Durable
-  * audit evidence is the evidence bundle table (no TTL) and the answer object in ordinary S3.
-  * [[getAudit]] applies the same `expiresAt <= now` rule as the session.
+  * Retention. The item carries the session's `expiresAt` as its TTL attribute, so it lives as long
+  * as its incarnation. Because the key is generation-scoped, an audit that outlives its session
+  * (DynamoDB deletes expired items late) cannot conflict with the next incarnation's audit.
+  * Consequence, to be decided by a human if longer audit retention is needed: this audit is not a
+  * durable archive. Durable audit evidence is the evidence bundle table (no TTL) and the answer
+  * object in ordinary S3.
+  *
+  * Read. [[getAudit]] reads the session item first and uses its `createdAt` to pick the audit of
+  * the live generation. An expired or missing session reads as no audit (the session's own
+  * `expiresAt <= now` rule), so an audit of an earlier incarnation is never returned.
   */
 object QueryAudits:
+  /** The prefix of every audit sort key. The full key is [[sortKeyFor]]. */
   val AuditSort: String = "audit#v1"
   val Version: String = "dynamodb-query-audit-v1"
 
@@ -177,7 +198,24 @@ object QueryAudits:
 
   private[dynamodb] def attributeNames: Set[String] = Names
 
-  def key(sessionId: String): ItemKey = ItemKey(sessionId, Some(AuditSort))
+  /** `audit#v1#<createdAt>`: the sort key of the audit of the session incarnation created at
+    * `createdAt` (epoch seconds, as stored in the session item).
+    */
+  def sortKeyFor(createdAt: Long): String = s"$AuditSort#$createdAt"
+
+  /** The generation in a sort key written by [[sortKeyFor]], or `None` for any other text. */
+  private[dynamodb] def generationOf(sk: String): Option[Long] =
+    val prefix = AuditSort + "#"
+    if !sk.startsWith(prefix) then None
+    else
+      val digits = sk.substring(prefix.length)
+      if digits.nonEmpty && digits.length <= 18 && digits.forall(c => c >= '0' && c <= '9') &&
+        sortKeyFor(digits.toLong) == sk
+      then Some(digits.toLong)
+      else None
+
+  def key(sessionId: String, createdAt: Long): ItemKey =
+    ItemKey(sessionId, Some(sortKeyFor(createdAt)))
 
   private def where(table: TableDef, sessionId: String): String =
     s"dynamodb://${table.name}/$sessionId#audit"
@@ -198,8 +236,8 @@ object QueryAudits:
             p += s"evidenceIds: more than ${Bounds.MaxEvidenceIds}"
           if a.metricVersions.size > Bounds.MaxMetricVersions then
             p += s"metricVersions: more than ${Bounds.MaxMetricVersions}"
-          if !QuerySessions.isPlainText(a.queryId) then
-            p += "queryId: too long or has a control character"
+          if !QueryId.isValid(a.queryId) then
+            p += "queryId: not a core incarnation query ID (qi:v1:...)"
           a.abstentionReason.foreach(x =>
             if utf8(x) > Bounds.MaxReasonBytes then
               p += s"abstentionReason: over ${Bounds.MaxReasonBytes} bytes"
@@ -262,7 +300,14 @@ object QueryAudits:
       _ <- session.answer match
         case Some(ref) => checkAnswered(store, layout, audit, ref)
         case None => checkFailed(audit)
-      rec = AuditRecord(audit, sessionId, layout.runScope, layout.environment, session.expiresAt)
+      rec = AuditRecord(
+        audit,
+        sessionId,
+        layout.runScope,
+        layout.environment,
+        session.expiresAt,
+        session.createdAt
+      )
       item = rec.toItem
       _ <- DynamoRules.checkItem(table, item, store.limits)
       out <- store.putIfAbsent(table, item).flatMap {
@@ -336,10 +381,11 @@ object QueryAudits:
     ).flatten
     if problems.isEmpty then Right(()) else Left(StorageError.Invalid("query audit", problems))
 
-  /** The audit of a session, or `None` when there is none (never written, or removed with its
-    * expired session). An expired item is treated as absent, with the session's own rule
-    * (`expiresAt <= now`). A malformed stored item, or one whose key and content disagree, or one
-    * from another environment or run scope, is an error and never skipped.
+  /** The audit of the live incarnation of a session, or `None` when there is none (never written,
+    * or the session is expired or gone). The session item is read first for its `createdAt`. An
+    * expired item is treated as absent, with the session's own rule (`expiresAt <= now`). A
+    * malformed stored item, or one whose key and content disagree, or one from another environment
+    * or run scope, is an error and never skipped.
     */
   def getAudit(
       store: DynamoStore,
@@ -359,7 +405,11 @@ object QueryAudits:
         StorageError.InvalidArgument("now is not epoch seconds in a sane range")
       )
       table <- layout.querySessionTable
-      found <- store.get(table, key(sessionId))
+      lookup <- QuerySessions.get(store, layout, sessionId, now)
+      found <- lookup match
+        case SessionLookup.Live(session) =>
+          store.get(table, key(sessionId, session.createdAt))
+        case _ => Right(None) // expired or gone: no audit, as for the session
       out <- found match
         case None => Right(None)
         case Some(item) =>

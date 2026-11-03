@@ -30,8 +30,10 @@ package scholarchain.core.config
   * selectors, U+17B4 and U+17B5, and U+180B..U+180D and U+180F (categories Mn or Lo), pass this
   * check although they render blank; only free-text keys such as `models.*` can carry them.
   *
-  * Error messages never echo a raw configuration value, file path, or environment value: they use
-  * `escape` (values) or `label` (origins such as a configuration file path).
+  * Error messages never echo a raw configuration value or environment value (Phase 11 D-C4): a
+  * secret pasted into the wrong variable must not reach a log. They name the key and the reason.
+  * Only origins that were read successfully, such as a configuration file path, are shown, and then
+  * through `label`.
   */
 object ConfigText:
 
@@ -100,6 +102,6 @@ object ConfigText:
       case Some((i, cp)) =>
         Left(
           s"value contains a forbidden ${category(cp).getOrElse("character")} " +
-            s"${codePointName(cp)} at index $i; value (escaped): ${escape(raw)}"
+            s"${codePointName(cp)} at index $i"
         )
       case None => Right(stripSpaces(raw))

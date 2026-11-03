@@ -13,12 +13,13 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
     withRig(new Rig()) { rig =>
       val gate = new CountDownLatch(1)
       rig.plannerLlm.gate = Some(gate)
-      val id = queryIdOf("alice", "async-key-0001")
+      val id = sessionIdOf("alice", "async-key-0001")
 
       val accepted = postAsync(rig, CommunityQuestion, "async-key-0001")
       assert(accepted.status == 202, accepted.body)
       val a = accepted.json
-      assert(a("queryId").str == id && a("jobId").str == id)
+      // the job ID is the session ID; a run that only queued has no session record, so no query ID
+      assert(a("jobId").str == id && a("queryId") == ujson.Null)
       assert(Set("QUEUED", "RUNNING").contains(a("status").str))
       assert(a("links")("job").str == s"/v1/jobs/$id")
       assert(a("links")("result").str == s"/v1/jobs/$id/result")
@@ -29,7 +30,9 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
       val running = awaitJob(rig, id, Set("RUNNING"))
       assert(running.status == 200, running.body)
       val j = running.json
-      assert(j("status").str == "RUNNING" && j("jobId").str == id && j("queryId").str == id)
+      val qid = queryIdOf(rig, "alice", "async-key-0001")
+      assert(j("status").str == "RUNNING" && j("jobId").str == id)
+      assert(j("queryId").str == qid && qid.startsWith("qi:v1:") && qid != id)
       assert(j("createdAt").str.endsWith("Z") && j("updatedAt").str.endsWith("Z"))
       assert(!j.obj.contains("error"))
       // the stage comes from the stored session: the planner is gated, so the last stage is PLAN
@@ -57,7 +60,8 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
       val result = get(rig, s"/v1/jobs/$id/result")
       assert(result.status == 200, result.body)
       val r = result.json
-      assert(r("status").str == "ANSWERED" && r("queryId").str == id)
+      assert(r("status").str == "ANSWERED" && r("queryId").str == qid)
+      assert(done.json("queryId").str == qid && done.json("jobId").str == id)
       assert(r("claims").arr.forall(_("evidenceIds").arr.nonEmpty))
       assert(r("verificationStatus").str == "VERIFIED")
       assert(rig.plannerLlm.calls.get == 1 && rig.synthLlm.calls.get == 1)
@@ -65,8 +69,9 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
   }
 
   test("the answer of an async job equals the answer of the same question asked synchronously") {
-    withRig(new Rig()) { sync =>
-      withRig(new Rig()) { async =>
+    // one frozen clock, so both sessions have one creation time and so one query ID
+    withRig(new Rig(clock = new FixedEpochClock)) { sync =>
+      withRig(new Rig(clock = new FixedEpochClock)) { async =>
         val expected = answered(sync, "same-key-0001")
         val id = postAsync(async, CommunityQuestion, "same-key-0001").json("jobId").str
         awaitJob(async, id, Set("COMPLETED"))
@@ -93,6 +98,7 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
       val queued = get(rig, s"/v1/jobs/$id2")
       assert(queued.status == 200 && queued.json("status").str == "QUEUED", queued.body)
       assert(queued.json("stage") == ujson.Null)
+      assert(queued.json("jobId").str == id2 && queued.json("queryId") == ujson.Null)
       assertTypedError(get(rig, s"/v1/jobs/$id2", auth = CarolKey), 404, "NOT_FOUND")
       assert(get(rig, s"/v1/jobs/$id2/result").status == 202)
 
@@ -113,6 +119,8 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
       val again = postAsync(rig, CommunityQuestion, "repeat-async-0001")
       assert(again.status == 202, again.body)
       assert(again.json("jobId").str == id && again.json("status").str == "COMPLETED")
+      val qid = queryIdOf(rig, "alice", "repeat-async-0001")
+      assert(again.json("queryId").str == qid && qid != id, "a repeat carries the stored query ID")
       assert(again.header("idempotent-replay").contains("true"))
       assert(rig.plannerLlm.calls.get == 1 && rig.synthLlm.calls.get == 1)
     }
@@ -124,7 +132,11 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
       awaitJob(rig, id, Set("COMPLETED"))
       val clash = postAsync(rig, SecondQuestion, "conflict-async-0001")
       val e = assertTypedError(clash, 409, "IDEMPOTENCY_CONFLICT")
-      assert(e("queryId").str == id)
+      assert(e("queryId").str == queryIdOf(
+        rig,
+        "alice",
+        "conflict-async-0001"
+      ) && e("queryId").str != id)
       assert(rig.plannerLlm.calls.get == 1)
     }
   }
@@ -148,13 +160,13 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
         assertTypedError(c, 503, "OVERLOADED")
         assert(c.header("retry-after").nonEmpty)
         assertTypedError(
-          get(rig, s"/v1/jobs/${queryIdOf("alice", "full-key-0003")}"),
+          get(rig, s"/v1/jobs/${sessionIdOf("alice", "full-key-0003")}"),
           404,
           "NOT_FOUND"
         )
         assert(rig.composition.board.size == 2, "the board holds the accepted jobs only")
       finally gate.countDown()
-      awaitJob(rig, queryIdOf("alice", "full-key-0002"), Set("COMPLETED"))
+      awaitJob(rig, sessionIdOf("alice", "full-key-0002"), Set("COMPLETED"))
       assert(rig.composition.board.size == 0, "finished jobs leave the board")
     }
   }
@@ -181,7 +193,9 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
       assert(job.json("error")("reasonCode").str.nonEmpty)
       val result = get(rig, s"/v1/jobs/$unsupported/result")
       val e = assertTypedError(result, 422, "UNSUPPORTED_CONSTRAINT")
-      assert(e("queryId").str == unsupported)
+      val unsupportedQid = queryIdOf(rig, "alice", "failed-key-0001")
+      assert(e("queryId").str == unsupportedQid && unsupportedQid != unsupported)
+      assert(job.json("jobId").str == unsupported && job.json("queryId").str == unsupportedQid)
 
       val abstained = postAsync(rig, UnknownNamesQuestion, "failed-key-0002").json("jobId").str
       val j2 = awaitJob(rig, abstained, Set("FAILED"))
@@ -189,6 +203,9 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
       val r2 = get(rig, s"/v1/jobs/$abstained/result")
       assert(r2.status == 200 && r2.json("status").str == "ABSTAINED", r2.body)
       assert(r2.json("abstention")("reasonCode") == j2.json("error")("reasonCode"))
+      val abstainedQid = queryIdOf(rig, "alice", "failed-key-0002")
+      assert(r2.json("queryId").str == abstainedQid && abstainedQid != abstained)
+      assert(j2.json("queryId").str == abstainedQid && j2.json("jobId").str == abstained)
     }
   }
 
@@ -200,7 +217,8 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
       assertTypedError(get(rig, s"/v1/jobs/$id", auth = CarolKey), 404, "NOT_FOUND")
       assertTypedError(get(rig, s"/v1/jobs/$id/result", auth = CarolKey), 404, "NOT_FOUND")
       // the answer for a job that does not exist and the answer for one that is not yours is one
-      val unknown = get(rig, s"/v1/jobs/${queryIdOf("alice", "never-used-0001")}", auth = CarolKey)
+      val unknown =
+        get(rig, s"/v1/jobs/${sessionIdOf("alice", "never-used-0001")}", auth = CarolKey)
       assert(unknown.json("error").obj.keySet == Set("code", "message", "traceId", "requestId"))
       assert(unknown.json("error")("message") ==
         get(rig, s"/v1/jobs/$id", auth = CarolKey).json("error")("message"))
@@ -218,7 +236,11 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
       assertTypedError(get(rig, "/v1/jobs/not-a-job"), 400, "VALIDATION_FAILED")
       assertTypedError(get(rig, "/v1/jobs/not-a-job/result"), 400, "VALIDATION_FAILED")
       assert(rig.faultyDynamo.totalCalls == before)
-      assertTypedError(get(rig, s"/v1/jobs/${queryIdOf("alice", "ghost-0001")}"), 404, "NOT_FOUND")
+      assertTypedError(
+        get(rig, s"/v1/jobs/${sessionIdOf("alice", "ghost-0001")}"),
+        404,
+        "NOT_FOUND"
+      )
     }
   }
 
@@ -253,7 +275,7 @@ class JobsSpec extends AnyFunSuite with SpecSupport:
       rig.faultyDynamo.hang = Some(hang)
       try
         val t0 = System.nanoTime()
-        val r = get(rig, s"/v1/jobs/${queryIdOf("alice", "hang-key-0001")}")
+        val r = get(rig, s"/v1/jobs/${sessionIdOf("alice", "hang-key-0001")}")
         assertTypedError(r, 503, "DOWNSTREAM_UNAVAILABLE")
         assert((System.nanoTime() - t0) / 1_000_000L < 5000, "the call timed out, it did not wait")
         assert(

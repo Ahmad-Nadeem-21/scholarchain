@@ -132,6 +132,25 @@ object ResilienceFaults:
     case OpenPattern(s) => s.toIntOption
     case _ => None
 
+/** The deadline of the request the calling thread is serving. The HTTP shell sets it around a route
+  * ([[within]]); [[Resilience]] reads it on the calling thread, so every guarded call of a request
+  * gets at most the time the request has left, and no retry or pause starts that cannot fit. Every
+  * pipeline run, sync or async, executes on a `BoundedJobRunner` worker thread, which never sets
+  * it, so a run carries no request deadline and a job that outlives its request is not cut by it.
+  * The HTTP reply of a sync query is bounded by the wait on the run (`syncWaitMs`), not by this.
+  */
+object RequestDeadline:
+  private val local = new ThreadLocal[java.lang.Long]()
+
+  /** `nanoTime` (of the services clock) at which the current request's time is used up. */
+  def current: Option[Long] = Option(local.get()).map(_.longValue)
+
+  def within[A](deadlineNanos: Long)(body: => A): A =
+    val previous = local.get()
+    local.set(deadlineNanos)
+    try body
+    finally if previous == null then local.remove() else local.set(previous)
+
 /** Bounded retries, circuit breakers and per-call timeouts around the ports (law 5).
   *
   * '''Timeouts.''' Every call runs on a bounded call pool and the caller waits at most
@@ -235,32 +254,50 @@ final class Resilience(
       fault: String => E
   )(call: => Either[E, A]): Either[E, A] =
     val b = breakers(d)
+    // The request deadline (set by the HTTP shell for the calling thread), as an absolute time on
+    // this clock. Absent for work that is not bound to a request (async runs, startup).
+    val deadline: Option[Long] = RequestDeadline.current
+    def remaining(): Option[Long] =
+      deadline.map(dl => math.max(0L, (dl - clock.nanoTime()) / 1000000L))
     def attempt(n: Int): Either[E, A] =
-      b.permit() match
-        case Left(ms) =>
-          rejectCounts(d).increment()
-          Left(fault(ResilienceFaults.open(d, seconds(ms))))
-        case Right(_) =>
-          val result = timed(d, fault)(call)
-          result match
-            case Left(e) if transient(e) =>
-              b.failure()
-              if retry && n < settings.retryMaxAttempts then
-                retryCounts(d).increment()
-                sleep(backoffMs(n))
-                attempt(n + 1)
-              else result
-            case _ =>
-              b.success()
-              result
+      val left = remaining()
+      if left.contains(0L) then
+        // No time left: do not start the call, and do not count it against the dependency.
+        timeoutCounts(d).increment()
+        Left(fault(ResilienceFaults.Timeout))
+      else
+        b.permit() match
+          case Left(ms) =>
+            rejectCounts(d).increment()
+            Left(fault(ResilienceFaults.open(d, seconds(ms))))
+          case Right(_) =>
+            val limit = left.fold(callTimeoutMs)(l => math.min(callTimeoutMs, l))
+            val result = timed(d, fault, limit)(call)
+            result match
+              case Left(e) if transient(e) =>
+                b.failure()
+                if retry && n < settings.retryMaxAttempts then
+                  val pause = backoffMs(n)
+                  // Retry only when the time that is left covers the pause and at least 1 ms more.
+                  if remaining().forall(_ > pause) then
+                    retryCounts(d).increment()
+                    sleep(pause)
+                    attempt(n + 1)
+                  else result
+                else result
+              case _ =>
+                b.success()
+                result
     attempt(1)
 
-  /** Runs `call` on the call pool and waits at most `callTimeoutMs`. */
-  private def timed[E, A](d: Downstream, fault: String => E)(body: => Either[E, A]): Either[E, A] =
+  /** Runs `call` on the call pool and waits at most `limitMs`. */
+  private def timed[E, A](d: Downstream, fault: String => E, limitMs: Long)(
+      body: => Either[E, A]
+  ): Either[E, A] =
     val task = new Callable[Either[E, A]] { def call(): Either[E, A] = body }
     try
       val future = pool.submit(task)
-      try future.get(callTimeoutMs, TimeUnit.MILLISECONDS)
+      try future.get(limitMs, TimeUnit.MILLISECONDS)
       catch
         case _: TimeoutException =>
           future.cancel(true)

@@ -33,8 +33,8 @@
     "body": {
       "evidenceId": "ev:v1:2841682ada0343c145dc7b0eab94a464",
       "evidenceType": "METRIC",
-      "queryId": "qs:v1:50239a2776eb22a420890231eec9fe97",
-      "bundleId": "evb:v1:b7f38b82bb3e34bca5fe67de1092874b",
+      "queryId": "qi:v1:395ff908fcb7424b5474aa06b9f683ff",
+      "bundleId": "evb:v1:65a276021d5025b3d2f9f27ef9df9fa3",
       "list": "graph",
       "position": 2,
       "sourceUri": "graph:neptune/run/run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/researcher/scr:v2:00000000000000000000000000000001/window/2015-2019/collaboration",

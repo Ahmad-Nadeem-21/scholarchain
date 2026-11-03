@@ -92,7 +92,7 @@ final class AnswerReader(objects: ObjectStore):
           WireCodec.decode[AnswerResponse](text) match
             case Right(a)
                 if QuerySessions.answerHash(a) == ref.answerHash &&
-                  a.queryId == record.sessionId =>
+                  a.queryId == record.queryId =>
               Right(a)
             case _ => Left(ApiFailure.of(ApiError.IntegrityFailure))
         }
@@ -152,10 +152,10 @@ object QueryErrors:
     * themselves ([[JobFailureCodes]]) and the pipeline's `STORE_UNAVAILABLE` are 503 with the "use
     * a new key" text.
     */
-  def abstentionFailure(code: String, queryId: String): Option[ApiFailure] =
+  def abstentionFailure(code: String, queryId: Option[String]): Option[ApiFailure] =
     code match
       case Abstentions.NotSupported =>
-        Some(ApiFailure(ApiError.UnsupportedConstraint, queryId = Some(queryId)))
+        Some(ApiFailure(ApiError.UnsupportedConstraint, queryId = queryId))
       case QueryPipeline.GraphUnavailable | "PLANNER_MODEL_FAILED" | "SYNTHESIS_MODEL_FAILED" |
           JobFailureCodes.StoreUnavailable | JobFailureCodes.StaleSession |
           JobFailureCodes.WorkerFailed =>
@@ -163,19 +163,19 @@ object QueryErrors:
       case _ => None
 
   /** 503 `DOWNSTREAM_UNAVAILABLE` with [[NewKeyDetail]]. */
-  def newKey(queryId: String, retryAfterSeconds: Option[Int] = None): ApiFailure =
+  def newKey(queryId: Option[String], retryAfterSeconds: Option[Int] = None): ApiFailure =
     ApiFailure(
       ApiError.DownstreamUnavailable,
       Some(NewKeyDetail),
-      Some(queryId),
+      queryId,
       retryAfterSeconds = retryAfterSeconds
     )
 
   /** A storage failure of a query run (any stage, sync or async). A 503 from it always carries the
     * "use a new key" text, because the session may be stuck, and the same key would replay it.
     */
-  def fromRun(e: StorageError, queryId: String): ApiFailure =
-    val f = fromStorage(e, Some(queryId))
+  def fromRun(e: StorageError, queryId: Option[String]): ApiFailure =
+    val f = fromStorage(e, queryId)
     if f.error == ApiError.DownstreamUnavailable then f.copy(detail = Some(NewKeyDetail))
     else f
 
@@ -212,9 +212,10 @@ object QueryErrors:
   * and the pipeline's result into a reply or a typed failure. It holds no retrieval, ranking or
   * verification logic; all of that is `QueryPipeline`.
   *
-  * Flow. The query ID is the session ID, derived from (principal, Idempotency-Key) by storage, and
-  * it is also the job ID. The run goes on the bounded runner (a full queue is `OVERLOADED` and no
-  * session exists yet).
+  * Flow. The job ID is the session ID, derived from (principal, Idempotency-Key) by storage. The
+  * query ID is a different value: the incarnation ID (`qi:`) of the session record, which exists
+  * only once a worker has begun the session; a reply made before that carries no query ID (null).
+  * The run goes on the bounded runner (a full queue is `OVERLOADED` and no session exists yet).
   *   - `mode: async`: the service looks the session up first. A live session of the same request is
   *     a replay and answers with its job reference at once; one with another request body is
   *     `IDEMPOTENCY_CONFLICT`. Otherwise the run is queued and the reply is a 202 job reference.
@@ -261,7 +262,7 @@ final class QueryService(
         .map(_ => ApiFailure.invalid("Idempotency-Key is not acceptable."))
       _ <-
         if ctx.remainingMs == 0L then
-          Left(ApiFailure(ApiError.Timeout, queryId = Some(request.queryId)))
+          Left(ApiFailure(ApiError.Timeout))
         else Right(())
       reply <- input.mode match
         case QueryMode.Async => accept(principal, request, input, ctx)
@@ -277,21 +278,21 @@ final class QueryService(
       ctx: RequestContext
   ): Either[ApiFailure, QueryReply] =
     QuerySessions
-      .get(dynamo, ledger, request.queryId, clock.epochSeconds())
+      .get(dynamo, ledger, request.sessionId, clock.epochSeconds())
       .left
-      .map(QueryErrors.fromStorage(_, Some(request.queryId)))
+      .map(QueryErrors.fromStorage(_, None))
       .flatMap {
         case SessionLookup.Live(r) if r.principal == principal.keyId =>
           if r.requestDigest == input.digest then
             judge.staleReason(r) match
               case Some(reason) =>
-                Left(QueryErrors.abstentionFailure(reason, request.queryId).get)
+                Left(QueryErrors.abstentionFailure(reason, Some(r.queryId)).get)
               case None =>
-                Right(QueryReply.Accepted(request.queryId, phaseOf(r), replay = true))
-          else Left(ApiFailure(ApiError.IdempotencyConflict, queryId = Some(request.queryId)))
+                Right(QueryReply.Accepted(r.sessionId, Some(r.queryId), phaseOf(r), replay = true))
+          else Left(ApiFailure(ApiError.IdempotencyConflict, queryId = Some(r.queryId)))
         case _ =>
           enqueue(principal, request, ctx).map(_ =>
-            QueryReply.Accepted(request.queryId, JobPhase.Queued, replay = false)
+            QueryReply.Accepted(request.sessionId, None, JobPhase.Queued, replay = false)
           )
       }
 
@@ -301,9 +302,10 @@ final class QueryService(
   private def phaseOf(r: SessionRecord): JobPhase =
     judge.phase(r)
 
-  private def accepted(queryId: String): QueryReply =
-    val phase = if board.started(queryId) then JobPhase.Running else JobPhase.Queued
-    QueryReply.Accepted(queryId, phase, replay = false)
+  /** The 202 for a run that is still going: no session record is in hand, so no query ID. */
+  private def accepted(sessionId: String): QueryReply =
+    val phase = if board.started(sessionId) then JobPhase.Running else JobPhase.Queued
+    QueryReply.Accepted(sessionId, None, phase, replay = false)
 
   /** Queues the run. The board entry is made before the submit and removed when the run ends (or
     * the submit is refused), so it never holds more than workers plus queue capacity entries.
@@ -313,9 +315,9 @@ final class QueryService(
       request: QueryRequest,
       ctx: RequestContext
   ): Either[ApiFailure, Future[PipelineResult]] =
-    board.accept(request.queryId, principal.keyId, clock.epochSeconds())
+    board.accept(request.sessionId, principal.keyId, clock.epochSeconds())
     val submitted = runner.submit { () =>
-      board.markStarted(request.queryId)
+      board.markStarted(request.sessionId)
       try
         val result = pipeline.run(request)
         noteOutcome(request, principal, result)
@@ -324,16 +326,16 @@ final class QueryService(
         case NonFatal(e) =>
           log.fault(ctx.requestId, ctx.traceId, "query-pipeline", e)
           board.fail(
-            request.queryId,
+            request.sessionId,
             principal.keyId,
             JobFailureCodes.WorkerFailed,
             clock.epochSeconds()
           )
           throw e
-      finally board.finish(request.queryId)
+      finally board.finish(request.sessionId)
     }
     submitted.left.map { _ =>
-      board.finish(request.queryId)
+      board.finish(request.sessionId)
       ApiFailure.of(ApiError.Overloaded)
     }
 
@@ -348,10 +350,10 @@ final class QueryService(
       result: PipelineResult
   ): Unit =
     result match
-      case PipelineResult.StoreFailed(_, _, _: StorageError.ConflictingContent) => ()
-      case PipelineResult.StoreFailed(_, _, _) =>
+      case PipelineResult.StoreFailed(_, _, _, _: StorageError.ConflictingContent) => ()
+      case PipelineResult.StoreFailed(_, _, _, _) =>
         board.fail(
-          request.queryId,
+          request.sessionId,
           principal.keyId,
           JobFailureCodes.StoreUnavailable,
           clock.epochSeconds()
@@ -367,14 +369,15 @@ final class QueryService(
   ): Either[ApiFailure, QueryReply] =
     for
       future <- enqueue(principal, request, ctx)
-      result <- await(future, request.queryId, ctx)
-      reply <- result.fold(Right(accepted(request.queryId)))(reply)
+      result <- await(future, ctx)
+      reply <- result.fold(Right(accepted(request.sessionId)))(reply)
     yield reply
 
-  /** `Right(None)` when the wait ended before the run did. */
+  /** `Right(None)` when the wait ended before the run did. A failure here has no session record in
+    * hand, so it carries no query ID.
+    */
   private def await(
       future: Future[PipelineResult],
-      queryId: String,
       ctx: RequestContext
   ): Either[ApiFailure, Option[PipelineResult]] =
     val waitMs = math.min(syncWaitMs, ctx.remainingMs)
@@ -383,17 +386,17 @@ final class QueryService(
       case _: TimeoutException => Right(None)
       case _: InterruptedException =>
         Thread.currentThread().interrupt()
-        Left(ApiFailure(ApiError.Internal, queryId = Some(queryId)))
+        Left(ApiFailure(ApiError.Internal))
       case _: ExecutionException =>
-        Left(ApiFailure(ApiError.Internal, Some(QueryErrors.NewKeyDetail), Some(queryId)))
+        Left(ApiFailure(ApiError.Internal, Some(QueryErrors.NewKeyDetail)))
       case NonFatal(e) =>
         log.fault(ctx.requestId, ctx.traceId, "query-await", e)
-        Left(ApiFailure(ApiError.Internal, Some(QueryErrors.NewKeyDetail), Some(queryId)))
+        Left(ApiFailure(ApiError.Internal, Some(QueryErrors.NewKeyDetail)))
 
   private def reply(result: PipelineResult): Either[ApiFailure, QueryReply] = result match
     case a: PipelineResult.Answered => Right(QueryReply.Answered(a.answer, replay = false))
     case ab: PipelineResult.Abstained =>
-      QueryErrors.abstentionFailure(ab.abstention.reasonCode, ab.queryId).toLeft(
+      QueryErrors.abstentionFailure(ab.abstention.reasonCode, Some(ab.queryId)).toLeft(
         QueryReply.Abstained(
           ab.queryId,
           ab.abstention.reasonCode,
@@ -402,20 +405,24 @@ final class QueryService(
           replay = false
         )
       )
-    case PipelineResult.StoreFailed(queryId, _, error) =>
+    case PipelineResult.StoreFailed(_, queryId, _, error) =>
       Left(QueryErrors.fromRun(error, queryId))
-    case PipelineResult.Replayed(queryId, record) => replayed(queryId, record)
+    case PipelineResult.Replayed(record) => replayed(record)
 
-  private def replayed(queryId: String, record: SessionRecord): Either[ApiFailure, QueryReply] =
+  private def replayed(record: SessionRecord): Either[ApiFailure, QueryReply] =
+    val queryId = record.queryId
     record.status match
       case SessionStatus.Answered =>
         answers.read(record).map(QueryReply.Answered(_, replay = true))
       case SessionStatus.Failed =>
         val code = record.failureCode.getOrElse("UNKNOWN")
-        QueryErrors.abstentionFailure(code, queryId).toLeft(
+        QueryErrors.abstentionFailure(code, Some(queryId)).toLeft(
           QueryReply.Abstained(queryId, code, None, None, replay = true)
         )
       case SessionStatus.Received | SessionStatus.Planned =>
         judge.staleReason(record) match
-          case Some(reason) => Left(QueryErrors.abstentionFailure(reason, queryId).get)
-          case None => Right(QueryReply.Accepted(queryId, phaseOf(record), replay = true))
+          case Some(reason) => Left(QueryErrors.abstentionFailure(reason, Some(queryId)).get)
+          case None =>
+            Right(
+              QueryReply.Accepted(record.sessionId, Some(queryId), phaseOf(record), replay = true)
+            )

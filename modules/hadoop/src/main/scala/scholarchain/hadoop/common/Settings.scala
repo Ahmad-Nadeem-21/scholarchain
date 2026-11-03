@@ -37,8 +37,8 @@ final class SettingsReader(conf: Configuration):
 
   /** Character hygiene is core's `ConfigText` (Phase 7 D-06 a, D-41): only surrounding U+0020 is
     * removed; a value holding a control, format, non-ASCII-space, or other non-printable character
-    * anywhere is rejected, never trimmed. Left is reported once, with the key and the escaped
-    * value. Right is the stripped value, possibly empty.
+    * anywhere is rejected, never trimmed. Left is reported once, with the key and the reason only
+    * (D-C4: the rejected value is never echoed). Right is the stripped value, possibly empty.
     */
   private def cleaned(key: String): Option[String] =
     Option(conf.get(key)).flatMap { raw =>
@@ -69,9 +69,7 @@ final class SettingsReader(conf: Configuration):
       case Some(n) if n > 0 && asciiDigits(v) => n
       case _ if v.isEmpty => 0
       case _ =>
-        fail(
-          s"$key: must be a positive integer written with ASCII digits 0-9, got ${ConfigText.escape(v)}"
-        ); 0
+        fail(s"$key: must be a positive integer written with ASCII digits 0-9"); 0
 
   def posLong(key: String): Long =
     val v = str(key)
@@ -79,9 +77,7 @@ final class SettingsReader(conf: Configuration):
       case Some(n) if n > 0 && asciiDigits(v) => n
       case _ if v.isEmpty => 0L
       case _ =>
-        fail(
-          s"$key: must be a positive integer written with ASCII digits 0-9, got ${ConfigText.escape(v)}"
-        ); 0L
+        fail(s"$key: must be a positive integer written with ASCII digits 0-9"); 0L
 
   def list(key: String): Vector[String] =
     val v = str(key)
@@ -93,7 +89,7 @@ final class SettingsReader(conf: Configuration):
 
   def runId(key: String): String =
     val v = str(key)
-    if v.nonEmpty && !RunId.isValid(v) then fail(s"$key: malformed run ID ${ConfigText.escape(v)}")
+    if v.nonEmpty && !RunId.isValid(v) then fail(s"$key: malformed run ID")
     v
 
   /** Snapshot labels appear in output paths, so they must be path-safe version tokens. */

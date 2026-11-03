@@ -106,7 +106,7 @@ class InputSnapshotSpec extends AnyFunSuite:
       Right("2024-06-01#works"))
   }
 
-  test("non-ASCII, control, and format characters in either part are rejected and escaped") {
+  test("non-ASCII, control, and format characters in either part are rejected and never echoed") {
     val bad = Vector(0xe9, 0x0661, 0xff21, 0x1d7ce, 0x200b, 0x200e, 0xfeff, 0x00, 0x09, 0x0a, 0x7f)
     bad.foreach { c =>
       val ch = cp(c)
@@ -122,5 +122,5 @@ class InputSnapshotSpec extends AnyFunSuite:
       }
     }
     val msg = rejected("snap#works" + cp(0x200b))
-    assert(msg.contains("\\u200B"), msg)
+    assert(!msg.contains("u200B") && !msg.contains(cp(0x200b)), msg)
   }

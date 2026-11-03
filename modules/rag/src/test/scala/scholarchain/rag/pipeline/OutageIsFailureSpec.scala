@@ -241,7 +241,7 @@ class OutageIsFailureSpec extends AnyFunSuite:
     // the graph recovers; the same key does not run again and does not say "choose a researcher"
     names.nameErrors = Map.empty
     rig.pipeline.run(rig.request()) match
-      case PipelineResult.Replayed(_, rec) =>
+      case PipelineResult.Replayed(rec) =>
         assert(rec.status == SessionStatus.Failed)
         assert(rec.failureCode.contains(QueryPipeline.GraphUnavailable))
         assert(!rec.failureCode.contains("CLARIFICATION_NEEDED"))

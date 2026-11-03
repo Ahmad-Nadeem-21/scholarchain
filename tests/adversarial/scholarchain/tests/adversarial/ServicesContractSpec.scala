@@ -119,10 +119,12 @@ class ServicesContractSpec extends AnyFunSuite with BeforeAndAfterAll:
       finally rig.faultyDynamo.failAll = false
     case "explain-completed" =>
       val k = Api.fresh("c-explain")
-      assert(body(SvcQuestions.Ok, k).status == 200)
-      Api.get(rig.base, s"/v1/explain/${jobIdOf(k)}", Some(SvcKeys.Alice), Tp)
+      val ans = body(SvcQuestions.Ok, k)
+      assert(ans.status == 200)
+      // explain is addressed by the incarnation query ID the reply carries (D-C5 option A)
+      Api.get(rig.base, s"/v1/explain/${ans.json("queryId").str}", Some(SvcKeys.Alice), Tp)
     case "explain-not-found" =>
-      Api.get(rig.base, s"/v1/explain/${jobIdOf(Api.fresh("c-noexp"))}", Some(SvcKeys.Alice), Tp)
+      Api.get(rig.base, "/v1/explain/qi:v1:" + "0" * 32, Some(SvcKeys.Alice), Tp)
     case "graph-node" =>
       Api.get(rig.base, s"/v1/graph/nodes/${Phase9Graph.id("alice")}", Some(SvcKeys.Alice), Tp)
     case "graph-neighbors-page" =>

@@ -1,6 +1,6 @@
-# ScholarChain integration contract (`integration-contract-v1`)
+# ScholarChain integration contract (`integration-contract-v2`)
 
-**Status: APPROVED (Phase 10 D-02, 2026-11-01).** Changes need the human's approval (Phase 8 D-02 item 5).
+**Status: APPROVED (Phase 10 D-02, 2026-11-01; amended 2026-11-02 by Phase 11 D-02, D-03, D-04, D-05 and D-06; version bumped to `integration-contract-v2` by D-06 item 5, see the Changelog).** Changes need the human's approval (Phase 8 D-02 item 5).
 
 Author: documentation-engineer, from repository state read on 2026-11-01. No AWS or network call was made. The human approved the draft with changes in Phase 10 D-02 (`docs/agent-runs/phase-10/decisions.md`); every value marked `PROPOSED` below was approved by D-02 (see section 11), except where an item says "to be verified by infra-engineer", which stays unverified. Values taken from the repository carry a `file:line` citation. Paths are relative to the repository root.
 
@@ -13,7 +13,7 @@ Placeholders: `<ACCOUNT_ID>`, `<REGION>`, `<env>`, `<scope>`, and Terraform outp
 | Purpose | Shared contract between the app track (Phase 10 services; Nov 12-14 real adapters) and the infra track (Phase 12 Terraform). Source: `docs/agent-runs/phase-08/decisions.md:21` (D-02 item 5). |
 | Approval | Only the human approves this document and every later change to it (same line). The status line above reads APPROVED (Phase 10 D-02). Values labelled `PROPOSED` in the sections below are approved by D-02 (section 11); labels are kept only as a record of which values the repository did not already fix. AWS facts labelled "to be verified by infra-engineer" remain unverified. |
 | Authoring | documentation-engineer writes this file (`docs/**`). It changes no implementation. A value that the app track must change in code is routed to that module's owner, and a Terraform value is routed to infra-engineer. |
-| Versioning | Contract version `integration-contract-v1`. A change to a name, key, port, environment variable, or IAM action after approval bumps the version (`-v2`) and is listed in a changelog at the end of this file. Wording-only edits do not bump it. |
+| Versioning | Contract version `integration-contract-v2` (bumped from `-v1` by phase-11 D-06 item 5; see the Changelog). A change to a name, key, port, environment variable, or IAM action after approval bumps the version (`-v2`) and is listed in a changelog at the end of this file. Wording-only edits do not bump it. |
 | Environments | `dev` (default) and `staging` only. `modules/core/src/main/scala/scholarchain/core/config/Config.scala:493-495` (`DeploymentEnvironment`), validated at `Config.scala:751-760`; `CLAUDE.md` "Approved environments". |
 | Run scopes | `bounded` and `full` only. `modules/core/src/main/scala/scholarchain/core/model/Enums.scala:197-199`; validated at `Config.scala:772-782`; reference default `bounded` at `modules/core/src/main/resources/scholarchain/config/reference-v1.yaml:19-20`. |
 
@@ -109,7 +109,7 @@ Decided: **Option A**, approved as C-1 (D-02; originally `PROPOSED`, reason: it 
 
 Stable-key note: because summary text and evidence bundles have no scope segment (`KeyLayout.scala:104-107`), they are shared by every run in one bucket; Option A keeps that sharing inside one scope.
 
-Bucket properties (versioning, encryption, public-access block, lifecycle, deletion safeguards) are infra-engineer's to define per `course-spec.md:1786-1787`. Proposed minimum, `PROPOSED`: SSE-KMS with the environment key, public access blocked, versioning on for curated and artifact, `prevent_destroy` outside cleanup mode.
+Bucket properties (versioning, encryption, public-access block, lifecycle, deletion safeguards) are infra-engineer's to define per `course-spec.md:1786-1787`. Proposed minimum, `PROPOSED`: SSE-KMS with the environment key, public access blocked, versioning on for curated and artifact. Deletion safeguards follow section 10 (superseding the earlier "`prevent_destroy` outside cleanup mode" proposal): `dev` has none; `staging` is protected through the `protect_stateful` protected variants, which carry `prevent_destroy` (`infra/terraform/README.md`, "Protected and unprotected variants"; the README text was read, the Terraform source and a plan were not checked by this document).
 
 ## 4. Data stores, queue, registry, compute
 
@@ -127,7 +127,7 @@ Table name `<prefix>-<env>-<scope>-<logical>`. All keys are strings. A scope ite
 
 No global or local secondary index is coded (`RunLedger.scala:87`, `ArtifactRegistry.scala:22`). Only the `query-session` table needs TTL enabled on `expiresAt`; the others must have none.
 
-Proposals, each `PROPOSED`: billing mode on-demand (reason: bounded, bursty load with no capacity history); point-in-time recovery on for `run-ledger`, `artifact-registry`, `evidence-bundle`, `entity-link-cache` (reason: they are audit or the only runtime source) and off for `query-session` (reason: disposable working state, `QuerySession.scala:457-459`); deletion protection on for non-ephemeral environments (`course-spec.md:1837`); SSE with the environment KMS key.
+Proposals, each `PROPOSED`: billing mode on-demand (reason: bounded, bursty load with no capacity history); point-in-time recovery on for `run-ledger`, `artifact-registry`, `evidence-bundle`, `entity-link-cache` (reason: they are audit or the only runtime source) and off for `query-session` (reason: disposable working state, `QuerySession.scala:457-459`); deletion protection per section 10 (superseding the earlier "non-ephemeral environments" proposal, `course-spec.md:1837`): off in `dev`, on in `staging` through the service `deletion_protection` setting plus the `prevent_destroy` protected table variants (`infra/terraform/README.md`; README text read, Terraform not checked here); SSE with the environment KMS key.
 
 ### 4.2 Neptune
 
@@ -228,7 +228,7 @@ Service columns: **API** = the `api` service(s), **WRK** = `embedding-worker`. "
 | `SCHOLARCHAIN_QUERY_MAX_GRAPH_LIMIT`, `SCHOLARCHAIN_QUERY_MAX_VECTOR_LIMIT`, `SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH` | yes | no | yes | Terraform variables (bounded values) |
 | `SCHOLARCHAIN_RUNTIME_*` (14 keys, `reference-v1.yaml:74-95`) and `SCHOLARCHAIN_RAG_*` (8 keys, `reference-v1.yaml:99-107`) | yes | no | have safe defaults | defaults; override by Terraform variable only with a reason |
 
-Gaps: the current core configuration has **no key** for (a) the reader and writer Neptune credential references (`GraphCredentials.scala:6-55` takes an ARN reference), (b) the SQS queue URL or DLQ URL, (c) the HTTP listen port, (d) the API authentication secret reference, (e) the Bedrock Runtime endpoint. The five keys below are approved (C-9, D-02). Adding them to `reference-v1.yaml` is domain-engineer's change in step 10-0d; the exact key names are fixed by domain-engineer's 10-0d report, and the variable names below are the contract's working names until that report is merged:
+Gaps: the current core configuration has **no key** for (a) the reader and writer Neptune credential references (`GraphCredentials.scala:6-55` takes an ARN reference), (b) the SQS queue URL or DLQ URL, (c) the HTTP listen port, (d) the API authentication secret reference, (e) the Bedrock Runtime endpoint. The five keys below are approved (C-9, D-02). They are now in core: the variable names below match `ConfigContract` in `modules/core/src/main/scala/scholarchain/core/config/Config.scala:406-437` (config keys `stores.neptune_reader_role_arn`, `stores.neptune_writer_role_arn`, `stores.embedding_queue_url`, `services.http_port`, `services.api_auth_secret_arn`; checked 2026-11-02 by grep of that file):
 
 | Proposed variable | Service | Supplied by |
 |---|---|---|
@@ -249,11 +249,24 @@ Standard AWS SDK variables are not ScholarChain variables: credentials come from
 | Service HTTP listen port | 8080 | `PROPOSED` (reason: not coded; `docker/services/Dockerfile` has no `EXPOSE`; 8080 is the usual non-privileged port for a non-root user, UID 10001, `Dockerfile:14-22`) |
 | Liveness | `GET /healthz` | `course-spec.md:1620` |
 | Readiness | `GET /readyz` (must differ from liveness: "Health and readiness distinction", `course-spec.md:1645`) | `course-spec.md:1621` |
-| Metrics | `GET /metrics` "when the deployment model permits it" | `course-spec.md:1622`. `PROPOSED`: reachable only inside the VPC; not on the public listener. |
+| Metrics | `GET /metrics` "when the deployment model permits it" | `course-spec.md:1622`. Reachable only inside the VPC and never routed by the load balancer (section 6.1; phase-10 ratification, phase-11 D-03 item 1). |
 | ALB/target-group health check | `/readyz` for traffic; container health check `/healthz` | `PROPOSED` |
 | Neptune | 8182, inside private data subnets; security group allows only the API and loader task security groups | port: `GraphCredentials.scala:68`; SG rule `PROPOSED` per `course-spec.md:1776` |
 | API routes | `/v1/query`, `/v1/jobs/{jobId}`, `/v1/jobs/{jobId}/result`, `/v1/evidence/{evidenceId}`, `/v1/graph/nodes/{nodeId}`, `/v1/graph/nodes/{nodeId}/neighbors`, `/v1/explain/{queryId}` | `course-spec.md:1593-1616` |
-| Ingress | public ingress only for approved components; authentication method open (C-6). Any public ingress, security group or auth logic is a human gate (`docs/agents.md` escalation rule 3). | |
+| Identifier semantics (phase-11 D-05 item 1, D-06 item 4) | `jobId` is the session ID (the `query-session` partition key, section 4.1). `queryId` identifies one incarnation of that session and has the form `qi:v1:<32 hex>`, derived by `QueryId.forIncarnation(sessionId, createdAt)` (`phase-11/agent-report-06-domain-rd-3.md`). `/v1/explain/{queryId}` resolves the query ID to its session through a write-once `query-ref#v1` item (`phase-11/repair-12-storage-s6.md`). Legacy `qs:` query IDs are refused on explain as 404 NOT_FOUND (orchestrator routing in D-05, not a human decision; the human may overrule). Explain of an expired incarnation returns 404 (approved, D-06 item 4; this replaces the Phase 10 mapping "410 EXPIRED; owner only" for explain). `/v1/jobs/{jobId}`, `/v1/jobs/{jobId}/result` and `/v1/evidence/{evidenceId}` keep 410 for the owner. |
+| Ingress | internal ALB only, no public ingress (section 6.1). Authentication: C-6 (section 11). Any security group or auth logic change is a human gate (`docs/agents.md` escalation rule 3). | phase-11 D-03 item 1 |
+
+### 6.1 Ingress and access path (phase-11 D-03 item 1)
+
+| Item | Statement |
+|---|---|
+| Load balancer | An INTERNAL Application Load Balancer only. No public ingress, and no internet-gateway route for the API. |
+| Listener rules | Forward only the API routes and the health paths. Every other path, including `/metrics`, gets a fixed 404 response. |
+| `/metrics` | Reachable only inside the VPC (directly on the task) and never routed by the ALB. |
+| Demo access | SSM port forwarding (Session Manager) into the VPC. |
+| Phase 15 load generation | Load generators run as ECS tasks inside the VPC. |
+
+Whether Terraform in `infra/terraform/` implements these rules is infra-engineer's 12b work and is not verified by this document.
 
 VPC endpoints for private subnets with controlled egress. All `PROPOSED` (reason: `course-spec.md:1775` says "where justified"; each service below is called by runtime code or the loader):
 
@@ -272,6 +285,19 @@ VPC endpoints for private subnets with controlled egress. All `PROPOSED` (reason
 
 Neptune is reached in-VPC and needs no endpoint.
 
+### 6.2 Encryption-in-transit exception for the API path and EMR intra-cluster traffic (phase-11 D-04 item 4, M5; D-05 item 5)
+
+The invariant "data is encrypted in transit" (`CLAUDE.md`, security invariants) has human-ratified exceptions for two scopes: the API path (decision: `docs/agent-runs/phase-11/decisions.md` D-04 item 4; finding: `review-report-01-infra-12b.md` M5) and EMR intra-cluster traffic (D-05 item 5, which extends D-04 item 4).
+
+| Item | Statement |
+|---|---|
+| Basis | The ALB is internal only (section 6.1, D-03). Human and demo access is through SSM port forwarding, which is an encrypted tunnel. Load generators run inside the VPC. |
+| Plaintext hops | Client inside the VPC to the ALB, ALB to the `api` task over HTTP, and the `/metrics` scrape. All three are inside the VPC. |
+| Not provided | No end-to-end TLS. |
+| EMR intra-cluster traffic (D-05 item 5) | EMR in-transit encryption is off. Hadoop and Spark shuffle and HDFS traffic between cluster nodes is plaintext. The human ratified this on these conditions: clusters sit in private subnets, are short-lived, are single-tenant, and have bounded capacity. |
+| Residual risk (accepted, not resolved) | VPC traffic mirroring, or a compromised component inside the VPC, can read the bearer API key and request/response bodies on the API hops, and the intra-cluster data on EMR hops. The human accepted this risk; it is not mitigated by this contract. |
+| Scope | Applies to the API path and to EMR intra-cluster traffic only. Traffic to AWS services keeps its TLS endpoints. That last statement is not verified by this document. |
+
 ## 7. IAM actions per role
 
 Separation rule (`course-spec.md:1780`; `CLAUDE.md` least privilege): runtime and deployment permissions are separate roles. Runtime graph access is read-only. The runtime reader roles hold no write, create, or delete action on any store (`modules/storage/README.md:237`). Resource scopes use Terraform outputs. Action names for services other than S3 Vectors, Neptune, and Bedrock come from the storage ports and general AWS naming, and every action list must be re-verified by infra-engineer against current AWS documentation before the policy is written.
@@ -286,9 +312,9 @@ Separation rule (`course-spec.md:1780`; `CLAUDE.md` least privilege): runtime an
 | `dynamodb:GetItem`, `dynamodb:Query`, `dynamodb:PutItem`, `dynamodb:UpdateItem` | `query-session`, `evidence-bundle` of this scope. Writes are conditional (put-if-absent, replace under condition); the store port has no delete, scan, or batch method (`DynamoModel.scala:251-283`). | `QuerySession.scala:457-468`; `EvidenceBundle.scala:256` |
 | `s3:GetObject` | curated bucket, prefix `semantic-context/env=<env>/summaries/*` (served `textRef`) | README:83-89 |
 | `s3:GetObject`, `s3:PutObject` | artifact bucket, prefix `reports/env=<env>/evidence-bundles/*` (conditional put, write-once) | `KeyLayout.scala:207-211` |
-| `bedrock:InvokeModel` (Converse) | statement 1: inference profile `arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/us.anthropic.claude-haiku-5-5`. Statement 2: the foundation-model ARNs `arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-haiku-5-5`, same for `us-east-2` and `us-west-2`, with `Condition: StringEquals: bedrock:InferenceProfileArn = <the profile ARN>` | `phase-09/spike-runbook.md:45-77` (shape taken verbatim; Regions to be confirmed, section 9). Embedding model statement for `amazon.titan-embed-text-v2:0` (C-8, D-02), ARN form to be verified by infra-engineer. |
+| `bedrock:InvokeModel` (Converse) | statement 1: inference profile `arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/us.anthropic.claude-haiku-5-5`. Statement 2: the foundation-model ARNs `arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-haiku-5-5`, same for `us-east-2` and `us-west-2`, with `Condition: StringEquals: bedrock:InferenceProfileArn = <the profile ARN>` | `phase-09/spike-runbook.md:45-77` (shape taken verbatim; Regions to be confirmed, section 9). Embedding model statement for `amazon.titan-embed-text-v2:0` (C-8, D-02): `bedrock:InvokeModel` only, not Converse (phase-11 D-02 item 5); ARN form to be verified by infra-engineer. The Haiku statements above are unchanged. |
 | `kms:Decrypt`, `kms:GenerateDataKey`, `kms:DescribeKey` | the environment key `tf:kms_key_arn` | `PROPOSED` (needed for SSE-KMS buckets, tables, queue, secret) |
-| `secretsmanager:GetSecretValue` | `tf:api_auth_secret_arn` only | `PROPOSED`, only if C-6 selects a secret-based method |
+| `secretsmanager:GetSecretValue` | `tf:api_auth_secret_arn` only (the container created by `modules/api_auth`, section 8) | C-6 (bearer API key); phase-11 D-02 item 2 |
 | `logs:CreateLogStream`, `logs:PutLogEvents` | the service log group | `PROPOSED` (usually via the task execution role) |
 
 ### 7.2 Embedding worker role (ECS task role of `embedding-worker`)
@@ -297,7 +323,7 @@ Separation rule (`course-spec.md:1780`; `CLAUDE.md` least privilege): runtime an
 |---|---|---|
 | `sqs:ReceiveMessage`, `sqs:DeleteMessage`, `sqs:ChangeMessageVisibility`, `sqs:GetQueueAttributes` | `tf:embedding_queue_arn` | port: receive, ack, release, depth (README:144-150). `PROPOSED` mapping. |
 | `s3:GetObject` | curated bucket, `semantic-context/env=<env>/summaries/*` | `ObjectStoreEmbeddingTextSource` reads `textRef` (README:166-167) |
-| `bedrock:InvokeModel` | `amazon.titan-embed-text-v2:0` (C-8); statement shape (foundation-model ARN, no inference profile assumed) to be verified by infra-engineer | `PROPOSED` |
+| `bedrock:InvokeModel` (InvokeModel only; no Converse) | `amazon.titan-embed-text-v2:0` (C-8); statement shape (foundation-model ARN, no inference profile assumed) to be verified by infra-engineer | phase-11 D-02 item 5 |
 | `kms:Decrypt` | environment key | `PROPOSED` |
 
 The worker returns embeddings to the loader as per the load design; whether it writes vectors itself is not coded (README:159-167 has the loader hold the embedding and put). `PROPOSED`: the worker has no S3 Vectors write action.
@@ -315,7 +341,8 @@ The graph loader and the vector loader are separate, run by an approved script o
 | DynamoDB writer (loaders) | `dynamodb:GetItem`, `dynamodb:Query`, `dynamodb:PutItem`, `dynamodb:UpdateItem`, and `dynamodb:TransactWriteItems` only if the adapter adopts it (`phase-07/decisions.md:970`) | `run-ledger`, `entity-link-cache`, `artifact-registry` of this scope | `RunLedger.scala:71-90`; conditional writes `DynamoModel.scala:251-253` |
 | Vector loader | `s3vectors:GetIndex`, `s3vectors:PutVectors`, `s3vectors:GetVectors`, `s3vectors:ListVectors`, `s3vectors:QueryVectors` | the five indexes of this scope | README:234-237. `QueryVectors` because the loader's inventory may query; the README lists Put/Get/List as additional to the reader's set. No `DeleteVectors`, no `CreateIndex`, no `DeleteIndex`: the port has no delete and indexes are Terraform's (README:64-66,215-216). |
 | Vector loader | `sqs:SendMessage`, `sqs:GetQueueAttributes` | `tf:embedding_queue_arn` | `PROPOSED` |
-| Vector loader | `bedrock:InvokeModel` | embedding model | only if embeddings are made inside the loader (README:155-167: they are); `PROPOSED` |
+| Vector loader | `s3:GetObject` (not `PutObject`, not `Delete`) | curated bucket, prefix `semantic-context/env=<env>/summaries/*` | hash checks of the `textRef` objects; phase-11 D-02 item 5 |
+| Vector loader | `bedrock:InvokeModel` (InvokeModel only; no Converse) | `amazon.titan-embed-text-v2:0` | only if embeddings are made inside the loader (README:155-167: they are); phase-11 D-02 item 5 |
 | Loaders | `kms:Decrypt`, `kms:GenerateDataKey` | environment key | `PROPOSED` |
 
 ### 7.4 EMR job roles
@@ -324,6 +351,7 @@ The graph loader and the vector loader are separate, run by an approved script o
 |---|---|---|---|
 | EMR service role | EMR-managed policy for cluster management | account/Region | to be defined by infra-engineer |
 | EMR EC2 instance profile (Hadoop and Spark jobs) | `s3:GetObject`, `s3:ListBucket` on the raw bucket; `s3:GetObject`, `s3:PutObject`, `s3:ListBucket` on curated bucket (`curated/`, `graph/`) and artifact bucket (`runs/`, `logs/`); `kms:Decrypt`, `kms:GenerateDataKey` | prefixes as in 3.3 | `PROPOSED` (reason: batch stages exchange data only through S3, `CLAUDE.md` boundary rule 2). No Neptune, DynamoDB, vector, or Bedrock action. |
+| EMR EC2 instance profile (Hadoop and Spark jobs) | `s3:DeleteObject` ONLY on the job output prefixes: curated bucket `curated/env=<env>/*` and `graph/env=<env>/scope=<scope>/*`; artifact bucket `logs/env=<env>/scope=<scope>/*` | Approved (phase-11 D-04 item 3, M4). Reason: Hadoop and Spark output commit on S3 does copy-then-delete and removes `_temporary/` markers, and no custom committer is configured in `modules/**` (the absence of a committer was stated in the work order, not re-verified by this document). No delete on the raw bucket, on `runs/`, on summaries (`semantic-context/`), on `reports/`, or on any other prefix. |
 | Spark/Hadoop writes of DynamoDB run records | not done by the jobs; the loaders write them | | `RunLedger.scala:71-82` |
 | Entity-resolution LLM adjudication | `bedrock:InvokeModel` for the adjudication model, only if it runs on EMR; the model is the same Haiku inference profile as synthesis, `us.anthropic.claude-haiku-5-5` (C-8, D-02) | | approved model; policy shape to be verified by infra-engineer |
 
@@ -342,7 +370,7 @@ Neptune uses IAM authentication, and the AWS SDK clients (S3, DynamoDB, S3 Vecto
 
 | Secret | Needed? | Referenced by | Notes |
 |---|---|---|---|
-| API authentication secret | `PROPOSED`, only if C-6 selects a shared-secret or API-key method (`course-spec.md:1632` "appropriate to the course deployment") | `tf:api_auth_secret_arn` as `SCHOLARCHAIN_API_AUTH_SECRET_ARN` (proposed variable, section 5) | Value is created and rotated outside Terraform source and plans (`course-spec.md:1782`); never in an environment variable, log, or response. |
+| API authentication secret | Yes (C-6: bearer API key) | `tf:api_auth_secret_arn` as `SCHOLARCHAIN_API_AUTH_SECRET_ARN` (section 5) | The Terraform module `modules/api_auth` creates the secret container with NO value. The human sets the value manually, outside Terraform source and plans (`course-spec.md:1782`). The api role gets `secretsmanager:GetSecretValue` on that ARN only. The earlier required-ARN-input workaround is removed once the module lands (12b). The value never appears in an environment variable, log, or response. (phase-11 D-02 item 2, D-03 item 2) |
 | Neptune, S3, DynamoDB, S3 Vectors, SQS, Bedrock credentials | No | | IAM roles |
 | OpenSearch | No | | tier not planned |
 | LLM provider API key | No | | Bedrock is used through IAM |
@@ -364,7 +392,7 @@ Checklist for infra-engineer, to be confirmed from current AWS documentation bef
 - [ ] Bedrock: `us.anthropic.claude-haiku-5-5` exists in us-east-1; the exact Regions it routes to; foundation-model ARNs for each routed Region; the `bedrock:InferenceProfileArn` condition behaves as in the runbook; model access and Marketplace agreement are accounted for (`spike-runbook.md:33-35`).
 - [ ] Service Control Policies allow every routed Region (`spike-runbook.md:76`).
 - [ ] Bedrock quotas for tokens per minute and requests per minute for the chosen profile (`spike-runbook.md:37`).
-- [ ] The embedding model `amazon.titan-embed-text-v2:0` (C-8) is available in us-east-1 and supports output dimension 1024 and cosine use, matching `SCHOLARCHAIN_EMBEDDING_DIMENSION`.
+- [ ] The embedding model `amazon.titan-embed-text-v2:0` (C-8) is available via `InvokeModel` only (not Converse; phase-11 D-02 item 5) in us-east-1 and supports output dimension 1024 and cosine use, matching `SCHOLARCHAIN_EMBEDDING_DIMENSION`.
 - [ ] The Haiku inference profile `us.anthropic.claude-haiku-5-5` serves both synthesis and entity-resolution adjudication in us-east-1 (C-8).
 - [ ] Length limits left open in section 2.1.
 
@@ -375,7 +403,11 @@ Checklist for infra-engineer, to be confirmed from current AWS documentation bef
 | Project budget | An AWS Budget of USD 50 for the project, with alerts at USD 15, USD 30 and USD 45 (`phase-10/decisions.md` D-02 item 4). The Budget resource itself is infra-engineer's Terraform work and is not yet verified or created. |
 | Teardown | Teardown after every AWS session is mandatory, because of Neptune's cost. It runs through the approved cleanup path with human confirmation (`docs/agents.md`, Cleanup row), after resource inventories. Evidence needed for grading is kept until the instructor approves its archive location. |
 | Per-run and per-scale thresholds | The USD 10 per run, 50% of budget, 100 concurrent clients and 5 EMR instances placeholders in `docs/agents.md` are unchanged by D-02. Restating them against the USD 50 budget is a constitutional text change (factory-engineer) and is in the backlog unless the human orders it (`phase-10/decisions.md`, D-02 routing notes). |
+| Interface endpoints | In `dev`, interface VPC endpoints go in ONE Availability Zone. `staging` may keep two. (phase-11 D-02 item 1) |
+| Session teardown | Interface endpoints, Neptune and ECS are torn down after every AWS session. infra-engineer reports the estimated hourly cost of a session stack. (phase-11 D-02 item 1) |
+| Deletion protection | `dev` has no `prevent_destroy`; the cleanup script destroys everything after an explicit confirmation. `staging` keeps protection; the mechanism is per infra-engineer's 12b proposal, with the fallback of `deletion_protection` plus bucket policies (phase-11 D-02 item 4, D-03 item 4). This replaces the "`prevent_destroy` outside cleanup mode" proposal in section 3.3 and the non-ephemeral deletion-protection proposal in 4.1 for `dev`. |
 | Task counts and capacity maxima | Terraform maxima derive from these numbers; any raise of a declared maximum stays a human gate (`docs/agents.md` escalation rule 6). |
+| Operating rule: one account, staging never applied (phase-11 D-05 item 2) | There is one AWS account. `staging` is code only and is never applied in this account. The cross-environment IAM residuals (tag mutation, and the breadth of the permissions boundary) are accepted under this rule (D-05 items 3 and 4). The rule is recorded in `infra/terraform/README.md` (R2) and in this contract. The human's `human-gate.md` entry for it is pending with the human; no `docs/agent-runs/phase-11/human-gate.md` exists yet. |
 
 ## 11. Resolved questions
 
@@ -400,5 +432,9 @@ All rows were decided by the human in Phase 10 D-02 (`docs/agent-runs/phase-10/d
 
 | Version | Date | Change |
 |---|---|---|
+| `integration-contract-v2` (APPROVED) | 2026-11-02 | Phase-11 D-06 item 5. Version bump from `-v1`. Why: Phase 11 made IAM-action and security-scope amendments, listed in the three `-v1` amended rows below (D-02 to D-05): vector loader `s3:GetObject` on curated summaries (7.3); Titan `InvokeModel` only; internal ALB and SSM port-forward access (6.1); the `api_auth` secret container with no value (section 8); EMR job role `s3:DeleteObject` on the output prefixes only (7.4); the encryption-in-transit exception for the API path and for EMR intra-cluster traffic (6.2); and the operating rule of one account with `staging` never applied (section 10). Also an API change approved in D-06 item 4: explain of an expired query incarnation returns 404; the job and evidence routes keep 410 for the owner. The query and job ID semantics from D-05 item 1 (`jobId` = session ID; `queryId` = incarnation ID `qi:v1:...`) are now stated in section 6 (row "Identifier semantics"). Sections 3.3 and 4.1 still hold some stale text; fixing it is backlog (D-06 item 5). Changelog rows below are not in chronological order. |
 | `integration-contract-v1` (PROPOSED) | 2026-11-01 | First draft. Not approved. |
+| `integration-contract-v1` (APPROVED, amended a third time) | 2026-11-02 | Per `docs/agent-runs/phase-11/decisions.md` D-05 items 2, 3, 4 and 5. (1) 6.2: the encryption-in-transit exception now also covers EMR intra-cluster traffic (EMR in-transit encryption off; private subnets, short-lived, single-tenant, bounded capacity); residual risk stated as accepted, not resolved. (2) Section 10: new operating rule that there is one account and `staging` is code only, never applied here; cross-environment IAM residuals accepted under it. The version stayed `v1` at this point because the orchestrator's work order said so, not because of a human decision; the bump to `-v2` was approved later (D-06 item 5). |
+| `integration-contract-v1` (APPROVED, amended again) | 2026-11-02 | Per `docs/agent-runs/phase-11/decisions.md` D-04 items 3 and 4 (review M4, M5). (1) 7.4: EMR job role gets `s3:DeleteObject` only on `curated/env=<env>/*`, `graph/env=<env>/scope=<scope>/*` and `logs/env=<env>/scope=<scope>/*`, with the output-commit reason. (2) New 6.2: human-ratified exception to encryption in transit on the API path, residual risk accepted. (3) 3.3 and 4.1: stale `prevent_destroy` proposals aligned with section 10. The version stayed `v1` at this point because the orchestrator's work order said so, not because of a human decision; the bump to `-v2` was approved later (D-06 item 5). |
+| `integration-contract-v1` (APPROVED, amended) | 2026-11-02 | Amendments approved by the human in `docs/agent-runs/phase-11/decisions.md` D-02 items 1, 4, 5 and D-03 items 1, 2, 4. (1) 7.3: vector loader gets `s3:GetObject` on curated `semantic-context/env=<env>/summaries/*`. (2) Titan is InvokeModel only, stated in 7.1, 7.2, 7.3, and section 9. (3) New 6.1: internal ALB only, no public ingress, `/metrics` never routed (fixed 404), SSM port forwarding for demo access, Phase 15 load generators inside the VPC. (4) Section 8: `modules/api_auth` creates the secret container with no value, the human sets it, the api role reads that ARN only. (5) Section 10: dev interface endpoints in one AZ, session teardown of endpoints/Neptune/ECS, no `prevent_destroy` in dev, staging protected. Section 5: the five working variable names confirmed against core; no name changed. The version stayed `v1` at this point because the orchestrator's work order said so, not because of a human decision; the bump to `-v2` was approved later (D-06 item 5). |
 | `integration-contract-v1` (APPROVED) | 2026-11-01 | Approved with changes in Phase 10 D-02. Status line changed to APPROVED. C-1 to C-7, C-10, C-12 approved as drafted. C-4 justification added (4.5.1). C-8 values added (embedding model, dimension 1024, cosine; adjudication model) in 4.3, 5, 7.2, 7.4, 9. C-9 five keys approved and narrower config view recorded (section 5). C-11 budget and mandatory teardown added (new section 10). Open questions replaced by "Resolved questions" (section 11). Wording and decision edits only; no name, key, port, variable or IAM action of the draft was changed, so the version stays `v1`. |

@@ -45,7 +45,7 @@ class DecimalDisplaySpec extends AnyFunSuite:
     new Scn(
       Vector(Op.TemporalComparison),
       Vector(target(Op.TemporalComparison, Vector("Alda Quorvane"))),
-      queryId = "q-T",
+      queryId = scholarchain.rag.TestSupport.queryId("T"),
       names = Vector("Alda Quorvane"),
       windows = Vector(W1, W2),
       graph = g
@@ -54,7 +54,7 @@ class DecimalDisplaySpec extends AnyFunSuite:
   private def compose(s: Scn, claims: SynthClaim*): Assembled =
     val report = new ClaimVerifier(s.bundle).verify(claims.toVector)
     AnswerAssembler.assemble(
-      "q-D",
+      scholarchain.rag.TestSupport.queryId("D"),
       s.bundle.bundleId,
       Snap,
       RunId,
@@ -251,7 +251,7 @@ class DecimalDisplaySpec extends AnyFunSuite:
         metric = Some(CM.AverageCoauthorsPerPaper),
         limit = Some(3)
       )),
-      queryId = "q-R",
+      queryId = scholarchain.rag.TestSupport.queryId("R"),
       graph = g
     )
 
@@ -305,7 +305,7 @@ class DecimalDisplaySpec extends AnyFunSuite:
   private lazy val comp = new Scn(
     Vector(Op.ComponentLookup),
     Vector(target(Op.ComponentLookup, Vector("Alda Quorvane"))),
-    queryId = "q-C",
+    queryId = scholarchain.rag.TestSupport.queryId("C"),
     names = Vector("Alda Quorvane")
   )
   private val ComponentId = "cmp:v1:" + "1" * 32

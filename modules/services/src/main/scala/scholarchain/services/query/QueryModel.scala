@@ -96,9 +96,12 @@ enum QueryReply:
   )
 
   /** The run is not finished: a job reference (202). `replay` is true when the key had been seen
-    * before (the reply then names the job that already exists).
+    * before (the reply then names the job that already exists). `jobId` is the session ID.
+    * `queryId` is the incarnation query ID (`qi:`) of the stored session; it is `None` while the
+    * session has not begun yet (a run only queued), because the ID is derived from the session's
+    * creation time. A client reads it from the job once the session exists.
     */
-  case Accepted(queryId: String, phase: JobPhase, replay: Boolean)
+  case Accepted(jobId: String, queryId: Option[String], phase: JobPhase, replay: Boolean)
 
 /** JSON shapes of the query API. Every shape is built from stored or returned values; the contract
   * examples under `src/test/resources/examples` pin them.
@@ -147,13 +150,13 @@ object QueryJson:
     )
 
   def abstained(
-      queryId: String,
+      queryId: Option[String],
       reasonCode: String,
       summary: Option[String],
       evidenceBundleId: Option[String]
   ): ujson.Value =
     ujson.Obj(
-      "queryId" -> queryId,
+      "queryId" -> queryId.fold[ujson.Value](ujson.Null)(ujson.Str(_)),
       "status" -> "ABSTAINED",
       "abstention" -> ujson.Obj(
         "reasonCode" -> reasonCode,
@@ -166,11 +169,13 @@ object QueryJson:
   def links(jobId: String): ujson.Value =
     ujson.Obj("job" -> s"/v1/jobs/$jobId", "result" -> s"/v1/jobs/$jobId/result")
 
-  /** The 202 reply of `POST /v1/query`. The job ID is the query ID is the session ID. */
-  def accepted(queryId: String, phase: JobPhase): ujson.Value =
+  /** The 202 reply of `POST /v1/query`. The job ID is the session ID; the query ID is the
+    * incarnation ID of the session (null until the session has begun).
+    */
+  def accepted(jobId: String, queryId: Option[String], phase: JobPhase): ujson.Value =
     ujson.Obj(
-      "queryId" -> queryId,
-      "jobId" -> queryId,
+      "queryId" -> queryId.fold[ujson.Value](ujson.Null)(ujson.Str(_)),
+      "jobId" -> jobId,
       "status" -> phase.wire,
-      "links" -> links(queryId)
+      "links" -> links(jobId)
     )

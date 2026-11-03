@@ -51,6 +51,13 @@ trait ServiceLog:
     */
   def stageWriteFailure(sessionId: String, stage: String, errorClass: String): Unit
 
+  /** A query reference (the lookup behind `GET /v1/explain/{queryId}`) that storage could not
+    * confirm. Closed fields only: the session ID, the pipeline phase (`begin`, `recordAnswer`,
+    * `recordFailure`) and the kind (`transient` or `integrity`). Never the warning text, the
+    * store's reason or the question.
+    */
+  def queryRefMissing(sessionId: String, phase: String, kind: String): Unit
+
 /** JSON lines through SLF4J (the logging implementation is chosen at run time: Runtime scope). */
 object Slf4jServiceLog extends ServiceLog:
   private val log = LoggerFactory.getLogger("scholarchain.services")
@@ -99,6 +106,18 @@ object Slf4jServiceLog extends ServiceLog:
       )
     )
 
+  def queryRefMissing(sessionId: String, phase: String, kind: String): Unit =
+    log.warn(
+      ujson.write(
+        ujson.Obj(
+          "event" -> "query-ref-missing",
+          "sessionId" -> sessionId,
+          "phase" -> phase,
+          "kind" -> kind
+        )
+      )
+    )
+
 /** Request metrics in memory, rendered as Prometheus text. Labels come only from the route pattern,
   * the method and the status (never from a path, a header or a body), so the number of series is
   * bounded by the route table.
@@ -136,6 +155,16 @@ final class Metrics(bucketsMs: Vector[Long] = Metrics.DefaultBucketsMs):
 
   /** A session stage write failed (the pipeline went on without it). */
   def stageWriteFailed(): Unit = stageWriteFailures.increment()
+
+  private val queryRefTransient = new LongAdder()
+  private val queryRefIntegrity = new LongAdder()
+
+  /** A query reference storage could not confirm. `kind` is `transient` or `integrity`; anything
+    * else counts as `integrity` (it needs a person), so the series stay fixed.
+    */
+  def queryRefMissing(kind: String): Unit =
+    if kind == Metrics.KindTransient then queryRefTransient.increment()
+    else queryRefIntegrity.increment()
 
   private def esc(s: String): String =
     s.flatMap {
@@ -184,10 +213,17 @@ final class Metrics(bucketsMs: Vector[Long] = Metrics.DefaultBucketsMs):
     out ++= "# HELP scholarchain_stage_write_failures_total Session stage writes that failed.\n"
     out ++= "# TYPE scholarchain_stage_write_failures_total counter\n"
     out ++= s"scholarchain_stage_write_failures_total ${stageWriteFailures.sum()}\n"
+    out ++= "# HELP scholarchain_query_ref_missing_total Query references storage could not confirm.\n"
+    out ++= "# TYPE scholarchain_query_ref_missing_total counter\n"
+    out ++= s"""scholarchain_query_ref_missing_total{kind="transient"} ${queryRefTransient.sum()}\n"""
+    out ++= s"""scholarchain_query_ref_missing_total{kind="integrity"} ${queryRefIntegrity.sum()}\n"""
     sources.asScala.foreach(src => out ++= src())
     out.result()
 
 object Metrics:
+  val KindTransient: String = "transient"
+  val KindIntegrity: String = "integrity"
+
   /** Latency histogram upper bounds in milliseconds. A presentation choice for dashboards, not a
     * service limit.
     */

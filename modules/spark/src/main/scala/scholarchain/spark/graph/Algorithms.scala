@@ -166,7 +166,10 @@ object KCore:
       maxIterations: Int,
       ckpt: Checkpointer
   ): (DataFrame, IterationStats) =
-    val adj = GraphFrames.adjacency(edges.select("gk", "a", "b"), weighted = false).persist()
+    // Simple graph: drop self-loops and collapse duplicate rows of one undirected edge, so the
+    // degree below counts distinct neighbours (review D-A3).
+    val adj = GraphFrames.adjacency(edges.select("gk", "a", "b"), weighted = false)
+      .where(col("src") =!= col("dst")).distinct().persist()
     val degree = adj.groupBy("gk", "src").agg(count(lit(1)).as("deg"))
       .withColumnRenamed("src", "id")
     var est = ckpt(
@@ -379,7 +382,9 @@ object PathLengthSample:
   * weight stays in one community and approaches 1 when it is spread evenly over many. Also
   * reported: edges and weight to other communities, and the number of distinct other communities i
   * connects to directly. Exact (no sampling, no approximation); vertices without edges get no row
-  * (the measure is undefined for them).
+  * (the measure is undefined for them). Precondition: every vertex has a community. An edge with an
+  * endpoint that has none is excluded from k_i as well as from k_is, and a vertex with no community
+  * gets no row.
   *
   * edges: (gk, a, b, w); communities: (gk, id, community). Output: (gk, id, weightedDegree,
   * participation, crossCommunityDegree, crossCommunityWeight, otherCommunitiesConnected).
@@ -393,7 +398,9 @@ object Bridges:
       .join(comm.toDF("gk", "src", "ownCommunity"), Seq("gk", "src"))
     val perComm = withComm.groupBy("gk", "src", "nbrCommunity", "ownCommunity")
       .agg(sum("w").as("kS"), count(lit(1)).as("nS"))
-    val k = ends.groupBy("gk", "src").agg(sum("w").as("k"))
+    // k counts only edges whose both endpoints have a community, so sum_s k_is = k_i and the
+    // participation coefficient stays in [0, 1) even for an incomplete community assignment.
+    val k = withComm.groupBy("gk", "src").agg(sum("w").as("k"))
     val other = col("nbrCommunity") =!= col("ownCommunity")
     perComm.join(k, Seq("gk", "src")).groupBy("gk", "src").agg(
       first("k").as("weightedDegree"),

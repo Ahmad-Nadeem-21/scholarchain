@@ -85,20 +85,61 @@ class SnapshotLabelCliSpec extends AnyFunSuite:
     }
   }
 
-  test("snapshotOf rejects invalid labels with an escaped, printable-ASCII message") {
+  test(
+    "snapshotOf rejects invalid labels with a printable-ASCII message that never echoes the value"
+  ) {
     invalid.foreach { (what, s) =>
       val a = ErCli.parse(Array("--snapshot", s)).toOption.get
       ErCli.snapshotOf(a) match
         case Right(v) => fail(s"$what: accepted ${ConfigText.escape(v)}")
         case Left(e) =>
           assert(e.startsWith("--snapshot: snapshot label must match"), s"$what: $e")
-          assert(e.contains(ConfigText.escape(s)), s"$what: $e")
+          assert(!e.contains("got"), s"$what: $e")
+          if s.nonEmpty then
+            assert(!e.contains(s), s"$what: raw value echoed: ${ConfigText.escape(e)}")
+            assert(!e.contains(ConfigText.escape(s)), s"$what: escaped value echoed: $e")
           assert(printableAscii(e), s"$what: ${ConfigText.escape(e)}")
     }
-    // The escaped form names the code point; the raw character never appears.
-    val zw = ErCli.snapshotOf(ErCli.parse(Array("--snapshot", "a" + cp(0x200b))).toOption.get)
-    assert(zw.left.exists(e => e.contains("\\" + "u200B") && !e.contains(cp(0x200b))), zw)
+    // A distinctive rejected value appears in no form (raw, escaped, or as a fragment).
+    val marker = "SecretLabel" + cp(0x200b) + "Zq"
+    val m = ErCli.snapshotOf(ErCli.parse(Array("--snapshot", marker)).toOption.get)
+    assert(m.left.exists(e => !e.contains("SecretLabel") && !e.contains("u200B")), m)
     assert(ErCli.snapshotOf(ErCli.Args(Map.empty)) == Left("missing --snapshot"))
+  }
+
+  test("other ER CLI argument errors name the option and rule but never echo the rejected value") {
+    val secret = "TopSecret9"
+    val bad = ErCli.parse(Array(secret, "x"))
+    assert(bad.left.exists(e => !e.contains(secret)), bad)
+    val a = ErCli.parse(inputs("synthetic-sample").patch(
+      inputs("synthetic-sample").indexOf("2026-10-03T00:00:00Z"),
+      Array(secret),
+      1
+    ))
+    val loaded = ErCli.load(a.toOption.get)
+    assert(loaded.left.exists(e => e.contains("--decided-at") && !e.contains(secret)), loaded)
+    val labelsArg = Array(
+      "--labels",
+      "x",
+      "--queue",
+      "q.jsonl",
+      "--strata",
+      "s.jsonl",
+      "--manifest",
+      "m.json",
+      "--include-calibration",
+      secret
+    )
+    val (_, gm) = GoldEvalCli.run(inputs("synthetic-sample") ++ labelsArg ++ Array(
+      "--output",
+      nonexistentOut().toString
+    ))
+    assert(gm.contains("--include-calibration") && !gm.contains(secret), gm)
+    val guarded = ErCli.parse(Array("--works", "gold/labels/" + secret + "/w.jsonl")).toOption.get
+    val g = guarded.safePath("works")
+    assert(g.left.exists(e => e.contains("--works") && !e.contains(secret)), g)
+    val p = scholarchain.er.policy.MatchPolicy.fromResource(secret + "-missing")
+    assert(p.left.exists(_.forall(!_.contains(secret))), p)
   }
 
   test("ResolveCli accepts every valid label and records it unchanged as the run input snapshot") {

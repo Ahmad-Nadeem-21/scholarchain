@@ -42,7 +42,12 @@ class QuerySessionSpec extends AnyFunSuite:
   ): SessionRequest = SessionRequest(principal, key, requestId, digest, Bounds, budgets, ttl)
 
   private def sessions(s: InMemoryDynamoStore) =
-    s.items(Table).filter(_.str("sessionId").exists(_ != "scholarchain-target"))
+    s.items(Table).filter(i =>
+      i.str("sessionId").exists(_ != "scholarchain-target") && i.str("sk").contains("session")
+    )
+
+  private def refs(s: InMemoryDynamoStore) =
+    s.items(Table).filter(_.str("sk").contains(QueryRef.Sort))
 
   private def begun(s: DynamoStore, r: SessionRequest = request(), now: Long = Now) =
     ok(QuerySessions.begin(s, L, r, now))
@@ -173,6 +178,383 @@ class QuerySessionSpec extends AnyFunSuite:
     begun(s, request(requestId = "req-3", digest = OtherDigest), AfterTtl + 1) match
       case Begun.Replay(x) => assert(x == r)
       case other => fail(s"expected Replay, got $other")
+  }
+
+  // ------------------------------------------------------------------ incarnation query ID (D-05)
+
+  test("begin returns the incarnation query ID, derived from session ID and creation time") {
+    val s = Fixtures.ttlLedgerStore()
+    val b = begun(s)
+    val rec = b.sessionRecord
+    assert(b.queryId == QueryId && rec.queryId == QueryId)
+    assert(b.queryId == incarnationOf(Sid, Now) && b.queryId.startsWith("qi:v1:"))
+    assert(scholarchain.core.ids.QueryId.parse(b.queryId) == Right(b.queryId))
+    assert(!scholarchain.core.ids.QueryId.isLegacy(b.queryId) && b.queryId != rec.sessionId)
+    // derived, not stored: the item has no new attribute and decodes to the same query ID
+    assert(!sessions(s).head.attributes.contains("queryId"))
+    assert(ok(SessionRecord.fromItem(sessions(s).head)).queryId == b.queryId)
+    // reads expose it too
+    assert(ok(QuerySessions.get(s, L, Sid, Now + 1)).queryId.contains(b.queryId))
+    assert(ok(QuerySessions.get(s, L, OtherSid, Now + 1)).queryId.isEmpty)
+    assert(ok(QuerySessions.get(s, L, Sid, AfterTtl + 5)).queryId.contains(b.queryId))
+  }
+
+  test("a Replay of the same incarnation returns the same query ID") {
+    val s = Fixtures.ttlLedgerStore()
+    val first = begun(s)
+    begun(s, request(requestId = "req-2"), Now + 5) match
+      case r: Begun.Replay => assert(r.queryId == first.queryId)
+      case other => fail(s"expected Replay, got $other")
+    val planned = ok(QuerySessions.recordPlan(s, L, first.sessionRecord, plan(), Now + 1))
+    begun(s, request(requestId = "req-3"), Now + 6) match
+      case r: Begun.Replay =>
+        assert(r.queryId == first.queryId && r.queryId == planned.sessionRecord.queryId)
+      case other => fail(s"expected Replay, got $other")
+  }
+
+  test("a new incarnation after retention has a different query ID, and only it accepts a plan") {
+    val s = Fixtures.ttlLedgerStore()
+    val old = begun(s)
+    val fresh = begun(s, request(requestId = "req-2", digest = OtherDigest), AfterTtl)
+    assert(fresh.isInstanceOf[Begun.Started])
+    assert(fresh.sessionRecord.sessionId == old.sessionRecord.sessionId)
+    assert(fresh.queryId != old.queryId && fresh.queryId == incarnationOf(Sid, AfterTtl))
+    // the old incarnation's query ID no longer fits this session; its own does
+    val stale = err(QuerySessions.recordPlan(s, L, fresh.sessionRecord, plan(), AfterTtl + 1))
+    assert(stale.isInstanceOf[StorageError.Invalid] && stale.message.contains("queryId"))
+    ok(QuerySessions.recordPlan(s, L, fresh.sessionRecord, plan(fresh.queryId), AfterTtl + 1))
+  }
+
+  test(
+    "a plan must carry the session's incarnation query ID: other IDs and legacy qs: IDs are refused"
+  ) {
+    val s = Fixtures.ttlLedgerStore()
+    val r0 = started(s)
+    Seq(qi(902), Sid, "qry-test-1", " ", "qi:v1:xyz").foreach { q =>
+      val e = err(QuerySessions.recordPlan(s, L, r0, plan(q), Now + 1))
+      assert(e.message.contains("queryId"), q)
+    }
+    assert(live(s, Sid).status == SessionStatus.Received, "nothing was written")
+  }
+
+  test("two incarnations with the same evidence IDs write different bundle keys and both succeed") {
+    val s = Fixtures.ttlLedgerStore()
+    val objects = new InMemoryObjectStore(
+      Set(Fixtures.RawBucket, Fixtures.CuratedBucket, Fixtures.ArtifactBucket)
+    )
+    val old = begun(s)
+    val b1 = standardBundle(old.queryId)
+    val fresh = begun(s, request(requestId = "req-2", digest = OtherDigest), AfterTtl)
+    val b2 = standardBundle(fresh.queryId)
+    assert(
+      b1.graphEvidence.map(_.evidenceId) == b2.graphEvidence.map(_.evidenceId),
+      "same evidence IDs"
+    )
+    assert(b1.bundleId != b2.bundleId)
+    val r1 = ok(EvidenceBundles.record(s, objects, L, S3L, Sid, b1))
+    val r2 = ok(EvidenceBundles.record(s, objects, L, S3L, Sid, b2))
+    assert(r1.location != r2.location, "different S3 keys")
+    assert(
+      r1.objectOutcome == DynamoLoadOutcome.Created && r2.objectOutcome == DynamoLoadOutcome.Created
+    )
+    assert(
+      r1.itemOutcome == DynamoLoadOutcome.Created && r2.itemOutcome == DynamoLoadOutcome.Created
+    )
+    // the live incarnation is backed by its own bundle, and not by the earlier one
+    val planned =
+      ok(QuerySessions.recordPlan(s, L, fresh.sessionRecord, plan(fresh.queryId), AfterTtl + 1))
+    val r = planned.sessionRecord
+    val wrong = err(QuerySessions.recordAnswer(s, L, r, answer(b1), AnswerAt, AfterTtl + 2))
+    assert(wrong.message.contains("queryId"))
+    ok(QuerySessions.recordAnswer(s, L, r, answer(b2), AnswerAt, AfterTtl + 2))
+  }
+
+  test("a legacy or malformed query ID is refused for a new bundle write, nothing is written") {
+    val s = Fixtures.ttlLedgerStore()
+    val objects = new InMemoryObjectStore(
+      Set(Fixtures.RawBucket, Fixtures.CuratedBucket, Fixtures.ArtifactBucket)
+    )
+    val base = standardBundle()
+    val evidenceIds = (base.graphEvidence ++ base.semanticContext).map(_.evidenceId)
+    Seq(Sid, "qry-test-1", "qi:v1:", "qi:v1:" + "G" * 32, " ").foreach { q =>
+      // a bundle ID that is consistent with the bad query ID, so that the query ID is what is judged
+      val bundle = scholarchain.core.ids.BundleId.of(q, evidenceIds) match
+        case Right(id) => base.copy(queryId = q, bundleId = id)
+        case Left(_) => base.copy(queryId = q)
+      val e = err(EvidenceBundles.record(s, objects, L, S3L, Sid, bundle))
+      if scholarchain.core.ids.BundleId.of(q, evidenceIds).isRight then
+        assert(e.message.contains("queryId"), q)
+    }
+    val bundles = s
+      .items(ok(L.evidenceBundleTable))
+      .filter(_.str("recordVersion").contains(EvidenceBundles.Version))
+    assert(bundles.isEmpty, "no bundle item")
+  }
+
+  // ------------------------------------------------------------------ query ID lookup (S-6)
+
+  private def lookedUp(s: DynamoStore, queryId: String, now: Long): QueryLookup =
+    ok(QuerySessions.lookupByQueryId(s, L, queryId, now))
+
+  /** A store that fails the test on any call. */
+  private object NoCalls extends DynamoStore:
+    def limits: DynamoLimits = DynamoLimits.Default
+    def put(t: TableDef, i: DynamoItem, c: Condition): Either[StorageError, WriteResult] =
+      fail("unexpected put")
+    def get(t: TableDef, k: ItemKey): Either[StorageError, Option[DynamoItem]] =
+      fail("unexpected get")
+    def update(
+        t: TableDef,
+        k: ItemKey,
+        set: Map[String, AttrValue],
+        c: Condition
+    ): Either[StorageError, WriteResult] = fail("unexpected update")
+    def query(
+        t: TableDef,
+        p: String,
+        so: Option[SortCondition],
+        n: Int,
+        a: Option[ItemKey]
+    ): Either[StorageError, QueryPage] = fail("unexpected query")
+
+  test(
+    "begin writes one query reference: qi: key, query-ref sort key, pointer and the session TTL"
+  ) {
+    val s = Fixtures.ttlLedgerStore()
+    val rec = started(s)
+    val items = refs(s)
+    assert(items.size == 1)
+    val item = items.head
+    assert(item == QueryRef.of(rec).toItem && ok(QueryRef.fromItem(item)) == QueryRef.of(rec))
+    assert(item.str("sessionId").contains(rec.queryId) && item.str("sk").contains("query-ref#v1"))
+    assert(item.str("targetSessionId").contains(rec.sessionId))
+    assert(item.num("createdAt").contains(BigDecimal(rec.createdAt)))
+    assert(item.num("expiresAt").contains(BigDecimal(rec.expiresAt)), "the session's TTL")
+    assert(item.attributes.keySet == Set(
+      "sessionId",
+      "sk",
+      "recordVersion",
+      "targetSessionId",
+      "runScope",
+      "environment",
+      "createdAt",
+      "expiresAt"
+    ))
+    assert(lookedUp(s, rec.queryId, Now + 1) == QueryLookup.Live(rec, None))
+  }
+
+  test("a Replay and a lost-acknowledgement retry do not write a second reference") {
+    val s = Fixtures.ttlLedgerStore()
+    val first = started(s)
+    val writes = s.writeCount
+    begun(s, request(requestId = "req-2"), Now + 5) match
+      case _: Begun.Replay => ()
+      case other => fail(s"expected Replay, got $other")
+    assert(s.writeCount == writes && refs(s).size == 1, "Replay writes nothing")
+    // the caller's own request again (acknowledgement lost): Started, and the reference is Unchanged
+    begun(s, request(), Now + 5) match
+      case Begun.Started(r) => assert(r == first)
+      case other => fail(s"expected Started, got $other")
+    assert(refs(s) == Vector(QueryRef.of(first).toItem), "still one, identical")
+    assert(ok(QueryRefs.ensure(s, L, first)) == DynamoLoadOutcome.Unchanged)
+    val s2 = Fixtures.ttlLedgerStore()
+    assert(ok(QueryRefs.ensure(s2, L, first)) == DynamoLoadOutcome.Created)
+  }
+
+  /** A store whose query-reference puts fail transiently while `failing` is set. */
+  private final class FlakyRefs(val inner: InMemoryDynamoStore) extends DynamoStore:
+    var failing = true
+    var refPuts = 0
+    def limits: DynamoLimits = inner.limits
+    def put(t: TableDef, i: DynamoItem, c: Condition): Either[StorageError, WriteResult] =
+      if failing && i.str("sk").contains(QueryRef.Sort) then
+        refPuts += 1
+        Left(StorageError.Transient("store unavailable"))
+      else inner.put(t, i, c)
+    def get(t: TableDef, k: ItemKey) = inner.get(t, k)
+    def update(t: TableDef, k: ItemKey, set: Map[String, AttrValue], c: Condition) =
+      inner.update(t, k, set, c)
+    def query(t: TableDef, p: String, so: Option[SortCondition], n: Int, a: Option[ItemKey]) =
+      inner.query(t, p, so, n, a)
+
+  private def flakyBegin(): (FlakyRefs, Begun) =
+    val f = new FlakyRefs(Fixtures.ttlLedgerStore())
+    val b = begun(f)
+    assert(f.refPuts == 1 && refs(f.inner).isEmpty && sessions(f.inner).size == 1)
+    assert(lookedUp(f.inner, b.queryId, Now + 1) == QueryLookup.NotFound)
+    assert(live(f.inner, b.sessionRecord.sessionId) == b.sessionRecord, "the job is unaffected")
+    (f, b)
+
+  test(
+    "a transient failure of the reference put at begin does not block the query, and is flagged"
+  ) {
+    val (_, b) = flakyBegin()
+    b match
+      case _: Begun.Started => ()
+      case other => fail(s"expected Started, got $other")
+    assert(b.queryRef == QueryRefStatus.NotWritten("store unavailable", transient = true))
+    assert(b.queryRef.warning.exists(_.contains("transient")))
+  }
+
+  test("a client retry with a NEW request ID (a Replay) repairs the reference") {
+    val (f, b) = flakyBegin()
+    f.failing = false
+    val replay = begun(f, request(requestId = "req-new"), Now + 5)
+    assert(replay.isInstanceOf[Begun.Replay] && replay.sessionRecord == b.sessionRecord)
+    assert(replay.queryRef == QueryRefStatus.Written && replay.queryRef.warning.isEmpty)
+    assert(lookedUp(f.inner, b.queryId, Now + 6) == QueryLookup.Live(b.sessionRecord, None))
+    // present: a further Replay reads only
+    val writes = f.inner.writeCount
+    val again = begun(f, request(requestId = "req-newer"), Now + 6)
+    assert(again.queryRef == QueryRefStatus.Present && f.inner.writeCount == writes)
+  }
+
+  test("a terminal write (recordFailure, recordAnswer) repairs the reference, or flags it") {
+    val (f, b) = flakyBegin()
+    f.failing = false
+    val done = ok(QuerySessions.recordFailure(f, L, b.sessionRecord, "model-outage", Now + 2))
+    assert(done.queryRef == QueryRefStatus.Written)
+    assert(lookedUp(
+      f.inner,
+      b.queryId,
+      Now + 3
+    ).liveRecord.exists(_.status == SessionStatus.Failed))
+    // repair also failing: the transition still succeeds, the flag is set
+    val (g, c) = flakyBegin()
+    val failed = ok(QuerySessions.recordFailure(g, L, c.sessionRecord, "model-outage", Now + 2))
+    assert(failed.sessionRecord.status == SessionStatus.Failed)
+    assert(failed.queryRef.warning.exists(_.contains("transient")) && g.refPuts == 2)
+    // an answer
+    val h = new FlakyRefs(Fixtures.ttlLedgerStore())
+    val bundle = withBundle(h.inner)
+    val r0 = begun(h).sessionRecord
+    val r1 = ok(QuerySessions.recordPlan(h, L, r0, plan(), Now + 1)).sessionRecord
+    assert(refs(h.inner).isEmpty)
+    h.failing = false
+    val answered = ok(QuerySessions.recordAnswer(h, L, r1, answer(bundle), AnswerAt, Now + 2))
+    assert(answered.queryRef == QueryRefStatus.Written)
+    assert(lookedUp(h.inner, r0.queryId, Now + 3).liveRecord.exists(_.answer.nonEmpty))
+  }
+
+  test("a different item under the reference key is flagged on later paths, never replaced") {
+    val s = Fixtures.ttlLedgerStore()
+    val rec = begun(s).sessionRecord
+    val forged = QueryRef.of(rec).toItem.copy(attributes =
+      QueryRef.of(rec).toItem.attributes + ("targetSessionId" -> S(OtherSid))
+    )
+    val s2 = Fixtures.ttlLedgerStore()
+    ok(LedgerScope.verifyOrClaimIn(s2, Table, DeploymentEnvironment.Dev, RunScope.Bounded))
+    ok(s2.putIfAbsent(Table, forged))
+    ok(s2.putIfAbsent(Table, rec.toItem))
+    val replay = begun(s2, request(requestId = "req-2"), Now + 1)
+    assert(replay.isInstanceOf[Begun.Replay])
+    assert(replay.queryRef.isInstanceOf[QueryRefStatus.NotWritten])
+    assert(replay.queryRef.warning.exists(_.contains("integrity")))
+    val done = ok(QuerySessions.recordFailure(s2, L, rec, "model-outage", Now + 2))
+    assert(done.queryRef.warning.exists(_.contains("integrity")))
+    assert(refs(s2) == Vector(forged), "the existing item is untouched")
+  }
+
+  test("a different item already under the reference key is an integrity failure, not replaced") {
+    val s = Fixtures.ttlLedgerStore()
+    val rec = ok(QuerySessions.begin(s, L, request(), Now)).sessionRecord
+    val forged = QueryRef.of(rec).toItem.copy(attributes =
+      QueryRef.of(rec).toItem.attributes + ("targetSessionId" -> S(OtherSid))
+    )
+    val s2 = Fixtures.ttlLedgerStore()
+    ok(LedgerScope.verifyOrClaimIn(s2, Table, DeploymentEnvironment.Dev, RunScope.Bounded))
+    ok(s2.putIfAbsent(Table, forged))
+    val e = err(QuerySessions.begin(s2, L, request(), Now))
+    assert(e.isInstanceOf[StorageError.ConflictingContent], e.toString)
+    assert(refs(s2) == Vector(forged), "the existing item is untouched")
+  }
+
+  test("two incarnations of one session ID resolve to their own sessions") {
+    val s = Fixtures.ttlLedgerStore()
+    val old = begun(s).sessionRecord
+    assert(lookedUp(s, old.queryId, Now + 1) == QueryLookup.Live(old, None))
+    val fresh = begun(s, request(requestId = "req-2", digest = OtherDigest), AfterTtl).sessionRecord
+    assert(old.sessionId == fresh.sessionId && old.queryId != fresh.queryId)
+    assert(refs(s).size == 2)
+    // a reader whose clock lags still sees the old incarnation as over, not as an integrity error
+    assert(lookedUp(s, old.queryId, Now + 1) == QueryLookup.Expired)
+    // after the old incarnation's retention the old ID is gone, the new one is live
+    assert(lookedUp(s, old.queryId, AfterTtl + 1) == QueryLookup.Expired)
+    assert(lookedUp(s, fresh.queryId, AfterTtl + 1) == QueryLookup.Live(fresh, None))
+    assert(lookedUp(s, fresh.queryId, fresh.expiresAt) == QueryLookup.Expired)
+  }
+
+  test("a forged qi: ID with no item is NotFound; legacy and malformed IDs make no store call") {
+    val s = Fixtures.ttlLedgerStore()
+    started(s)
+    assert(lookedUp(s, qi(424242), Now + 1) == QueryLookup.NotFound)
+    Seq(Sid, "qry-test-1", "qi:v1:", "qi:v1:" + "G" * 32, "qi:v1:" + "a" * 31, "", " ", null)
+      .foreach(q =>
+        assert(
+          ok(QuerySessions.lookupByQueryId(NoCalls, L, q, Now)) == QueryLookup.NotFound,
+          String.valueOf(q)
+        )
+      )
+    // a bad clock is refused, also for a valid ID
+    assert(QuerySessions.lookupByQueryId(s, L, qi(1), -1).isLeft)
+  }
+
+  test("a reference whose session does not derive the same query ID is refused") {
+    val s = Fixtures.ttlLedgerStore()
+    val rec = started(s)
+    // a self-consistent reference for another incarnation of the SAME session ID, while the stored
+    // session is the first one (for example a session replaced under a live reference)
+    val other = rec.copy(createdAt = Now + 7, expiresAt = Now + 7 + Ttl)
+    ok(s.putIfAbsent(Table, QueryRef.of(other).toItem))
+    val e = err(QuerySessions.lookupByQueryId(s, L, other.queryId, Now + 8))
+    assert(e.isInstanceOf[StorageError.IntegrityFailure], e.toString)
+    // a reference whose TTL differs from its session's is refused as well
+    val skewed = rec.copy(expiresAt = rec.expiresAt + 1)
+    val s2 = Fixtures.ttlLedgerStore()
+    started(s2)
+    ok(s2.put(Table, QueryRef.of(skewed).toItem, Condition.AttributeExists("sessionId")))
+    val e2 = err(QuerySessions.lookupByQueryId(s2, L, rec.queryId, Now + 1))
+    assert(e2.isInstanceOf[StorageError.IntegrityFailure], e2.toString)
+    // the untouched reference still resolves
+    assert(lookedUp(s, rec.queryId, Now + 1) == QueryLookup.Live(rec, None))
+  }
+
+  test("a stored reference that is malformed, mis-keyed or of another scope is an error") {
+    val s = Fixtures.ttlLedgerStore()
+    val rec = started(s)
+    val good = QueryRef.of(rec).toItem
+    val bad = Vector(
+      "missing pointer" -> good.copy(attributes = good.attributes - "targetSessionId"),
+      "extra attribute" -> good.copy(attributes = good.attributes + ("question" -> S("who?"))),
+      "pointer is not a session ID" ->
+        good.copy(attributes = good.attributes + ("targetSessionId" -> S("free text"))),
+      "pointer to another session" ->
+        good.copy(attributes = good.attributes + ("targetSessionId" -> S(OtherSid))),
+      "other creation time" -> good.copy(attributes =
+        good.attributes + ("createdAt" -> AttrValue.n(1))
+      ),
+      "other record version" -> good.copy(attributes =
+        good.attributes + ("recordVersion" -> S("v0"))
+      ),
+      "expiry before creation" ->
+        good.copy(attributes = good.attributes + ("expiresAt" -> AttrValue.n(1))),
+      "legacy key" -> good.copy(attributes = good.attributes + ("sessionId" -> S(Sid)))
+    )
+    bad.foreach((n, i) => assert(QueryRef.fromItem(i).isLeft, n))
+    // foreign scope on the stored reference
+    val foreign = good.copy(attributes = good.attributes + ("runScope" -> S("full")))
+    val fs = Fixtures.ttlLedgerStore()
+    ok(LedgerScope.verifyOrClaimIn(fs, Table, DeploymentEnvironment.Dev, RunScope.Bounded))
+    ok(fs.putIfAbsent(Table, foreign))
+    assert(
+      err(QuerySessions.lookupByQueryId(fs, L, rec.queryId, Now + 1))
+        .isInstanceOf[StorageError.ScopeMismatch]
+    )
+    // a stored item that does not decode is reported, with escaped text
+    val ms = Fixtures.ttlLedgerStore()
+    ok(ms.putIfAbsent(Table, good.copy(attributes = good.attributes + ("createdAt" -> S("x")))))
+    val e = err(QuerySessions.lookupByQueryId(ms, L, rec.queryId, Now + 1))
+    assert(e.isInstanceOf[StorageError.Invalid])
   }
 
   test("the outcome is identical whether or not DynamoDB has deleted the expired item") {
@@ -316,7 +698,8 @@ class QuerySessionSpec extends AnyFunSuite:
     s.injectLostAcknowledgements(1)
     val rec = startedAt(r, request(requestId = "req-2"), AfterTtl)
     assert(rec.createdAt == AfterTtl && rec.startedBy == "req-2")
-    assert(s.writeCount == writes + 1 && sessions(s) == Vector(rec.toItem))
+    assert(s.writeCount == writes + 2, "the replace and the new query reference")
+    assert(sessions(s) == Vector(rec.toItem))
   }
 
   test("expiry is judged before the own-write rule: a lost-ack retry after expiry is a new start") {
@@ -555,7 +938,7 @@ class QuerySessionSpec extends AnyFunSuite:
       s,
       L,
       ghost,
-      plan(),
+      plan(ghost.queryId),
       Now + 1
     )).isInstanceOf[StorageError.NotFound])
   }
@@ -567,14 +950,14 @@ class QuerySessionSpec extends AnyFunSuite:
     val b = withBundle(s)
     val r1 = ok(QuerySessions.recordPlan(s, L, started(s), plan(), Now + 1)).sessionRecord
     val w = s.writeCount
-    val unrecorded = standardBundle(queryId = "qry-test-1", text = "different chunk text")
+    val unrecorded = standardBundle(queryId = QueryId, text = "different chunk text")
     val cases = Vector(
       "bundle not recorded" -> answer(unrecorded),
       "claim cites evidence outside the bundle" ->
         answer(b, cites = Vector(unrecorded.semanticContext.head.evidenceId)),
       "no prompt version" -> answer(b, prompt = None),
       "no model version" -> answer(b, model = None),
-      "answers another query" -> answer(b, queryId = Some("qry-other"))
+      "answers another query" -> answer(b, queryId = Some(qi(902)))
     )
     cases.foreach { (name, a) =>
       val e = QuerySessions.recordAnswer(s, L, r1, a, AnswerAt, Now + 2)
@@ -595,7 +978,7 @@ class QuerySessionSpec extends AnyFunSuite:
 
   test("a bundle recorded for another query cannot back this session's answer") {
     val s = Fixtures.ttlLedgerStore()
-    val other = standardBundle(queryId = "qry-test-2")
+    val other = standardBundle(queryId = qi(905))
     val objects = new InMemoryObjectStore(Set(
       Fixtures.ArtifactBucket,
       Fixtures.RawBucket,
@@ -728,7 +1111,10 @@ class QuerySessionSpec extends AnyFunSuite:
     ok(QuerySessions.begin(s, L, request(), Now))
     ok(QuerySessions.begin(s, full, request(), Now))
     assert(ok(full.querySessionTable).name != Table.name)
-    assert(s.items(ok(full.querySessionTable)).size == 2, "scope item and one session")
+    assert(
+      s.items(ok(full.querySessionTable)).size == 3,
+      "scope item, one session and its query reference"
+    )
   }
 
   test("a session recorded under another scope or environment is refused on read") {

@@ -53,7 +53,7 @@ class ServicesAuthSpec extends AnyFunSuite with BeforeAndAfterAll:
       ("GET", "/v1/evidence/ev:v1:" + "0" * 32),
       ("GET", s"/v1/graph/nodes/${Phase9Graph.id("alice")}"),
       ("GET", s"/v1/graph/nodes/${Phase9Graph.id("alice")}/neighbors?window=2020-2021"),
-      ("GET", "/v1/explain/" + someJob.stripPrefix("/v1/jobs/")),
+      ("GET", "/v1/explain/qi:v1:" + "0" * 32),
       ("GET", "/metrics"),
       ("POST", "/v1/query")
     )
@@ -157,7 +157,7 @@ class ServicesAuthSpec extends AnyFunSuite with BeforeAndAfterAll:
     val ev = "/v1/evidence/ev:v1:" + "0" * 32
     val node = s"/v1/graph/nodes/${Phase9Graph.id("alice")}"
     val nbrs = node + "/neighbors?window=2020-2021"
-    val explain = "/v1/explain/" + job.stripPrefix("/v1/jobs/")
+    val explain = "/v1/explain/qi:v1:" + "0" * 32 // explain takes the incarnation query ID
     // (method, path, needed permission, key lacking it, key holding it)
     val matrix = Vector(
       ("POST", "/v1/query", "query", SvcKeys.Reader, SvcKeys.Bob),
@@ -231,9 +231,15 @@ class ServicesAuthSpec extends AnyFunSuite with BeforeAndAfterAll:
       extraHeaders = spoof
     )
     assert(r.status == 200, r.body)
-    val id = r.json("queryId").str
-    assert(id == QuerySessions.sessionIdFor("bob", key).toOption.get, "the session belongs to bob")
+    // D-C5 option A: jobs use the session ID; the reply's queryId is the incarnation `qi:` ID
+    val id = QuerySessions.sessionIdFor("bob", key).toOption.get
+    val qid = r.json("queryId").str
+    assert(qid.startsWith("qi:v1:") && qid != id, "the reply names an incarnation, not a session")
     assert(id != QuerySessions.sessionIdFor("alice", key).toOption.get)
+    // the incarnation belongs to bob too: alice (who holds the audit permission) cannot explain it;
+    // bob lacks that permission, so he is refused for it, not for ownership
+    assert(rig.get(s"/v1/explain/$qid", SvcKeys.Alice).status == 404)
+    assert(rig.get(s"/v1/explain/$qid", SvcKeys.Bob).status == 403)
     // alice (the claimed identity) cannot read it; bob (the verified identity) can
     assert(rig.get(s"/v1/jobs/$id", SvcKeys.Alice).status == 404)
     assert(rig.get(s"/v1/jobs/$id", SvcKeys.Bob).status == 200)

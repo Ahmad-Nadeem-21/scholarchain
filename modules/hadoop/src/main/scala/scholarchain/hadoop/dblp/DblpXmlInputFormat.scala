@@ -22,8 +22,11 @@ object DblpReaderSettings:
   def read(conf: Configuration): Either[Vector[String], DblpReaderSettings] =
     val r = SettingsReader(conf)
     val elements = r.list(SettingKeys.DblpRecordElements)
-    elements.foreach(e =>
-      r.check(e.matches("[A-Za-z]+"), s"${SettingKeys.DblpRecordElements}: bad element '$e'")
+    elements.zipWithIndex.foreach((e, i) =>
+      r.check(
+        e.matches("[A-Za-z]+"),
+        s"${SettingKeys.DblpRecordElements}: element at position $i must be letters only"
+      )
     )
     val max = r.posInt(SettingKeys.DblpMaxRecordBytes)
     val prologue = r.posInt(SettingKeys.DblpMaxPrologueBytes)

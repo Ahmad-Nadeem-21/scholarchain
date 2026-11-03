@@ -105,6 +105,7 @@ final case class JobFailure(code: String, reasonCode: String)
   */
 final case class JobView(
     jobId: String,
+    queryId: Option[String],
     phase: JobPhase,
     stage: Option[String],
     createdAt: Long,
@@ -133,21 +134,27 @@ object JobView:
       )
     JobView(
       r.sessionId,
+      Some(r.queryId),
       phase,
       r.stage.map(_.wire),
       r.createdAt,
       r.lastChange,
       Some(r.expiresAt),
-      reasonOf.map(failureOf(r.sessionId, _)),
+      reasonOf.map(failureOf(Some(r.queryId), _)),
       Some(r)
     )
 
-  def failureOf(jobId: String, reason: String): JobFailure =
-    JobFailure(QueryErrors.abstentionFailure(reason, jobId).fold("NO_ANSWER")(_.error.code), reason)
+  def failureOf(queryId: Option[String], reason: String): JobFailure =
+    JobFailure(
+      QueryErrors.abstentionFailure(reason, queryId).fold("NO_ANSWER")(_.error.code),
+      reason
+    )
 
+  /** A job accepted on this instance whose session has not begun: it has no query ID yet. */
   def pending(jobId: String, acceptedAt: Long, started: Boolean): JobView =
     JobView(
       jobId,
+      None,
       if started then JobPhase.Running else JobPhase.Queued,
       None,
       acceptedAt,
@@ -159,7 +166,7 @@ object JobView:
 
   /** A job whose run ended and left no session at all (the first write failed). */
   def failedWithoutSession(jobId: String, at: Long, reason: String): JobView =
-    JobView(jobId, JobPhase.Failed, None, at, at, None, Some(failureOf(jobId, reason)), None)
+    JobView(jobId, None, JobPhase.Failed, None, at, at, None, Some(failureOf(None, reason)), None)
 
 /** Decides what a stored session really is. A session that is not final normally means a worker is
   * on it, but two cases leave it that way for good: the worker's store call failed and so did the
@@ -194,7 +201,7 @@ object JobJson:
   def view(v: JobView): ujson.Value =
     val out = ujson.Obj(
       "jobId" -> v.jobId,
-      "queryId" -> v.jobId,
+      "queryId" -> v.queryId.fold[ujson.Value](ujson.Null)(ujson.Str(_)),
       "status" -> v.phase.wire,
       "stage" -> v.stage.fold[ujson.Value](ujson.Null)(ujson.Str(_)),
       "createdAt" -> instant(v.createdAt),
@@ -210,7 +217,7 @@ object JobJson:
 /** What `GET /v1/jobs/{jobId}/result` has. */
 enum JobResult:
   case Answer(answer: AnswerResponse)
-  case NoAnswer(queryId: String, reasonCode: String)
+  case NoAnswer(queryId: Option[String], reasonCode: String)
   case Pending(view: JobView)
 
 /** The application service of the Jobs API: reads sessions through [[StoreReads]] and shows them as
@@ -244,7 +251,9 @@ final class JobsService(
           )
         case JobPhase.Failed =>
           val reason = v.failure.map(_.reasonCode).getOrElse("UNKNOWN")
-          QueryErrors.abstentionFailure(reason, jobId).toLeft(JobResult.NoAnswer(jobId, reason))
+          QueryErrors.abstentionFailure(reason, v.queryId).toLeft(
+            JobResult.NoAnswer(v.queryId, reason)
+          )
     }
 
 /** `GET /v1/jobs/{jobId}`.

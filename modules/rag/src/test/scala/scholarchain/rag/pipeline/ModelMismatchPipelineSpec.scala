@@ -2,7 +2,7 @@ package scholarchain.rag.pipeline
 
 import org.scalatest.funsuite.AnyFunSuite
 
-import scholarchain.core.ids.ContentHash
+import scholarchain.core.ids.{ContentHash, QueryId}
 import scholarchain.core.model.{QueryOperation as Op, VerificationStatus as VS}
 import scholarchain.core.modelcall.EmbeddingModelIdentity
 import scholarchain.rag.TestSupport
@@ -185,9 +185,11 @@ class ModelMismatchPipelineSpec extends AnyFunSuite:
     assert(s.head.code == ModelMismatch.Code && s.head.operation == Op.SemanticExplanation)
   }
 
-  // ---------------------------------------------------------------- P-3: query ID = session ID
+  // ---------------------------------------------------------------- D-05: query ID = incarnation ID
 
-  test("P-3 probe: a query ID equal to the session ID is accepted and recorded everywhere") {
+  test(
+    "D-05 probe: the query ID is the incarnation ID, recorded everywhere; the job ID is the session ID"
+  ) {
     val rig = new Rig(QComm, commPlan, honest)
     val req = QueryRequest
       .forSession(
@@ -201,20 +203,23 @@ class ModelMismatchPipelineSpec extends AnyFunSuite:
       .fold(e => fail(e.message), identity)
     val expectedId = QuerySessions.sessionIdFor(Rig.Principal, "idem-key-1").toOption.get
     assert(
-      req.queryId == expectedId,
-      "the query ID is storage's session ID, not a second derivation"
+      req.sessionId == expectedId,
+      "the session ID is storage's, not a second derivation"
     )
     val a = answered(rig.pipeline.run(req))
-    assert(a.sessionId == expectedId && a.queryId == expectedId)
-    assert(a.answer.queryId == expectedId && a.audit.queryId == expectedId)
+    val qid = rig.session(expectedId).queryId
+    assert(QueryId.isValid(qid) && qid != expectedId)
+    assert(a.sessionId == expectedId && a.queryId == qid)
+    assert(a.answer.queryId == qid && a.audit.queryId == qid)
     assert(
-      a.audit.sessionId.contains(expectedId) && a.audit.provenance.sourceRecordId == expectedId
+      a.audit.sessionId.contains(expectedId) && a.audit.provenance.sourceRecordId == qid
     )
     assert(rig.session(expectedId).status == SessionStatus.Answered)
 
     // the same (principal, key, digest) again: a replay, nothing executed a second time
     val again = rig.pipeline.run(req)
-    assert(again.isInstanceOf[PipelineResult.Replayed] && again.queryId == expectedId)
+    assert(again.isInstanceOf[PipelineResult.Replayed] && again.sessionId == expectedId)
+    assert(again.asInstanceOf[PipelineResult.Replayed].queryId == qid)
     assert(rig.synthLlm.calls == 1 && rig.plannerLlm.calls == 1)
 
     // another key is another session and another query ID
@@ -228,7 +233,7 @@ class ModelMismatchPipelineSpec extends AnyFunSuite:
         3600L
       )
       .toOption.get
-    assert(other.queryId != expectedId)
+    assert(other.sessionId != expectedId)
     // a key storage refuses is a typed refusal, not a query
     assert(
       QueryRequest.forSession(rig.question, Rig.Principal, "bad key", "r", "d", 3600L).isLeft

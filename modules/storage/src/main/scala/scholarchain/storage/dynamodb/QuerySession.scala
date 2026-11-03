@@ -3,7 +3,15 @@ package scholarchain.storage.dynamodb
 import java.nio.charset.StandardCharsets.UTF_8
 
 import scholarchain.core.config.{DeploymentEnvironment, QueryBounds}
-import scholarchain.core.ids.{BundleId, ContentHash, Digest, IdSyntax, RunId, SnapshotLabel}
+import scholarchain.core.ids.{
+  BundleId,
+  ContentHash,
+  Digest,
+  IdSyntax,
+  QueryId,
+  RunId,
+  SnapshotLabel
+}
 import scholarchain.core.json.WireCodec
 import scholarchain.core.model.{
   AnswerResponse,
@@ -99,12 +107,28 @@ final case class SessionRequest(
   * After it the key is free and a new request with that key starts a new session.
   */
 enum Begun:
-  case Started(record: SessionRecord)
-  case Replay(record: SessionRecord)
+  case Started(record: SessionRecord)(val queryRef: QueryRefStatus = QueryRefStatus.NotChecked)
+  case Replay(record: SessionRecord)(val queryRef: QueryRefStatus = QueryRefStatus.NotChecked)
 
   def sessionRecord: SessionRecord = this match
     case Started(r) => r
     case Replay(r) => r
+
+  /** Whether the query-ID lookup item was in place when this call returned ([[QueryRefStatus]]).
+    * Not part of equality or pattern matching: `case Started(r)` is unchanged. Count
+    * `queryRef.warning` to see queries whose `GET /v1/explain/{queryId}` may be 404 for now.
+    */
+  def queryRef: QueryRefStatus
+
+  def withQueryRef(s: QueryRefStatus): Begun = this match
+    case Started(r) => Started(r)(s)
+    case Replay(r) => Replay(r)(s)
+
+  /** The incarnation query ID of the session this call started or replayed
+    * ([[SessionRecord.queryId]]). `Replay` of the same incarnation returns the same ID; a `Started`
+    * after retention returns a new one. Callers never derive it themselves.
+    */
+  def queryId: String = sessionRecord.queryId
 
 /** What [[QuerySessions.get]] found, judged against the caller's clock. A service must treat
   * `Expired` and `NotFound` the same way: the session is gone as far as the caller is concerned
@@ -121,17 +145,35 @@ enum SessionLookup:
     case Live(r) => Some(r)
     case _ => None
 
+  /** The incarnation query ID of the stored session (live or expired), `None` when absent. */
+  def queryId: Option[String] = this match
+    case Live(r) => Some(r.queryId)
+    case Expired(r) => Some(r.queryId)
+    case NotFound => None
+
 /** What a status change did. `AlreadyApplied` means the stored session already holds exactly the
   * change this call asked for (the same call ran before and its answer was lost); nothing was
   * written again.
   */
 enum Transition:
-  case Applied(record: SessionRecord)
-  case AlreadyApplied(record: SessionRecord)
+  case Applied(record: SessionRecord)(val queryRef: QueryRefStatus = QueryRefStatus.NotChecked)
+  case AlreadyApplied(record: SessionRecord)(
+      val queryRef: QueryRefStatus = QueryRefStatus.NotChecked
+  )
 
   def sessionRecord: SessionRecord = this match
     case Applied(r) => r
     case AlreadyApplied(r) => r
+
+  /** Whether the query-ID lookup item was in place after `recordAnswer` and `recordFailure`
+    * ([[QueryRefStatus]]; `NotChecked` for the other transitions). Not part of equality or pattern
+    * matching. The transition itself succeeded whatever this says.
+    */
+  def queryRef: QueryRefStatus
+
+  def withQueryRef(s: QueryRefStatus): Transition = this match
+    case Applied(r) => Applied(r)(s)
+    case AlreadyApplied(r) => AlreadyApplied(r)(s)
 
 /** The plan a session ended up with: references and numbers only, never the question.
   *
@@ -219,6 +261,19 @@ final case class SessionRecord(
 ):
   /** Epoch seconds of the last change (creation when nothing changed yet). */
   def lastChange: Long = updatedAt.getOrElse(createdAt)
+
+  /** The incarnation query ID `qi:v1:...` (core `QueryId.forIncarnation(sessionId, createdAt)`,
+    * D-05). It is derived from two fields the item already holds, so no attribute is added and the
+    * item-name set and size are unchanged. One session ID can have several incarnations (the key is
+    * free after retention and a new `begin` starts a new session with a later `createdAt`); each
+    * has its own query ID. The job ID stays [[sessionId]]. A record built by `begin` or `fromItem`
+    * always has a valid session ID and a non-negative `createdAt`; any other record is a
+    * programming error and fails here, loudly.
+    */
+  def queryId: String =
+    QueryId
+      .forIncarnation(sessionId, createdAt)
+      .fold(m => throw new IllegalStateException(s"session record has no query ID: $m"), identity)
 
   /** The job state of this session ([[JobPhase]]). */
   def phase: JobPhase = status match
@@ -385,8 +440,11 @@ object SessionRecord:
         (planPrompt ++ planModel).foreach(v =>
           if !IdSyntax.isVersionToken(v) then r.problem("plan prompt or model: not a version token")
         )
-        if !QuerySessions.isPlainText(queryId.get) then
-          r.problem("queryId: blank, too long or has a control character")
+        if !QueryId.isValid(queryId.get) then
+          r.problem("queryId: not a core incarnation query ID (qi:v1:...)")
+        else if sessionId.nonEmpty && QuerySessions.isSessionId(sessionId) && createdAt >= 0 &&
+          !QueryId.forIncarnation(sessionId, createdAt).contains(queryId.get)
+        then r.problem("queryId: is not this session's incarnation query ID")
         val ops = planOperations.getOrElse(Vector.empty)
         val wins = planWindows.getOrElse(Vector.empty)
         if ops.size > QuerySessions.Bounds.MaxPlanOperations then
@@ -507,7 +565,15 @@ object SessionRecord:
   *      ([[sessionIdFor]]: `qs:v1:` plus 128 bits of a domain-separated SHA-256);
   *   2. read one session by its ID (`GET /queries/{id}`): `GetItem(sessionId, sk = "session")`;
   *   3. move one session forward: `UpdateItem` on the same key with the condition
-  *      `version = :seen AND status = :seen AND expiresAt = :seen`.
+  *      `version = :seen AND status = :seen AND expiresAt = :seen`;
+  *   4. read a session by its incarnation query ID (`GET /v1/explain/{queryId}`): `GetItem` of the
+  *      write-once query reference item (partition = the `qi:` ID, sk = `query-ref#v1`,
+  *      [[QueryRef]]), then `GetItem` of the session it points at ([[lookupByQueryId]]).
+  *
+  * Items in this table: the scope item, the session item (sk `session`), the audit item (sk
+  * `audit#v1#<createdAt>`, [[QueryAudits]]) and the query reference item (sk `query-ref#v1`). Write
+  * cost of one new incarnation: 2 conditional puts (session, query reference) instead of 1; a
+  * Replay writes nothing.
   *
   * Because the session ID is a function of the pair, the idempotency claim and the session are one
   * item, written by one conditional put. There is no second "idempotency record" that a crash could
@@ -801,7 +867,26 @@ object QuerySessions:
       _ <- DynamoRules.checkItem(table, item, store.limits)
       _ <- LedgerScope.verifyOrClaimIn(store, table, layout.environment, layout.runScope)
       out <- claim(Attempt(store, layout, table, fresh, item, request, now), MaxReplaces)
-    yield out
+      // The query-ID lookup (QueryRefs). A Started whose put fails transiently is still Started
+      // (flagged); a Replay of a live session re-ensures it (a client retry has a new request ID,
+      // so this is the repair that production reaches); it never fails the Replay.
+      withRef <- out match
+        case Begun.Started(rec) =>
+          QueryRefs.ensureForBegin(store, layout, rec).map(out.withQueryRef)
+        case Begun.Replay(rec) =>
+          Right(out.withQueryRef(QueryRefs.ensureStatus(store, layout, rec)))
+    yield withRef
+
+  /** The session (and audit) of an incarnation query ID, for `GET /v1/explain/{queryId}`. See
+    * [[QueryRefs.lookup]]: malformed and legacy `qs:` IDs are `NotFound` with no store call; the
+    * lookup item, the session and the derived ID are all verified.
+    */
+  def lookupByQueryId(
+      store: DynamoStore,
+      layout: LedgerLayout,
+      queryId: String,
+      now: Long
+  ): Either[StorageError, QueryLookup] = QueryRefs.lookup(store, layout, queryId, now)
 
   /** A session is expired when `expiresAt <= now`. The one definition used by `begin`, `get` and
     * every status change.
@@ -826,7 +911,7 @@ object QuerySessions:
   /** The write-once claim of the key. A free key (never used, or deleted by TTL) is `Started`. */
   private def claim(a: Attempt, replaces: Int): Either[StorageError, Begun] =
     a.store.putIfAbsent(a.table, a.item).flatMap {
-      case WriteResult.Applied(_) => Right(Begun.Started(a.fresh))
+      case WriteResult.Applied(_) => Right(Begun.Started(a.fresh)())
       case WriteResult.ConditionFailed(Some(existingItem)) => resolve(a, existingItem, replaces)
       case WriteResult.ConditionFailed(None) =>
         Left(
@@ -857,7 +942,7 @@ object QuerySessions:
         )
       else
         a.store.put(a.table, a.item, replaceCondition(existing, a.now)).flatMap {
-          case WriteResult.Applied(_) => Right(Begun.Started(a.fresh))
+          case WriteResult.Applied(_) => Right(Begun.Started(a.fresh)())
           // Replaced or refreshed by someone else in the meantime: judge the item as it is now.
           case WriteResult.ConditionFailed(Some(current)) => resolve(a, current, replaces - 1)
           // DynamoDB deleted the expired item between our read and our put: the key is free.
@@ -902,8 +987,8 @@ object QuerySessions:
       )
     else if existing.startedBy == a.request.requestId && existing.status == SessionStatus.Received &&
       existing.version == 1L
-    then Right(Begun.Started(existing)) // this request's own earlier write (lost acknowledgement)
-    else Right(Begun.Replay(existing))
+    then Right(Begun.Started(existing)()) // this request's own earlier write (lost acknowledgement)
+    else Right(Begun.Replay(existing)())
 
   /** The session with this ID, judged against the caller's clock `now` (epoch seconds):
     * [[SessionLookup.Live]], [[SessionLookup.Expired]] (the item is still stored; `expiresAt <=
@@ -947,7 +1032,16 @@ object QuerySessions:
       now: Long
   ): Either[StorageError, Transition] =
     for
+      _ <- Either.cond(current != null, (), StorageError.InvalidArgument("session is missing"))
       ref <- planRef(plan)
+      _ <- Either.cond(
+        ref.queryId == current.queryId,
+        (),
+        StorageError.Invalid(
+          "query plan",
+          Vector("queryId: is not the session's incarnation query ID (SessionRecord.queryId)")
+        )
+      )
       t <- transition(store, layout, current, SessionStatus.Planned, planAttrs(ref), now)
     yield t
 
@@ -958,8 +1052,8 @@ object QuerySessions:
         case Left(es) => Left(StorageError.Invalid("query plan", es.map(_.toString)))
         case Right(p) =>
           val problems = Vector.newBuilder[String]
-          if !isPlainText(p.queryId) then
-            problems += "queryId: too long or has a control character"
+          if !QueryId.isValid(p.queryId) then
+            problems += "queryId: not a core incarnation query ID (qi:v1:...)"
           if !SnapshotLabel.isValidSet(p.provenance.snapshot) then
             problems += "provenance.snapshot: not a snapshot label or label set"
           if p.operations.size > Bounds.MaxPlanOperations then
@@ -994,10 +1088,10 @@ object QuerySessions:
     *     the same query AND under this session ID (bound by (sessionId, queryId), D-21 Q1: the
     *     bundle item records the session ID that recorded it as index-only provenance,
     *     `originSessionId`, not in the S3 object; a bundle recorded under another session ID cannot
-    *     back this answer). The binding is per session ID, not per incarnation: after retention,
-    *     the next session with the same ID (same principal and Idempotency-Key) can be backed by
-    *     the earlier session's bundle for the same query ID, with the same principal, key and
-    *     evidence (D-22 m-3);
+    *     back this answer). The query ID is the incarnation query ID ([[SessionRecord.queryId]],
+    *     D-05), and the plan the session recorded carries exactly that ID, so the bundle is bound
+    *     to one incarnation: a later incarnation of the same session ID has another query ID, hence
+    *     another bundle ID and S3 key, and cannot be backed by the earlier incarnation's bundle;
     *   - every evidence ID a claim cites is in that bundle.
     * The session then records the bundle ID, the response hash and its S3 location, the
     * verification status and the prompt and model versions, never the answer text.
@@ -1078,7 +1172,13 @@ object QuerySessions:
         model
       )
       t <- transition(store, layout, current, SessionStatus.Answered, answerAttrs(ref), now)
-    yield t
+    yield terminal(store, layout, t)
+
+  /** After a terminal write: the session change is committed, so re-ensuring the query-ID lookup
+    * never fails the call; its outcome is `Transition.queryRef`.
+    */
+  private def terminal(store: DynamoStore, layout: LedgerLayout, t: Transition): Transition =
+    t.withQueryRef(QueryRefs.ensureStatus(store, layout, t.sessionRecord))
 
   /** RECEIVED or PLANNED to FAILED. `failureCode` is a short code token chosen by the service,
     * never free text and never model reasoning.
@@ -1104,7 +1204,7 @@ object QuerySessions:
         Map("failureCode" -> AttrValue.S(failureCode)),
         now
       )
-    yield t
+    yield terminal(store, layout, t)
 
   /** Reports the pipeline stage the job is in (P-2: "running, with the current stage"). Allowed on
     * a RECEIVED or PLANNED session only; the status does not change, the version moves by one and
@@ -1140,7 +1240,7 @@ object QuerySessions:
           )
         case _ => Right(())
       t <-
-        if current.stage.contains(stage) then Right(Transition.AlreadyApplied(current))
+        if current.stage.contains(stage) then Right(Transition.AlreadyApplied(current)())
         else
           advance(
             store,
@@ -1223,13 +1323,13 @@ object QuerySessions:
         Condition.AttributeEquals(TtlAttribute, AttrValue.n(current.expiresAt))
       )
       out <- store.update(table, key(current.sessionId), set, condition).flatMap {
-        case WriteResult.Applied(item) => decode(item, layout, table).map(Transition.Applied(_))
+        case WriteResult.Applied(item) => decode(item, layout, table).map(Transition.Applied(_)())
         case WriteResult.ConditionFailed(None) =>
           Left(StorageError.NotFound(where(table, current.sessionId)))
         case WriteResult.ConditionFailed(Some(existing)) =>
           decode(existing, layout, table).flatMap { found =>
             if identity.forall((n, v) => existing.attributes.get(n).contains(v)) then
-              Right(Transition.AlreadyApplied(found))
+              Right(Transition.AlreadyApplied(found)())
             else
               Left(
                 StorageError.StaleState(

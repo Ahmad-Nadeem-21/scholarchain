@@ -113,19 +113,64 @@ object BundleFacts:
     0x00ad
   ) ++ (0x202a to 0x202e) ++ (0x2066 to 0x2069)
 
-  private val SpaceTypes: Set[Int] = Set(
-    Character.CONTROL.toInt,
-    Character.LINE_SEPARATOR.toInt,
-    Character.PARAGRAPH_SEPARATOR.toInt,
-    Character.SPACE_SEPARATOR.toInt,
-    Character.PRIVATE_USE.toInt,
-    Character.UNASSIGNED.toInt,
-    Character.SURROGATE.toInt
-  )
+  /** The ASCII punctuation that survives (review report-04 finding 1, an allow-list instead of
+    * deny-lists). Every one is harmless inside a quote: the apostrophe and round brackets are the
+    * safe forms the mapping steps produce, and the hyphen is what a colon becomes. Not in the set,
+    * so never kept: double quote, backquote, colon, square, angle and curly brackets, backslash,
+    * pipe, and `@ # $ = * ~ ^`, which could help spell a delimiter, tag, quote or fact line.
+    */
+  private val AllowedAscii: Set[Int] = "' ()-.,;!?%+/&_".map(_.toInt).toSet
 
-  /** Text for a labelled quote (review m2). The stored summary is retrieved data and must not be
-    * able to look like a fact line, a template line, an evidence reference or a prompt delimiter.
-    * In order:
+  /** Modifier letters (`Lm`) that look like punctuation (U+02D0 looks like a colon, U+02BA like a
+    * double prime): the Spacing Modifier Letters block and the Modifier Tone Letters block (U+A789
+    * is a colon look-alike, but is `Sk`; the block is excluded as a whole to be safe). Other `Lm`
+    * letters (for example the katakana prolonged sound mark) stay, as ordinary text in their
+    * script.
+    */
+  private def lookAlikeModifier(cp: Int): Boolean =
+    (cp >= 0x02b0 && cp <= 0x02ff) || (cp >= 0xa700 && cp <= 0xa7ff) ||
+      (cp >= 0xa4f8 && cp <= 0xa4ff) // Lisu tone letters (U+A4FD is a UTS 39 colon look-alike)
+
+  /** Visarga-type signs render as a colon (two vertical dots). UTS 39 confusables.txt maps U+0903
+    * DEVANAGARI SIGN VISARGA and U+0A83 GUJARATI SIGN VISARGA to ':' (as U+A4FD LISU LETTER TONE
+    * MYA JEU, handled above). The whole class is excluded rather than single points: every code
+    * point of the running Unicode database (`Character.getName`) whose name contains VISARGA, BISAH
+    * (Balinese), PANGWISAD (Sundanese), RNAM BCAD (Tibetan), REAHMUK or YUUKALEAPINTU (Khmer), plus
+    * the explicit core set below (Brahmic visarga signs and U+1038 MYANMAR SIGN VISARGA). A visarga
+    * becomes a space; the letters around it stay, a documented loss for Indic words.
+    */
+  private val VisargaNames: Seq[String] =
+    Seq("VISARGA", "BISAH", "PANGWISAD", "RNAM BCAD", "REAHMUK", "YUUKALEAPINTU")
+  val VisargaLike: Set[Int] =
+    val core = Set(0x0903, 0x0983, 0x0a03, 0x0a83, 0x0b03, 0x0c03, 0x0c83, 0x0d03, 0x0d83, 0x1038)
+    val named = (0 to Character.MAX_CODE_POINT).filter { cp =>
+      val n = Character.getName(cp)
+      n != null && VisargaNames.exists(n.contains)
+    }
+    core ++ named
+
+  /** At most this many combining marks (`Mn`, `Mc`) follow one base character; the rest are
+    * dropped. Two covers real diacritics left after NFKC (a precomposed letter plus one or two
+    * marks, as in Vietnamese or transliteration). Enclosing marks (`Me`) are never kept.
+    */
+  val MaxMarksPerBase: Int = 2
+
+  /** A kept base: letters of any script (`Lu`, `Ll`, `Lt`, `Lo`, and `Lm` outside the look-alike
+    * blocks) and decimal digits (`Nd`, any script).
+    */
+  def allowedBase(cp: Int): Boolean =
+    val t = Character.getType(cp)
+    t == Character.UPPERCASE_LETTER.toInt || t == Character.LOWERCASE_LETTER.toInt ||
+    t == Character.TITLECASE_LETTER.toInt || t == Character.OTHER_LETTER.toInt ||
+    t == Character.DECIMAL_DIGIT_NUMBER.toInt ||
+    (t == Character.MODIFIER_LETTER.toInt && !lookAlikeModifier(cp))
+
+  /** Text for a labelled quote (review m2, then report-04 finding 1). The stored summary is
+    * retrieved data and must not be able to look like a fact line, a template line, an evidence
+    * reference or a prompt delimiter. The ALLOW-LIST is: letters, digits ([[allowedBase]]),
+    * [[AllowedAscii]], and up to [[MaxMarksPerBase]] combining marks behind a letter or digit.
+    * Every other character (look-alike colons, quotes and brackets, symbols, enclosing marks,
+    * separators, controls, private-use, unassigned, lone surrogates) becomes one space. In order:
     *   1. NFKC normalization (full-width and compatibility forms fold to their plain forms);
     *   2. format and direction characters are removed (bidi controls U+202A to U+202E, U+2066 to
     *      U+2069, U+200E, U+200F, U+061C, zero-width U+200B to U+200D, U+2060, U+FEFF and every
@@ -137,22 +182,41 @@ object BundleFacts:
     *   5. every colon becomes " -", so no "Name: ..." fact line and none of the template prefixes
     *      ("Withheld, not stated as fact:", "Limitation:", "Uncertainty:", "Missing evidence:",
     *      "Note:") can be spelled;
-    *   6. control, separator, private-use, unassigned and lone surrogate characters become spaces,
-    *      runs of spaces collapse;
+    *   6. the allow-list above is applied; runs of spaces collapse;
     *   7. the length is cut.
+    * Residual: letters of some scripts (for example Lisu) can resemble punctuation; they are
+    * ordinary letters and cannot form a colon, bracket or quote character.
     */
   def cleanSummary(s: String): String =
     val text = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC)
     val sb = new StringBuilder(text.length)
+    var baseKept = false // the last kept character is a letter or digit
+    var marks = 0 // combining marks kept behind it
     text.codePoints.forEach { cp =>
       val t = Character.getType(cp)
       if Invisible.contains(cp) || t == Character.FORMAT.toInt then ()
-      else if QuoteLike.contains(cp) then sb += '\''
-      else if OpenLike.contains(cp) then sb += '('
-      else if CloseLike.contains(cp) then sb += ')'
-      else if cp == ':' then sb ++= " -"
-      else if SpaceTypes.contains(t) then sb += ' '
-      else sb.appendAll(Character.toChars(cp))
+      else if VisargaLike.contains(cp) then
+        marks = 0
+        baseKept = false
+        sb += ' '
+      else if t == Character.NON_SPACING_MARK.toInt || t == Character.COMBINING_SPACING_MARK.toInt
+      then
+        if baseKept && marks < MaxMarksPerBase then
+          sb.appendAll(Character.toChars(cp))
+          marks += 1
+        else if !baseKept then sb += ' '
+      else
+        marks = 0
+        baseKept = false
+        if QuoteLike.contains(cp) then sb += '\''
+        else if OpenLike.contains(cp) then sb += '('
+        else if CloseLike.contains(cp) then sb += ')'
+        else if cp == ':' then sb ++= " -"
+        else if allowedBase(cp) then
+          sb.appendAll(Character.toChars(cp))
+          baseKept = true
+        else if cp < 0x80 && AllowedAscii.contains(cp) then sb += cp.toChar
+        else sb += ' '
     }
     val flat = sb.toString.replaceAll(" +", " ").trim
     if flat.length > MaxSummaryChars then

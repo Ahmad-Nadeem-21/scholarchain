@@ -23,6 +23,16 @@ object TestSupport:
 
   val RunId: String = "run:v1:" + "a" * 32
 
+  /** A valid incarnation query ID (`qi:v1:...`, core `QueryId.forIncarnation`) for a fixture tag.
+    * Storage refuses any other form on a bundle, so fixtures that reach a bundle use this and not
+    * `q-*` text. Deterministic: the same tag and `createdAt` give the same ID.
+    */
+  def queryId(tag: String, createdAt: Long = 1000L): String =
+    val hex = java.security.MessageDigest.getInstance("SHA-256")
+      .digest(tag.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+      .take(16).map(b => f"${b & 0xff}%02x").mkString
+    scholarchain.core.ids.QueryId.forIncarnation("qs:v1:" + hex, createdAt).toOption.get
+
   def provenance(runId: String = RunId): Provenance =
     Provenance(
       SourceType.Scholarchain,

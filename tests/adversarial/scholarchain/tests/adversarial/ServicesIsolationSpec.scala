@@ -30,6 +30,8 @@ class ServicesIsolationSpec extends AnyFunSuite with BeforeAndAfterAll:
   private val keyA = Api.fresh("iso-alice")
   private lazy val answer: Reply = rig.post(SvcQuestions.Ok, keyA)
   private lazy val jobId: String = QuerySessions.sessionIdFor("alice", keyA).toOption.get
+  // D-C5 option A: jobs are addressed by the session ID, explain by the incarnation's `qi:` ID
+  private lazy val queryId: String = answer.json("queryId").str
   private lazy val evidenceIds: Vector[String] =
     answer.json("evidenceIds").arr.map(_.str).toVector
 
@@ -48,6 +50,7 @@ class ServicesIsolationSpec extends AnyFunSuite with BeforeAndAfterAll:
 
   private def missingJob =
     s"/v1/jobs/${QuerySessions.sessionIdFor("carol", Api.fresh("iso-none")).toOption.get}"
+  private val missingExplain = "/v1/explain/qi:v1:" + "0" * 32
   private val missingEvidence = "/v1/evidence/ev:v1:" + "0" * 32
 
   test("control: the owner reads its job, result, evidence and explanation") {
@@ -55,7 +58,8 @@ class ServicesIsolationSpec extends AnyFunSuite with BeforeAndAfterAll:
     assert(evidenceIds.nonEmpty)
     assert(read(s"/v1/jobs/$jobId", SvcKeys.Alice).status == 200)
     assert(read(s"/v1/jobs/$jobId/result", SvcKeys.Alice).status == 200)
-    assert(read(s"/v1/explain/$jobId", SvcKeys.Alice).status == 200)
+    assert(queryId.startsWith("qi:v1:") && queryId != jobId, queryId)
+    assert(read(s"/v1/explain/$queryId", SvcKeys.Alice).status == 200)
     evidenceIds.foreach(e => assert(read(s"/v1/evidence/$e", SvcKeys.Alice).status == 200, e))
   }
 
@@ -75,10 +79,16 @@ class ServicesIsolationSpec extends AnyFunSuite with BeforeAndAfterAll:
   }
 
   test("another principal gets the missing-record answer for explain and for evidence") {
-    val missingExplain = read("/v1/explain/" + missingJob.stripPrefix("/v1/jobs/"), SvcKeys.Carol)
-    assert(missingExplain.status == 404)
-    val theirs = read(s"/v1/explain/$jobId", SvcKeys.Carol)
-    assert(fingerprint(theirs) == fingerprint(missingExplain), theirs.body)
+    val absentExplain = read(missingExplain, SvcKeys.Carol)
+    assert(absentExplain.status == 404)
+    val theirs = read(s"/v1/explain/$queryId", SvcKeys.Carol)
+    assert(fingerprint(theirs) == fingerprint(absentExplain), theirs.body)
+    // the session ID (the job ID) is not an explain ID: the owner gets the same 404 (documented)
+    val bySession = read(s"/v1/explain/$jobId", SvcKeys.Alice)
+    assert(
+      fingerprint(bySession) == fingerprint(read(missingExplain, SvcKeys.Alice)),
+      bySession.body
+    )
     Vector(SvcKeys.Carol, SvcKeys.Reader).foreach { who =>
       val missing = read(missingEvidence, who)
       assert(missing.status == 404)
@@ -102,10 +112,11 @@ class ServicesIsolationSpec extends AnyFunSuite with BeforeAndAfterAll:
     assert(own.json("evidenceIds") == answer.json("evidenceIds"))
     val after = read(s"/v1/evidence/${evidenceIds.head}", SvcKeys.Carol)
     assert(after.status == 200, after.body)
-    assert(after.json("queryId").str == QuerySessions.sessionIdFor("carol", carolKey).toOption.get)
+    assert(after.json("queryId") == own.json("queryId"), after.body)
+    assert(after.json("queryId") != answer.json("queryId"))
     // alice's own view still names alice's query, not carol's
     val mine = read(s"/v1/evidence/${evidenceIds.head}", SvcKeys.Alice)
-    assert(mine.json("queryId").str == jobId)
+    assert(mine.json("queryId").str == queryId)
   }
 
   test("a job that is accepted and not yet begun is not visible to another principal either") {
@@ -137,13 +148,17 @@ class ServicesIsolationSpec extends AnyFunSuite with BeforeAndAfterAll:
     val ownerPaths = Vector(
       s"/v1/jobs/$jobId",
       s"/v1/jobs/$jobId/result",
-      s"/v1/explain/$jobId",
       s"/v1/evidence/${evidenceIds.head}"
     )
     ownerPaths.foreach { p =>
       val r = read(p, SvcKeys.Alice)
       assert(r.status == 410 && r.errorCode == "EXPIRED", s"$p: ${r.status} ${r.body}")
     }
+    // CHANGED by repair-14 (S-7, pending human decision): explain by an expired incarnation is the
+    // missing-record 404 for the owner too, because the expired lookup carries no principal
+    val ownerExplain = read(s"/v1/explain/$queryId", SvcKeys.Alice)
+    assert(ownerExplain.status == 404, s"${ownerExplain.status} ${ownerExplain.body}")
+    assert(fingerprint(ownerExplain) == fingerprint(read(missingExplain, SvcKeys.Alice)))
     // the owner can tell "expired" from "absent", so the identical 404 of the others is a decision
     assert(
       fingerprint(read(s"/v1/jobs/$jobId", SvcKeys.Alice)) !=
@@ -153,7 +168,7 @@ class ServicesIsolationSpec extends AnyFunSuite with BeforeAndAfterAll:
       (s"/v1/jobs/$jobId", missingJob, SvcKeys.Carol),
       (s"/v1/jobs/$jobId", missingJob, SvcKeys.Bob),
       (s"/v1/jobs/$jobId/result", missingJob + "/result", SvcKeys.Carol),
-      (s"/v1/explain/$jobId", "/v1/explain/" + missingJob.stripPrefix("/v1/jobs/"), SvcKeys.Carol),
+      (s"/v1/explain/$queryId", missingExplain, SvcKeys.Carol),
       (s"/v1/evidence/${evidenceIds.head}", missingEvidence, SvcKeys.Reader)
     ).foreach { (real, absent, who) =>
       val theirs = read(real, who)

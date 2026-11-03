@@ -49,11 +49,11 @@ final class QueryRoute(service: QueryService, limits: ServiceLimits) extends Rou
     case QueryReply.Answered(answer, replay) =>
       ApiResponse(200, ApiBody.Json(QueryJson.answered(answer)), replay)
     case QueryReply.Abstained(id, code, summary, bundle, replay) =>
-      ApiResponse(200, ApiBody.Json(QueryJson.abstained(id, code, summary, bundle)), replay)
-    case QueryReply.Accepted(id, phase, replay) =>
+      ApiResponse(200, ApiBody.Json(QueryJson.abstained(Some(id), code, summary, bundle)), replay)
+    case QueryReply.Accepted(jobId, queryId, phase, replay) =>
       ApiResponse(
         202,
-        ApiBody.Json(QueryJson.accepted(id, phase)),
+        ApiBody.Json(QueryJson.accepted(jobId, queryId, phase)),
         replay,
-        Vector("Location" -> s"/v1/jobs/$id")
+        Vector("Location" -> s"/v1/jobs/$jobId")
       )
