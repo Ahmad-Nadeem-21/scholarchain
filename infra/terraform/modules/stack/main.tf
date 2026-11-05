@@ -59,6 +59,8 @@ locals {
       SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH    = tostring(var.query_max_path_depth)
       SCHOLARCHAIN_API_AUTH_SECRET_ARN     = module.api_auth.secret_arn
       SCHOLARCHAIN_HTTP_PORT               = tostring(var.http_port)
+      # The served snapshot (core key services.snapshot_label; phase-12 D-05 item 1). api only.
+      SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL = var.snapshot_label
     },
   )
 
@@ -71,6 +73,10 @@ locals {
     {
       SCHOLARCHAIN_NEPTUNE_ENDPOINT        = "${module.neptune.cluster_endpoint}:${module.neptune.port}"
       SCHOLARCHAIN_NEPTUNE_WRITER_ROLE_ARN = module.iam.graph_loader_role_arn
+      # The cluster-associated bulk-load role passed in the /loader request (integration contract
+      # sections 4.2 and 5; core key stores.neptune_bulk_load_role_arn; phase-12 D-03 item 4).
+      # Not the loader process role above.
+      SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN = module.neptune.bulk_load_role_arn
     },
   )
 }
@@ -283,6 +289,7 @@ module "emr" {
   instance_type            = var.emr_instance_type
   core_instance_count      = var.emr_core_instance_count
   max_total_instances      = var.emr_max_total_instances
+  max_vcpus                = var.emr_max_vcpus
 }
 
 module "pipeline" {

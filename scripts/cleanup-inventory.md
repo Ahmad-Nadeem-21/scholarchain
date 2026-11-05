@@ -1,15 +1,33 @@
 # ScholarChain cleanup inventory
 
-Owner: infra-engineer (`scripts/**`). Status: inventory only. Created in Phase 7, repair step 2e,
-under `docs/agent-runs/phase-07/decisions.md` D-06 e ("Add `<checkpointDir>/run=*` to the cleanup
-inventory. Docs and inventory only, with no AWS calls"). The item was carried forward from
-`docs/agent-runs/phase-06/human-gate.md:55`.
+Owner: infra-engineer (`scripts/**`). Created in Phase 7, repair step 2e, under
+`docs/agent-runs/phase-07/decisions.md` D-06 e ("Add `<checkpointDir>/run=*` to the cleanup
+inventory"). The item was carried forward from `docs/agent-runs/phase-06/human-gate.md:55`.
+Updated in Phase 12, 12c-2 (`docs/agent-runs/phase-12/decisions.md` D-01, D-02).
 
 This file lists generated artifacts that are **cleanup candidates**. Being listed here does not
-mean anything may be deleted. It is the reviewed input that the future `scripts/cleanup.sh` will
-take, together with the procedure below. That script and `scripts/run-bounded-pipeline.sh` are
-deferred to Phase 12-13 (`docs/agent-runs/phase-07/decisions.md:69`) and do not exist yet. So
-**no approved deletion path exists today** for any cloud or cluster location in this file.
+mean anything may be deleted. `scripts/cleanup.sh` and `scripts/run-bounded-pipeline.sh` now exist
+(12c-2). `cleanup.sh` handles the **Terraform-managed** environment resources (see the section
+"What `scripts/cleanup.sh` does" below). It does NOT delete anything listed under C-1 to C-5:
+those are job outputs and local files, and no approved deletion path exists for them today (the
+script's bucket-emptying step is for the three data-lake buckets of a full dev cleanup only, behind
+its own gates). Any deletion of a C-entry stays a written human decision under escalation rule 2.
+
+## What `scripts/cleanup.sh` does (12c-2)
+
+| Step | Operator | Effect |
+|---|---|---|
+| `inventory` | agent-runnable (read-only) | BEFORE listing in `.ops/dev/cleanup-<UTC>/before-inventory.tsv`: Terraform state, resources tagged `Project=scholarchain` and `Environment=dev`, Route 53 hosted zones with their VPC association (R9), KMS keys with state and deletion date, CloudWatch log groups, ECR images, per-bucket object counts and bytes, Neptune clusters and cluster snapshots, active EMR clusters, Secrets Manager secrets (including those pending deletion). A section the identity cannot read is recorded UNKNOWN, never empty. Identity: the read-only role `scholarchain-dev-ops-read` (bootstrap policy part `inventory`; it also reads the state object for `terraform state list`). |
+| `plan --mode session\|full` | agent-runnable | Saved `terraform plan -destroy` (session: `-target=` the seven hourly modules), its sha256 and the full list of resources it would destroy. Refuses: stale or UNKNOWN inventory, an unacknowledged hosted zone outside the environment VPC, a session plan that reaches a data-tier resource, any create or replace. |
+| `empty-buckets` (full) | intended for the human only (the terminal check is a speed bump, not proof of a human; the real controls are the human-held MFA cleanup-role credentials and the agent permission rules) | Empties the raw, curated and artifact buckets (all versions and delete markers) after the evidence-archive acknowledgement, the approved plan and manifest checksums and the typed token. Each bucket must be named by an `aws_s3_bucket` the approved full plan destroys and belong to the plan's account; the before inventory must match the hash in the plan and be fresh. |
+| `apply` | intended for the human only (same note) | Applies a private copy of the saved destroy plan (terminal speed bump, MFA cleanup role, plan and manifest checksums, token). Then the AFTER inventory and the diff. |
+| `report` | agent-runnable (read-only) | AFTER inventory and the diff, REMOVED / REMAINS (with a reason) / UNEXPECTED / UNVERIFIED (exit 5), in `cleanup-report.txt`. An item whose after-section could not be read is UNVERIFIED, never REMOVED, and any unreadable after-section fails the report. |
+
+Keep list for `cleanup.sh`: everything in `bootstrap/` (budget, apply and cleanup roles, boundary,
+state bucket), `docs/agent-runs/**`, `reports/**`, `.ops/**`, Terraform state objects, and
+all of the "Keep list" below. A KMS key goes into its 30-day deletion window and is reported as
+REMAINS with its date. Hosted zones outside the environment VPC block the plan until a human names
+them.
 
 Placeholders are used throughout and are never filled in this file: `<env>` (`dev` or `staging`),
 `<checkpointDir>` and `<outputRoot>` (Spark job settings), `<output-root>` (Hadoop settings),
@@ -211,9 +229,10 @@ run any of them, and none is run in this phase. An operator runs them only in st
 
 ## Not yet inventoried (to confirm in Phase 12-13)
 
-No Terraform resources exist yet (`infra/terraform/` has no files), so this inventory lists no
-cloud resource by name. When Phase 12-13 defines them, this file gains entries for each generated,
-deletable artifact, each with the same fields. Expected candidates, none of which exists yet:
+The Terraform-managed resources are handled by `scripts/cleanup.sh` (section above) and are not
+repeated here. Generated, deletable artifacts that are NOT Terraform resources still need entries
+here, each with the same fields. Candidates (none confirmed yet; `run-bounded-pipeline.sh` now
+records the job output prefixes and `run=` directories of each run in its evidence file):
 - EMR cluster logs and step logs;
 - the S3 location of `scripts/run-bounded-pipeline.sh` staging inputs and job JARs;
 - any persistent checkpoint root (C-1);

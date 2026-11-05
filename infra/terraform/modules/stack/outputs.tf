@@ -156,6 +156,16 @@ output "emr_log_uri" {
   value       = module.emr.log_uri
 }
 
+output "emr_max_total_instances" {
+  description = "Deployed EMR instance ceiling, primary included. scripts/run-bounded-pipeline.sh compares --approved-instances with it."
+  value       = module.emr.max_total_instances
+}
+
+output "emr_max_total_vcpus" {
+  description = "vCPUs of the EMR cluster at its largest (emr_max_total_instances x the vCPUs of the instance type)."
+  value       = module.emr.max_total_vcpus
+}
+
 output "emr_code_prefix_uri" {
   description = "s3:// prefix for the Hadoop and Spark job jars."
   value       = module.emr.code_prefix_uri
@@ -236,6 +246,11 @@ output "role_arns" {
 output "environment_variables_api" {
   description = "Environment entries given to the api container (names and non-secret values)."
   value       = local.api_environment
+}
+
+output "environment_variables_loader" {
+  description = "Environment entries given to the loader task containers (names and non-secret values): the common entries plus the Neptune endpoint, the loader process role and the bulk-load role ARN."
+  value       = local.loader_environment
 }
 
 output "environment_variables_worker" {

@@ -5,6 +5,7 @@
 variables {
   permissions_boundary_arn      = "arn:aws:iam::123456789012:policy/scholarchain-staging-stack-boundary"
   image_tag                     = "abcdef1"
+  snapshot_label                = "2026-09-01"
   deploy_trusted_principal_arns = ["arn:aws:iam::123456789012:role/deployer"]
 }
 

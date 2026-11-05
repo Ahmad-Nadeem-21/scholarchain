@@ -36,8 +36,8 @@ run "dev_stack_alb_is_internal_and_never_routes_metrics" {
   command = plan
 
   variables {
-    image_tag     = "abcdef1"
-    create_budget = false
+    image_tag      = "abcdef1"
+    snapshot_label = "2026-09-01"
   }
 
   assert {

@@ -77,13 +77,24 @@ variable "core_instance_count" {
 }
 
 variable "max_total_instances" {
-  description = "Hard ceiling on all EMR instances (primary + core). 5 is the approved placeholder (docs/agents.md escalation rule 6); raising it is a human gate."
+  description = "Hard ceiling on all EMR instances (primary + core). 5 is the approved placeholder (docs/agents.md escalation rule 6); raising it is a human gate. The default is 4 so that 4 x 4 vCPUs fits the 16 vCPU On-Demand Standard quota (phase-12 D-03 item 10)."
   type        = number
-  default     = 5
+  default     = 4
 
   validation {
     condition     = var.max_total_instances >= 2 && var.max_total_instances <= 5
     error_message = "max_total_instances must be between 2 and 5 (a larger value needs a reviewed change to this ceiling and human approval)."
+  }
+}
+
+variable "max_vcpus" {
+  description = "Ceiling on the vCPUs of the whole cluster at its largest: max_total_instances x the vCPUs of instance_type. 16 is the On-Demand Standard vCPU quota of the account (phase-12 D-03 item 10: a 1 primary + 3 core cluster of 4-vCPU instances). Raising it needs the quota increase and a human decision."
+  type        = number
+  default     = 16
+
+  validation {
+    condition     = var.max_vcpus >= 4 && var.max_vcpus <= 64
+    error_message = "max_vcpus must be between 4 and 64 (the quota increase the human requested is 64)."
   }
 }
 

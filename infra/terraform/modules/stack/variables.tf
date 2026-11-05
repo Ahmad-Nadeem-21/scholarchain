@@ -49,6 +49,16 @@ variable "image_tag" {
   type        = string
 }
 
+variable "snapshot_label" {
+  description = "Snapshot label the api serves (core services.snapshot_label, env SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL; phase-12 D-05 item 1). No default: the human supplies it at plan time (-var or an untracked tfvars file). Format = core SnapshotLabel: a plain label [A-Za-z0-9][A-Za-z0-9._-]{0,63}, or a snapshot-set of 1 to 8 such labels joined with + (member order is checked by the service, not here)."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(\\+[A-Za-z0-9][A-Za-z0-9._-]{0,63}){0,7}$", var.snapshot_label))
+    error_message = "snapshot_label must be a core SnapshotLabel: ASCII letters, digits, '.', '_' or '-', starting with a letter or digit, 1 to 64 characters; a snapshot-set joins up to 8 such labels with '+'."
+  }
+}
+
 variable "protect_stateful" {
   description = "True selects the stateful-resource variants with lifecycle prevent_destroy (staging); false selects the variants without it (dev). Fixed per environment: flipping it moves resources to other addresses."
   type        = bool
@@ -101,9 +111,15 @@ variable "emr_core_instance_count" {
 }
 
 variable "emr_max_total_instances" {
-  description = "EMR total instance ceiling, primary included (approved placeholder 5; raising it is a human gate)."
+  description = "EMR total instance ceiling, primary included (approved placeholder 5; raising it is a human gate). Default 4: 4 x 4 vCPUs fits the 16 vCPU quota (phase-12 D-03 item 10)."
   type        = number
-  default     = 5
+  default     = 4
+}
+
+variable "emr_max_vcpus" {
+  description = "Ceiling on the vCPUs of the EMR cluster at its largest (emr_max_total_instances x the vCPUs of emr_instance_type). Default 16, the On-Demand Standard vCPU quota (phase-12 D-03 item 10)."
+  type        = number
+  default     = 16
 }
 
 variable "alarm_emails" {

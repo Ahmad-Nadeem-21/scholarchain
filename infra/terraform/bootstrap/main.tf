@@ -21,6 +21,12 @@
 #                                  managed policies are pinned by an allow-list and the two tf-*
 #                                  roles themselves are protected by an explicit Deny. An explicit
 #                                  Deny blocks internet gateways, NAT gateways and Elastic IPs.
+#                                  Trust (phase-12 D-03 item 3): only the human's IAM Identity Center
+#                                  administrator role (account principal plus an ArnLike
+#                                  aws:PrincipalArn condition), no MFA condition.
+#   scholarchain-<env>-tf-plan     read plus plan permissions only (D-03 item 5); same trust.
+#   scholarchain-<env>-ops-read    describe, get and list only, for deploy.sh verify and cleanup.sh
+#                                  inventory (D-03 item 5); same trust.
 #   scholarchain-<env>-tf-cleanup  the only identity with delete actions. Every delete is scoped to
 #                                  this environment: by the aws:ResourceTag/Environment tag where
 #                                  the service evaluates it, else by scholarchain-<env>-* name ARNs
@@ -65,17 +71,23 @@ locals {
   env        = var.environment
   prefix     = "scholarchain-${var.environment}"
 
-  # The project budget (account level, one for the whole project) is created by the dev root.
-  manages_budget = var.manages_project_budget == null ? var.environment == "dev" : var.manages_project_budget
+  # The project budget (account level, one for the whole project) is created HERE, by the dev
+  # bootstrap (phase-12 D-02 item 4), so that a full dev stack cleanup never removes it. The
+  # human applies bootstrap with their own administrator identity, so neither the apply nor the
+  # cleanup role holds any budgets: action.
+  creates_budget = var.create_budget == null ? var.environment == "dev" : var.create_budget
 
   # ARN builders.
   arn_s3_buckets = "arn:${local.partition}:s3:::${local.prefix}-*"
   arn_role       = "arn:${local.partition}:iam::${local.account_id}:role/${local.prefix}-*"
   arn_profile    = "arn:${local.partition}:iam::${local.account_id}:instance-profile/${local.prefix}-*"
   arn_boundary   = "arn:${local.partition}:iam::${local.account_id}:policy/${local.prefix}-stack-boundary"
+  # The Terraform identities: tf-apply, tf-cleanup and (phase-12 D-03 item 5) tf-plan. One
+  # pattern so that a later identity of the same family is protected too. The read-only
+  # operations role is ops-read (not matched; it is protected by the same deny, see below).
   arn_tf_roles = [
-    "arn:${local.partition}:iam::${local.account_id}:role/${local.prefix}-tf-apply",
-    "arn:${local.partition}:iam::${local.account_id}:role/${local.prefix}-tf-cleanup",
+    "arn:${local.partition}:iam::${local.account_id}:role/${local.prefix}-tf-*",
+    "arn:${local.partition}:iam::${local.account_id}:role/${local.prefix}-ops-read",
   ]
   arn_table  = "arn:${local.partition}:dynamodb:${var.region}:${local.account_id}:table/${local.prefix}-*"
   arn_queue  = "arn:${local.partition}:sqs:${var.region}:${local.account_id}:${local.prefix}-*"
@@ -96,7 +108,6 @@ locals {
   arn_alias         = "arn:${local.partition}:kms:${var.region}:${local.account_id}:alias/scholarchain-${local.env}"
   arn_state_bucket  = "arn:${local.partition}:s3:::${var.state_bucket_name}"
   arn_state         = "arn:${local.partition}:s3:::${var.state_bucket_name}/${local.env}/*"
-  arn_budget        = "arn:${local.partition}:budgets::${local.account_id}:budget/scholarchain-project-budget"
   arn_ami           = "arn:${local.partition}:ssm:${var.region}::parameter/aws/service/ami-amazon-linux-latest/*"
 
   # Name-scoped ARNs for services whose actions cannot be scoped by tag (or whose tag support is
@@ -146,21 +157,27 @@ locals {
 }
 
 # ---------------------------------------------------------------------------------------------
+# The project budget (phase-12 D-02 item 4). USD 50 per month, alerts at 15, 30 and 45. It lives
+# in the bootstrap state, which a stack cleanup never touches, so a full dev teardown cannot
+# remove it. Only the dev bootstrap creates it (var.create_budget null means dev only), so there
+# is exactly one in the account. The apply and cleanup roles have no budgets: action.
+# ---------------------------------------------------------------------------------------------
+
+module "foundation" {
+  source = "../modules/foundation"
+
+  create_budget       = local.creates_budget
+  budget_alert_emails = var.budget_alert_emails
+}
+
+# ---------------------------------------------------------------------------------------------
 # Trust policies.
 # ---------------------------------------------------------------------------------------------
 
-data "aws_iam_policy_document" "apply_assume" {
-  statement {
-    sid     = "TrustedApplyPrincipals"
-    effect  = "Allow"
-    actions = ["sts:AssumeRole"]
-    principals {
-      type        = "AWS"
-      identifiers = var.apply_trusted_principal_arns
-    }
-  }
-}
-
+# The apply, plan and ops-read roles trust ONLY the human's IAM Identity Center administrator role
+# (local.sso_trust_policy, phase-12 D-03 item 3). No MFA condition: Identity Center sessions may
+# not carry aws:MultiFactorAuthPresent and would lock the human out (D-03 item 3). The cleanup
+# role keeps its MFA trust below (unchanged; see the report for the consequence).
 data "aws_iam_policy_document" "cleanup_assume" {
   statement {
     sid     = "TrustedCleanupPrincipalsWithMfa"
@@ -226,7 +243,7 @@ locals {
     {
       Sid      = "Vectors"
       Effect   = "Allow"
-      Action   = ["s3vectors:GetIndex", "s3vectors:QueryVectors", "s3vectors:GetVectors", "s3vectors:PutVectors", "s3vectors:ListVectors"]
+      Action   = ["s3vectors:GetIndex", "s3vectors:QueryVectors", "s3vectors:GetVectors", "s3vectors:PutVectors", "s3vectors:ListVectors", "s3vectors:ListTagsForResource"]
       Resource = ["arn:${local.partition}:s3vectors:*:*:bucket/${local.prefix}-*/index/*"]
     },
     {
@@ -435,8 +452,6 @@ data "aws_iam_policy_document" "refresh_read" {
       "secretsmanager:DescribeSecret",
       "secretsmanager:GetResourcePolicy",
       "secretsmanager:ListSecrets",
-      "budgets:ViewBudget",
-      "budgets:ListTagsForResource",
     ]
     resources = ["*"]
   }
@@ -469,7 +484,12 @@ data "aws_iam_policy_document" "refresh_read" {
     actions   = ["ssm:GetParameter"]
     resources = [local.arn_ami]
   }
+}
 
+# This environment's Terraform state objects, read and write, for the apply and cleanup roles
+# (unchanged content: these three statements were part of refresh_read until phase-12 D-03 item 5
+# split them out so that the plan role can take the read part without the write part).
+data "aws_iam_policy_document" "state_readwrite" {
   statement {
     sid       = "ReadWriteThisEnvironmentState"
     effect    = "Allow"
@@ -494,6 +514,207 @@ data "aws_iam_policy_document" "refresh_read" {
       variable = "s3:prefix"
       values   = ["${local.env}/*"]
     }
+  }
+}
+
+# The refresh read plus the state read and write: the "refresh-read" policy part of the apply and
+# cleanup roles, content-identical to the pre-split document.
+data "aws_iam_policy_document" "refresh_read_with_state" {
+  source_policy_documents = [
+    data.aws_iam_policy_document.refresh_read.json,
+    data.aws_iam_policy_document.state_readwrite.json,
+  ]
+}
+
+# ---------------------------------------------------------------------------------------------
+# Plan role (phase-12 D-03 item 5): scholarchain-<env>-tf-plan. Read plus plan permissions only.
+#   - policy "refresh-read": the same document as the apply role's refresh read (without state);
+#   - policy "state-plan": GET on this environment's state objects, and PUT/DELETE only on the
+#     native S3 lock object (<key>.tflock) that `terraform plan` takes; NO write to the state
+#     itself (a plan never persists state);
+#   - policy "plan-extra": the three reads a refresh of existing stack objects needs beyond the
+#     refresh read (the emr-code object, kms:Decrypt for its SSE-KMS read, and the boundary policy
+#     that scripts/plan.sh checks). No create, change or delete of any resource.
+# ---------------------------------------------------------------------------------------------
+
+locals {
+  plan_state_statements = [
+    {
+      Sid      = "ReadThisEnvironmentState"
+      Effect   = "Allow"
+      Action   = ["s3:GetObject"]
+      Resource = [local.arn_state]
+    },
+    # The only writes: the lock object. `terraform plan` takes and releases the lock; there is no
+    # PutObject on the state object itself (the pattern ends in .tflock).
+    {
+      Sid      = "TakeAndReleaseTheStateLock"
+      Effect   = "Allow"
+      Action   = ["s3:PutObject", "s3:DeleteObject"]
+      Resource = ["${local.arn_state}.tflock"]
+    },
+    {
+      Sid       = "ListThisEnvironmentStatePrefix"
+      Effect    = "Allow"
+      Action    = ["s3:ListBucket"]
+      Resource  = [local.arn_state_bucket]
+      Condition = { StringLike = { "s3:prefix" = ["${local.env}/*"] } }
+    },
+  ]
+
+  plan_extra_statements = [
+    # Refresh of aws_s3_object.bootstrap (emr-code/ only: the bootstrap script and the job jars).
+    {
+      Sid      = "ReadEmrCodeObjects"
+      Effect   = "Allow"
+      Action   = ["s3:GetObject", "s3:GetObjectTagging", "s3:GetObjectLegalHold", "s3:GetObjectRetention"]
+      Resource = ["${local.arn_s3_buckets}/emr-code/*"]
+    },
+    # The object is SSE-KMS: reading it needs Decrypt on this environment's tagged keys.
+    {
+      Sid       = "DecryptWithEnvironmentKeys"
+      Effect    = "Allow"
+      Action    = ["kms:Decrypt", "kms:DescribeKey"]
+      Resource  = [local.arn_key]
+      Condition = local.cond_tag
+    },
+    # scripts/plan.sh checks that the boundary policy exists (iam get-policy).
+    {
+      Sid      = "ReadTheBoundaryPolicy"
+      Effect   = "Allow"
+      Action   = ["iam:GetPolicy", "iam:GetPolicyVersion"]
+      Resource = [local.arn_boundary]
+    },
+  ]
+}
+
+# ---------------------------------------------------------------------------------------------
+# Read-only operations role (phase-12 D-03 item 5): scholarchain-<env>-ops-read. Used by
+# scripts/deploy.sh verify, scripts/cleanup.sh inventory/report and scripts/rollback.sh list.
+# Describe, Get and List only, scoped to this environment where IAM allows. NO state write, no
+# lock write, no secret value, no object read. States and objects: see the statements.
+# ---------------------------------------------------------------------------------------------
+
+locals {
+  ops_verify_statements = [
+    # deploy.sh verify: ecs wait services-stable / describe-services / describe-task-definition /
+    # list-tasks / describe-tasks, ecr describe-images, cloudwatch describe-alarms.
+    {
+      Sid      = "EcsServicesOfThisEnvironment"
+      Effect   = "Allow"
+      Action   = ["ecs:DescribeServices"]
+      Resource = [local.arn_ecs_service]
+    },
+    {
+      Sid      = "EcsTasksOfThisEnvironment"
+      Effect   = "Allow"
+      Action   = ["ecs:DescribeTasks"]
+      Resource = [local.arn_ecs_task]
+    },
+    # ListTasks is bound to the environment's clusters by the ecs:cluster condition key.
+    {
+      Sid       = "EcsListTasksOfThisEnvironmentClusters"
+      Effect    = "Allow"
+      Action    = ["ecs:ListTasks"]
+      Resource  = ["*"]
+      Condition = { ArnLike = { "ecs:cluster" = [local.arn_ecs_cluster] } }
+    },
+    # No resource-level permissions for these two (documented in the service authorization
+    # reference): Region-bound, read only.
+    {
+      Sid       = "ReadWithoutResourceLevelSupport"
+      Effect    = "Allow"
+      Action    = ["ecs:DescribeTaskDefinition", "cloudwatch:DescribeAlarms", "ecr:DescribeRepositories"]
+      Resource  = ["*"]
+      Condition = local.cond_region
+    },
+    {
+      Sid      = "EcrImagesOfThisEnvironment"
+      Effect   = "Allow"
+      Action   = ["ecr:DescribeImages", "ecr:ListImages"]
+      Resource = [local.arn_repo]
+    },
+  ]
+
+  ops_inventory_statements = [
+    # cleanup.sh inventory/report. tag:GetResources and the other listings have no resource-level
+    # permissions; the script filters by the Project and Environment tags or name prefixes.
+    {
+      Sid       = "InventoryListingsWithoutResourceLevelSupport"
+      Effect    = "Allow"
+      Action    = ["tag:GetResources", "ec2:DescribeVpcs", "logs:DescribeLogGroups", "rds:DescribeDBClusters", "rds:DescribeDBClusterSnapshots", "elasticmapreduce:ListClusters", "secretsmanager:ListSecrets"]
+      Resource  = ["*"]
+      Condition = local.cond_region
+    },
+    # Route 53 is global: no Region condition is possible. Cloud Map hosted zones carry no name.
+    {
+      Sid      = "InventoryHostedZones"
+      Effect   = "Allow"
+      Action   = ["route53:ListHostedZones"]
+      Resource = ["*"]
+    },
+    {
+      Sid      = "InventoryHostedZoneVpcs"
+      Effect   = "Allow"
+      Action   = ["route53:GetHostedZone"]
+      Resource = [local.arn_route53_zones]
+    },
+    # Bucket statistics (aws s3 ls --recursive --summarize): ListBucket only, no GetObject.
+    {
+      Sid      = "ListBucketsOfThisEnvironment"
+      Effect   = "Allow"
+      Action   = ["s3:ListBucket"]
+      Resource = [local.arn_s3_buckets]
+    },
+    {
+      Sid       = "DescribeKeysOfThisEnvironment"
+      Effect    = "Allow"
+      Action    = ["kms:DescribeKey"]
+      Resource  = [local.arn_key]
+      Condition = local.cond_tag
+    },
+    # `terraform init` and `terraform state list` read the state object: the inventory lists the
+    # state addresses. Read only; no lock and no write.
+    {
+      Sid      = "ReadThisEnvironmentState"
+      Effect   = "Allow"
+      Action   = ["s3:GetObject"]
+      Resource = [local.arn_state]
+    },
+    {
+      Sid       = "ListThisEnvironmentStatePrefix"
+      Effect    = "Allow"
+      Action    = ["s3:ListBucket"]
+      Resource  = [local.arn_state_bucket]
+      Condition = { StringLike = { "s3:prefix" = ["${local.env}/*"] } }
+    },
+  ]
+
+  # The human's IAM Identity Center administrator role (phase-12 D-03 item 3). IAM does not allow
+  # a wildcard in a trust Principal, so the principal is the account and the role pattern is an
+  # aws:PrincipalArn condition. The permission-set name and the account come from variables.
+  sso_role_pattern = "arn:${local.partition}:iam::${var.sso_account_id}:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_${var.sso_permission_set_name}_*"
+
+  sso_trust_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "TrustOnlyTheHumanIdentityCenterRole"
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { AWS = "arn:${local.partition}:iam::${var.sso_account_id}:root" }
+      Condition = { ArnLike = { "aws:PrincipalArn" = local.sso_role_pattern } }
+    }]
+  })
+
+  plan_policies = {
+    refresh-read = data.aws_iam_policy_document.refresh_read.json
+    state-plan   = jsonencode({ Version = "2012-10-17", Statement = local.plan_state_statements })
+    plan-extra   = jsonencode({ Version = "2012-10-17", Statement = local.plan_extra_statements })
+  }
+
+  ops_policies = {
+    verify    = jsonencode({ Version = "2012-10-17", Statement = local.ops_verify_statements })
+    inventory = jsonencode({ Version = "2012-10-17", Statement = local.ops_inventory_statements })
   }
 }
 
@@ -762,16 +983,6 @@ data "aws_iam_policy_document" "apply_network_compute" {
       test     = local.region_condition.test
       variable = local.region_condition.variable
       values   = local.region_condition.values
-    }
-  }
-
-  dynamic "statement" {
-    for_each = local.manages_budget ? [1] : []
-    content {
-      sid       = "ProjectBudget"
-      effect    = "Allow"
-      actions   = ["budgets:ModifyBudget", "budgets:TagResource"]
-      resources = [local.arn_budget]
     }
   }
 }
@@ -1424,19 +1635,6 @@ locals {
       Resource = [local.arn_boundary]
     },
   ]
-
-  # The project budget is deleted with the dev root (M3). ModifyBudget is the action that covers
-  # create, update and delete of a budget.
-  cleanup_budget_statements = local.manages_budget ? [
-    {
-      Sid      = "ProjectBudgetOfTheDevRoot"
-      Effect   = "Allow"
-      Action   = ["budgets:ModifyBudget", "budgets:ViewBudget"]
-      Resource = [local.arn_budget]
-    },
-  ] : []
-
-  cleanup_stores_all = concat(local.cleanup_stores_statements, local.cleanup_budget_statements)
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -1445,16 +1643,16 @@ locals {
 
 locals {
   apply_policies = {
-    refresh-read    = data.aws_iam_policy_document.refresh_read.json
+    refresh-read    = data.aws_iam_policy_document.refresh_read_with_state.json
     network-compute = data.aws_iam_policy_document.apply_network_compute.json
     data            = data.aws_iam_policy_document.apply_data.json
     iam-scoped      = local.apply_iam_policy
   }
   cleanup_policies = {
-    refresh-read   = data.aws_iam_policy_document.refresh_read.json
+    refresh-read   = data.aws_iam_policy_document.refresh_read_with_state.json
     delete-network = jsonencode({ Version = "2012-10-17", Statement = local.cleanup_network_statements })
     delete-service = jsonencode({ Version = "2012-10-17", Statement = local.cleanup_services_statements })
-    delete-stores  = jsonencode({ Version = "2012-10-17", Statement = local.cleanup_stores_all })
+    delete-stores  = jsonencode({ Version = "2012-10-17", Statement = local.cleanup_stores_statements })
     delete-iam     = jsonencode({ Version = "2012-10-17", Statement = local.cleanup_iam_statements })
   }
 }
@@ -1468,7 +1666,7 @@ resource "aws_iam_policy" "boundary" {
 resource "aws_iam_role" "apply" {
   name                 = "${local.prefix}-tf-apply"
   description          = "Terraform apply for ${var.environment}: create and update only, no deletes, no secret values (contract 7.5)"
-  assume_role_policy   = data.aws_iam_policy_document.apply_assume.json
+  assume_role_policy   = local.sso_trust_policy
   max_session_duration = var.session_seconds
 }
 
@@ -1506,5 +1704,59 @@ resource "aws_iam_role_policy_attachment" "cleanup" {
   for_each = aws_iam_policy.cleanup
 
   role       = aws_iam_role.cleanup.name
+  policy_arn = each.value.arn
+}
+
+# ---------------------------------------------------------------------------------------------
+# Plan role (phase-12 D-03 item 5): read plus plan permissions only. Trusts only the human's
+# Identity Center role. scripts/plan.sh and scripts/rollback.sh run under it.
+# ---------------------------------------------------------------------------------------------
+
+resource "aws_iam_role" "plan" {
+  name                 = "${local.prefix}-tf-plan"
+  description          = "Terraform plan for ${var.environment}: read and plan only, no resource writes (phase-12 D-03 item 5)"
+  assume_role_policy   = local.sso_trust_policy
+  max_session_duration = var.session_seconds
+}
+
+resource "aws_iam_policy" "plan" {
+  for_each = local.plan_policies
+
+  name        = "${local.prefix}-tf-plan-${each.key}"
+  description = "Terraform plan role policy part: ${each.key}"
+  policy      = each.value
+}
+
+resource "aws_iam_role_policy_attachment" "plan" {
+  for_each = aws_iam_policy.plan
+
+  role       = aws_iam_role.plan.name
+  policy_arn = each.value.arn
+}
+
+# ---------------------------------------------------------------------------------------------
+# Read-only operations role (phase-12 D-03 item 5): scripts/deploy.sh verify, scripts/cleanup.sh
+# inventory and report, scripts/rollback.sh list. Trusts only the human's Identity Center role.
+# ---------------------------------------------------------------------------------------------
+
+resource "aws_iam_role" "ops_read" {
+  name                 = "${local.prefix}-ops-read"
+  description          = "Read-only verify and inventory for ${var.environment} (phase-12 D-03 item 5): describe, get and list only"
+  assume_role_policy   = local.sso_trust_policy
+  max_session_duration = var.session_seconds
+}
+
+resource "aws_iam_policy" "ops_read" {
+  for_each = local.ops_policies
+
+  name        = "${local.prefix}-ops-read-${each.key}"
+  description = "Read-only operations role policy part: ${each.key}"
+  policy      = each.value
+}
+
+resource "aws_iam_role_policy_attachment" "ops_read" {
+  for_each = aws_iam_policy.ops_read
+
+  role       = aws_iam_role.ops_read.name
   policy_arn = each.value.arn
 }

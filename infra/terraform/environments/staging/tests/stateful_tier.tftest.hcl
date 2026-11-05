@@ -29,7 +29,8 @@ run "staging_keeps_prevent_destroy_and_two_endpoint_azs" {
   command = plan
 
   variables {
-    image_tag = "abcdef1"
+    image_tag      = "abcdef1"
+    snapshot_label = "2026-09-01"
   }
 
   assert {

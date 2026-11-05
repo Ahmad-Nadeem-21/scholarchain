@@ -37,21 +37,19 @@ variable "permissions_boundary_arn" {
   }
 }
 
-variable "create_budget" {
-  description = "Create the project AWS Budget (USD 50; alerts at 15, 30, 45). True in dev only, so there is exactly one."
-  type        = bool
-  default     = true
-}
-
-variable "budget_alert_emails" {
-  description = "Budget alert recipients. Supplied outside source control at plan time (-var or an untracked tfvars file)."
-  type        = list(string)
-  default     = []
-}
-
 variable "image_tag" {
   description = "Git SHA image tag. No default; scripts/plan.sh and scripts/deploy.sh pass the commit."
   type        = string
+}
+
+variable "snapshot_label" {
+  description = "Snapshot label the api serves (core services.snapshot_label, env SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL; phase-12 D-05 item 1). No default: the human supplies it at plan time (-var or an untracked tfvars file). Format = core SnapshotLabel: a plain label [A-Za-z0-9][A-Za-z0-9._-]{0,63}, or a snapshot-set of 1 to 8 such labels joined with + (member order is checked by the service, not here)."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(\\+[A-Za-z0-9][A-Za-z0-9._-]{0,63}){0,7}$", var.snapshot_label))
+    error_message = "snapshot_label must be a core SnapshotLabel: ASCII letters, digits, '.', '_' or '-', starting with a letter or digit, 1 to 64 characters; a snapshot-set joins up to 8 such labels with '+'."
+  }
 }
 
 variable "deploy_trusted_principal_arns" {
@@ -133,12 +131,23 @@ variable "alarm_emails" {
 }
 
 variable "emr_max_total_instances" {
-  description = "EMR total instance ceiling, primary included. 5 is the approved placeholder (docs/agents.md escalation rule 6); raising it is a human gate."
+  description = "EMR total instance ceiling, primary included. 5 is the approved placeholder (docs/agents.md escalation rule 6); raising it is a human gate. Default 4: 1 primary + 3 core of 4 vCPUs = 16 vCPUs (phase-12 D-03 item 10)."
   type        = number
-  default     = 5
+  default     = 4
 
   validation {
     condition     = var.emr_max_total_instances >= 2 && var.emr_max_total_instances <= 5
     error_message = "emr_max_total_instances must be between 2 and 5."
+  }
+}
+
+variable "emr_max_vcpus" {
+  description = "Ceiling on the vCPUs of the EMR cluster at its largest (emr_max_total_instances x vCPUs of the instance type). 16 is the account's On-Demand Standard vCPU quota (phase-12 D-03 item 10); a higher value needs the quota increase and the human's decision. The plan is refused when the cluster would exceed it."
+  type        = number
+  default     = 16
+
+  validation {
+    condition     = var.emr_max_vcpus >= 4 && var.emr_max_vcpus <= 64
+    error_message = "emr_max_vcpus must be between 4 and 64."
   }
 }

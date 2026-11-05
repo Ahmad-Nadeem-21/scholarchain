@@ -51,11 +51,45 @@ locals {
   graph_prefix     = "graph/env=${local.env}/scope=${local.scope}"
   emr_aws_read_arn = ["arn:${local.partition}:s3:::${var.region}.elasticmapreduce/*", "arn:${local.partition}:s3:::elasticmapreduce/*"]
 
+  # vCPUs per instance of the instance types this module accepts. An unknown type fails the
+  # capacity precondition below (fail closed): adding one is a reviewed change.
+  vcpus_by_instance_type = {
+    "m5.large"   = 2
+    "m5.xlarge"  = 4
+    "m5.2xlarge" = 8
+    "m5.4xlarge" = 16
+  }
+  vcpus_per_instance = lookup(local.vcpus_by_instance_type, var.instance_type, null)
+  max_total_vcpus    = local.vcpus_per_instance == null ? null : var.max_total_instances * local.vcpus_per_instance
+
   synthesis_profile_arn = "arn:${local.partition}:bedrock:${var.region}:${local.account_id}:inference-profile/${var.adjudication_inference_profile_id}"
   synthesis_model_arns = [
     for r in var.adjudication_destination_regions :
     "arn:${local.partition}:bedrock:${r}::foundation-model/${var.adjudication_foundation_model_id}"
   ]
+}
+
+# The cluster at its largest (primary + managed-scaling core nodes up to max_total_instances) must
+# fit the vCPU ceiling (phase-12 D-03 item 10: 16 vCPUs, the On-Demand Standard quota), in addition
+# to the instance-count ceiling validated on max_total_instances. The pipeline module launches the
+# cluster with exactly these numbers.
+resource "terraform_data" "capacity_ceiling" {
+  lifecycle {
+    precondition {
+      condition     = local.vcpus_per_instance != null
+      error_message = "instance_type ${var.instance_type} is not in the vCPU table of modules/emr (m5.large, m5.xlarge, m5.2xlarge, m5.4xlarge). Add it there after review."
+    }
+
+    precondition {
+      condition     = local.max_total_vcpus != null && local.max_total_vcpus <= var.max_vcpus
+      error_message = "The cluster would reach ${local.max_total_vcpus == null ? "an unknown number of" : local.max_total_vcpus} vCPUs (max_total_instances ${var.max_total_instances} x ${local.vcpus_per_instance == null ? "unknown" : local.vcpus_per_instance} vCPUs), above max_vcpus ${var.max_vcpus}. Lower emr_max_total_instances or use a smaller instance type; raising max_vcpus needs the EC2 vCPU quota and a human decision."
+    }
+
+    precondition {
+      condition     = local.max_total_vcpus != null && (1 + var.core_instance_count) * local.vcpus_per_instance <= var.max_vcpus && var.core_instance_count + 1 <= var.max_total_instances
+      error_message = "The initial cluster (1 primary + core_instance_count core nodes) must fit max_vcpus and max_total_instances."
+    }
+  }
 }
 
 # ---------------------------------------------------------------------------------------------

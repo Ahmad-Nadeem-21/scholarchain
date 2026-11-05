@@ -27,9 +27,10 @@ mock_provider "aws" {
 }
 
 variables {
-  apply_trusted_principal_arns   = ["arn:aws:iam::123456789012:role/human-apply"]
+  sso_account_id                 = "123456789012"
   cleanup_trusted_principal_arns = ["arn:aws:iam::123456789012:role/human-cleanup"]
   state_bucket_name              = "scholarchain-tfstate-test"
+  budget_alert_emails            = ["budget-alerts@example.invalid"]
 }
 
 run "boundary_is_within_the_policy_size_limit" {
@@ -219,7 +220,7 @@ run "cleanup_role_deletes_are_scoped_to_the_environment" {
         for s in jsondecode(aws_iam_policy.cleanup[k].policy).Statement :
         s.Effect != "Allow" || (
           try(s.Condition.StringEquals["aws:ResourceTag/Environment"], "") == "dev" ||
-          contains(["Ec2UnverifiedTagSupportRegionOnly", "AutoscalingNoResourceLevelSupport", "EmrSecurityConfigurationNoResourceLevelSupport", "DeleteAliasOfThisEnvironment", "ProjectBudgetOfTheDevRoot", "Route53ZonesForCloudMap", "Route53ListZonesNoResourceLevelSupport"], s.Sid) ||
+          contains(["Ec2UnverifiedTagSupportRegionOnly", "AutoscalingNoResourceLevelSupport", "EmrSecurityConfigurationNoResourceLevelSupport", "DeleteAliasOfThisEnvironment", "Route53ZonesForCloudMap", "Route53ListZonesNoResourceLevelSupport"], s.Sid) ||
           alltrue([for r in s.Resource : strcontains(r, "scholarchain-dev") || strcontains(r, "scholarchain/dev")])
         )
       ]
@@ -272,12 +273,22 @@ run "cleanup_role_deletes_are_scoped_to_the_environment" {
     error_message = "The cleanup role must read the emr-code object (refresh of aws_s3_object.bootstrap) in this environment's buckets."
   }
 
+  # Phase-12 D-02 item 4: the budget is created by the bootstrap itself, so neither role holds a
+  # budgets: action in any policy part.
   assert {
-    condition = anytrue([
-      for s in jsondecode(aws_iam_policy.cleanup["delete-stores"].policy).Statement :
-      s.Effect == "Allow" && contains(s.Action, "budgets:ModifyBudget") && s.Resource == ["arn:aws:budgets::123456789012:budget/scholarchain-project-budget"]
+    condition = alltrue([
+      for p in concat([for k, v in aws_iam_policy.cleanup : v.policy], [for k, v in aws_iam_policy.apply : v.policy]) : !strcontains(p, "budgets:")
     ])
-    error_message = "In dev the cleanup role must be able to delete the project budget (budgets:ModifyBudget on its ARN)."
+    error_message = "Neither the apply nor the cleanup role may hold a budgets: action (the budget is created by bootstrap, outside every stack cleanup)."
+  }
+
+  # The network-compute and data parts are policy-document data sources (json is constant under the mock provider): read their statements.
+  assert {
+    condition = !anytrue(flatten([
+      for d in [data.aws_iam_policy_document.apply_network_compute.statement, data.aws_iam_policy_document.apply_data.statement, data.aws_iam_policy_document.refresh_read.statement] :
+      [for s in d : anytrue([for a in s.actions : startswith(a, "budgets:")])]
+    ]))
+    error_message = "No statement of the apply or refresh-read policy documents may hold a budgets: action."
   }
 
   assert {
@@ -472,7 +483,302 @@ run "apply_role_tagging_and_alias_actions_are_scoped" {
   }
 }
 
-run "staging_cleanup_role_has_no_budget_access" {
+# Phase-12 D-03 items 3 and 5: the apply, plan and ops-read roles trust only the human's Identity
+# Center administrator role. IAM forbids a wildcard in a Principal, so the principal is the account
+# root and the role pattern is an ArnLike condition on aws:PrincipalArn.
+run "apply_plan_and_ops_roles_trust_only_the_identity_center_role" {
+  command = plan
+
+  variables {
+    environment = "dev"
+  }
+
+  assert {
+    condition = alltrue([
+      for r in [aws_iam_role.apply, aws_iam_role.plan, aws_iam_role.ops_read] :
+      jsondecode(r.assume_role_policy) == {
+        Version = "2012-10-17"
+        Statement = [{
+          Sid       = "TrustOnlyTheHumanIdentityCenterRole"
+          Effect    = "Allow"
+          Action    = "sts:AssumeRole"
+          Principal = { AWS = "arn:aws:iam::123456789012:root" }
+          Condition = { ArnLike = { "aws:PrincipalArn" = "arn:aws:iam::123456789012:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_AdministratorAccess_*" } }
+        }]
+      }
+    ])
+    error_message = "The apply, plan and ops-read roles must trust exactly the account root with ArnLike aws:PrincipalArn = the AWSReservedSSO_AdministratorAccess_* role of the account, and nothing else."
+  }
+
+  # No MFA condition on these three (Identity Center sessions may lack aws:MultiFactorAuthPresent).
+  assert {
+    condition = alltrue([
+      for r in [aws_iam_role.apply, aws_iam_role.plan, aws_iam_role.ops_read] :
+      !strcontains(r.assume_role_policy, "MultiFactorAuthPresent")
+    ])
+    error_message = "The apply, plan and ops-read trust policies carry no MFA condition (phase-12 D-03 item 3)."
+  }
+
+  # The cleanup role is unchanged: its MFA trust stays.
+  assert {
+    condition = anytrue([
+      for s in data.aws_iam_policy_document.cleanup_assume.statement :
+      anytrue([for c in s.condition : c.variable == "aws:MultiFactorAuthPresent" && contains(c.values, "true")])
+    ])
+    error_message = "The cleanup role must keep its aws:MultiFactorAuthPresent trust condition."
+  }
+}
+
+run "permission_set_name_and_account_are_variables" {
+  command = plan
+
+  variables {
+    environment             = "dev"
+    sso_account_id          = "210987654321"
+    sso_permission_set_name = "PlatformAdmin"
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role.apply.assume_role_policy).Statement[0].Principal.AWS == "arn:aws:iam::210987654321:root" && jsondecode(aws_iam_role.apply.assume_role_policy).Statement[0].Condition.ArnLike["aws:PrincipalArn"] == "arn:aws:iam::210987654321:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_PlatformAdmin_*"
+    error_message = "The trusted account and the permission-set name must come from sso_account_id and sso_permission_set_name."
+  }
+}
+
+run "a_wildcard_permission_set_name_is_refused" {
+  command = plan
+
+  variables {
+    environment             = "dev"
+    sso_permission_set_name = "Admin*"
+  }
+
+  expect_failures = [var.sso_permission_set_name]
+}
+
+run "a_malformed_sso_account_id_is_refused" {
+  command = plan
+
+  variables {
+    environment    = "dev"
+    sso_account_id = "12345"
+  }
+
+  expect_failures = [var.sso_account_id]
+}
+
+# Phase-12 D-03 item 5: the plan role is read plus plan only.
+run "plan_role_has_no_resource_write" {
+  command = plan
+
+  variables {
+    environment = "dev"
+  }
+
+  assert {
+    condition     = aws_iam_role.plan.name == "scholarchain-dev-tf-plan" && toset(keys(aws_iam_policy.plan)) == toset(["refresh-read", "state-plan", "plan-extra"])
+    error_message = "The plan role is scholarchain-<env>-tf-plan with the policy parts refresh-read, state-plan and plan-extra."
+  }
+
+  # Every Allow of the two jsonencoded parts is a read, except PutObject/DeleteObject on the lock object.
+  assert {
+    condition = alltrue(flatten([
+      for k in ["state-plan", "plan-extra"] : [
+        for s in jsondecode(aws_iam_policy.plan[k].policy).Statement :
+        s.Effect != "Allow" || alltrue([
+          for a in s.Action :
+          startswith(a, "s3:Get") || startswith(a, "s3:List") || startswith(a, "kms:Decrypt") || startswith(a, "kms:Describe") || startswith(a, "iam:Get") ||
+          (contains(["s3:PutObject", "s3:DeleteObject"], a) && s.Sid == "TakeAndReleaseTheStateLock" && s.Resource == ["arn:aws:s3:::scholarchain-tfstate-test/dev/*.tflock"])
+        ])
+      ]
+    ]))
+    error_message = "The plan role may hold only Get, List, Describe, Decrypt actions, plus PutObject/DeleteObject on the .tflock object."
+  }
+
+  # No write to the state object itself.
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_iam_policy.plan["state-plan"].policy).Statement :
+      !contains(s.Action, "s3:PutObject") || alltrue([for r in s.Resource : endswith(r, ".tflock")])
+    ])
+    error_message = "The plan role may put objects only on the lock object, never on the state."
+  }
+
+  # The refresh-read part is the shared document without the state read-write statements.
+  assert {
+    condition = alltrue([
+      for s in data.aws_iam_policy_document.refresh_read.statement :
+      !anytrue([for a in s.actions : contains(["s3:PutObject", "s3:DeleteObject"], a)])
+    ])
+    error_message = "The shared refresh read must hold no PutObject or DeleteObject (those are in state_readwrite, for apply and cleanup only)."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in data.aws_iam_policy_document.state_readwrite.statement : contains(s.actions, "s3:PutObject")
+    ])
+    error_message = "The apply and cleanup roles keep the state write through state_readwrite."
+  }
+
+  # Tag-scoped decrypt, boundary read only.
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.plan["plan-extra"].policy).Statement :
+      s.Sid == "DecryptWithEnvironmentKeys" && s.Condition.StringEquals["aws:ResourceTag/Environment"] == "dev"
+    ])
+    error_message = "kms:Decrypt of the plan role must be limited to keys tagged Environment=<env>."
+  }
+
+  # No plan-role action is a create, update, delete, put (other than the lock) or pass.
+  assert {
+    condition = alltrue(flatten([
+      for k in ["state-plan", "plan-extra"] : [
+        for s in jsondecode(aws_iam_policy.plan[k].policy).Statement : [
+          for a in s.Action : !can(regex(":(Create|Update|Delete|Put|Pass|Attach|Detach|Modify|Run|Start|Stop|Terminate|Tag|Untag|Register|Deregister|Set|Add|Remove|Associate|Disassociate)", a)) || s.Sid == "TakeAndReleaseTheStateLock"
+        ]
+      ]
+    ]))
+    error_message = "The plan role holds no mutating action except the lock object."
+  }
+
+  # The shared refresh read (the plan role's first part) holds only Describe, Get and List actions.
+  assert {
+    condition = alltrue(flatten([
+      for s in data.aws_iam_policy_document.refresh_read.statement : [
+        for a in s.actions : can(regex("^[a-z0-9-]+:(Describe|Get|List)", a))
+      ]
+    ]))
+    error_message = "The refresh read shared with the plan role must hold only Describe, Get and List actions."
+  }
+}
+
+# Phase-12 D-03 item 5: the ops-read role is describe/get/list only.
+run "ops_read_role_is_read_only_and_scoped" {
+  command = plan
+
+  variables {
+    environment = "dev"
+  }
+
+  assert {
+    condition     = aws_iam_role.ops_read.name == "scholarchain-dev-ops-read" && toset(keys(aws_iam_policy.ops_read)) == toset(["verify", "inventory"])
+    error_message = "The read-only role is scholarchain-<env>-ops-read with the policy parts verify and inventory."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for k, p in aws_iam_policy.ops_read : [
+        for s in jsondecode(p.policy).Statement : [
+          for a in s.Action : s.Effect == "Allow" && can(regex("^[a-z0-9-]+:(Describe|Get|List)[A-Za-z]*$", a))
+        ]
+      ]
+    ]))
+    error_message = "Every action of the ops-read role must be a Describe, Get or List action."
+  }
+
+  # No secret value, no object read, no state write, no lock write.
+  assert {
+    condition = alltrue(flatten([
+      for k, p in aws_iam_policy.ops_read : [
+        for s in jsondecode(p.policy).Statement : [
+          for a in s.Action : !contains(["secretsmanager:GetSecretValue", "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "kms:Decrypt", "ssm:StartSession"], a) || (a == "s3:GetObject" && s.Sid == "ReadThisEnvironmentState")
+        ]
+      ]
+    ]))
+    error_message = "The ops-read role holds no secret value, no object read (except the state object), no write and no Decrypt."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.ops_read["verify"].policy).Statement :
+      s.Sid == "EcsListTasksOfThisEnvironmentClusters" && s.Condition.ArnLike["ecs:cluster"] == ["arn:aws:ecs:us-east-1:123456789012:cluster/scholarchain-dev-*"]
+      ]) && anytrue([
+      for s in jsondecode(aws_iam_policy.ops_read["verify"].policy).Statement :
+      s.Sid == "EcrImagesOfThisEnvironment" && s.Resource == ["arn:aws:ecr:us-east-1:123456789012:repository/scholarchain-dev-*"]
+    ])
+    error_message = "ecs:ListTasks must be bound to the environment's clusters and ecr image reads to its repositories."
+  }
+
+  # Resource "*" is allowed only on the documented listing statements, always read-only.
+  assert {
+    condition = alltrue(flatten([
+      for k, p in aws_iam_policy.ops_read : [
+        for s in jsondecode(p.policy).Statement :
+        !contains(s.Resource, "*") || contains(["EcsListTasksOfThisEnvironmentClusters", "ReadWithoutResourceLevelSupport", "InventoryListingsWithoutResourceLevelSupport", "InventoryHostedZones"], s.Sid)
+      ]
+    ]))
+    error_message = "Only the documented ops-read statements may use Resource *."
+  }
+}
+
+# The Terraform identities cannot be modified or assumed through the stack roles or the apply
+# role: the protection covers the plan role and the ops-read role too.
+run "terraform_identities_protection_covers_plan_and_ops_read" {
+  command = plan
+
+  variables {
+    environment = "dev"
+  }
+
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_iam_policy.apply["iam-scoped"].policy).Statement :
+      s.Sid != "ProtectTerraformIdentities" || (contains(s.Resource, "arn:aws:iam::123456789012:role/scholarchain-dev-tf-*") && contains(s.Resource, "arn:aws:iam::123456789012:role/scholarchain-dev-ops-read"))
+      ]) && anytrue([
+      for s in jsondecode(aws_iam_policy.boundary.policy).Statement :
+      s.Sid == "DenyTerraformIdentities" && contains(s.Resource, "arn:aws:iam::123456789012:role/scholarchain-dev-tf-*") && contains(s.Resource, "arn:aws:iam::123456789012:role/scholarchain-dev-ops-read")
+    ])
+    error_message = "The apply role's protection and the boundary's DenyTerraformIdentities must cover tf-apply, tf-cleanup, tf-plan and ops-read."
+  }
+}
+
+# Phase-12 D-03 item 4: the vector index tag read is allowed by the boundary, on index ARNs only.
+run "boundary_allows_the_index_tag_read_on_index_arns_only" {
+  command = plan
+
+  variables {
+    environment = "dev"
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.boundary.policy).Statement :
+      s.Sid == "Vectors" && contains(s.Action, "s3vectors:ListTagsForResource") && s.Resource == ["arn:aws:s3vectors:*:*:bucket/scholarchain-dev-*/index/*"]
+    ])
+    error_message = "The boundary must allow s3vectors:ListTagsForResource on the environment's index ARNs (phase-12 D-03 item 4)."
+  }
+}
+
+# Phase-12 D-02 item 4: the project budget is in the dev bootstrap state.
+run "dev_bootstrap_creates_the_project_budget" {
+  command = plan
+
+  variables {
+    environment = "dev"
+  }
+
+  assert {
+    condition     = output.budget_name == "scholarchain-project-budget" && output.budget_limit_usd == 50
+    error_message = "The dev bootstrap must create the project budget scholarchain-project-budget with a USD 50 limit."
+  }
+
+  assert {
+    condition     = toset(output.budget_alert_thresholds) == toset([15, 30, 45])
+    error_message = "The project budget must alert at USD 15, 30 and 45."
+  }
+}
+
+run "dev_bootstrap_refuses_a_budget_without_a_recipient" {
+  command = plan
+
+  variables {
+    environment         = "dev"
+    budget_alert_emails = []
+  }
+
+  expect_failures = [var.budget_alert_emails]
+}
+
+run "staging_bootstrap_has_no_budget_and_the_roles_no_budget_access" {
   command = plan
 
   # The longest legal state bucket name (63 characters) and the longer environment name give the
@@ -488,8 +794,8 @@ run "staging_cleanup_role_has_no_budget_access" {
   }
 
   assert {
-    condition     = !strcontains(aws_iam_policy.cleanup["delete-stores"].policy, "budgets:") && !strcontains(aws_iam_policy.apply["iam-scoped"].policy, "budgets:")
-    error_message = "The project budget belongs to the dev root: the staging roles get no budgets action."
+    condition     = output.budget_name == null && !strcontains(aws_iam_policy.cleanup["delete-stores"].policy, "budgets:") && !strcontains(aws_iam_policy.apply["iam-scoped"].policy, "budgets:")
+    error_message = "The staging bootstrap creates no budget (the dev bootstrap owns the single one) and its roles get no budgets action."
   }
 
   assert {

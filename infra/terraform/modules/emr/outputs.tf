@@ -58,6 +58,17 @@ output "max_total_instances" {
   value       = var.max_total_instances
 }
 
+output "max_total_vcpus" {
+  description = "vCPUs of the cluster at its largest (max_total_instances x the vCPUs of instance_type). Evaluated after the capacity ceiling holds."
+  value       = local.max_total_vcpus
+  depends_on  = [terraform_data.capacity_ceiling]
+}
+
+output "max_vcpus" {
+  description = "vCPU ceiling the cluster is validated against."
+  value       = var.max_vcpus
+}
+
 output "idle_timeout_seconds" {
   description = "Auto-termination idle timeout."
   value       = var.idle_timeout_seconds

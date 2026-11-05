@@ -33,8 +33,8 @@ run "dev_has_no_prevent_destroy_and_one_endpoint_az" {
   command = plan
 
   variables {
-    image_tag     = "abcdef1"
-    create_budget = false
+    image_tag      = "abcdef1"
+    snapshot_label = "2026-09-01"
   }
 
   assert {

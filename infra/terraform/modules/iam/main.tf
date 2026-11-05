@@ -125,9 +125,11 @@ resource "aws_iam_role_policy" "execution" {
 
 data "aws_iam_policy_document" "api" {
   statement {
-    sid       = "VectorsQueryAndFetch"
-    effect    = "Allow"
-    actions   = ["s3vectors:GetIndex", "s3vectors:QueryVectors", "s3vectors:GetVectors"]
+    sid    = "VectorsQueryAndFetch"
+    effect = "Allow"
+    # ListTagsForResource: the scope claim of an index lives in its tags (integration contract 7.1,
+    # phase-12 D-03 item 4). Read only, on the environment's five index ARNs.
+    actions   = ["s3vectors:GetIndex", "s3vectors:QueryVectors", "s3vectors:GetVectors", "s3vectors:ListTagsForResource"]
     resources = local.index_arns
   }
 
@@ -478,6 +480,8 @@ data "aws_iam_policy_document" "vector_loader" {
       "s3vectors:GetVectors",
       "s3vectors:ListVectors",
       "s3vectors:QueryVectors",
+      # The scope claim lives in the index tags (integration contract 7.3, phase-12 D-03 item 4).
+      "s3vectors:ListTagsForResource",
     ]
     resources = local.index_arns
   }

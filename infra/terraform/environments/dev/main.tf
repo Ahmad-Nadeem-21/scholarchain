@@ -24,12 +24,7 @@ provider "aws" {
   }
 }
 
-module "foundation" {
-  source = "../../modules/foundation"
-
-  create_budget       = var.create_budget
-  budget_alert_emails = var.budget_alert_emails
-}
+# The project budget lives in bootstrap/ (phase-12 D-02 item 4), not in this root.
 
 module "stack" {
   source = "../../modules/stack"
@@ -46,6 +41,7 @@ module "stack" {
   enable_demo_access            = true  # phase-11 D-03 item 1: SSM port-forwarding host plus its three SSM endpoints
   alb_certificate_arn           = var.alb_certificate_arn
   image_tag                     = var.image_tag
+  snapshot_label                = var.snapshot_label
   deploy_trusted_principal_arns = var.deploy_trusted_principal_arns
   extra_environment             = var.extra_environment
   neptune_max_ncu               = var.neptune_max_ncu
@@ -59,4 +55,5 @@ module "stack" {
   alarm_actions                 = var.alarm_actions
   alarm_emails                  = var.alarm_emails
   emr_max_total_instances       = var.emr_max_total_instances
+  emr_max_vcpus                 = var.emr_max_vcpus
 }

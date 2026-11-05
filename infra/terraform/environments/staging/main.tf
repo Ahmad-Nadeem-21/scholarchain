@@ -25,14 +25,7 @@ provider "aws" {
   }
 }
 
-# The project budget is created once, by the dev root (create_budget). Staging can create it
-# instead only if the dev root sets create_budget to false.
-module "foundation" {
-  source = "../../modules/foundation"
-
-  create_budget       = var.create_budget
-  budget_alert_emails = var.budget_alert_emails
-}
+# The project budget lives in the dev bootstrap/ state (phase-12 D-02 item 4), not in this root.
 
 module "stack" {
   source = "../../modules/stack"
@@ -49,6 +42,7 @@ module "stack" {
   enable_demo_access            = false # staging is reached by in-VPC clients; set true only for a demo
   alb_certificate_arn           = var.alb_certificate_arn
   image_tag                     = var.image_tag
+  snapshot_label                = var.snapshot_label
   deploy_trusted_principal_arns = var.deploy_trusted_principal_arns
   extra_environment             = var.extra_environment
   neptune_max_ncu               = var.neptune_max_ncu
@@ -62,4 +56,5 @@ module "stack" {
   alarm_actions                 = var.alarm_actions
   alarm_emails                  = var.alarm_emails
   emr_max_total_instances       = var.emr_max_total_instances
+  emr_max_vcpus                 = var.emr_max_vcpus
 }

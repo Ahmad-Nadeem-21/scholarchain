@@ -32,6 +32,8 @@ output "contract_outputs" {
     pipeline_state_machine_arn  = module.stack.pipeline_state_machine_arn
     emr_log_uri                 = module.stack.emr_log_uri
     emr_code_prefix_uri         = module.stack.emr_code_prefix_uri
+    emr_max_total_instances     = module.stack.emr_max_total_instances
+    emr_max_total_vcpus         = module.stack.emr_max_total_vcpus
     loader_task_definition_arns = module.stack.loader_task_definition_arns
     access_log_bucket_name      = module.stack.access_log_bucket_name
     alarm_topic_arn             = module.stack.alarm_topic_arn
@@ -44,6 +46,11 @@ output "environment_variables_api" {
   value       = module.stack.environment_variables_api
 }
 
+output "environment_variables_loader" {
+  description = "Environment entries given to the loader task containers."
+  value       = module.stack.environment_variables_loader
+}
+
 output "environment_variables_worker" {
   description = "Environment entries given to the embedding-worker container."
   value       = module.stack.environment_variables_worker
@@ -52,11 +59,6 @@ output "environment_variables_worker" {
 output "stateful_protection" {
   description = "Which stateful resources carry prevent_destroy or deletion protection, and the interface-endpoint AZ count (derived from the resources that exist)."
   value       = module.stack.stateful_protection
-}
-
-output "budget_name" {
-  description = "Project budget name (null when not created in this root)."
-  value       = module.foundation.budget_name
 }
 
 output "alb_routing_policy" {

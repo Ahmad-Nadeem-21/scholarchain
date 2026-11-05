@@ -18,7 +18,8 @@ terraform {
 # One AWS Budget for the whole project (Phase 10 D-02 C-11: USD 50, alerts at USD 15, 30, 45).
 # It is account-level and cost-based. The cost-allocation tag filter is not used because a tag
 # must be activated by a human in the billing console before a budget can filter on it.
-# Only one environment root creates it (create_budget); the other leaves it false.
+# Only the dev BOOTSTRAP root creates it (create_budget, phase-12 D-02 item 4), so it is outside
+# every stack state and a stack cleanup cannot remove it.
 resource "aws_budgets_budget" "project" {
   count = var.create_budget ? 1 : 0
 
