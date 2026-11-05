@@ -87,7 +87,7 @@ Work is done only when all of these hold:
 
 - **Secrets** come only from AWS Secrets Manager, or from role-based or environment-scoped credential injection, at runtime. Local development uses only approved placeholders, such as documented variable names with dummy values in untracked local files. Secrets never appear in source, config, prompts, logs, Terraform state outputs, script output, test fixtures, or Git history. Agents may not read `.env*`, key files, credential stores, or secret directories.
 - **All AWS infrastructure is defined in Terraform** under `infra/terraform/`. Mutating the cloud console or running ad hoc CLI writes is never an implementation path. Any drift from manual action is an incident to report and reconcile through Terraform.
-- **Only humans approve applying Terraform.** infra-engineer writes and plans. deploy-engineer runs only approved source-controlled scripts, in approved environments, with a plan checksum the human approved. No agent tool call runs `terraform apply` or `terraform destroy` directly.
+- **Only humans approve and run applying Terraform.** infra-engineer writes and plans. The human runs the apply and teardown steps (`scripts/deploy.sh apply`, `scripts/cleanup.sh apply`, `scripts/cleanup.sh empty-buckets`). deploy-engineer runs only the agent-runnable steps of approved source-controlled scripts, in approved environments, with a plan checksum the human approved. No agent tool call runs `terraform apply` or `terraform destroy`, directly or through those steps.
 - **Nothing destructive happens through agents.** Hooks and permissions block the following:
   - force pushes
   - recursive S3 deletes
@@ -102,7 +102,9 @@ Work is done only when all of these hold:
   - arguments it cannot resolve (variables, substitutions, `{}`, xargs replace strings) in commands that are not known read-only;
   - `xargs` feeding anything except read-only programs, and every `terraform`, `git push`, or `aws` word that is not literal;
   - `find -exec` with writing programs, or `find -delete`, rooted where protected files live;
-  - Windows 8.3 short-name components that exist on disk (`CLAUDE~1`).
+  - Windows 8.3 short-name components that exist on disk (`CLAUDE~1`);
+  - the human-only steps `scripts/deploy.sh apply`, `scripts/cleanup.sh apply`, and `scripts/cleanup.sh empty-buckets`, however invoked, and copies of those two scripts;
+  - pseudo-terminal wrappers (`script`, `unbuffer`, `expect`, `winpty`, `tmux`, `screen`, `socat` pty, `ssh -t`, python or perl `pty`, and similar).
   A variable counts as resolvable only when the same command assigns it a literal value first, unconditionally and in the same shell (`S=/tmp/x; mkdir -p $S/out`). It does not count inside `if`, loops, groups, subshells, pipelines, after `&&`, or as a `NAME=value cmd` prefix. The working directory stays known only after one plain `cd` to a literal existing directory as the first command (`cd modules/core && sbt test`). After any other `cd`, `pushd`, `popd`, `eval`, or `source`, relative write targets are refused. Long options are matched by every prefix (`--forc` counts as `--force`), and git accepts built-in subcommands only (no aliases). The guard is lexical and has documented limits: see `docs/agents.md`, "Known limitations of the guard layer".
 - **MCP servers and external tools** are read-only or least-privilege. No agent receives unrestricted cloud-write tools. Per-agent MCP grants are listed in `docs/agents.md`, and trust boundaries are recorded in `.claude/mcp-trust.md`.
 
@@ -136,8 +138,9 @@ The owner defines each command. If a command is missing, report `BLOCKED-ON <own
 | `.claude/hooks/guard-selftest.sh` | Replay the guard regression table (must-block and must-allow commands, with exit codes). Nothing in the table is executed. | factory-engineer |
 | `terraform fmt -check`, `terraform validate`, `terraform plan` under `infra/terraform/` | Authoring checks and plans. Never apply. | infra-engineer |
 | `scripts/plan.sh` | Non-destructive Terraform plan with recorded checksum. Never applies. | infra-engineer authors and runs it |
-| `scripts/deploy.sh`, `scripts/smoke-test.sh`, `scripts/run-bounded-pipeline.sh`, `scripts/cleanup.sh` | Approved operational scripts, run only under a human gate | infra-engineer authors; deploy-engineer runs |
-| `scripts/rollback.sh` | Roll back to the recorded last known-good release | infra-engineer authors; deploy-engineer runs during an active deployment, incident-responder otherwise |
+| `scripts/deploy.sh verify`, `scripts/smoke-test.sh`, `scripts/run-bounded-pipeline.sh`, `scripts/cleanup.sh inventory`, `plan`, `report` | Approved operational scripts and steps, run only under a human gate | infra-engineer authors; deploy-engineer runs |
+| `scripts/deploy.sh apply`, `scripts/cleanup.sh apply`, `scripts/cleanup.sh empty-buckets` | Human-only steps: apply a deploy or rollback plan, tear down, empty buckets | infra-engineer authors; **only the human runs them**, in the foreground, with human-held credentials. No agent runs them in any form. |
+| `scripts/rollback.sh list`, `plan` | Re-plan to the recorded last known-good release (the human applies it with `deploy.sh apply`) | infra-engineer authors; deploy-engineer runs during an active deployment, incident-responder otherwise |
 | `scripts/run-experiment.sh` | Run an approved, committed experiment manifest | infra-engineer authors; experiment-engineer runs |
 | `scripts/check.sh`, `scripts/package.sh`, `scripts/archive-evidence.sh` | Reproduction: full validation, packaging, evidence archive | infra-engineer authors; no agent operator. Only the human or orchestrator runs them. |
 

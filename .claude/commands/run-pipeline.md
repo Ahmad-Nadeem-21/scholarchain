@@ -67,7 +67,9 @@ starts afterward.
 
 - Running without all four bounds, or above the cost cap.
 - Scale-out beyond approved limits, EMR termination outside the script's
-  documented ephemeral lifecycle, or cleanup.
+  documented ephemeral lifecycle, or cleanup. `scripts/deploy.sh apply`,
+  `scripts/cleanup.sh apply`, and `scripts/cleanup.sh empty-buckets` are
+  human-only in every form, and pseudo-terminal wrappers are refused.
 - Recursive S3 deletes, table or index deletion, destructive data repair,
   `terraform apply`/`destroy`, and force pushes.
 - Editing code or scripts during a run. Fixes go to the owner and start a new

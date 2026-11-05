@@ -170,7 +170,7 @@ budget() {
 }
 
 HUMAN_GATE='Human architect approval (docs/course-spec.md lines 315-317, 2739).'
-CLEANUP_ALT='Use the reviewed script scripts/cleanup.sh (authored by infra-engineer, executed by deploy-engineer) after explicit human approval; for inspection use read-only describe/list/get calls.'
+CLEANUP_ALT='Use the reviewed script scripts/cleanup.sh (authored by infra-engineer): deploy-engineer runs its read-only inventory, plan, and report steps; the human runs its apply and empty-buckets steps. For inspection use read-only describe/list/get calls.'
 SELF_OWNER='factory-engineer maintains this hook; the human installs tools.'
 
 # ---------------------------------------------------------------- JSON access
@@ -1619,7 +1619,7 @@ check_aws() {  # lowercase args
     ecr)
       case "$op" in
         get-login-password|get-authorization-token)
-          block "secret-read" "Prints a registry credential into the transcript." "Image push happens inside scripts/deploy.sh executed by deploy-engineer." "deploy-engineer with human approval." ;;
+          block "secret-read" "Prints a registry credential into the transcript." "Image push happens inside scripts/package.sh, which only the human or the orchestrator runs." "Human architect or orchestrator." ;;
       esac ;;
     iam)
       case "$op" in
@@ -2425,6 +2425,176 @@ track_for_loop() {
   done
 }
 
+# ---------------------------------------------------------------- human-only steps (M1)
+# scripts/deploy.sh apply, scripts/cleanup.sh apply and scripts/cleanup.sh
+# empty-buckets are run by the human only, in the foreground, with
+# human-held credentials. Their terminal check is a speed bump, not proof of
+# a human, so pseudo-terminal wrappers are refused as well. Agents run the
+# read-only steps: deploy.sh verify, cleanup.sh inventory | plan | report,
+# and --help. This is lexical, like the rest of the guard: see docs/agents.md,
+# "Known limitations of the guard layer".
+HS_OWNER='The human runs deploy.sh apply, cleanup.sh apply and cleanup.sh empty-buckets in the foreground with the human-held apply or cleanup credentials. deploy-engineer runs deploy.sh verify and the read-only cleanup steps (docs/agents.md, escalation rules 4 and 5).'
+HS_ALT='Run the read-only step instead (bash scripts/deploy.sh verify --env dev ...; bash scripts/cleanup.sh inventory | plan | report ...; or --help), then return STATUS: BLOCKED-ON human with the plan checksum and manifest checksum for the human to apply.'
+
+block_human_only() {
+  block "human-only-step" \
+    "$1. scripts/deploy.sh apply, scripts/cleanup.sh apply and scripts/cleanup.sh empty-buckets are human-only steps: no agent tool call runs them, however invoked (bash, sh, source, by path, through env, timeout, nice, find -exec, or with the subcommand in a variable). For deploy.sh only verify and --help, and for cleanup.sh only inventory, plan, report and --help, may follow the script name." \
+    "$HS_ALT" "$HS_OWNER"
+}
+
+block_human_only_copy() {
+  block "human-only-step" \
+    "$1 copies, links, archives, or dumps scripts/deploy.sh or scripts/cleanup.sh. A renamed or edited copy would run a human-only step under another name." \
+    "Read the script with the Read tool, or with a read-only command that writes to the terminal only (cat, grep, sed -n, git diff) and no redirect." "$HS_OWNER"
+}
+
+block_pty() {
+  block "pseudo-terminal-wrapper" \
+    "$1 runs a program under a pseudo-terminal (script, unbuffer, expect, winpty, tmux, screen, socat pty, ssh -t, python or perl pty, and similar). Pseudo-terminals exist to fake an attached terminal, which would satisfy the terminal check of the human-only steps. They are refused for every caller." \
+    "Run the command directly, without a terminal wrapper. Steps that need a terminal are human-only." "$HUMAN_GATE"
+}
+
+# script --help / --version only prints and exits.
+pty_info_only() {
+  local i=$((HI+1))
+  [ "$i" -lt "$nw" ] || return 1
+  while [ "$i" -lt "$nw" ]; do
+    case "${W_O[$i]}" in --help|-h|--version|-V) ;; *) return 1 ;; esac
+    i=$((i+1))
+  done
+  return 0
+}
+
+# ssh -t / -tt / a cluster with t / -o RequestTTY=... (except =no). Options
+# may also follow the destination, so every word is scanned (fail closed).
+ssh_rtty_ok() {  # $1 value of -o, lower case
+  case "$1" in *requesttty*) [[ $1 =~ requesttty[[:space:]=]*no$ ]] && return 0; return 1 ;; esac
+  return 0
+}
+check_ssh_tty() {
+  local i=$((HI+1)) a c k v
+  while [ "$i" -lt "$nw" ]; do
+    a=${W_O[$i]}
+    case "$a" in
+      --) ;;
+      -o)
+        lc "${W_O[$((i+1))]:-}"
+        ssh_rtty_ok "$REPLY" || block_pty "ssh -o ${W_O[$((i+1))]:-}"
+        i=$((i+2)); continue ;;
+      -[!-]*)
+        k=1
+        while [ "$k" -lt "${#a}" ]; do
+          c=${a:$k:1}
+          case "$c" in
+            t) block_pty "ssh $a" ;;
+            o)
+              v=${a:$((k+1))}
+              [ -z "$v" ] && v=${W_O[$((i+1))]:-}
+              lc "$v"; ssh_rtty_ok "$REPLY" || block_pty "ssh -o $v"
+              break ;;
+            [BbcDEeFIiJLlmOPpQRSWw]) break ;;
+          esac
+          k=$((k+1))
+        done ;;
+    esac
+    i=$((i+1))
+  done
+}
+
+# hs_kind WORD : REPLY=deploy or cleanup when the word names scripts/deploy.sh
+# or scripts/cleanup.sh by any path (case-insensitive, after =, after a
+# drive or git-revision colon, with a :stream suffix, trailing dots/spaces).
+hs_kind() {
+  local w p
+  local -a parts=()
+  lc "$1"; w=${REPLY//\\//}; w=${w##*/}; w=${w##*=}
+  local IFS=:
+  set -f
+  parts=($w)
+  set +f
+  for p in ${parts[@]+"${parts[@]}"}; do
+    while :; do case "$p" in *.|*' ') p=${p%?} ;; *) break ;; esac; done
+    case "$p" in
+      deploy.sh) REPLY=deploy; return 0 ;;
+      cleanup.sh) REPLY=cleanup; return 0 ;;
+    esac
+  done
+  REPLY=""
+  return 1
+}
+
+# hs_values INDEX : HSV = the possible values of word INDEX; "?" when the
+# guard cannot know them (unresolvable variable or substitution, glob,
+# replace string). Braces are expanded.
+hs_values() {
+  local i=$1 v
+  HSV=()
+  if [ "${W_E[$i]:-0}" = "1" ] || live_word "$i"; then
+    if word_opaque "${W_O[$i]}" "${W_E[$i]:-0}"; then HSV=("?"); return 0; fi
+    HSV=(${OPQ_VALS[@]+"${OPQ_VALS[@]}"})
+    [ "${#HSV[@]}" -eq 0 ] && HSV=("")
+  else
+    HSV=("${W_O[$i]}")
+  fi
+  if [ "${W_G[$i]:-0}" = "1" ] && has_glob "${W_O[$i]}"; then HSV=("?"); return 0; fi
+  case "${W_O[$i]}" in
+    *'{'*..*'}'*) HSV=("?") ;;
+    *'{'*'}'*)
+      brace_expand "${W_O[$i]}"
+      for v in ${BRACES[@]+"${BRACES[@]}"}; do HSV+=("$v"); done ;;
+  esac
+  return 0
+}
+
+check_human_only() {  # $1 index of the script word
+  local si=$1 ai=$(( $1 + 1 )) sv av kinds="" allowed
+  local -a svals=() avals=("")
+  hs_values "$si"; svals=("${HSV[@]}")
+  for sv in "${svals[@]}"; do
+    [ "$sv" = "?" ] && continue
+    hs_kind "$sv" && kinds="$kinds $REPLY"
+  done
+  if [ "$ai" -lt "$nw" ]; then hs_values "$ai"; avals=("${HSV[@]}"); fi
+  for av in "${avals[@]}"; do
+    lc "$av"
+    case "$REPLY" in
+      apply|empty-buckets) block_human_only "${W_O[$si]} ${W_O[$ai]:-} (subcommand $av)" ;;
+    esac
+    # Unknown subcommand: refused for the two scripts and for any script run
+    # by a shell or source (a renamed copy); a program run by path keeps the
+    # ordinary opaque-argument rules (cat "$f" stays read-only).
+    if [ "$av" = "?" ] && { [ -n "$kinds" ] || [ "$si" -ne "$HI" ]; }; then
+      block_human_only "${W_O[$si]} ${W_O[$ai]:-}: the subcommand depends on a variable, substitution, glob, or replace string that the guard cannot resolve"
+    fi
+    for allowed in $kinds; do
+      case "$allowed:$av" in
+        deploy:|deploy:verify|deploy:--help|deploy:-h) ;;
+        cleanup:|cleanup:inventory|cleanup:plan|cleanup:report|cleanup:--help|cleanup:-h) ;;
+        *) block_human_only "${W_O[$si]} ${W_O[$ai]:-} (subcommand '$av' is not one of the agent-runnable steps)" ;;
+      esac
+    done
+  done
+}
+
+# Whole-string checks (layer 1, de-quoted lower-case copy). They also see
+# text handed to interpreters (python -c "subprocess.run([...,'apply'])")
+# and prose; prose is over-blocked (fail closed), as for terraform apply.
+check_human_only_lexical() {
+  local s=$1
+  local re='(^|[^a-z0-9_])(deploy|cleanup)\.sh[^;&|]*[^a-z0-9_.-](apply|empty-buckets)([^a-z0-9_.-]|$)'
+  if [[ $s =~ $re ]]; then
+    block_human_only "The command text contains ${BASH_REMATCH[2]}.sh followed by ${BASH_REMATCH[3]}, even if quoted, echoed, passed to an interpreter, or piped to a shell"
+  fi
+}
+check_pty_lexical() {
+  local s=$1
+  local re_int='(^|[^a-z0-9_])(python[0-9.]*|py|pypy[0-9.]*|perl[0-9.]*|ruby|irb|node|nodejs|deno|bun|php|tclsh|wish|lua|luajit|osascript|rscript|julia|guile|expect)(\.exe)?([^a-z0-9_.-]|$)'
+  local re_tok='(^|[^a-z0-9_])(pty|openpty|forkpty|pexpect|ptyprocess|pywinpty|winpty|conpty|node-pty|io::pty|io::tty)([^a-z0-9_]|$)'
+  if [[ $s =~ $re_int ]] && [[ $s =~ $re_tok ]]; then
+    block_pty "An interpreter with pseudo-terminal code (${BASH_REMATCH[2]})"
+  fi
+}
+
 analyze_segment() {
   local depth=$1
   local ns=${#S_TXT[@]} k x
@@ -2445,7 +2615,7 @@ analyze_segment() {
   local SEG_PROT=0 SEG_PROT_KIND="" SEG_WRITES_PROT=0 SEG_TRANSPARENT=0 SEG_EVAL=0 SEG_UNRES=""
   local XARGS_CTX=0 HI=0 HEAD="" GI=0 GIT_SUB="" GIT_SUB_I=0 SEG_OPAQUE="" XREPL=$XREPL FIND_CTX=$FIND_CTX
   local SEGCWD_O=$VCWD_O
-  local nw=${#W_L[@]} j cflag nflag sflag a NASSIGN=0
+  local nw=${#W_L[@]} j cflag nflag sflag a NASSIGN=0 HS_I=-1
   local -a PREFIX_NAMES=()
   local segtext="${S_TXT[*]}"
   segtext=${segtext:0:200}
@@ -2470,9 +2640,21 @@ analyze_segment() {
         case "${W_L[$((HI+1))]:-}" in -v|-V) SEG_TRANSPARENT=1; HI=$nw; break ;; esac
         HI=$((HI+1))
         [ "${W_L[$HI]:-}" = "-p" ] && HI=$((HI+1)) ;;
-      builtin|exec|nohup|time|then|do|else|elif|if|while|until|'!'|winpty|caffeinate|unbuffer|setsid|chronic|nocorrect|noglob)
+      # Human-only steps (M1): pseudo-terminal wrappers exist to make a
+      # program believe a terminal is attached, which defeats the terminal
+      # speed bump of the human-only steps. Refused for every caller; only
+      # script --help / --version (prints and exits) is allowed.
+      script|unbuffer|winpty|expect|autoexpect|empty|dtach|abduco|tmux|screen|byobu|zpty|rlwrap|mintty|wt|conhost|openconsole|cygstart|faketty|ptyrun|pty|sshpass|mosh)
+        if [ "$x" = "script" ] && pty_info_only; then HEAD=script; break; fi
+        block_pty "$x" ;;
+      builtin|exec|nohup|time|then|do|else|elif|if|while|until|'!'|caffeinate|setsid|chronic|nocorrect|noglob)
+        local isexec=0
+        [ "$x" = "exec" ] && isexec=1
         HI=$((HI+1))
-        while [ "$HI" -lt "$nw" ] && [[ ${W_L[$HI]} == -* ]]; do HI=$((HI+1)); done ;;
+        while [ "$HI" -lt "$nw" ] && [[ ${W_L[$HI]} == -* ]]; do
+          # exec -a NAME: NAME is the value of -a, not the command.
+          if [ "$isexec" -eq 1 ] && [[ ${W_O[$HI]} == -*a ]]; then HI=$((HI+2)); else HI=$((HI+1)); fi
+        done ;;
       eval)
         SEG_EVAL=1
         local joined="${W_O[*]:$((HI+1))}"
@@ -2590,6 +2772,7 @@ analyze_segment() {
         fi
         if [ "$nflag" -eq 1 ]; then SEG_TRANSPARENT=1; HEAD=$x; break; fi
         local script=${W_L[$j]:-}
+        HS_I=$j
         if [ -z "$script" ] || [ "$sflag" -eq 1 ] || [ "$script" = "-" ] || [ "$script" = "/dev/stdin" ] || [ "$script" = '$__subst__' ] || [ "$script" = '$__psubst__' ]; then
           block "shell-from-stdin" "$x reads its commands from stdin, a pipe, a heredoc, or a substitution, which the guard cannot inspect (for example: echo ... | bash, bash <<EOF, bash <(curl ...))." "Run the commands directly, or run a committed, reviewed script by path." "$HUMAN_GATE"
         fi
@@ -2844,6 +3027,51 @@ analyze_segment() {
       esac ;;
   esac
 
+  # Human-only steps (M1): pseudo-terminal requests in ssh and socat.
+  case "$HEAD" in
+    ssh|autossh) check_ssh_tty ;;
+    socat)
+      j=$((HI+1))
+      while [ "$j" -lt "$nw" ]; do
+        case "${W_L[$j]}" in *pty*|*exec:*|*system:*) block_pty "socat ${W_O[$j]}" ;; esac
+        j=$((j+1))
+      done ;;
+  esac
+  # Human-only steps (M1): a script run by a shell, by path, or with source.
+  # Its first argument is the subcommand of scripts/deploy.sh and
+  # scripts/cleanup.sh, which take it from $1 only.
+  if [ "$HS_I" -lt 0 ] && [ -n "$HEAD" ] && [ "$HI" -lt "$nw" ]; then
+    case "$HEAD" in
+      source|.) HS_I=$((HI+1)) ;;
+      *) case "${W_O[$HI]}" in */*|*\\*|*.sh|*.sh.|*.bash) HS_I=$HI ;; esac ;;
+    esac
+  fi
+  [ "$HS_I" -ge 0 ] && [ "$HS_I" -lt "$nw" ] && check_human_only "$HS_I"
+  # Human-only steps (M1): no copy, link, or redirected dump of the two
+  # scripts (a renamed or edited copy would hide the subcommand).
+  case "$HEAD" in
+    cp|mv|install|ln|link|rsync|scp|tee|dd|truncate|tar|bsdtar|gtar|zip|7z|7za)
+      j=$((HI+1))
+      while [ "$j" -lt "$nw" ]; do
+        hs_kind "${W_O[$j]}" && block_human_only_copy "$HEAD ${W_O[$j]}"
+        j=$((j+1))
+      done ;;
+  esac
+  if [ "${#R_O[@]}" -gt 0 ]; then
+    k=0
+    while [ "$k" -lt "${#R_T[@]}" ]; do
+      if [ "${R_T[$k]}" = "1" ] || { [ "${R_T[$k]}" = "4" ] && [[ ${R_O[$k]} == *[!0-9-]* ]]; }; then
+        j=$((HI+1))
+        while [ "$j" -lt "$nw" ]; do
+          # The output of a run of the script itself (verify > log) is fine.
+          [ "$j" -ne "$HS_I" ] && hs_kind "${W_O[$j]}" && block_human_only_copy "$HEAD ${W_O[$j]} > ${R_O[$k]}"
+          j=$((j+1))
+        done
+      fi
+      k=$((k+1))
+    done
+  fi
+
   # Command runners: inspect a dangerous command embedded in their arguments.
   case "$HEAD" in
     find|watch|parallel|ssh|su|runuser|docker|podman|kubectl|script|at|batch|flock|chroot|nsenter|npx|make|task|xargs)
@@ -3013,6 +3241,8 @@ check_bash() {
   s=$(printf '%s' "$s" | sed -E 's/\$\{([a-z_][a-z0-9_]*)\}/$\1/g; s/[[:space:]]+/ /g')
   check_db "$s"
   check_tf_lexical "$s"
+  check_human_only_lexical "$s"
+  check_pty_lexical "$s"
   local rex='(^|[^a-z0-9_])xargs([[:space:]][^;&|]*)?[[:space:]/](terraform|tofu|terragrunt)(\.exe)?([[:space:];&|]|$)'
   if [[ $s =~ $rex ]]; then
     block "terraform-apply-destroy" "Terraform run through xargs takes its subcommand from unseen input (for example piping the subcommand into xargs terraform)." \

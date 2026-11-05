@@ -20,15 +20,23 @@ Chosen by the rule in `docs/agents.md` (Rollback row):
 - Otherwise: `incident-responder`, which also records or links the incident
   under `docs/incidents/` (spec line 346).
 
-Both only run `scripts/rollback.sh`. Neither writes that script; it belongs
-to `infra-engineer` (spec lines 298, 342, 343).
+Both only run the read-only steps `scripts/rollback.sh list` and
+`scripts/rollback.sh plan`. Neither writes that script; it belongs to
+`infra-engineer` (spec lines 298, 342, 343). A rollback is a re-plan with
+the last known-good image tag. The human approves each rollback plan and
+applies it with `scripts/deploy.sh apply`, which is human-only. After the
+apply, a separate `deploy-engineer` work order runs `scripts/deploy.sh
+verify` and `scripts/smoke-test.sh` against the rolled-back revision
+(deploy-engineer owns the release and deployment records that verify
+writes).
 
 ## Autonomy limit
 
-Without further human approval, the agent may only revert application
-services in `dev` or `staging` to the last known-good release. That release
-must already be recorded in an earlier deployment report or release record.
-Every other action escalates to the human.
+Without further human approval, the agent may only plan a revert of
+application services in `dev` or `staging` to the last known-good release.
+That release must already be recorded in an earlier deployment report or
+release record. Applying the plan is always the human's step. Every other
+action escalates to the human.
 
 ## Preconditions
 
@@ -43,13 +51,16 @@ Every other action escalates to the human.
 ## Work order for the responsible agent
 
 - Only these commands are allowed:
-  - `scripts/rollback.sh <environment>` targeting the recorded last
-    known-good release.
-  - `scripts/smoke-test.sh <environment>` after the rollback.
-- Check that the restored image digests and task revisions match the
-  known-good record.
-- If the rollback or its smoke test fails, stop. Do not retry with different
-  targets, and escalate.
+  - `scripts/rollback.sh list` and `scripts/rollback.sh plan` for the
+    environment, targeting the recorded last known-good release.
+- Return `BLOCKED-ON human` with the rollback plan checksum and manifest
+  checksum. The human applies the plan.
+- Verification after the human's apply is a separate work order for
+  `deploy-engineer`: `scripts/deploy.sh verify` for the rollback plan
+  directory, then `scripts/smoke-test.sh <environment>`. It checks that the
+  restored image digests and task revisions match the known-good record.
+- If the rollback plan, the verification, or its smoke test fails, stop. Do
+  not retry with different targets, and escalate.
 
 ## Escalate to the human (do not act)
 
@@ -58,15 +69,16 @@ Every other action escalates to the human.
   Neptune, or S3 Vectors (spec lines 346, 1988).
 - Anything security-related: suspected credential exposure, IAM changes, key
   rotation.
-- Anything destructive or state-changing outside `scripts/rollback.sh`: `terraform
-  apply` or `destroy`, deleting resources, EMR termination, scale changes,
-  cleanup.
+- Anything destructive or state-changing: applying the rollback plan
+  (`scripts/deploy.sh apply`, human-only), `terraform apply` or `destroy`,
+  deleting resources, EMR termination, scale changes, cleanup.
 - Rolling back to anything other than the recorded last known-good release.
 
 ## Must refuse
 
-Editing scripts, Terraform, or source. Running commands other than the two
-listed. Force pushes or history rewrites. Declaring the incident closed.
+Editing scripts, Terraform, or source. Running commands other than the ones
+listed, including `scripts/deploy.sh apply` in any form or a pseudo-terminal
+wrapper. Force pushes or history rewrites. Declaring the incident closed.
 
 ## Evidence to record
 

@@ -428,6 +428,9 @@ if st is not None:
         "Bash(aws * remove-*)", "Bash(aws * purge-*)", "Bash(aws secretsmanager get-secret-value:*)",
         "Bash(rm -rf /)", "Bash(rm -rf ~)", "Bash(rm --no-preserve-root:*)", "Bash(mkfs:*)",
         "Bash(xargs terraform:*)", "Bash(xargs git push:*)", "Bash(xargs aws:*)",
+        # Human-only steps and pseudo-terminal wrappers (amendment A-2).
+        "Bash(*deploy.sh apply*)", "Bash(*cleanup.sh apply*)", "Bash(*cleanup.sh empty-buckets*)",
+        "Bash(script *)", "Bash(unbuffer *)", "Bash(expect *)", "Bash(winpty *)",
     ]
     missing = [r for r in required_deny if r not in deny]
     if missing:

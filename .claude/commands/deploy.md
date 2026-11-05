@@ -63,14 +63,21 @@ Delegate with this content. Put the actual values in; include no other task
 details.
 
 - Target: environment, commit SHA, plan checksum, and approval record path.
+- The apply step, `scripts/deploy.sh apply`, is human-only. The human runs it
+  in the foreground with the human-held apply credentials before this work
+  order is sent, and the work order records that it was run and its plan
+  directory. If it has not been run, do not delegate: stop with
+  `BLOCKED-ON human`.
 - Only these commands are allowed:
-  - `scripts/deploy.sh <environment>` with the approved plan checksum,
-    passed in the way that script documents.
+  - `scripts/deploy.sh verify` for the environment and plan directory, in
+    the way that script documents.
   - `scripts/smoke-test.sh <environment>`
-  - `scripts/rollback.sh <environment>`, only if smoke tests or
-    stabilization fail, and only to the last known-good release. This is
-    the active-deployment case of `/rollback`.
-- Before running the deploy script, confirm again that the tree is clean.
+  - `scripts/rollback.sh list` and `scripts/rollback.sh plan`, only if smoke
+    tests or stabilization fail, and only to the last known-good release.
+    This is the active-deployment case of `/rollback`. The agent then
+    returns `BLOCKED-ON human` with the rollback plan checksum and manifest
+    checksum; the human applies it.
+- Before running the verify step, confirm again that the tree is clean.
 - Wait for stabilization with a bounded timeout. Check that deployed image
   digests and task revisions match the commit (spec lines 1984-1985).
 - If anything fails: collect the evidence, apply the rollback policy, and do
@@ -78,9 +85,10 @@ details.
 
 ## Must refuse
 
-- Running `terraform apply` or `destroy` directly, or any command outside the
-  three approved scripts. The apply happens only inside the approved
-  `deploy.sh` path.
+- Running `terraform apply` or `destroy` directly, `scripts/deploy.sh apply`
+  in any form (by path, through a shell or wrapper, or under a
+  pseudo-terminal), or any command outside the approved steps above. The
+  apply is run only by the human, through `scripts/deploy.sh apply`.
 - Editing Terraform, scripts, application source, or the approval record.
 - Deploying to production or to any environment other than `dev` or
   `staging`.
@@ -88,7 +96,8 @@ details.
   test marker, or no human approval.
 - Force pushes, destructive AWS operations, and cleanup. Cleanup is a
   separate operation that requires explicit human invocation (spec line
-  1857).
+  1857); its destructive steps (`scripts/cleanup.sh apply` and
+  `empty-buckets`) are human-only.
 
 ## Evidence to record
 

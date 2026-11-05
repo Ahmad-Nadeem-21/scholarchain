@@ -31,8 +31,9 @@ do destructive data repair, or write infrastructure (spec line 346).
 3. Recommend a recovery action. If that action is a rollback to the last
    known-good release, the orchestrator runs `/rollback`, which routes to
    `incident-responder` itself outside an active deployment. It runs only
-   `scripts/rollback.sh`, and only under that command's gates.
-   `incident-responder` runs no other script.
+   `scripts/rollback.sh list` and `scripts/rollback.sh plan`, and only under
+   that command's gates. The human applies the rollback plan.
+   `incident-responder` runs no other script or step.
 4. Return the report. The orchestrator routes follow-up work to the owning
    agents named in the report.
 

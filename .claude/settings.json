@@ -183,7 +183,19 @@
       "Bash(xargs aws:*)",
       "Bash(xargs * aws:*)",
       "Bash(rg --pre:*)",
-      "Bash(rg * --pre:*)"
+      "Bash(rg * --pre:*)",
+      "Bash(*deploy.sh apply*)",
+      "Bash(*cleanup.sh apply*)",
+      "Bash(*cleanup.sh empty-buckets*)",
+      "Bash(script *)",
+      "Bash(unbuffer *)",
+      "Bash(expect *)",
+      "Bash(winpty *)",
+      "Bash(socat *pty*)",
+      "Bash(ssh -t*)",
+      "Bash(ssh * -t*)",
+      "Bash(tmux *)",
+      "Bash(screen *)"
     ]
   },
   "hooks": {
