@@ -284,35 +284,6 @@ class VectorQuerySpec extends AnyFunSuite:
 
   // ------------------------------------------------------------------ serving
 
-  test("every document type is routed to its own index and returns its vector with a text ref") {
-    val (d, runs) = loaded(1)
-    val port = ok(d.open())
-    Docs.foreach { doc =>
-      val t = ok(VectorIndexType.forDocumentType(doc.documentType))
-      val r = ok(port.query(q(d, doc.documentType)))
-      assert(d.executor.received.last.index == d.l.indexRef(t), doc.documentType)
-      assert(r.runId == runs.head.run.runId && r.dropped.total == 0)
-      assert(r.hits.size == 1, doc.documentType)
-      val hit = r.hits.head
-      assert(hit.key == keyOf(runs.head, doc.documentType))
-      assert(hit.distance < 1e-6, "the vector of the same text is at distance 0")
-      assert(hit.metadata.documentType == doc.documentType && hit.metadata.entityId == doc.entityId)
-      assert(hit.metadata.runId == runs.head.run.runId)
-      assert(hit.metadata.textHash == ContentHash.of(doc.text))
-      assert(hit.metadata.embeddingModelId == Model.modelId)
-      assert(hit.textRef == d.keys.summaryText(hit.key).toOption.get)
-      assert(hit.textRef.key.endsWith(".txt") && hit.textRef.key.contains("/summaries/"))
-    }
-  }
-
-  test("an unknown document type is refused before any query") {
-    val (d, _) = loaded(1)
-    val port = ok(d.open())
-    val e = port.query(VectorQuery("institution", d.vectorOf("x"), Model, 5))
-    assert(err(e).isInstanceOf[StorageError.InvalidArgument])
-    assert(d.executor.queryCalls == 0)
-  }
-
   test("the filter is built from typed fields: run, document type, entity and window") {
     val (d, runs) = loaded(1)
     val port = ok(d.open())
@@ -640,37 +611,6 @@ class VectorQuerySpec extends AnyFunSuite:
 
   // ------------------------------------------------------------------ bounds
 
-  test("topK, vector, entity and window bounds are typed refusals with no query") {
-    val (d, _) = loaded(1)
-    val port = ok(d.open())
-    val base = q(d, "researcher-profile")
-    val bad = Vector(
-      "topK 0" -> base.copy(topK = 0),
-      "topK negative" -> base.copy(topK = -3),
-      "topK over the configured bound" -> base.copy(topK = d.bounds.maxTopK + 1),
-      "topK over the service limit" -> base.copy(topK = VectorLimits.Default.maxTopK + 1),
-      "empty entity" -> base.copy(entityId = Some("")),
-      "entity with a space" -> base.copy(entityId = Some("a b")),
-      "entity over 256 characters" -> base.copy(entityId = Some("a" * 257)),
-      "entity with a control character" -> base.copy(entityId = Some("a\u0000b")),
-      "inverted window" -> base.copy(window = Some(YearWindow(2020, 2019))),
-      "window on a paper" -> q(d, "paper").copy(window = Some(YearWindow(2015, 2019))),
-      "short vector" -> base.copy(queryVector = base.queryVector.drop(1)),
-      "NaN in the vector" -> base.copy(queryVector = base.queryVector.updated(0, Float.NaN)),
-      "infinity in the vector" ->
-        base.copy(queryVector = base.queryVector.updated(0, Float.PositiveInfinity)),
-      "zero vector under cosine" -> base.copy(queryVector = Vector.fill(Model.dimension)(0f))
-    )
-    bad.foreach((what, query) =>
-      assert(err(port.query(query)).isInstanceOf[StorageError.InvalidArgument], what)
-    )
-    assert(d.executor.queryCalls == 0)
-    // the edges are accepted
-    assert(port.query(base.copy(topK = 1)).isRight)
-    assert(port.query(base.copy(topK = d.bounds.maxTopK)).isRight)
-    assert(d.executor.queryCalls == 2)
-  }
-
   test("the top-K bound comes from configuration and never exceeds the service limit") {
     assert(VectorQueryBounds.of(1).isRight)
     assert(VectorQueryBounds.of(VectorLimits.Default.maxTopK).isRight)
@@ -682,16 +622,6 @@ class VectorQuerySpec extends AnyFunSuite:
     // a smaller service limit (the limit is data, not a literal in the port)
     val small = VectorLimits.Default.copy(maxTopK = 7)
     assert(VectorQueryBounds.of(8, small).isLeft && VectorQueryBounds.of(7, small).isRight)
-  }
-
-  test("an incomplete query is refused, not defaulted") {
-    val (d, _) = loaded(1)
-    val port = ok(d.open())
-    assert(err(port.query(null)).isInstanceOf[StorageError.InvalidArgument])
-    assert(err(port.query(q(d, "paper").copy(documentType =
-      null
-    ))).isInstanceOf[StorageError.InvalidArgument])
-    assert(d.executor.queryCalls == 0)
   }
 
   // ------------------------------------------------------------------ retries

@@ -37,3 +37,7 @@ crash.log
 *.tfplan.json
 tfplan
 tfplan.json
+
+# Ops working directory (decisions.md D-03 item 8): generated Terraform plans, approval bundles
+# and evidence written by scripts/**. Must never be committed.
+/.ops/

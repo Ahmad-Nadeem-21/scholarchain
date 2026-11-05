@@ -106,6 +106,7 @@ object TestKit:
        |  max_path_depth: 6
        |services:
        |  api_auth_secret_arn: $SecretArn
+       |  snapshot_label: "$Snapshot"
        |""".stripMargin
 
   def config(env: Map[String, String] = Map.empty): ServicesConfig =

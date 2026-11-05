@@ -51,7 +51,7 @@ import scholarchain.services.query.{
   StaleBound
 }
 import scholarchain.services.read.StoreReads
-import scholarchain.services.resilience.{GuardedPorts, PortRefreshScheduler, Resilience}
+import scholarchain.services.resilience.{GuardedPorts, PortRefreshScheduler, Resilience, RetryOwner}
 import scholarchain.storage.StorageError
 import scholarchain.storage.dynamodb.{DynamoStore, LedgerLayout}
 import scholarchain.storage.s3.{ObjectStore, RuntimeKeys}
@@ -168,14 +168,15 @@ object ServiceComposition:
       ids: IdSource = IdSource.secure,
       log: ServiceLog = Slf4jServiceLog,
       limits: Option[ServiceLimits] = None,
-      sleep: Long => Unit = ms => Thread.sleep(ms)
+      sleep: Long => Unit = ms => Thread.sleep(ms),
+      retryOwner: RetryOwner = RetryOwner.Services
   ): Either[Vector[String], ServiceComposition] =
     val svc = config.services
     val serviceLimits = limits.getOrElse(ServiceLimits.of(config))
     // One downstream call may take as long as one runtime stage, and never longer than a request.
     val callTimeoutMs =
       math.min(config.runtime.stageTimeoutMs.toLong, svc.requestTimeoutMs.toLong)
-    val resilience = new Resilience(svc, callTimeoutMs, clock, sleep)
+    val resilience = new Resilience(svc, callTimeoutMs, clock, sleep, retryOwner)
     val ports = GuardedPorts.wrap(rawPorts, resilience)
     for
       ledger <- LedgerLayout

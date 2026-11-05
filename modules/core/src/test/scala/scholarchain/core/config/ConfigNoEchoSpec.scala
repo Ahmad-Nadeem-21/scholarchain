@@ -39,6 +39,7 @@ class ConfigNoEchoSpec extends AnyFunSuite:
     ProfileSettings.dataPlane,
     ProfileSettings.neptuneEndpoint,
     ProfileSettings.neptuneWriterRoleArn,
+    ProfileSettings.neptuneBulkLoadRoleArn,
     ProfileSettings.embeddingQueueUrl,
     ServicesConfig.from
   )
@@ -62,6 +63,7 @@ class ConfigNoEchoSpec extends AnyFunSuite:
   test("the affected keys of D-C4 are rejected, named, given a reason, and never echoed") {
     val affected = Vector(
       "services.api_auth_secret_arn" -> "a Secrets Manager secret ARN",
+      "services.snapshot_label" -> "a snapshot-set label",
       "stores.neptune_reader_role_arn" -> "an IAM role ARN",
       "stores.neptune_endpoint" -> "a host name with optional port",
       "storage.curated_bucket" -> "an S3 bucket name",

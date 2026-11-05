@@ -185,7 +185,7 @@ class UnitSpec extends AnyFunSuite:
 
   // ---------------------------------------------------------------- the entry point
 
-  test("Main validates configuration and refuses to start without production adapters") {
+  test("Main.run maps a result with no ServicesConfig to its exit code (start-up is Main.launch)") {
     assert(Main.run(Left(Vector(ConfigError("services.http_port", "bad")))) == Main.ExitConfig)
     assert(Main.run(Right(())) == Main.ExitNoAdapters)
   }

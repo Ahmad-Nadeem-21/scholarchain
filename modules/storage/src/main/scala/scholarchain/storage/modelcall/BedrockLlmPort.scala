@@ -48,9 +48,10 @@ trait ConverseClient:
   *
   * Request mapping: `system` becomes one system content block, `prompt` one user text message, and
   * `maxOutputTokens` and `temperature` go to `inferenceConfig` explicitly. Nothing else is sent
-  * except, when `disableThinking` is set, the model field `thinking.type = disabled`. Anthropic
-  * models answer with adaptive thinking by default, and thinking tokens are billed as output tokens
-  * and count against `maxTokens`; a structured-output call must not spend its bound on thinking.
+  * except, when `disableThinking` is set AND the model is an Anthropic one, the model field
+  * `thinking.type = disabled` (never sent to Amazon Nova or other families). Anthropic models
+  * answer with adaptive thinking by default, and thinking tokens are billed as output tokens and
+  * count against `maxTokens`; a structured-output call must not spend its bound on thinking.
   *
   * Response mapping: the text blocks of the assistant message are joined in order; reasoning blocks
   * are never read or kept. Stop reason `max_tokens` gives `truncated = true`. `end_turn` and
@@ -138,7 +139,26 @@ object BedrockLlmPort:
           new BedrockLlmPort(identity, settings.synthesisModelId, client, limits, disableThinking)
         )
 
-  /** The Converse request for `r`. Pure; public so a test can see exactly what would be sent. */
+  private val AnthropicId = "^(?:[a-z][a-z-]*\\.)?anthropic\\..+".r
+
+  /** True for an Anthropic model: a model ID `anthropic.<model>` or a geo / global inference
+    * profile `<geo>.anthropic.<model>`, also when given as the ARN of an inference profile. Only
+    * these families know the `thinking` request field; Amazon Nova and others reject or ignore an
+    * unknown field, so it is never sent to them (decision D-04).
+    */
+  def isAnthropic(modelId: String): Boolean =
+    modelId != null && {
+      val id = if modelId.startsWith("arn:") then modelId.substring(modelId.lastIndexOf('/') + 1)
+      else modelId
+      AnthropicId.matches(id)
+    }
+
+  /** The Converse request for `r`. Pure; public so a test can see exactly what would be sent.
+    *
+    * `disableThinking` is a request, not an order: the `thinking` field is added only when it is
+    * true AND [[isAnthropic]] holds for `modelId`. With `false` it is never sent (the spike
+    * harness's explicit override).
+    */
   def toConverse(modelId: String, r: LlmRequest, disableThinking: Boolean): ConverseRequest =
     val message = Message
       .builder()
@@ -160,7 +180,7 @@ object BedrockLlmPort:
       case Some(s) => base.system(SystemContentBlock.builder().text(s).build())
       case None => base
     val withThinking =
-      if disableThinking then
+      if disableThinking && isAnthropic(modelId) then
         withSystem.additionalModelRequestFields(
           Document
             .mapBuilder()

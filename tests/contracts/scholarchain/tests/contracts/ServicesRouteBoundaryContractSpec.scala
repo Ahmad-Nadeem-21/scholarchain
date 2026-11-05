@@ -34,6 +34,21 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
     MrFixture.repoRoot.resolve("modules/services/src/main/scala/scholarchain/services")
   private val CompositionFile = "ServiceComposition.scala"
 
+  /** The second composition root (A6 routing decision): it builds the concrete AWS-backed ports, so
+    * it alone may name the executor and connection types and import `VectorSession`. Exactly this
+    * path and exactly these names are exempt; every other file, including any other file under
+    * `wiring/`, is held to the full rules.
+    */
+  private val AwsWiringFile = "wiring/AwsWiring.scala"
+  private val WiringExemptIdentifiers: Set[String] = Set(
+    "ExecutorGraphReadPort",
+    "ExecutorVectorQueryPort",
+    "GraphQueryExecutor",
+    "ReadOnlyGraphConnection",
+    "VectorQueryExecutor"
+  )
+  private val WiringExemptRagImports: Set[String] = Set("scholarchain.rag.runtime.VectorSession")
+
   // ---------------------------------------------------------------- the allowed set
 
   private val rag = "scholarchain.rag."
@@ -137,6 +152,41 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
     ),
     "auth/ApiKeyAuth.scala" -> Map(
       s"${st}dynamodb.QuerySessions" -> "the principal format is storage's own check"
+    ),
+    AwsWiringFile -> Map(
+      s"${rag}graph.GraphSession" -> "the type the graph open function returns",
+      s"${rag}runtime.VectorSession" -> "the type the vector open function returns; imported only by the two composition files",
+      s"${st}StorageError" -> "typed error of the port open functions",
+      s"${st}aws.NeptuneAdapters" -> "composition root: NeptuneAdapters.reader, the read-only graph adapter",
+      s"${st}aws.S3Adapters" -> "composition root: the ordinary S3 adapter",
+      s"${st}aws.SecretSource" -> "composition root: the secret source the key reader uses",
+      s"${st}aws.SecretsAdapters" -> "composition root: the Secrets Manager adapter",
+      s"${st}aws.VectorAdapters" -> "composition root: the read-only vector adapters",
+      s"${st}dynamodb.DynamoAdapters" -> "composition root: the DynamoDB adapter",
+      s"${st}dynamodb.DynamoStore" -> "the DynamoDB port the factory returns",
+      s"${st}dynamodb.LedgerLayout" -> "table layout passed to the ports",
+      s"${st}dynamodb.RetryPolicy" -> "the one retry layer per port",
+      s"${st}modelcall.BedrockLlmPort" -> "composition root: the Bedrock model port",
+      s"${st}modelcall.SdkConverseClient" -> "composition root: the Bedrock Converse client",
+      s"${st}modelcall.TitanTextEmbedder" -> "composition root: the Titan query embedder",
+      s"${st}neptune.CredentialRef" -> "reader credential reference passed to the connection",
+      s"${st}neptune.GraphEndpoint" -> "read endpoint of the graph connection",
+      s"${st}neptune.GraphScope" -> "graph scope of the read-only connection",
+      s"${st}neptune.ReadOnlyGraphConnection" -> "the read-only connection type; there is no writer variant here",
+      s"${st}neptune.ReaderCredential" -> "the reader (not writer) credential",
+      s"${st}neptune.read.ExecutorGraphReadPort" -> "composition root: the graph read port over the executor",
+      s"${st}neptune.read.GraphQueryExecutor" -> "composition root: the executor type the factory returns; no query text is written",
+      s"${st}s3.ObjectStore" -> "the ordinary S3 port the factory returns",
+      s"${st}s3.RuntimeKeys" -> "runtime key layout passed to the ports",
+      s"${st}vectors.DynamoVectorPointerReader" -> "composition root: pointer reader over the DynamoDB port",
+      s"${st}vectors.ExecutorVectorQueryPort" -> "composition root: the vector query port over the executor",
+      s"${st}vectors.ObjectStoreEmbeddingTextSource" -> "composition root: embedding text source over the object port",
+      s"${st}vectors.ReadOnlyVectorConnection" -> "the read-only vector connection type",
+      s"${st}vectors.VectorIndexAdmin" -> "the describe-only index admin",
+      s"${st}vectors.VectorLayout" -> "vector index layout",
+      s"${st}vectors.VectorQueryBounds" -> "bounds of the vector query from configuration",
+      s"${st}vectors.VectorQueryExecutor" -> "composition root: the vector executor type the factory returns",
+      s"${st}vectors.VectorReaderCredential" -> "the reader credential of the vector connection"
     ),
     "resilience/Resilience.scala" -> Map(
       s"${st}StorageError" -> "which storage errors are transient"
@@ -253,10 +303,13 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
       if file == CompositionFile then Vector.empty
       else
         imports.filter(i =>
-          i.startsWith(rag) && !PublicRag.contains(i)
+          i.startsWith(rag) && !PublicRag.contains(i) &&
+            !(file == AwsWiringFile && WiringExemptRagImports.contains(i))
         ).map(i => s"$file: only the composition root may import $i")
+    val identifiers = identifierHits(src, ForbiddenIdentifiers)
+      .filterNot(n => file == AwsWiringFile && WiringExemptIdentifiers.contains(n))
     notListed ++ stale ++ algo ++ composition ++
-      identifierHits(src, ForbiddenIdentifiers).map(n => s"$file: names $n") ++
+      identifiers.map(n => s"$file: names $n") ++
       cypherHits(src).map(n => s"$file: writes query text ($n)")
 
   private def files: Vector[(String, String)] =
@@ -307,16 +360,17 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
         (f, src) <- files
         if f != CompositionFile
         i <- importsOf(src)
-        if i.startsWith(rag) && !PublicRag.contains(i)
+        if i.startsWith(rag) && !PublicRag.contains(i) &&
+          !(f == AwsWiringFile && WiringExemptRagImports.contains(i))
       yield s"$f: $i"
     assert(offenders.isEmpty, offenders.mkString("\n"))
   }
 
   test("no services main file names a storage query-building identifier or writes query text") {
     val bad = files.flatMap((f, s) =>
-      identifierHits(s, ForbiddenIdentifiers).map(n => s"$f: $n") ++ cypherHits(s).map(n =>
-        s"$f: $n"
-      )
+      identifierHits(s, ForbiddenIdentifiers)
+        .filterNot(n => f == AwsWiringFile && WiringExemptIdentifiers.contains(n))
+        .map(n => s"$f: $n") ++ cypherHits(s).map(n => s"$f: $n")
     )
     assert(bad.isEmpty, bad.mkString("\n"))
   }
@@ -372,4 +426,123 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
     // a multi-line brace list is read whole
     val multi = "import scholarchain.storage.dynamodb.{\n  A,\n  B\n}\n"
     assert(importsOf(multi) == Vector(s"${st}dynamodb.A", s"${st}dynamodb.B"))
+  }
+
+  // ---------------------------------------------------------------- the AwsWiring exemption
+
+  private val wiringAllowed = Allowed(AwsWiringFile)
+  private val wiringImports: String =
+    wiringAllowed.keys.toVector.sorted.map(i => s"import $i").mkString("\n") + "\n"
+  private val wiringBody =
+    "object W { val a: ExecutorGraphReadPort = ???; val b: ReadOnlyGraphConnection = ???; " +
+      "val c: GraphQueryExecutor = ???; val d: ExecutorVectorQueryPort = ???; val e: VectorQueryExecutor = ??? }\n"
+
+  test("control: AwsWiring.scala alone may name the executors and import VectorSession") {
+    val src = "package x\n" + wiringImports + wiringBody
+    val p = problems(AwsWiringFile, src, wiringAllowed)
+    assert(p.isEmpty, p.toString)
+  }
+
+  test("planted: the same identifiers or VectorSession in any other services file still fail") {
+    val src = "package x\n" + wiringImports + wiringBody
+    for other <- Vector("wiring/OtherWiring.scala", "wiring/AwsWiring2.scala", "routes/Any.scala")
+    do
+      val p = problems(other, src, wiringAllowed)
+      for n <- WiringExemptIdentifiers do
+        assert(p.exists(_.contains(s"names $n")), s"$other: $n in $p")
+      assert(
+        p.exists(
+          _.contains("only the composition root may import scholarchain.rag.runtime.VectorSession")
+        ),
+        s"$other: $p"
+      )
+    // the composition root keeps the identifier rule too
+    val pc = problems(CompositionFile, src, wiringAllowed)
+    assert(pc.exists(_.contains("names ExecutorGraphReadPort")), pc.toString)
+    // VectorSession alone, listed, in a non-exempt file
+    val vs = "import scholarchain.rag.runtime.VectorSession\n"
+    val m = Map(s"${rag}runtime.VectorSession" -> "listed but not allowed outside roots")
+    assert(problems("wiring/Other.scala", vs, m).exists(_.contains("only the composition root")))
+    assert(problems(AwsWiringFile, vs, m).isEmpty)
+    // the exemption covers those identifiers only: a query-building name still fails in AwsWiring
+    for n <-
+        Vector("GraphQueryText", "RenderedQuery", "GraphTemplate", "QueryParam", "ResearcherReads")
+    do
+      val p =
+        problems(
+          AwsWiringFile,
+          "package x\n" + wiringImports + s"object W { val q = $n }\n",
+          wiringAllowed
+        )
+      assert(p.exists(_.contains(s"names $n")), p.toString)
+    // no other rag import is exempt, and query text is still refused
+    val extra = "package x\n" + wiringImports + "import scholarchain.rag.plan.QueryPlannerAgent\n"
+    assert(problems(
+      AwsWiringFile,
+      extra,
+      wiringAllowed
+    ).exists(_.contains("only the composition root may import")))
+    val cy = "package x\n" + wiringImports + "object W { val q = \"MATCH (n) RETURN n\" }\n"
+    assert(problems(AwsWiringFile, cy, wiringAllowed).exists(_.contains("writes query text")))
+  }
+
+  test(
+    "planted: a new import in AwsWiring.scala that is not listed fails, and a removed one is stale"
+  ) {
+    val base = "package x\n" + wiringImports
+    val added = base + "import scholarchain.storage.neptune.NeptuneLoader\n"
+    assert(
+      problems(AwsWiringFile, added, wiringAllowed)
+        .exists(_.contains("import not allowed: scholarchain.storage.neptune.NeptuneLoader"))
+    )
+    val addedRag = base + "import scholarchain.rag.pipeline.QueryPipeline\n"
+    assert(
+      problems(AwsWiringFile, addedRag, wiringAllowed)
+        .exists(_.contains("import not allowed: scholarchain.rag.pipeline.QueryPipeline"))
+    )
+    val removed = base.replace("import scholarchain.storage.aws.S3Adapters\n", "")
+    assert(
+      problems(AwsWiringFile, removed, wiringAllowed).exists(
+        _.contains("allowed import not present (stale entry): scholarchain.storage.aws.S3Adapters")
+      )
+    )
+  }
+
+  /** Runtime is read-only and fake-free: names that must never appear in code (comments excluded).
+    */
+  def readOnlyViolations(src: String): Vector[String] =
+    val code = stripComments(src)
+    Vector(
+      "NeptuneAdapters.loader" -> """\bNeptuneAdapters\s*\.\s*(loader\b|\{[^}]*\bloader\b)""",
+      "a loader factory" -> """\bloader\b""",
+      "a Writer connection or credential" -> """\b\w*Writer\w*\b""",
+      "VectorAdapters.writeSide" -> """\bwriteSide\b""",
+      "a storage InMemory fake" -> """\bInMemory\w*"""
+    ).collect { case (label, re) if re.r.findFirstIn(code).isDefined => label }
+
+  test("AwsWiring.scala never names the Neptune loader, a Writer, writeSide, or an InMemory fake") {
+    val src = new String(Files.readAllBytes(root.resolve(AwsWiringFile)), UTF_8)
+    val v = readOnlyViolations(src)
+    assert(v.isEmpty, v.toString)
+    // non-vacuity: the file builds the reader, and a comment that mentions the loader is skipped
+    assert("""\bNeptuneAdapters\.reader\b""".r.findFirstIn(stripComments(src)).isDefined)
+    assert(src.contains("never the loader"))
+  }
+
+  test("planted: each read-only violation in AwsWiring-like source is reported") {
+    val cases = Vector(
+      "val l = NeptuneAdapters.loader(aws)" -> "NeptuneAdapters.loader",
+      "import scholarchain.storage.aws.NeptuneAdapters.{reader, loader}" -> "NeptuneAdapters.loader",
+      "val c: WriterCredential = ???" -> "Writer",
+      "val c = NeptuneWriterConnection(x)" -> "Writer",
+      "val c = VectorWriterCredential(x)" -> "Writer",
+      "val w = VectorAdapters.writeSide(x)" -> "writeSide",
+      "val s = new InMemoryDynamoStore" -> "InMemory",
+      "val s = InMemoryObjectStore()" -> "InMemory"
+    )
+    for (code, label) <- cases do
+      val v = readOnlyViolations("object W { " + code + " }\n")
+      assert(v.exists(_.contains(label)), s"$code -> $v")
+    assert(readOnlyViolations("object W { val r = NeptuneAdapters.reader(a, b, c) }").isEmpty)
+    assert(readOnlyViolations("// NeptuneAdapters.loader InMemoryX WriterY\nobject W\n").isEmpty)
   }

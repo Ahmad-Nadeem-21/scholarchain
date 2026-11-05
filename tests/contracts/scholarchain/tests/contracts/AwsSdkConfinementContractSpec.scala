@@ -180,3 +180,59 @@ class AwsSdkConfinementContractSpec extends AnyFunSuite:
     info(s"AWS SDK references outside modules/storage: ${found.size}")
     assert(found.isEmpty, found.mkString("; "))
   }
+
+  // ---- Phase 12 A0 (decision D-02 item 6): the SQS and Secrets Manager packages, explicitly.
+  // The whole-prefix scan above already covers them; these tests name the two packages so the
+  // intent survives a change to the scan, and they pin the build wiring to storage alone.
+
+  private val NewPackages: Vector[String] =
+    Vector("sqs", "secretsmanager").map(s => Needle + ".services." + s)
+
+  test("the SQS and Secrets Manager package needles are detected when planted") {
+    NewPackages.foreach { pkg =>
+      val line = "import " + pkg + ".Client"
+      assert(hits("package x\n\n" + line + "\n") == Vector(3), pkg)
+      assert(hits("val c = " + pkg + ".model.Foo") == Vector(1), pkg)
+    }
+    // A sibling service package is not one of the two, but the whole-prefix scan still flags it.
+    assert(hits("import " + Needle + ".services.sts.StsClient").nonEmpty)
+  }
+
+  test("no source outside modules/storage names the SQS or Secrets Manager SDK package") {
+    val found =
+      for
+        (r, files) <- roots
+        p <- files
+        src = new String(Files.readAllBytes(p), UTF_8)
+        pkg <- NewPackages
+        if src.contains(pkg)
+      yield s"${rel(p)} names $pkg"
+    assert(found.isEmpty, found.mkString("; "))
+    assert(roots.nonEmpty && roots.map(_._2.size).sum >= 100, "scan roots are vacuous")
+  }
+
+  test("build.sbt wires the sqs and secretsmanager artifacts into the storage project only") {
+    val src = new String(Files.readAllBytes(repo.resolve("build.sbt")), UTF_8)
+    // Split into project blocks at each `lazy val x = (project in file(...))` header.
+    val Header = """(?m)^lazy val (\w+) = \(project in file\("([^"]*)"\)\)""".r
+    val heads = Header.findAllMatchIn(src).toVector
+    assert(heads.size >= 8, s"project blocks found: ${heads.map(_.group(1))}")
+    val blocks = heads.zipWithIndex.map { (m, i) =>
+      val end = if i + 1 < heads.size then heads(i + 1).start else src.length
+      m.group(1) -> src.substring(m.start, end)
+    }.toMap
+    val artifacts = Vector("awsSqs", "awsSecretsManager")
+    val storage = blocks.getOrElse("storage", fail("no storage project block in build.sbt"))
+    artifacts.foreach(a =>
+      assert(storage.matches("(?s).*\\b" + a + "\\b.*"), s"storage does not wire $a")
+    )
+    val leaks =
+      for
+        (name, text) <- blocks.toVector
+        if name != "storage"
+        a <- artifacts
+        if text.matches("(?s).*\\b" + a + "\\b.*") || text.contains("\"sqs\"") ||
+          text.contains("\"secretsmanager\"")
+      yield s"project $name references $a"
+    assert(leaks.isEmpty, leaks.mkString("; "))
+  }

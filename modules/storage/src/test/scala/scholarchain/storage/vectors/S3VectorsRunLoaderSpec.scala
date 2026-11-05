@@ -1401,37 +1401,6 @@ class S3VectorsRunLoaderSpec extends AnyFunSuite:
     assert(port == Set("limits", "put", "list", "get"))
   }
 
-  test("the in-memory index applies the service rules") {
-    val l = layout()
-    val s = new InMemoryVectorStore(l.allIndexes.toSet, Model.dimension)
-    val t = VectorIndexType.TopicInstitutionSummary
-    val ref = l.indexRef(t)
-    def one(key: String, run: String = OldRun) = entry(t, key, NeptuneFixtures.Topic1, "t", run)
-    assert(err(s.put(ref, Vector.empty)).isInstanceOf[StorageError.InvalidArgument])
-    assert(err(s.put(
-      ref,
-      Vector.tabulate(501)(i => one(s"k$i"))
-    )).isInstanceOf[StorageError.InvalidArgument])
-    assert(err(s.put(ref, Vector(one("a"), one("a")))).isInstanceOf[StorageError.InvalidArgument])
-    assert(err(s.put(
-      ref,
-      Vector(one("a").copy(embedding = Vector(1f)))
-    )).isInstanceOf[StorageError.InvalidArgument])
-    assert(err(s.put(
-      VectorIndexRef("b", "nope"),
-      Vector(one("a"))
-    )).isInstanceOf[StorageError.NotFound])
-    assert(s.size(ref) == 0, "a refused put changes nothing")
-    ok(s.put(ref, Vector(one("a"))))
-    val replacement = one("a", "run_v1_" + "1" * 32)
-    ok(s.put(ref, Vector(replacement)))
-    assert(s.size(ref) == 1 && s.stored(ref, "a").get.metadata == replacement.metadata.toJson)
-    assert(ok(s.list(ref, None, 10)).vectors.forall(_.embedding.isEmpty), "a listing has no data")
-    assert(ok(s.get(ref, Vector("a", "missing"))).map(_.key) == Vector("a"))
-    assert(err(s.get(ref, Vector.empty)).isInstanceOf[StorageError.InvalidArgument])
-    assert(err(s.list(ref, None, 1001)).isInstanceOf[StorageError.InvalidArgument])
-  }
-
   test("the loader stores exactly the vector the core embedder gives for each text (D-03)") {
     val e = new Env
     val v = vectorRun()

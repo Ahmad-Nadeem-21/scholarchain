@@ -156,6 +156,9 @@ object ConfigContract:
   /** Key of the services authentication mode (closed set, see [[ServicesAuthMode]]). */
   val ServicesAuthModeKey: String = "services.auth_mode"
 
+  /** Key of the served snapshot-set label (D-S; required by the services profile only). */
+  val ServicesSnapshotLabelKey: String = "services.snapshot_label"
+
   /** Keys added in Phase 10 (10-0d), in declaration order. They are appended after every earlier
     * key; the earlier keys, their environment variables and meanings are unchanged (pinned by a
     * test).
@@ -168,6 +171,10 @@ object ConfigContract:
       "services.api_auth_secret_arn",
       ServicesAuthModeKey
     ) ++ ServicesIntBounds.map(_._1)
+
+  /** Keys added in Phase 12 (D-03 item 4), appended after the Phase 10 keys. */
+  val Phase12Keys: Vector[String] =
+    Vector("stores.neptune_bulk_load_role_arn", ServicesSnapshotLabelKey)
 
   /** Keys whose reference value may be non-null. */
   val ReferenceValueAllowed: Set[String] =
@@ -539,6 +546,20 @@ object ConfigContract:
       "SCHOLARCHAIN_SERVICES_STALE_REFRESH_MIN_GAP_MS",
       false,
       "minimum gap between stale-hint port refreshes, ms, in [0, 3600000], <= port_refresh_interval_ms"
+    ),
+    // Phase 12 (D-03 item 4), additive (config_version stays 1). Appended after every earlier key.
+    Key(
+      "stores.neptune_bulk_load_role_arn",
+      "SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN",
+      false,
+      "cluster-associated Neptune bulk-load IAM role ARN (graph loader only; the services profile refuses it); deploy-time"
+    ),
+    // Phase 12 D-S (D-05 item 1, M1 fix), additive (config_version stays 1). Appended last.
+    Key(
+      ServicesSnapshotLabelKey,
+      "SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL",
+      false,
+      "served snapshot-set label, 1 to 8 sorted labels joined with + (services profile requires it); deploy-time"
     )
   )
 

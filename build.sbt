@@ -127,6 +127,9 @@ lazy val awsDynamoDb = "software.amazon.awssdk" % "dynamodb" % Versions.awsSdk
 lazy val awsS3Vectors = "software.amazon.awssdk" % "s3vectors" % Versions.awsSdk
 lazy val awsNeptuneData = "software.amazon.awssdk" % "neptunedata" % Versions.awsSdk
 lazy val awsBedrockRuntime = "software.amazon.awssdk" % "bedrockruntime" % Versions.awsSdk
+// Phase 12 (decisions D-02 item 6): SQS queue port adapter and Secrets Manager adapter, storage only.
+lazy val awsSqs = "software.amazon.awssdk" % "sqs" % Versions.awsSdk
+lazy val awsSecretsManager = "software.amazon.awssdk" % "secretsmanager" % Versions.awsSdk
 lazy val awsApacheClient = "software.amazon.awssdk" % "apache-client" % Versions.awsSdk
 
 // Fat-jar packaging shared by job and service artifacts. Provided dependencies are left out.
@@ -215,6 +218,8 @@ lazy val storage = (project in file("modules/storage"))
       awsS3Vectors,
       awsNeptuneData,
       awsBedrockRuntime,
+      awsSqs,
+      awsSecretsManager,
       // The synchronous HTTP client is needed only when the clients run.
       awsApacheClient % Runtime
     )

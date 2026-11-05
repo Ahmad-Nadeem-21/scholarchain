@@ -40,7 +40,8 @@ stores:
   # Phase 10 (integration contract C-9). Deploy-time references, null here; never secrets.
   neptune_reader_role_arn: null       # SCHOLARCHAIN_NEPTUNE_READER_ROLE_ARN (IAM role ARN; services profile)
   neptune_writer_role_arn: null       # SCHOLARCHAIN_NEPTUNE_WRITER_ROLE_ARN (IAM role ARN; loader only, refused by services)
-  embedding_queue_url: null           # SCHOLARCHAIN_EMBEDDING_QUEUE_URL (SQS URL; embedding worker and loader)
+  neptune_bulk_load_role_arn: null    # SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN (cluster-associated bulk-load IAM role ARN; graph loader only, refused by services)
+  embedding_queue_url: null         # SCHOLARCHAIN_EMBEDDING_QUEUE_URL (SQS URL; embedding worker and loader)
 
 graph:
   windows: null                       # SCHOLARCHAIN_GRAPH_WINDOWS, e.g. "YYYY-YYYY,YYYY-YYYY"
@@ -120,7 +121,8 @@ services:
   # test-only mode reachable from configuration.
   auth_mode: bearer_api_key               # SCHOLARCHAIN_SERVICES_AUTH_MODE
   api_auth_secret_arn: null               # SCHOLARCHAIN_API_AUTH_SECRET_ARN (Secrets Manager secret ARN; deploy-time)
-  http_port: 8080                         # SCHOLARCHAIN_HTTP_PORT, [1024, 65535] (contract C-3)
+  snapshot_label: null                    # SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL (served snapshot-set label, e.g. a+b; services profile requires it; deploy-time)
+  http_port: 8080                        # SCHOLARCHAIN_HTTP_PORT, [1024, 65535] (contract C-3)
   request_timeout_ms: 30000               # SCHOLARCHAIN_SERVICES_REQUEST_TIMEOUT_MS, [100, 600000]
   max_concurrent_requests: 64             # SCHOLARCHAIN_SERVICES_MAX_CONCURRENT_REQUESTS, [1, 1000]
   async_workers: 4                        # SCHOLARCHAIN_SERVICES_ASYNC_WORKERS, [1, 64]

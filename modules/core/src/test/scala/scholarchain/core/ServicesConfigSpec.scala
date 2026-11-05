@@ -52,6 +52,7 @@ class ServicesConfigSpec extends AnyFunSuite:
        |  max_path_depth: 3
        |services:
        |  api_auth_secret_arn: $SecretArn
+       |  snapshot_label: "snap-a+snap-b"
        |""".stripMargin
 
   /** A batch deployment file: everything the batch profiles use, and no services key. */
@@ -433,6 +434,7 @@ class ServicesConfigSpec extends AnyFunSuite:
       "sc-test" -> "stores.dynamodb_table_prefix",
       "neptune_reader_role_arn" -> "stores.neptune_reader_role_arn",
       "api_auth_secret_arn" -> "services.api_auth_secret_arn",
+      "snapshot_label" -> "services.snapshot_label",
       "windows:" -> "graph.windows",
       "graph-test-v1" -> "graph.policy_version",
       "embedding_model_id" -> "models.embedding_model_id",
@@ -458,6 +460,107 @@ class ServicesConfigSpec extends AnyFunSuite:
   test("the services view refuses a configured Neptune writer role: runtime graph is read-only") {
     val r = services(Map("SCHOLARCHAIN_NEPTUNE_WRITER_ROLE_ARN" -> WriterArn))
     assert(r.left.exists(_.exists(_.key == "stores.neptune_writer_role_arn")))
+  }
+
+  test("D-03 item 4: stores.neptune_bulk_load_role_arn name, env var, null default, loader-only") {
+    val k = ConfigContract.byName("stores.neptune_bulk_load_role_arn")
+    assert(k.envVar == "SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN" && !k.required)
+    assert(ConfigContract.Phase12Keys == Vector(k.name, "services.snapshot_label"))
+    assert(values().get(k.name).isEmpty && !ConfigContract.ReferenceValueAllowed.contains(k.name))
+    assert(reference.contains("neptune_bulk_load_role_arn: null"))
+    assert(reference.contains("SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN"))
+    // distinct from the loader process role
+    assert(k.envVar != ConfigContract.byName("stores.neptune_writer_role_arn").envVar)
+    // optional at load time: nothing else requires it
+    assert(Settings.checkAllValues(values()) == Right(()))
+    assert(services().isRight)
+    // only the loader reader requires it, naming key and variable
+    assert(ProfileSettings.neptuneBulkLoadRoleArn(values()).left.exists(
+      _.exists(e => e.key == k.name && e.message.contains(k.envVar))
+    ))
+  }
+
+  test("D-03 item 4: bulk-load role ARN shape, env wins, services profile refuses it") {
+    val role = "arn:aws:iam::123456789012:role/bulk-load"
+    val ok = values(Map("SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN" -> role))
+    assert(ProfileSettings.neptuneBulkLoadRoleArn(ok) == Right(role))
+    Vector(
+      "role/r",
+      "arn:aws:iam::1234:role/r",
+      "arn:aws:iam::123456789012:user/u",
+      "arn:aws:iam::123456789012:role/",
+      "arn:aws:secretsmanager:xx-test-1:000000000000:secret:s"
+    ).foreach { a =>
+      val v = values(Map("SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN" -> a))
+      val es = ProfileSettings.neptuneBulkLoadRoleArn(v).left.getOrElse(Vector.empty)
+      assert(es.nonEmpty, a)
+      es.foreach(e => assert(!e.message.contains(a) && !e.key.contains(a), a))
+    }
+    val r = services(Map("SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN" -> role))
+    assert(r.left.exists(_.exists(_.key == "stores.neptune_bulk_load_role_arn")))
+    assert(r.left.exists(_.forall(!_.message.contains(role))))
+    // the file layer carries it too
+    val f = values(file =
+      Some(servicesFile.replace("stores:\n", s"stores:\n  neptune_bulk_load_role_arn: $role\n"))
+    )
+    assert(ProfileSettings.neptuneBulkLoadRoleArn(f) == Right(role))
+  }
+
+  test("D-S: services.snapshot_label name, env var, null default, required by services only") {
+    val k = ConfigContract.byName("services.snapshot_label")
+    assert(k.envVar == "SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL" && !k.required)
+    assert(ConfigContract.ServicesSnapshotLabelKey == k.name)
+    assert(ConfigContract.Phase12Keys.last == k.name)
+    assert(ConfigContract.keys.last.name == k.name)
+    assert(values().get(k.name).isEmpty && !ConfigContract.ReferenceValueAllowed.contains(k.name))
+    assert(reference.contains("snapshot_label: null"))
+    assert(reference.contains("SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL"))
+    // optional at load time and for every other profile
+    assert(Settings.checkAllValues(values()) == Right(()))
+    val b = values(file = Some(batchFile))
+    Vector(
+      RuntimeProfile.SparkJob,
+      RuntimeProfile.Hadoop,
+      RuntimeProfile.EntityResolution
+    ).foreach(p => assert(RuntimeProfile.validate(p, b) == Right(()), p.wire))
+    // the services profile requires it, naming key and variable only
+    val noLabel = servicesFile.linesIterator.filterNot(_.contains("snapshot_label"))
+      .mkString("\n") + "\n"
+    val miss = services(file = noLabel).left.getOrElse(Vector.empty)
+    assert(miss.exists(e => e.key == k.name && e.message.contains(k.envVar)))
+    // typed value, file layer and environment (env wins)
+    assert(services().map(_.services.snapshotLabel) == Right("snap-a+snap-b"))
+    assert(
+      services(Map(k.envVar -> "2024-06-01")).map(_.services.snapshotLabel) == Right("2024-06-01")
+    )
+  }
+
+  test("D-S: services.snapshot_label is validated by SnapshotLabel.parseSet, never echoed") {
+    val k = ConfigContract.byName("services.snapshot_label")
+    val tooMany = (1 to 9).map(i => s"zq$i").mkString("+")
+    Vector(
+      "snap-b+snap-a", // unsorted
+      "snap-a+snap-a", // duplicate
+      "snap-a+",
+      "+snap-a",
+      "bad label",
+      "-lead",
+      "SECRETvalue/9x",
+      tooMany
+    ).foreach { bad =>
+      assert(scholarchain.core.ids.SnapshotLabel.parseSet(bad).isLeft, bad)
+      val es = services(Map(k.envVar -> bad)).left.getOrElse(Vector.empty)
+        .filter(_.key == k.name)
+      assert(es.nonEmpty, bad)
+      es.foreach { e =>
+        assert(e.message.contains(k.envVar), e.toString)
+        assert(!e.message.contains(bad) && !e.key.contains(bad), e.toString)
+      }
+      val f = services(file = servicesFile.replace("snap-a+snap-b", bad))
+      assert(f.left.exists(_.exists(_.key == k.name)), bad)
+    }
+    // an empty or null value is missing, not defaulted
+    assert(services(file = servicesFile.replace("\"snap-a+snap-b\"", "null")).isLeft)
   }
 
   test("the services view does not echo a secret: only the ARN reference is held") {
@@ -507,12 +610,13 @@ class ServicesConfigSpec extends AnyFunSuite:
   private def sha(s: String): String = Digest.sha256Hex(s.getBytes(UTF_8))
 
   test("every pre-Phase-10 key, environment variable and flag is unchanged and keeps its place") {
-    val legacy = ConfigContract.keys.filterNot(k => ConfigContract.Phase10Keys.contains(k.name))
+    val later = ConfigContract.Phase10Keys ++ ConfigContract.Phase12Keys
+    val legacy = ConfigContract.keys.filterNot(k => later.contains(k.name))
     assert(
       ConfigContract.keys.take(legacy.size) == legacy,
       "new keys must be appended after old ones"
     )
-    assert(ConfigContract.keys.drop(legacy.size).map(_.name) == ConfigContract.Phase10Keys)
+    assert(ConfigContract.keys.drop(legacy.size).map(_.name) == later)
     val text = legacy.map(k => s"${k.name}|${k.envVar}|${k.required}").mkString("\n")
     assert(legacy.size == 53, s"legacy key count ${legacy.size}")
     assert(sha(text) == LegacyKeyDigest, s"legacy key table digest ${sha(text)}")

@@ -1,5 +1,6 @@
 package scholarchain.core.config
 
+import scholarchain.core.ids.SnapshotLabel
 import scholarchain.core.model.RunScope
 
 /** Authentication mode of the REST runtime: a closed set (Phase 10 D-02, design P-1).
@@ -66,6 +67,9 @@ object ServicesAuthMode:
   *   Secrets Manager ARN of the API bearer key (a reference, never the secret)
   * @param neptuneReaderRoleArn
   *   ARN of the read-only Neptune IAM role
+  * @param snapshotLabel
+  *   the served snapshot-set label (`services.snapshot_label`), validated by
+  *   [[scholarchain.core.ids.SnapshotLabel.parseSet]]; required by the services profile only
   */
 final case class ServicesSettings(
     httpPort: Int,
@@ -88,7 +92,8 @@ final case class ServicesSettings(
     staleRefreshMinGapMs: Int,
     authMode: ServicesAuthMode,
     authSecretArn: String,
-    neptuneReaderRoleArn: String
+    neptuneReaderRoleArn: String,
+    snapshotLabel: String
 )
 
 /** Buckets and table prefix of the data plane that a runtime (not a batch job) uses. Unlike
@@ -324,6 +329,14 @@ object ProfileSettings:
     val arn = r.matching("stores.neptune_writer_role_arn", RoleArn, "an IAM role ARN")
     r.result(arn)
 
+  /** `stores.neptune_bulk_load_role_arn`: the cluster-associated bulk-load role, distinct from the
+    * loader process role. Required by the graph loader task only, never by the services profile.
+    */
+  def neptuneBulkLoadRoleArn(v: ConfigValues): Either[Vector[ConfigError], String] =
+    val r = SectionReader(v)
+    val arn = r.matching("stores.neptune_bulk_load_role_arn", RoleArn, "an IAM role ARN")
+    r.result(arn)
+
   /** `stores.embedding_queue_url`: an SQS queue URL. */
   def embeddingQueueUrl(v: ConfigValues): Either[Vector[ConfigError], String] =
     val r = SectionReader(v)
@@ -349,11 +362,29 @@ object ProfileSettings:
       r.matching("services.api_auth_secret_arn", SecretArn, "a Secrets Manager secret ARN")
     val reader =
       r.matching("stores.neptune_reader_role_arn", RoleArn, "an IAM role ARN")
+    // D-S (Phase 12 D-05 item 1): the served snapshot-set label, required by this profile only.
+    // The message states the rule and the variable, never the value.
+    val snapshotText = r.str(ConfigContract.ServicesSnapshotLabelKey)
+    if snapshotText.nonEmpty then
+      SnapshotLabel.parseSet(snapshotText).left.foreach { rule =>
+        r.check(
+          false,
+          ConfigContract.ServicesSnapshotLabelKey,
+          s"must be a snapshot-set label: $rule " +
+            s"(env ${ConfigContract.byName(ConfigContract.ServicesSnapshotLabelKey).envVar})"
+        )
+      }
     r.check(
       v.get("stores.neptune_writer_role_arn").forall(_.trim.isEmpty),
       "stores.neptune_writer_role_arn",
       "must not be set for the services profile: runtime graph credentials are read-only " +
         s"(env ${ConfigContract.byName("stores.neptune_writer_role_arn").envVar})"
+    )
+    r.check(
+      v.get("stores.neptune_bulk_load_role_arn").forall(_.trim.isEmpty),
+      "stores.neptune_bulk_load_role_arn",
+      "must not be set for the services profile: runtime graph credentials are read-only " +
+        s"(env ${ConfigContract.byName("stores.neptune_bulk_load_role_arn").envVar})"
     )
     // Relations are checked only on values that read cleanly (a failed read is 0).
     def le(small: String, big: String): Unit =
@@ -398,6 +429,7 @@ object ProfileSettings:
         n("services.stale_refresh_min_gap_ms"),
         mode.get,
         secret,
-        reader
+        reader,
+        snapshotText
       )
     )

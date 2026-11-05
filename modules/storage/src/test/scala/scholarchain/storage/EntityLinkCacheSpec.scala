@@ -598,6 +598,96 @@ class EntityLinkCacheSpec extends AnyFunSuite:
     assert(stored(inner).size == 2)
   }
 
+  // ------------------------------------------------------------------ atomic pair write (D-19 item 2)
+
+  /** A fake that offers [[AtomicPairWrite]]. `answer` decides what the transaction reports; when it
+    * says `Right(true)` the fake applies both items (the transaction's effect), when `Right(false)`
+    * or `Left` it writes nothing (all-or-nothing).
+    */
+  private final class PairStore(answer: => Either[StorageError, Boolean])
+      extends InMemoryDynamoStore(Set(Table))
+      with AtomicPairWrite:
+    var pairCalls = 0
+
+    def putPairIfAbsent(
+        table: TableDef,
+        first: DynamoItem,
+        second: DynamoItem
+    ): Either[StorageError, Boolean] =
+      pairCalls += 1
+      val a = answer
+      if a == Right(true) then
+        ok(put(table, first, Condition.AttributeNotExists("entityId")))
+        ok(put(table, second, Condition.AttributeNotExists("entityId")))
+      a
+
+  test("a store with an atomic pair write records a fresh decision in one transaction") {
+    val s = new PairStore(Right(true))
+    val r = ok(EntityLinkCache.record(s, L, decision()))
+    assert(s.pairCalls == 1)
+    assert(r.source == DynamoLoadOutcome.Created && r.peer == DynamoLoadOutcome.Created)
+    assert(stored(s).size == 2)
+  }
+
+  test("when the transaction finds an item, the two conditional puts decide as before") {
+    val s = new PairStore(Right(false))
+    val d = decision()
+    val first = ok(EntityLinkCache.record(s, L, d))
+    assert(first.outcome == DynamoLoadOutcome.Created && stored(s).size == 2)
+    val again = ok(EntityLinkCache.record(s, L, d))
+    assert(s.pairCalls == 2)
+    assert(again.outcome == DynamoLoadOutcome.Unchanged, "an identical decision is a no-op")
+    val changed = decision(outcome = MatchOutcome.Rejected)
+    assert(err(EntityLinkCache.record(s, L, changed)).isInstanceOf[StorageError.ConflictingContent])
+    assert(stored(s).size == 2, "the conflict left the stored items untouched")
+  }
+
+  test("a half-written pair is repaired by the conditional puts after a refused transaction") {
+    val s = new PairStore(Right(false))
+    val d = decision()
+    ok(LedgerScope.verifyOrClaimIn(s, Table, L.environment, L.runScope))
+    val (l, _) = pair(M1, M2)
+    val source = LinkRecord(LinkSide.Source, L.runScope, L.environment, d).toItem
+    ok(s.putIfAbsent(Table, source))
+    assert(stored(s).size == 1 && stored(s).head.str("entityId").contains(l))
+    val r = ok(EntityLinkCache.record(s, L, d))
+    assert(r.source == DynamoLoadOutcome.Unchanged && r.peer == DynamoLoadOutcome.Created)
+    assert(stored(s).size == 2)
+  }
+
+  test("a transient error of the transaction is returned, nothing is written, a rerun records it") {
+    var failing = true
+    val s = new PairStore(if failing then Left(StorageError.Transient("busy")) else Right(true))
+    val d = decision()
+    val e = err(EntityLinkCache.record(s, L, d))
+    assert(e.transient && stored(s).isEmpty)
+    failing = false
+    assert(ok(EntityLinkCache.record(s, L, d)).outcome == DynamoLoadOutcome.Created)
+    assert(stored(s).size == 2)
+  }
+
+  test("the retry decorator without an atomic inner store reports Right(false), writing nothing") {
+    val inner = ledgerStore()
+    val r = new RetryingDynamoStore(inner, RetryPolicy.NoWait)
+    val d = decision()
+    val items = Vector(LinkSide.Source, LinkSide.Peer)
+      .map(LinkRecord(_, L.runScope, L.environment, d).toItem)
+    assert(ok(r.putPairIfAbsent(Table, items(0), items(1))) == false)
+    assert(stored(inner).isEmpty)
+    // the plain path through the decorator still records the decision
+    assert(ok(EntityLinkCache.record(r, L, d)).outcome == DynamoLoadOutcome.Created)
+  }
+
+  test("the retry decorator retries a transient pair transaction, then gives up after the bound") {
+    val d = decision()
+    val items = Vector(LinkSide.Source, LinkSide.Peer)
+      .map(LinkRecord(_, L.runScope, L.environment, d).toItem)
+    val flaky = new PairStore(Left(StorageError.Transient("busy")))
+    val r = new RetryingDynamoStore(flaky, RetryPolicy.NoWait)
+    assert(err(r.putPairIfAbsent(Table, items(0), items(1))).transient)
+    assert(flaky.pairCalls == 4 && r.retries == 3 && r.exhaustedCalls == 1)
+  }
+
   private def concurrently[A](n: Int)(f: () => A): Vector[A] =
     val pool = Executors.newFixedThreadPool(n)
     val start = new CountDownLatch(1)

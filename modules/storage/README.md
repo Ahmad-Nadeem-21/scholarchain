@@ -473,3 +473,55 @@ Callers that pass a `KeyLayout` compile unchanged. For rag: `PipelineStores.keys
 ## Tests
 
 `sbt storage/test` runs every suite against local fakes. No suite here needs AWS.
+
+## Neptune adapters (Phase 12, A4)
+
+Package `scholarchain.storage.aws`. No code outside `storage` names the AWS SDK.
+
+- **Read side.** `NeptuneAdapters.reader` builds a `SdkGraphQueryExecutor` over a `NeptuneQueryWire`
+  (the one call `ExecuteOpenCypherQuery`, SigV4-signed by the SDK, `https://<host>:<port>` from
+  `SCHOLARCHAIN_NEPTUNE_ENDPOINT`). It takes a `ReadOnlyGraphConnection`; a writer connection does not
+  type-check. It sends only the constant template text and the parameter JSON of a `RenderedQuery`,
+  and refuses (before any call) a text that does not start with `MATCH` or holds a write clause.
+  `NeptuneAdapters.openReadPort` opens the existing `ExecutorGraphReadPort` over it (scope check and
+  pinned run). Reopen it after each completed load.
+- **Loader side.** `NeptuneAdapters.loader` builds a `SdkGraphTarget` (a `CredentialedGraphTarget`)
+  over a `NeptuneLoaderWire` (query, `StartLoaderJob`, `GetLoaderJobStatus`; no cancel, list, delete
+  or reset). The scope claim is one `ScopeClaim` node and the pointer one `RunPointer` node, both with
+  a fixed `~id` (`NeptuneStatements`). The pointer advance after the first is one statement,
+  `MATCH ... WHERE id(p) = $pointerId AND p.generation = $expectedGeneration SET ...`. Node and
+  relationship data go only through the bulk loader: the changed records of a batch are staged as
+  `BulkLoadPlan` CSV files under a prefix named by the batch's content hash, then loaded
+  (format `opencypher`, mode `NEW`, parallelism `MEDIUM`). `inventory` pages by ID and reports
+  per-property value hashes.
+- **Retries.** One wire attempt per call (the SDK's retries are off). Wrap the target once with
+  `NeptuneAdapters.retrying`; the read port has its own bounded policy. A bulk-load job still running
+  after the poll bound is an `IntegrityFailure`, not `Transient` (a retry would start a second job).
+- **Tests.** `NeptuneModelWire` models the data API over the in-memory graph, so the read and write
+  contract suites run against the real adapter code in `sbt check`. `NeptuneLiveSpec` (a serial
+  scenario on an empty test cluster) and `NeptuneReadLiveSpec` are `RequiresAws` and opt-in
+  (`LiveAwsConfig.neptune`); see their scaladoc.
+
+## SQS, Titan and the secret source (Phase 12, A5)
+
+Package `scholarchain.storage.aws` (queue, secret) and `scholarchain.storage.modelcall` (Titan). One
+wire attempt per call everywhere; the `Retrying...` decorators are the only retry layer.
+
+- **Work queue.** `SqsAdapters.workQueue` builds `SqsEmbeddingWorkQueue` over an `SqsWire` (five calls:
+  `SendMessageBatch`, `ReceiveMessage`, the acknowledgement `DeleteMessage` of a received receipt,
+  `ChangeMessageVisibility`, `GetQueueAttributes`). The queue is a Terraform standard queue; the URL is
+  `stores.embedding_queue_url`. Messages are the 8 KiB work items, never the text. A standard queue
+  keeps no memory of earlier calls, so the same work sent twice is two messages (the consumer is
+  idempotent); a repeat inside one call is sent once. `verify()` checks the queue's visibility
+  timeout and redrive policy against the configuration. Redrive to the dead-letter queue is the
+  queue's own; nothing is ever purged. `release` costs the message one receive, so release only what
+  was not processed. Contract capabilities `PendingDedupe` and `StrictReceipts` are not declared.
+- **Titan.** `TitanTextEmbedder.fromConfig` implements the core `TextEmbedder` over `InvokeModel`
+  (body `inputText`, `dimensions`, `normalize: true`). The answer must have exactly the configured
+  dimension, finite values and unit length. `TextEmbedderContract` is the storage-side contract.
+- **Anthropic `thinking` field.** `BedrockLlmPort` sends it only for `anthropic.` and
+  `<geo>.anthropic.` model IDs, never for Nova.
+- **Secrets.** `SecretsAdapters.fromConfig` builds a `SecretSource` (`GetSecretValue` by ARN only). The
+  value is a `SecretValue` that never prints; no cache here.
+- **Live specs** (`SqsWorkQueueLiveSpec`, `TitanLiveSpec`, `SecretsLiveSpec`) are `RequiresAws`, opt-in
+  (`SCHOLARCHAIN_LIVE_SQS`, `_TITAN`, `_SECRETS`) and not run by `sbt check`; see their scaladoc.

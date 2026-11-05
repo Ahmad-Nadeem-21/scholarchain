@@ -35,8 +35,9 @@ import scholarchain.tests.integration.RequiresAws
   *     privilege profile `AWS_PROFILE` plus `SCHOLARCHAIN_AWS_REGION`;
   *   - the real adapters behind `LiveAdapters` below (a Neptune HTTP/Gremlin or openCypher
   *     `GraphQueryExecutor`, the AWS SDK `DynamoStore`, the S3 Vectors `VectorQueryExecutor`). They
-  *     are not linked in this build (`Main` exits 3, "no production adapters"), so `LiveAdapters`
-  *     answers `Left` today and the tests cancel with that reason;
+  *     are linked into the services build (`wiring/AwsWiring.scala`; `Main` exits 3 only when no
+  *     config is supplied, via `Main.run`), but this spec does not build them yet, so
+  *     `LiveAdapters` answers `Left` today and the tests cancel with that reason;
   *   - `SCHOLARCHAIN_FAULT_LIVE=1` and the caps `SCHOLARCHAIN_FAULT_MAX_CALLS` (at most 200) and
   *     `SCHOLARCHAIN_FAULT_MAX_COST_USD` (at most 2), both checked before the first call;
   *   - for the Neptune test, a query that really exceeds a very small server-side timeout;
@@ -67,7 +68,7 @@ object LiveAdapters:
     yield (calls, usd)
 
   private val NotLinked =
-    "the real AWS adapter is not linked in this build (Main exits 3: no production adapters); " +
+    "this spec does not build the real AWS adapter yet (adapters are linked in services; Main exits 3 when no config is supplied); " +
       "this live test is for the Nov 17-19 session"
 
   def neptune(env: Map[String, String]): Either[String, GraphQueryExecutor] = Left(NotLinked)

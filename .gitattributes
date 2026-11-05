@@ -6,6 +6,7 @@
 *.scala text eol=lf
 *.sbt text eol=lf
 *.tf text eol=lf
+*.hcl text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
 *.bat text eol=crlf

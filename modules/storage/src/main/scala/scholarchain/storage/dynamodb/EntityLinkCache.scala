@@ -61,10 +61,13 @@ enum LinkLookup:
   * `source` item under the smaller member and the `peer` item under the other one. They are written
   * in that order by two independent conditional puts with the same deterministic content (apart
   * from `entityId`, `sk` and `side`); a crash between them leaves one item, and a rerun writes the
-  * other. This is deliberate denormalisation instead of a global secondary index: it costs one more
-  * small item per decision, needs no index in Terraform, and keeps every read strongly consistent
-  * (a GSI read is eventually consistent). It is not a second source of truth, because the durable
-  * source of every decision is entity resolution's own output in ordinary S3.
+  * other. A store that offers [[AtomicPairWrite]] (the SDK adapter, with `TransactWriteItems`)
+  * writes a fresh pair in one transaction first; when an item already exists it writes nothing and
+  * the two conditional puts decide as above, so the repair and conflict rules do not change. This
+  * is deliberate denormalisation instead of a global secondary index: it costs one more small item
+  * per decision, needs no index in Terraform, and keeps every read strongly consistent (a GSI read
+  * is eventually consistent). It is not a second source of truth, because the durable source of
+  * every decision is entity resolution's own output in ordinary S3.
   *
   * Keys: partition `entityId` (S, a core work ID, mention ID, source author key or researcher ID),
   * sort `sk` (S, `<policyVersion>#<otherMemberId>`). A policy version is a version token, which has
@@ -203,9 +206,22 @@ object EntityLinkCache:
       _ <- DynamoRules.checkItem(table, source.toItem, store.limits)
       _ <- DynamoRules.checkItem(table, peer.toItem, store.limits)
       claim <- LedgerScope.verifyOrClaimIn(store, table, layout.environment, layout.runScope)
-      s <- write(store, table, source)
-      p <- write(store, table, peer)
-    yield Report(table.name, claim, s, p)
+      // D-19 item 2: a store that can write the pair as one transaction does so first. It writes
+      // both items or neither. When it reports that an item already exists (nothing written), or
+      // the store has no such capability, the two conditional puts below run unchanged: they
+      // classify each item (identical, a missing side to repair, or a conflict).
+      atomic <- store match
+        case a: AtomicPairWrite => a.putPairIfAbsent(table, source.toItem, peer.toItem)
+        case _ => Right(false)
+      report <-
+        if atomic then
+          Right(Report(table.name, claim, DynamoLoadOutcome.Created, DynamoLoadOutcome.Created))
+        else
+          for
+            s <- write(store, table, source)
+            p <- write(store, table, peer)
+          yield Report(table.name, claim, s, p)
+    yield report
 
   private def write(
       store: DynamoStore,

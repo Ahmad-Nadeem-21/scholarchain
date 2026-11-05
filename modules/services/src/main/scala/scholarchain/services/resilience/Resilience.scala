@@ -151,6 +151,16 @@ object RequestDeadline:
     try body
     finally if previous == null then local.remove() else local.set(previous)
 
+/** Which layer owns the retry of an idempotent read: exactly one does (phase-12 review Q6).
+  *   - `Services`: [[Resilience]] retries the read (the in-process ports of the tests have no retry
+  *     layer of their own).
+  *   - `Ports`: the port already retries (the production wiring wraps every store adapter once with
+  *     its own bounded retry), so [[Resilience]] makes ONE attempt per call and only adds the
+  *     timeout and the breaker. Stacking a second layer would multiply wire attempts (3 x 3).
+  */
+enum RetryOwner:
+  case Services, Ports
+
 /** Bounded retries, circuit breakers and per-call timeouts around the ports (law 5).
   *
   * '''Timeouts.''' Every call runs on a bounded call pool and the caller waits at most
@@ -160,8 +170,9 @@ object RequestDeadline:
   * (concurrent requests plus async workers); a full pool refuses the call as a transient fault
   * instead of queueing it.
   *
-  * '''Retries.''' Only a read is retried (`idempotentRead`), only a transient failure, at most
-  * `services.retry_max_attempts` attempts in all, with exponential backoff from
+  * '''Retries.''' With [[RetryOwner.Ports]] this layer never retries (the port does). With
+  * [[RetryOwner.Services]] only a read is retried (`idempotentRead`), only a transient failure, at
+  * most `services.retry_max_attempts` attempts in all, with exponential backoff from
   * `services.retry_backoff_ms`, capped at `services.retry_backoff_max_ms`. A write (a conditional
   * put or update, a model call) is attempted once: storage already makes a repeated conditional
   * write recognisable, and the model agents have their own bounded retry. A rejected call (open
@@ -177,7 +188,8 @@ final class Resilience(
     settings: ServicesSettings,
     val callTimeoutMs: Long,
     clock: ServiceClock,
-    sleep: Long => Unit = ms => Thread.sleep(ms)
+    sleep: Long => Unit = ms => Thread.sleep(ms),
+    retryOwner: RetryOwner = RetryOwner.Services
 ):
   val breakers: Map[Downstream, CircuitBreaker] = Downstream.values.map { d =>
     d -> new CircuitBreaker(
@@ -231,7 +243,7 @@ final class Resilience(
   ): Either[StorageError, A] =
     val out = guarded[StorageError, A](
       d,
-      idempotentRead,
+      idempotentRead && retryOwner == RetryOwner.Services,
       _.transient,
       msg => StorageError.Transient(msg)
     )(call)

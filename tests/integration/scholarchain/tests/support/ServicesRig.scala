@@ -565,6 +565,9 @@ final class ServicesRig(
 object ServicesRig:
   val EmbedModelId = "p9-embed-model"
 
+  /** The served snapshot-set label of the rig (`services.snapshot_label`; 2 labels, ascending). */
+  val SnapshotLabel = "snap-a+snap-b"
+
   def model(id: String): LlmModelIdentity =
     LlmModelIdentity.of(id, "v1").fold(p => sys.error(p.mkString), identity)
 
@@ -601,6 +604,7 @@ object ServicesRig:
        |  max_path_depth: 6
        |services:
        |  api_auth_secret_arn: arn:aws:secretsmanager:xx-test-1:000000000000:secret:sc/api-key-AbCdEf
+       |  snapshot_label: ${ServicesRig.SnapshotLabel}
        |""".stripMargin
 
   def config(env: Map[String, String] = Map.empty): ServicesConfig =

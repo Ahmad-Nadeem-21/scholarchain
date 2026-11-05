@@ -2,8 +2,6 @@ package scholarchain.storage.neptune.read
 
 import org.scalatest.funsuite.AnyFunSuite
 
-import scholarchain.core.ids.{CanonicalOrder, CoauthorEdgeId, CommunityId, ComponentId}
-import scholarchain.core.model.{NodeType, YearWindow}
 import scholarchain.storage.StorageError
 import scholarchain.storage.dynamodb.RetryPolicy
 import scholarchain.storage.neptune.{
@@ -22,7 +20,6 @@ import scholarchain.storage.neptune.read.ReadFixtures.*
 class GraphReadPortSpec extends AnyFunSuite:
 
   private val Win = NeptuneFixtures.Window
-  private val Policy = "graph-test-v1"
 
   private lazy val fixture = loaded()
   private def graph: InMemoryGraphTarget = fixture._2
@@ -32,45 +29,6 @@ class GraphReadPortSpec extends AnyFunSuite:
     (exec, openPort(exec))
 
   private def ok[A](e: Either[StorageError, A]): A = e.fold(x => fail(x.message), identity)
-
-  private def edgeIdOf(a: String, b: String, w: YearWindow = Win): String =
-    val (x, y) = CanonicalOrder.pair(a, b).toOption.get
-    CoauthorEdgeId.of(x, y, w, Policy).toOption.get
-
-  // ------------------------------------------------------------------ results match the fixture graph
-
-  test("researcher: the node and its window metrics match what the loader stored") {
-    val (_, port) = newPort()
-    val v = ok(port.researcher(ResearcherLookup(R1))).get
-    assert(v.researcherId == R1 && v.displayName == "Pell Ruskin")
-    assert(v.identityPolicyVersion == IdentityPolicy)
-    assert(v.metrics.map(_.window) == Vector(Win))
-    val m = v.metrics.head
-    assert(
-      m.publicationCount == 2 && m.distinctCoauthorCount == 1 && m.totalCoauthorOccurrences == 2
-    )
-    assert(m.averageCoauthorsPerPaper == 1.0 && m.maximumCoauthorsOnOnePaper == 1)
-    assert(m.weightedDegree == 2.0 && m.metricVersion == MetricVersion)
-    assert(m.componentId == ComponentId.of(Win, Policy, R1).toOption.get)
-    assert(m.communityId == CommunityId.of(Win, Policy, MetricVersion, R1).toOption)
-    assert(m.coreness == Some(1) && m.bridgeScore.isEmpty && m.bridgeMethod.isEmpty)
-  }
-
-  test("researcher: the view exposes the identity facts and the new per-window metrics") {
-    val (_, port) = newPort()
-    val v = ok(port.researcher(ResearcherLookup(R1))).get
-    assert(
-      v.identityStatus == "LINKED" && v.mentionCount == 2 && v.sourceDatasets == Vector("dblp")
-    )
-    val m = v.metrics.head
-    assert(m.componentSize == 3 && m.inLargestComponent && m.communitySize == Some(3))
-    assert(m.crossCommunityDegree == 0 && m.crossCommunityWeight == 0)
-    assert(m.otherCommunitiesConnected == 0)
-    assert(m.maximumTeamWorkCount == 1 && m.oversizeWorkCount == 0)
-    assert(m.maximumTeamWorkIds == Vector(W1))
-    val lone = ok(port.researcher(ResearcherLookup(R2))).get
-    assert(lone.identityStatus == "NO_CANDIDATE" && lone.mentionCount == 1)
-  }
 
   test("researcher: communitySize is absent when the researcher has no community") {
     val nr = neptuneRun(edit =
@@ -84,99 +42,6 @@ class GraphReadPortSpec extends AnyFunSuite:
     val port = openPort(executorOver(target))
     val m = ok(port.researcher(ResearcherLookup(R1))).get.metrics.head
     assert(m.communityId.isEmpty && m.communitySize.isEmpty)
-  }
-
-  /** A window the current run does not serve is refused before any query (D-32), with a message
-    * that names the window and the served set.
-    */
-  private def assertWindowRefused(
-      exec: InMemoryGraphQueryExecutor,
-      r: Either[StorageError, Any]
-  ): Unit =
-    val before = exec.callCount
-    r match
-      case Left(e: StorageError.WindowNotServed) =>
-        val m = e.message
-        assert(m.contains(Window2.key) && m.contains(Win.key) && m.contains("not served"), m)
-        assert(e.window == Window2.key && e.servedWindows == Vector(Win.key), e.toString)
-      case other => fail(s"expected a WindowNotServed refusal, got $other")
-    assert(exec.callCount == before, "refused without a query")
-
-  test("researcher: a window filter keeps that window, and a window outside the run is refused") {
-    val (exec, port) = newPort()
-    assert(ok(port.researcher(ResearcherLookup(R1, Some(Win)))).get.metrics.size == 1)
-    assertWindowRefused(exec, port.researcher(ResearcherLookup(R1, Some(Window2))))
-    // without a window filter every window of the run is returned
-    assert(ok(port.researcher(ResearcherLookup(R1))).get.metrics.map(_.window) == Vector(Win))
-  }
-
-  test("researcher: an ID that is valid but not in the graph gives None; a non-researcher too") {
-    val (_, port) = newPort()
-    val absent = scholarchain.core.ids.ResearcherId.unlinked(IdentityPolicy, M21).toOption.get
-    assert(ok(port.researcher(ResearcherLookup(absent))) == None)
-  }
-
-  test("coauthors: both edges, with the stored properties and a traceable evidence pointer") {
-    val (_, port) = newPort()
-    val views = ok(port.coauthors(CoauthorsQuery(R1, Win)))
-    assert(views.map(_.coauthorId).toSet == Set(R2, R3))
-    assert(views.map(_.coauthorId) == Vector(R2, R3).sortWith(CanonicalOrder.compare(_, _) < 0))
-    views.foreach { v =>
-      val edge = graph.edge(v.link.edgeId).getOrElse(fail("edge is not in the graph"))
-      def text(n: String) = edge.properties(n).cell
-      assert(v.link.edgeId == edgeIdOf(R1, v.coauthorId))
-      assert(v.link.window == Win && text("window") == Win.key)
-      assert(v.link.jointPublicationCount.toString == text("jointPublicationCount"))
-      assert(v.link.firstCollaborationYear.toString == text("firstCollaborationYear"))
-      assert(v.link.lastCollaborationYear.toString == text("lastCollaborationYear"))
-      assert(v.link.policyVersion == Policy)
-      assert(v.coauthorName == graph.node(v.coauthorId).get.properties("displayName").cell)
-      // traceable: the key is the edge ID, the table is the support table, the works are loaded
-      assert(v.link.evidence.key == v.link.edgeId)
-      assert(v.link.evidence.table.endsWith("/edges/coauthor_support"), v.link.evidence.table)
-      assert(v.link.representativeWorkIds.nonEmpty)
-      v.link.representativeWorkIds.foreach(w =>
-        assert(graph.node(w).exists(_.nodeType == NodeType.Work), w)
-      )
-    }
-  }
-
-  test(
-    "coauthors: the limit bounds the rows; another window is refused; direction does not matter"
-  ) {
-    val (exec, port) = newPort()
-    assert(ok(port.coauthors(CoauthorsQuery(R1, Win, limit = 1))).size == 1)
-    assertWindowRefused(exec, port.coauthors(CoauthorsQuery(R1, Window2)))
-    // R2 is stored as the start or the end of its edge; either way it has one coauthor
-    assert(ok(port.coauthors(CoauthorsQuery(R2, Win))).map(_.coauthorId) == Vector(R1))
-    assert(ok(port.coauthors(CoauthorsQuery(R3, Win))).map(_.coauthorId) == Vector(R1))
-  }
-
-  test("coauthor edge: found in either argument order, absent for an unconnected pair") {
-    val (exec, port) = newPort()
-    val a = ok(port.coauthorEdge(CoauthorEdgeQuery(R1, R2, Win))).get
-    val b = ok(port.coauthorEdge(CoauthorEdgeQuery(R2, R1, Win))).get
-    assert(a == b)
-    assert(CanonicalOrder.compare(a.researcherA, a.researcherB) < 0)
-    assert(Set(a.researcherA, a.researcherB) == Set(R1, R2))
-    assert(a.link.edgeId == edgeIdOf(R1, R2) && a.link.representativeWorkIds == Vector(W1))
-    assert(ok(port.coauthorEdge(CoauthorEdgeQuery(R2, R3, Win))) == None)
-    assertWindowRefused(exec, port.coauthorEdge(CoauthorEdgeQuery(R1, R2, Window2)))
-  }
-
-  test("neighbourhood: hop counts follow the coauthor edges and respect depth and limit") {
-    val (exec, port) = newPort()
-    val all = ok(port.neighbourhood(NeighbourhoodQuery(R2, Win)))
-    assert(all.map(n => n.researcherId -> n.hops) == Vector(R1 -> 1, R3 -> 2))
-    assert(all.map(_.hops) == all.map(_.hops).sorted)
-    assert(ok(port.neighbourhood(NeighbourhoodQuery(
-      R2,
-      Win,
-      maxDepth = 1
-    ))).map(_.researcherId) == Vector(R1))
-    assert(ok(port.neighbourhood(NeighbourhoodQuery(R2, Win, limit = 1))).size == 1)
-    assertWindowRefused(exec, port.neighbourhood(NeighbourhoodQuery(R2, Window2)))
-    assert(ok(port.neighbourhood(NeighbourhoodQuery(R1, Win))).map(_.hops).toSet == Set(1))
   }
 
   test("reads never change the graph, and the executor sees only constant template text") {

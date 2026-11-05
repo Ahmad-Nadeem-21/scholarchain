@@ -1,6 +1,6 @@
 package scholarchain.storage.vectors
 
-import java.time.{Duration, Instant}
+import java.time.Duration
 
 import org.scalatest.funsuite.AnyFunSuite
 
@@ -62,21 +62,12 @@ object QueueFixtures:
     QueueConfig.of(maxDepth, maxReceiveCount, visibility, limits)
       .fold(e => throw new AssertionError(e.message), identity)
 
-/** The embedding work queue port and its in-process fake: SQS-like semantics, bounded in batch,
-  * message size and depth, with a lease, redelivery, a dead-letter side and idempotent re-enqueue.
+/** The embedding work item and the queue configuration. The queue behaviour itself (enqueue, lease,
+  * ack, release, dead letters) is the reusable `EmbeddingWorkQueueContract`, run against the
+  * in-process fake by `InMemoryEmbeddingWorkQueueContractSpec`.
   */
 class EmbeddingWorkQueueSpec extends AnyFunSuite:
   import QueueFixtures.*
-
-  private final class Clock:
-    var now: Instant = Instant.parse("2026-10-29T00:00:00Z")
-    def advance(seconds: Long): Unit = now = now.plusSeconds(seconds)
-
-  private def queue(c: QueueConfig = config(), clock: Clock = new Clock) =
-    (new InMemoryEmbeddingWorkQueue(c, () => clock.now), clock)
-
-  private def ok[A](e: Either[StorageError, A]): A =
-    e.fold(x => fail(s"unexpected error: ${x.message}"), identity)
 
   private def err[A](e: Either[StorageError, A]): StorageError =
     e.fold(identity, a => fail(s"expected an error, got $a"))
@@ -163,182 +154,4 @@ class EmbeddingWorkQueueSpec extends AnyFunSuite:
     assert(c(10, 3, Duration.ofSeconds(-1)).isLeft)
     assert(c(10, 3, null).isLeft)
     assert(c(10, 3, Duration.ofSeconds(43200)).isRight && c(10, 1000, Duration.ZERO).isRight)
-  }
-
-  // ------------------------------------------------------------------ enqueue
-
-  test("enqueue is bounded to one batch of 1 to 10 and all of a bad call is refused") {
-    val (q, _) = queue()
-    assert(err(q.enqueue(Vector.empty)).isInstanceOf[StorageError.InvalidArgument])
-    assert(err(q.enqueue(items(11))).isInstanceOf[StorageError.InvalidArgument])
-    assert(ok(q.depth).pending == 0)
-    assert(ok(q.enqueue(items(10))) == EnqueueResult(10, 0))
-    assert(ok(q.depth) == QueueDepth(10, 0, 0))
-  }
-
-  test("re-enqueue is idempotent: the same work key while pending is one message") {
-    val (q, _) = queue()
-    val a = items(3)
-    assert(ok(q.enqueue(a)) == EnqueueResult(3, 0))
-    assert(ok(q.enqueue(a)) == EnqueueResult(0, 3), "the same three again: nothing added")
-    assert(ok(q.enqueue(a.take(1) ++ a.take(1))) == EnqueueResult(0, 2))
-    assert(ok(q.depth).pending == 3 && q.sent == 3)
-    // also while leased
-    val got = ok(q.receive(10))
-    assert(got.size == 3)
-    assert(ok(q.enqueue(a)) == EnqueueResult(0, 3))
-    assert(ok(q.depth) == QueueDepth(0, 3, 0))
-    // a repeat inside one call counts once
-    val (q2, _) = queue()
-    assert(ok(q2.enqueue(Vector(a.head, a.head, a(1)))) == EnqueueResult(2, 1))
-  }
-
-  test("after an acknowledgement the same work may be asked again; another model is other work") {
-    val (q, _) = queue()
-    val a = item(doc(1))
-    ok(q.enqueue(Vector(a)))
-    ok(q.ack(ok(q.receive(1)).head.receipt))
-    assert(ok(q.depth).pending == 0)
-    assert(ok(q.enqueue(Vector(a))) == EnqueueResult(1, 0))
-    val other = item(doc(1), modelOf(Model.modelId, "v2", Model.dimension))
-    assert(ok(q.enqueue(Vector(other))) == EnqueueResult(1, 0), "another model fingerprint")
-    assert(ok(q.depth).pending == 2)
-  }
-
-  test("the same work key with another text hash is refused (a key never refers to other text)") {
-    val (q, _) = queue()
-    val a = item(doc(1))
-    val b = item(doc(1), textHash = Some(row(doc(2), RunId)("textHash").str))
-    assert(a.workKey == b.workKey && a.textHash != b.textHash)
-    ok(q.enqueue(Vector(a)))
-    assert(err(q.enqueue(Vector(b))).isInstanceOf[StorageError.IntegrityFailure])
-    // inside one call too, and the call adds nothing
-    val (q2, _) = queue()
-    assert(err(q2.enqueue(Vector(a, b, item(doc(3))))).isInstanceOf[StorageError.IntegrityFailure])
-    assert(ok(q2.depth).pending == 0)
-  }
-
-  test("depth is bounded: an enqueue that would pass it is refused as a whole") {
-    val (q, _) = queue(config(maxDepth = 5))
-    ok(q.enqueue(items(3)))
-    val more = (4 to 6).toVector.map(i => item(doc(i)))
-    err(q.enqueue(more)) match
-      case StorageError.TooLarge(_, actual, limit) => assert(actual == 6L && limit == 5L)
-      case other => fail(s"expected TooLarge, got $other")
-    assert(ok(q.depth).pending == 3, "nothing of the refused call was added")
-    assert(ok(q.enqueue(more.take(2))) == EnqueueResult(2, 0))
-    // an acknowledgement frees room
-    ok(q.ack(ok(q.receive(1)).head.receipt))
-    assert(ok(q.enqueue(more.drop(2))) == EnqueueResult(1, 0))
-  }
-
-  // ------------------------------------------------------------------ receive, lease, ack
-
-  test("receive is bounded to 1 to 10 and leases what it returns") {
-    val (q, _) = queue()
-    ok(q.enqueue(items(10)))
-    assert(err(q.receive(0)).isInstanceOf[StorageError.InvalidArgument])
-    assert(err(q.receive(11)).isInstanceOf[StorageError.InvalidArgument])
-    val got = ok(q.receive(4))
-    assert(got.size == 4 && got.forall(r => r.receiveCount == 1 && !r.redelivered))
-    assert(got.map(_.receipt).distinct.size == 4)
-    assert(ok(q.depth) == QueueDepth(6, 4, 0), "backlog depth: visible and in flight")
-    // leased messages are not handed out again
-    val rest = ok(q.receive(10))
-    assert(rest.size == 6 && rest.map(_.item).intersect(got.map(_.item)).isEmpty)
-    assert(ok(q.receive(10)).isEmpty)
-    assert(ok(q.depth) == QueueDepth(0, 10, 0))
-  }
-
-  test("ack completes one message; a receipt is good once and only while the lease lives") {
-    val (q, _) = queue()
-    ok(q.enqueue(items(2)))
-    val Vector(a, b) = ok(q.receive(2)): @unchecked
-    ok(q.ack(a.receipt))
-    assert(ok(q.depth) == QueueDepth(0, 1, 0) && q.acks == 1)
-    assert(err(q.ack(a.receipt)).isInstanceOf[StorageError.StaleState], "twice")
-    assert(err(q.ack(ReceiptHandle("rh-nope"))).isInstanceOf[StorageError.StaleState])
-    assert(err(q.ack(null)).isInstanceOf[StorageError.InvalidArgument])
-    ok(q.ack(b.receipt))
-    assert(ok(q.depth) == QueueDepth(0, 0, 0))
-  }
-
-  test("a lease that ends without an ack delivers the message again; the old receipt is stale") {
-    val (q, clock) = queue(config(visibility = Duration.ofSeconds(30)))
-    ok(q.enqueue(items(1)))
-    val first = ok(q.receive(1)).head
-    clock.advance(29)
-    assert(ok(q.receive(1)).isEmpty && ok(q.depth) == QueueDepth(0, 1, 0), "still leased")
-    clock.advance(1) // the lease ends exactly at the timeout
-    assert(ok(q.depth) == QueueDepth(1, 0, 0))
-    val second = ok(q.receive(1)).head
-    assert(second.item == first.item && second.receiveCount == 2 && second.redelivered)
-    assert(second.receipt != first.receipt)
-    assert(err(q.ack(first.receipt)).isInstanceOf[StorageError.StaleState], "the lost lease")
-    ok(q.ack(second.receipt))
-    assert(ok(q.depth) == QueueDepth(0, 0, 0))
-  }
-
-  test("release ends a lease at once and keeps the receive count") {
-    val (q, _) = queue()
-    ok(q.enqueue(items(1)))
-    val first = ok(q.receive(1)).head
-    ok(q.release(first.receipt))
-    assert(ok(q.depth) == QueueDepth(1, 0, 0))
-    assert(err(q.release(first.receipt)).isInstanceOf[StorageError.StaleState])
-    assert(ok(q.receive(1)).head.receiveCount == 2)
-  }
-
-  test("a message received maxReceiveCount times without an ack goes to the dead-letter side") {
-    val (q, clock) = queue(config(maxReceiveCount = 3, visibility = Duration.ofSeconds(10)))
-    val a = item(doc(1))
-    ok(q.enqueue(Vector(a)))
-    assert(ok(q.receive(1)).head.receiveCount == 1)
-    clock.advance(10)
-    val second = ok(q.receive(1)).head
-    assert(second.receiveCount == 2)
-    ok(q.release(second.receipt))
-    assert(ok(q.receive(1)).head.receiveCount == 3)
-    assert(ok(q.depth) == QueueDepth(0, 1, 0))
-    clock.advance(10) // the third lease ends: no fourth delivery
-    assert(ok(q.depth) == QueueDepth(0, 0, 1))
-    assert(ok(q.receive(1)).isEmpty)
-    val dead = ok(q.deadLetters(10))
-    assert(dead.size == 1 && dead.head.item == a && dead.head.receiveCount == 3)
-    assert(dead.head.reason.contains("3 times"))
-  }
-
-  test("a dead-lettered key may be asked again; the dead-letter side is never emptied") {
-    val (q, _) = queue(config(maxReceiveCount = 1))
-    val a = item(doc(1))
-    ok(q.enqueue(Vector(a)))
-    ok(q.release(ok(q.receive(1)).head.receipt))
-    assert(ok(q.depth) == QueueDepth(0, 0, 1))
-    assert(ok(q.enqueue(Vector(a))) == EnqueueResult(1, 0))
-    assert(ok(q.receive(1)).head.receiveCount == 1, "a fresh message with a fresh count")
-    assert(ok(q.deadLetters(10)).size == 1)
-    assert(err(q.deadLetters(0)).isInstanceOf[StorageError.InvalidArgument])
-  }
-
-  test("transient faults are surfaced as Transient before the call does anything") {
-    val (q, _) = queue()
-    q.failNext(2)
-    assert(err(q.enqueue(items(1))).transient)
-    assert(err(q.depth).transient)
-    assert(ok(q.enqueue(items(1))) == EnqueueResult(1, 0))
-    assert(ok(q.depth).pending == 1, "the faulted enqueue added nothing")
-  }
-
-  test("the port and its fake have no delete, purge, clear or truncate (law 10)") {
-    val bad =
-      Set("delete", "remove", "clear", "truncate", "drop", "purge", "destroy", "wipe", "erase")
-    val names =
-      (classOf[EmbeddingWorkQueue].getMethods ++ classOf[InMemoryEmbeddingWorkQueue].getMethods)
-        .map(_.getName.toLowerCase).toSet
-    assert(
-      names.forall(n => !bad.exists(n.contains)),
-      names.filter(n => bad.exists(n.contains)).toString
-    )
-    // the one consuming call is named ack, per message
-    assert(names.contains("ack") && names.contains("release") && names.contains("depth"))
   }

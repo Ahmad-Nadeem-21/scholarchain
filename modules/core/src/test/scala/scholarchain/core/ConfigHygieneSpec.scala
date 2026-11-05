@@ -171,6 +171,7 @@ class ConfigHygieneSpec extends AnyFunSuite:
       Settings.ragBounds,
       ProfileSettings.services,
       ProfileSettings.neptuneWriterRoleArn,
+      ProfileSettings.neptuneBulkLoadRoleArn,
       ProfileSettings.embeddingQueueUrl
     )
     ConfigContract.keys.foreach { k =>

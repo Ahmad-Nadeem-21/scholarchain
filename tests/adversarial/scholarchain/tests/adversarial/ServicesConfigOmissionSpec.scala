@@ -52,7 +52,8 @@ class ServicesConfigOmissionSpec extends AnyFunSuite:
       "services",
       "api_auth_secret_arn",
       "arn:aws:secretsmanager:xx-test-1:000000000000:secret:sc/api-key-AbCdEf"
-    )
+    ),
+    ("services", "snapshot_label", "snap-a+snap-b")
   )
 
   private def render(rows: Vector[(String, String, String)]): String =
@@ -110,6 +111,26 @@ class ServicesConfigOmissionSpec extends AnyFunSuite:
         val text = es.map(_.toString).mkString("\n")
         values.foreach(v => assert(!text.contains(v), s"$name: the message repeats the value '$v'"))
     }
+  }
+
+  test(
+    "21. a malformed snapshot label is refused naming the key and never echoed; a valid set loads"
+  ) {
+    val bad =
+      Vector("snap-b+snap-a", "snap-a+snap-a", "snap HOSTILE9/x", "", "+", "a+b+c+d+e+f+g+h+i")
+    bad.foreach { v =>
+      val r = load(env = Map("SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL" -> v))
+      val es = r.left.getOrElse(fail(s"snapshot label '$v' was accepted"))
+      assert(
+        es.exists(e =>
+          e.key == "services.snapshot_label" || e.key == "SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL"
+        ),
+        s"'$v': errors name ${es.map(_.key)}"
+      )
+      if v.length >= 6 then
+        assert(!es.map(_.toString).mkString("\n").contains(v), s"'$v' is echoed: $es")
+    }
+    assert(load(env = Map("SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL" -> "snap-a")).isRight)
   }
 
   test("21. omitting a whole section is refused, with every missing key reported together") {

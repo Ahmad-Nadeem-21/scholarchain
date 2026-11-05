@@ -287,6 +287,30 @@ trait DynamoStore:
       startAfter: Option[ItemKey]
   ): Either[StorageError, QueryPage]
 
+/** An optional capability of a [[DynamoStore]]: write two items as ONE all-or-nothing transaction
+  * (DynamoDB `TransactWriteItems`; D-19 item 2). It is a separate trait, not a method of the port,
+  * so the fake and every decorator that does not offer it stay unchanged, and a caller always has
+  * the plain two-put path as the fallback (see [[EntityLinkCache.record]]).
+  */
+trait AtomicPairWrite:
+  /** Writes `first` and `second` only if NEITHER key exists, atomically.
+    *   - `Right(true)`: both were written.
+    *   - `Right(false)`: a condition failed because at least one item already exists; NOTHING was
+    *     written. The caller falls back to conditional puts, which classify each item (identical,
+    *     missing side to repair, or conflicting).
+    *   - `Left`: a typed error. A transient error may have applied the transaction; the retry is
+    *     the same transaction (the adapter sends a deterministic client request token), so it is
+    *     safe.
+    *
+    * Both items must be valid for the table ([[DynamoRules.checkItem]]), have different keys, and
+    * fit the transaction bounds (100 actions, 4 MB).
+    */
+  def putPairIfAbsent(
+      table: TableDef,
+      first: DynamoItem,
+      second: DynamoItem
+  ): Either[StorageError, Boolean]
+
 /** Argument rules shared by the fake and every real adapter. */
 object DynamoRules:
   private def TableNameChar(c: Char): Boolean =
@@ -675,7 +699,9 @@ object RetryPolicy:
   * includes a unique write token attribute in `set`; a different writer's token makes the values
   * differ.
   */
-final class RetryingDynamoStore(inner: DynamoStore, policy: RetryPolicy) extends DynamoStore:
+final class RetryingDynamoStore(inner: DynamoStore, policy: RetryPolicy)
+    extends DynamoStore
+    with AtomicPairWrite:
   private val lock = new Object
   private var retried = 0
   private var exhausted = 0
@@ -720,6 +746,19 @@ final class RetryingDynamoStore(inner: DynamoStore, policy: RetryPolicy) extends
 
   def get(table: TableDef, key: ItemKey): Either[StorageError, Option[DynamoItem]] =
     run(inner.get(table, key))
+
+  /** Retries a pair transaction on a transient error, with the same bounded policy. When the inner
+    * store offers no atomic pair write the answer is `Right(false)` with nothing written, so the
+    * caller uses its two-put path.
+    */
+  def putPairIfAbsent(
+      table: TableDef,
+      first: DynamoItem,
+      second: DynamoItem
+  ): Either[StorageError, Boolean] =
+    inner match
+      case a: AtomicPairWrite => run(a.putPairIfAbsent(table, first, second))
+      case _ => Right(false)
 
   def update(
       table: TableDef,
