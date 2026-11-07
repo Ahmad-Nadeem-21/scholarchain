@@ -1,0 +1,513 @@
+{
+  "manifestVersion": "spark-load-manifest-v3",
+  "target": "s3",
+  "runId": "run:v1:cc61ff46fbb1725c1387a76863150b2d",
+  "outputRoot": "s3://scholarchain-smoke-fixture/smoke/run=run_v1_cc61ff46fbb1725c1387a76863150b2d",
+  "tables": [
+    {
+      "name": "nodes/researchers",
+      "path": "nodes/researchers",
+      "format": "parquet",
+      "rowCount": 7,
+      "partitionColumns": [],
+      "schemaVersion": "canonical-researcher-v1",
+      "role": "node",
+      "label": "Researcher",
+      "idColumn": "researcherId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "nodes/works",
+      "path": "nodes/works",
+      "format": "parquet",
+      "rowCount": 6,
+      "partitionColumns": [],
+      "schemaVersion": "spark-canonical-work-v1",
+      "role": "node",
+      "label": "Work",
+      "idColumn": "canonicalWorkId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "nodes/source_works",
+      "path": "nodes/source_works",
+      "format": "parquet",
+      "rowCount": 6,
+      "partitionColumns": [],
+      "schemaVersion": "work-v2",
+      "role": "record",
+      "label": null,
+      "idColumn": "workId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "nodes/author_mentions",
+      "path": "nodes/author_mentions",
+      "format": "parquet",
+      "rowCount": 15,
+      "partitionColumns": [],
+      "schemaVersion": "spark-author-mention-v1",
+      "role": "node",
+      "label": "AuthorMention",
+      "idColumn": "mentionId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "nodes/venues",
+      "path": "nodes/venues",
+      "format": "parquet",
+      "rowCount": 1,
+      "partitionColumns": [],
+      "schemaVersion": "venue-v1",
+      "role": "node",
+      "label": "Venue",
+      "idColumn": "venueId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "nodes/institutions",
+      "path": "nodes/institutions",
+      "format": "parquet",
+      "rowCount": 1,
+      "partitionColumns": [],
+      "schemaVersion": "institution-v1",
+      "role": "node",
+      "label": "Institution",
+      "idColumn": "institutionId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "nodes/topics",
+      "path": "nodes/topics",
+      "format": "parquet",
+      "rowCount": 1,
+      "partitionColumns": [],
+      "schemaVersion": "topic-v1",
+      "role": "node",
+      "label": "Topic",
+      "idColumn": "topicId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "edges/authored",
+      "path": "edges/authored",
+      "format": "parquet",
+      "rowCount": 15,
+      "partitionColumns": [],
+      "schemaVersion": "spark-graph-edge-v1",
+      "role": "edge",
+      "label": "AUTHORED",
+      "idColumn": "edgeId",
+      "fromColumn": "fromId",
+      "toColumn": "toId"
+    },
+    {
+      "name": "edges/authorship_records",
+      "path": "edges/authorship_records",
+      "format": "parquet",
+      "rowCount": 15,
+      "partitionColumns": [],
+      "schemaVersion": "authorship-v1",
+      "role": "record",
+      "label": null,
+      "idColumn": "mentionId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "edges/resolves_to",
+      "path": "edges/resolves_to",
+      "format": "parquet",
+      "rowCount": 15,
+      "partitionColumns": [],
+      "schemaVersion": "spark-graph-edge-v1",
+      "role": "edge",
+      "label": "RESOLVES_TO",
+      "idColumn": "edgeId",
+      "fromColumn": "fromId",
+      "toColumn": "toId"
+    },
+    {
+      "name": "edges/published_in",
+      "path": "edges/published_in",
+      "format": "parquet",
+      "rowCount": 6,
+      "partitionColumns": [],
+      "schemaVersion": "spark-graph-edge-v1",
+      "role": "edge",
+      "label": "PUBLISHED_IN",
+      "idColumn": "edgeId",
+      "fromColumn": "fromId",
+      "toColumn": "toId"
+    },
+    {
+      "name": "edges/has_topic",
+      "path": "edges/has_topic",
+      "format": "parquet",
+      "rowCount": 3,
+      "partitionColumns": [],
+      "schemaVersion": "spark-graph-edge-v1",
+      "role": "edge",
+      "label": "HAS_TOPIC",
+      "idColumn": "edgeId",
+      "fromColumn": "fromId",
+      "toColumn": "toId"
+    },
+    {
+      "name": "edges/affiliated_with",
+      "path": "edges/affiliated_with",
+      "format": "parquet",
+      "rowCount": 1,
+      "partitionColumns": [],
+      "schemaVersion": "spark-graph-edge-v1",
+      "role": "edge",
+      "label": "AFFILIATED_WITH",
+      "idColumn": "edgeId",
+      "fromColumn": "fromId",
+      "toColumn": "toId"
+    },
+    {
+      "name": "edges/coauthor",
+      "path": "edges/coauthor",
+      "format": "parquet",
+      "rowCount": 10,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "coauthor-edge-v1",
+      "role": "edge",
+      "label": "COAUTHORED_WITH",
+      "idColumn": "edgeId",
+      "fromColumn": "researcherA",
+      "toColumn": "researcherB"
+    },
+    {
+      "name": "edges/coauthor_support",
+      "path": "edges/coauthor_support",
+      "format": "parquet",
+      "rowCount": 12,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "spark-coauthor-support-v1",
+      "role": "evidence",
+      "label": null,
+      "idColumn": "edgeId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "edges/work_relations",
+      "path": "edges/work_relations",
+      "format": "parquet",
+      "rowCount": 0,
+      "partitionColumns": [],
+      "schemaVersion": "spark-work-relation-v1",
+      "role": "record",
+      "label": null,
+      "idColumn": null,
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "identity/internal_disagreements",
+      "path": "identity/internal_disagreements",
+      "format": "parquet",
+      "rowCount": 0,
+      "partitionColumns": [],
+      "schemaVersion": "spark-identity-disagreement-v1",
+      "role": "audit",
+      "label": null,
+      "idColumn": "pairId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "identity/contested_person_keys",
+      "path": "identity/contested_person_keys",
+      "format": "parquet",
+      "rowCount": 0,
+      "partitionColumns": [],
+      "schemaVersion": "spark-contested-person-key-v1",
+      "role": "audit",
+      "label": null,
+      "idColumn": "personKey",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "graph/dropped_pairs",
+      "path": "graph/dropped_pairs",
+      "format": "parquet",
+      "rowCount": 0,
+      "partitionColumns": [],
+      "schemaVersion": "spark-dropped-pair-v1",
+      "role": "audit",
+      "label": null,
+      "idColumn": null,
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "teams/publication_teams",
+      "path": "teams/publication_teams",
+      "format": "parquet",
+      "rowCount": 6,
+      "partitionColumns": [],
+      "schemaVersion": "publication-team-v1",
+      "role": "record",
+      "label": null,
+      "idColumn": "workId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "metrics/researcher",
+      "path": "metrics/researcher",
+      "format": "parquet",
+      "rowCount": 8,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "researcher-metrics-v2",
+      "role": "node-properties",
+      "label": "Researcher",
+      "idColumn": "researcherId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "metrics/researcher_works",
+      "path": "metrics/researcher_works",
+      "format": "parquet",
+      "rowCount": 15,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "spark-metric-works-v1",
+      "role": "evidence",
+      "label": null,
+      "idColumn": null,
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "components/members",
+      "path": "components/members",
+      "format": "parquet",
+      "rowCount": 8,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "spark-component-member-v1",
+      "role": "node-properties",
+      "label": "Researcher",
+      "idColumn": "researcherId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "components/summary",
+      "path": "components/summary",
+      "format": "parquet",
+      "rowCount": 2,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "spark-component-v1",
+      "role": "summary",
+      "label": null,
+      "idColumn": "componentId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "communities/members",
+      "path": "communities/members",
+      "format": "parquet",
+      "rowCount": 8,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "spark-community-member-v1",
+      "role": "node-properties",
+      "label": "Researcher",
+      "idColumn": "researcherId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "communities/summary",
+      "path": "communities/summary",
+      "format": "parquet",
+      "rowCount": 2,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "spark-community-v1",
+      "role": "summary",
+      "label": null,
+      "idColumn": "communityId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "communities/cross_edges",
+      "path": "communities/cross_edges",
+      "format": "parquet",
+      "rowCount": 0,
+      "partitionColumns": [],
+      "schemaVersion": "spark-cross-community-edge-v1",
+      "role": "summary",
+      "label": null,
+      "idColumn": "edgeId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "paths/results",
+      "path": "paths/results",
+      "format": "parquet",
+      "rowCount": 4,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "spark-path-result-v1",
+      "role": "evidence",
+      "label": null,
+      "idColumn": "pathId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "paths/hops",
+      "path": "paths/hops",
+      "format": "parquet",
+      "rowCount": 3,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "spark-path-hop-v1",
+      "role": "evidence",
+      "label": null,
+      "idColumn": "pathId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "paths/length_histogram",
+      "path": "paths/length_histogram",
+      "format": "parquet",
+      "rowCount": 4,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "spark-path-length-histogram-v1",
+      "role": "summary",
+      "label": null,
+      "idColumn": null,
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "paths/length_estimates",
+      "path": "paths/length_estimates",
+      "format": "parquet",
+      "rowCount": 2,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "spark-path-length-estimate-v1",
+      "role": "summary",
+      "label": null,
+      "idColumn": null,
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "temporal/changes",
+      "path": "temporal/changes",
+      "format": "parquet",
+      "rowCount": 7,
+      "partitionColumns": [],
+      "schemaVersion": "spark-temporal-change-v1",
+      "role": "summary",
+      "label": null,
+      "idColumn": null,
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "temporal/comparisons",
+      "path": "temporal/comparisons",
+      "format": "parquet",
+      "rowCount": 1,
+      "partitionColumns": [],
+      "schemaVersion": "spark-window-comparison-v1",
+      "role": "summary",
+      "label": null,
+      "idColumn": null,
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "windows/summary",
+      "path": "windows/summary",
+      "format": "parquet",
+      "rowCount": 2,
+      "partitionColumns": [
+        "windowKey"
+      ],
+      "schemaVersion": "spark-window-summary-v1",
+      "role": "summary",
+      "label": null,
+      "idColumn": null,
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "semantic/summaries",
+      "path": "semantic/summaries",
+      "format": "parquet",
+      "rowCount": 19,
+      "partitionColumns": [],
+      "schemaVersion": "spark-semantic-summary-v2",
+      "role": "document",
+      "label": null,
+      "idColumn": "summaryId",
+      "fromColumn": null,
+      "toColumn": null
+    },
+    {
+      "name": "rejects",
+      "path": "rejects",
+      "format": "parquet",
+      "rowCount": 0,
+      "partitionColumns": [],
+      "schemaVersion": "spark-reject-v1",
+      "role": "audit",
+      "label": null,
+      "idColumn": null,
+      "fromColumn": null,
+      "toColumn": null
+    }
+  ],
+  "runScope": "bounded",
+  "runScopeRule": "Refuse this run unless its runScope equals the runScope recorded on the target (Neptune graph, DynamoDB tables, S3 Vectors index, S3 load target); bounded and full runs never share a target. runScope is never part of any stable entity, edge, chunk or summary ID or key; it IS part of the run ID (via configDigest), and therefore of run-scoped keys such as DynamoDB {runId} and output/checkpoint paths.",
+  "runStatus": "COMPLETE",
+  "loadable": true,
+  "completionMarker": "_RUN_SUCCESS",
+  "requiresCompletionMarker": true,
+  "loadRule": "load only when runStatus is COMPLETE and the completion marker exists in outputRoot",
+  "runFiles": {
+    "runManifest": "run/run-manifest.json",
+    "runMetrics": "run/run-metrics.json"
+  }
+}

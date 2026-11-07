@@ -1,0 +1,3 @@
+*(1) Project [edgeId#3128, researcherA#3129, researcherB#3130, window#3131, jointPublicationCount#3111L, firstCollaborationYear#3112, lastCollaborationYear#3113, representativeWorkIds#3132, policyVersion#3133, provenance#3143, gk#2948]
++- *(1) Scan ExistingRDD[edgeId#3128,researcherA#3129,researcherB#3130,window#3131,jointPublicationCount#3111L,firstCollaborationYear#3112,lastCollaborationYear#3113,representativeWorkIds#3132,policyVersion#3133,provenance#3143,gk#2948,allWorkIds#3114]
+

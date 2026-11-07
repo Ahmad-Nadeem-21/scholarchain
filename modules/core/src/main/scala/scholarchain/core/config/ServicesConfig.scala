@@ -281,7 +281,8 @@ object RuntimeProfile:
           Settings.aws(v),
           ProfileSettings.dataPlane(v),
           Settings.embedding(v),
-          ProfileSettings.embeddingQueueUrl(v)
+          ProfileSettings.embeddingQueueUrl(v),
+          ProfileSettings.optionalEmbeddingDlqUrl(v)
         )
     if errors.isEmpty then Right(()) else Left(errors.distinct)
 
@@ -341,6 +342,32 @@ object ProfileSettings:
   def embeddingQueueUrl(v: ConfigValues): Either[Vector[ConfigError], String] =
     val r = SectionReader(v)
     val url = r.matching("stores.embedding_queue_url", SqsUrl, "an SQS queue URL")
+    r.result(url)
+
+  /** `stores.embedding_dlq_url` (Phase 13 D-02 item 8): the embedding queue's dead-letter queue
+    * URL, same SQS URL check as the queue. Strict form: unset is an error naming key and variable.
+    */
+  def embeddingDlqUrl(v: ConfigValues): Either[Vector[ConfigError], String] =
+    val r = SectionReader(v)
+    val url = r.matching("stores.embedding_dlq_url", SqsUrl, "an SQS queue URL")
+    r.result(url)
+
+  /** Optional form of [[embeddingDlqUrl]]: unset or null is `Right(None)` (nothing is defaulted), a
+    * set value must pass the same URL check. Used by the embedding-worker profile, which does not
+    * require the DLQ. The services profile neither needs nor reads it.
+    */
+  def optionalEmbeddingDlqUrl(v: ConfigValues): Either[Vector[ConfigError], Option[String]] =
+    val r = SectionReader(v)
+    val url = r.optStr("stores.embedding_dlq_url")
+    url.foreach { u =>
+      if !u.matches(SqsUrl) then
+        r.check(
+          false,
+          "stores.embedding_dlq_url",
+          "must be an SQS queue URL " +
+            s"(env ${ConfigContract.byName("stores.embedding_dlq_url").envVar})"
+        )
+    }
     r.result(url)
 
   /** The `services.*` section plus `stores.neptune_reader_role_arn`. Refuses a configuration that

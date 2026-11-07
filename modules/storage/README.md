@@ -525,3 +525,27 @@ wire attempt per call everywhere; the `Retrying...` decorators are the only retr
   value is a `SecretValue` that never prints; no cache here.
 - **Live specs** (`SqsWorkQueueLiveSpec`, `TitanLiveSpec`, `SecretsLiveSpec`) are `RequiresAws`, opt-in
   (`SCHOLARCHAIN_LIVE_SQS`, `_TITAN`, `_SECRETS`) and not run by `sbt check`; see their scaladoc.
+
+## Loader entry points (Phase 13, 13-S1)
+
+Package `scholarchain.storage.cli`. Three `main` classes, one per ECS loader task (contract C-7).
+Each reads its configuration only through the core loader (`ConfigLoader.loadFromSystem`), takes one
+argument, `--output-root s3://<bucket>/<prefix>/run=<run dir>` (Spark's run directory), builds the
+real adapters from the default credentials chain, and exits with a code from `LoaderExit`.
+
+| Role | Class | Loads | Needs a Parquet reader |
+|---|---|---|---|
+| `graph` | `scholarchain.storage.cli.GraphLoaderMain` | `neptune.json` into Neptune (bulk load, role `stores.neptune_bulk_load_role_arn`) | yes |
+| `run` | `scholarchain.storage.cli.RunLoaderMain` | `s3.json` into ordinary S3, then `dynamodb.json` into the RunLedger; `--with-summary-texts` also writes the summary texts | only with the flag |
+| `vector` | `scholarchain.storage.cli.VectorLoaderMain` | `s3vectors.json` into the five S3 Vectors indexes through Titan | yes |
+
+Exit codes: 0 ok (also an unchanged rerun), 2 configuration (keys only), 3 usage, 4 adapters, 5
+refused, 6 transient outlasted the bound (rerun is safe), 7 stale (another load moved the pointer:
+one load per scope at a time), 8 no Parquet table reader linked, 9 unexpected (class name only), 10
+the load succeeded but its ledger record was not written (rerun is safe). Output lines carry run
+IDs and counts only.
+
+`AwsLoaderAdapters.tableReader` returns `Left`: this build links no Parquet reader (a new
+dependency, which needs human approval and build-engineer), so `graph`, `vector` and
+`run --with-summary-texts` exit 8 without reading or writing anything. The vector loader uses an
+in-process embedding queue; it does not read `stores.embedding_queue_url`.

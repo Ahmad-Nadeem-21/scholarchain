@@ -1,0 +1,347 @@
+package scholarchain.storage.cli
+
+import java.io.PrintStream
+
+import scala.util.control.NonFatal
+
+import scholarchain.core.config.{
+  AwsSettings,
+  ConfigError,
+  ConfigValues,
+  DeploymentEnvironment,
+  EmbeddingModelSettings,
+  ProfileSettings,
+  Settings,
+  StorageSettings
+}
+import scholarchain.core.model.RunScope
+import scholarchain.core.modelcall.{EmbeddingModelIdentity, TextEmbedder}
+import scholarchain.storage.StorageError
+import scholarchain.storage.aws.BulkStaging
+import scholarchain.storage.dynamodb.{DynamoStore, LedgerOutcome}
+import scholarchain.storage.neptune.{
+  CredentialRef,
+  GraphRowSource,
+  GraphTarget,
+  WriterGraphConnection
+}
+import scholarchain.storage.s3.{ObjectStore, S3Location}
+import scholarchain.storage.vectors.{VectorIndexAdmin, VectorWritePort, WriterVectorConnection}
+
+/** Process exit codes of the three loader entry points ([[GraphLoaderMain]], [[RunLoaderMain]],
+  * [[VectorLoaderMain]]). One table for all three, so a script can branch on it.
+  *
+  *   - 0 `Ok`: the run is loaded, or was already loaded and nothing changed (idempotent rerun)
+  *   - 2 `Config`: the configuration is invalid; the KEYS are printed, never a value
+  *   - 3 `Usage`: the arguments are invalid
+  *   - 4 `Adapters`: a store client could not be built from the settings; nothing was read or
+  *     written
+  *   - 5 `Refused`: the load was refused or failed for a reason a rerun does not cure (manifest,
+  *     gate, scope, integrity, conflicting content, missing index, rejects over the tolerance).
+  *     Read the message before running again.
+  *   - 6 `Transient`: a transient fault outlasted the bounded retry. A rerun is safe (idempotent).
+  *   - 7 `Stale`: another load moved the pointer first. Rule: ONE LOAD PER (environment, run scope)
+  *     AT A TIME. Find the other load; rerun when it is finished.
+  *   - 8 `NoTableReader`: this build links no reader for the Spark Parquet tables; nothing was read
+  *     or written
+  *   - 9 `Unexpected`: an unexpected exception (its class name is printed, never its message)
+  *   - 10 `LedgerFailed`: the load itself SUCCEEDED but its RunLedger record could not be written;
+  *     a rerun is safe and writes the record
+  */
+object LoaderExit:
+  val Ok = 0
+  val Config = 2
+  val Usage = 3
+  val Adapters = 4
+  val Refused = 5
+  val Transient = 6
+  val Stale = 7
+  val NoTableReader = 8
+  val Unexpected = 9
+  val LedgerFailed = 10
+
+  val All: Vector[Int] =
+    Vector(
+      Ok,
+      Config,
+      Usage,
+      Adapters,
+      Refused,
+      Transient,
+      Stale,
+      NoTableReader,
+      Unexpected,
+      LedgerFailed
+    )
+
+  /** The exit code of a load error. Only `Transient` is transient; only `StaleState` is `Stale`. */
+  def of(e: StorageError): Int = e match
+    case _: StorageError.StaleState => Stale
+    case other if other.transient => Transient
+    case _ => Refused
+
+/** The arguments of a loader entry point.
+  *
+  * {{{
+  * --output-root s3://<bucket>/<prefix>/run=<run dir>      (required; also --output-root=<uri>)
+  * --with-summary-texts                                     (RunLoaderMain only; optional)
+  * }}}
+  *
+  * The output root is Spark's run directory (the `outputRoot` of its load manifests). Nothing else
+  * is an input: all other values come from the core configuration.
+  */
+final case class LoaderArgs(outputRoot: String, withSummaryTexts: Boolean)
+
+object LoaderArgs:
+  val OutputRootFlag = "--output-root"
+  val SummaryTextsFlag = "--with-summary-texts"
+  val MaxArgChars = 1024
+
+  /** The messages name flags only; they never repeat an argument. */
+  def parse(args: Seq[String], allowSummaryTexts: Boolean): Either[String, LoaderArgs] =
+    @annotation.tailrec
+    def loop(rest: List[String], root: Option[String], texts: Boolean): Either[String, LoaderArgs] =
+      rest match
+        case Nil =>
+          root match
+            case None => Left(s"$OutputRootFlag is required")
+            case Some(uri) =>
+              if uri.isEmpty || uri.length > MaxArgChars || S3Location.parse(uri).isLeft then
+                Left(s"$OutputRootFlag must be an s3://bucket/prefix location")
+              else Right(LoaderArgs(uri, texts))
+        case OutputRootFlag :: value :: tail if root.isEmpty && !value.startsWith("--") =>
+          loop(tail, Some(value), texts)
+        case a :: tail if a.startsWith(OutputRootFlag + "=") && root.isEmpty =>
+          loop(tail, Some(a.substring(OutputRootFlag.length + 1)), texts)
+        case OutputRootFlag :: _ =>
+          Left(s"$OutputRootFlag needs exactly one value and may be given once")
+        case SummaryTextsFlag :: tail if allowSummaryTexts && !texts => loop(tail, root, true)
+        case a :: _ if a.startsWith(OutputRootFlag + "=") =>
+          Left(s"$OutputRootFlag may be given once")
+        case _ =>
+          Left(
+            s"unknown or repeated argument; the arguments are $OutputRootFlag <uri>" +
+              (if allowSummaryTexts then s" [$SummaryTextsFlag]" else "")
+          )
+    loop(args.toList, None, false)
+
+/** Where a loader writes its lines. Lines carry the loader name, identifiers and counts. They never
+  * carry a secret, a record text or a configuration value.
+  */
+final class LoaderOut(val stdout: PrintStream, val stderr: PrintStream):
+  def info(name: String, line: String): Unit = stdout.println(s"scholarchain-$name: $line")
+  def error(name: String, line: String): Unit = stderr.println(s"scholarchain-$name: $line")
+
+  /** A storage error as one line. Its text is already ASCII-escaped (see [[StorageError]]); the cut
+    * keeps a very long manifest-derived message out of the log.
+    */
+  def storageError(name: String, e: StorageError): Unit =
+    error(name, s"${e.getClass.getSimpleName}: ${e.message.take(LoaderOut.MaxMessageChars)}")
+
+object LoaderOut:
+  val MaxMessageChars = 400
+  def system: LoaderOut = new LoaderOut(System.out, System.err)
+
+/** The settings every loader needs (`environment`, `run.scope`, `aws.*`, `storage.*`, the table
+  * prefix) and the per-call timeout, all from the core configuration.
+  *
+  * The per-call timeout is `runtime.stage_timeout_ms`: the core key that bounds one downstream
+  * stage call. There is no loader-specific key yet (open issue: a `loader.*` section is
+  * domain-engineer's).
+  */
+final case class CommonLoaderSettings(
+    environment: DeploymentEnvironment,
+    runScope: RunScope,
+    aws: AwsSettings,
+    storage: StorageSettings,
+    tablePrefix: String,
+    vectorBucket: String,
+    callTimeoutMs: Int
+)
+
+final case class GraphLoaderSettings(
+    common: CommonLoaderSettings,
+    neptuneEndpoint: String,
+    writerRoleArn: String,
+    bulkLoadRoleArn: String
+)
+
+final case class VectorLoaderSettings(
+    common: CommonLoaderSettings,
+    embedding: EmbeddingModelSettings,
+    maxRejects: Int
+)
+
+/** The configuration views of the loaders (storage's counterpart of core's `RuntimeProfile` views).
+  * They read only through core's section readers over [[ConfigValues]]; nothing here reads an
+  * environment variable. Every error of every section is reported together; each names a key.
+  *
+  * Each view validates only the sections its loader uses:
+  *   - graph: common + `stores.neptune_endpoint`, `stores.neptune_writer_role_arn`,
+  *     `stores.neptune_bulk_load_role_arn`
+  *   - run: common
+  *   - vector: common + the four `models.embedding_*` keys + `storage.vector_max_rejects`
+  */
+object LoaderConfig:
+  private def collect(parts: Either[Vector[ConfigError], Any]*): Vector[ConfigError] =
+    parts.toVector.flatMap(_.left.getOrElse(Vector.empty)).distinct
+
+  private def commonParts(v: ConfigValues) =
+    (
+      Settings.environment(v),
+      Settings.runScope(v),
+      Settings.aws(v),
+      Settings.storage(v),
+      ProfileSettings.dataPlane(v),
+      Settings.runtimeBounds(v)
+    )
+
+  def common(v: ConfigValues): Either[Vector[ConfigError], CommonLoaderSettings] =
+    val (env, scope, aws, storage, data, runtime) = commonParts(v)
+    val errors = collect(env, scope, aws, storage, data, runtime)
+    if errors.nonEmpty then Left(errors)
+    else
+      Right(
+        CommonLoaderSettings(
+          env.toOption.get,
+          scope.toOption.get,
+          aws.toOption.get,
+          storage.toOption.get,
+          data.toOption.get.dynamodbTablePrefix,
+          data.toOption.get.vectorBucket,
+          runtime.toOption.get.stageTimeoutMs
+        )
+      )
+
+  def graph(v: ConfigValues): Either[Vector[ConfigError], GraphLoaderSettings] =
+    val c = common(v)
+    val endpoint = ProfileSettings.neptuneEndpoint(v)
+    val writer = ProfileSettings.neptuneWriterRoleArn(v)
+    val bulk = ProfileSettings.neptuneBulkLoadRoleArn(v)
+    val errors = collect(c, endpoint, writer, bulk)
+    if errors.nonEmpty then Left(errors)
+    else
+      Right(
+        GraphLoaderSettings(
+          c.toOption.get,
+          endpoint.toOption.get,
+          writer.toOption.get,
+          bulk.toOption.get
+        )
+      )
+
+  def run(v: ConfigValues): Either[Vector[ConfigError], CommonLoaderSettings] = common(v)
+
+  def vector(v: ConfigValues): Either[Vector[ConfigError], VectorLoaderSettings] =
+    val c = common(v)
+    val embedding = Settings.embedding(v)
+    val rejects = Settings.vectorLoad(v)
+    val errors = collect(c, embedding, rejects)
+    if errors.nonEmpty then Left(errors)
+    else
+      Right(
+        VectorLoaderSettings(
+          c.toOption.get,
+          embedding.toOption.get,
+          rejects.toOption.get.maxRejects
+        )
+      )
+
+/** The write side of the vector adapters. */
+final case class VectorWriteParts(port: VectorWritePort, admin: VectorIndexAdmin)
+
+/** Everything a loader builds from settings, behind one seam: [[AwsLoaderAdapters]] in production,
+  * fakes in tests. Each method makes no network call and returns the RAW adapter (one wire attempt
+  * per call); the entry point adds the one retry layer. A problem text names a setting, never a
+  * value.
+  */
+trait LoaderAdapters:
+  def objects(aws: AwsSettings, callTimeoutMs: Int): Either[Vector[String], ObjectStore]
+  def dynamo(aws: AwsSettings, callTimeoutMs: Int): Either[Vector[String], DynamoStore]
+  def graph(
+      aws: AwsSettings,
+      connection: WriterGraphConnection,
+      staging: BulkStaging,
+      bulkLoadRole: CredentialRef,
+      callTimeoutMs: Int
+  ): Either[Vector[String], GraphTarget]
+  def vectors(
+      aws: AwsSettings,
+      connection: WriterVectorConnection,
+      callTimeoutMs: Int
+  ): Either[Vector[String], VectorWriteParts]
+  def embedder(
+      aws: AwsSettings,
+      model: EmbeddingModelIdentity,
+      callTimeoutMs: Int
+  ): Either[Vector[String], TextEmbedder]
+
+  /** The reader of Spark's Parquet tables. `Left` is a fixed text: this build links none. */
+  def tableReader(): Either[String, GraphRowSource]
+
+  /** Releases every client built so far. Safe to call more than once. */
+  def close(): Unit
+
+/** A refusal inside an entry point: the exit code and a fixed text (a key or a setting name). */
+private[cli] final case class Fail(code: Int, text: String)
+
+private[cli] object LoaderRunner:
+  /** Runs `body`; an unexpected exception becomes `Unexpected` with the class name only. */
+  def guarded(name: String, out: LoaderOut)(body: => Int): Int =
+    try body
+    catch
+      case NonFatal(e) =>
+        out.error(name, s"unexpected failure (${e.getClass.getSimpleName})")
+        LoaderExit.Unexpected
+
+  /** Arguments, then configuration, then `body`. The usage and configuration refusals print their
+    * KEYS and fixed texts only.
+    */
+  def start[S](
+      name: String,
+      out: LoaderOut,
+      args: Seq[String],
+      allowSummaryTexts: Boolean,
+      config: Either[Vector[ConfigError], ConfigValues],
+      view: ConfigValues => Either[Vector[ConfigError], S]
+  )(body: (LoaderArgs, S) => Int): Int =
+    guarded(name, out) {
+      LoaderArgs.parse(args, allowSummaryTexts) match
+        case Left(message) =>
+          out.error(name, message)
+          LoaderExit.Usage
+        case Right(parsed) =>
+          config.flatMap(view) match
+            case Left(errors) =>
+              out.error(
+                name,
+                "invalid configuration for keys: " + errors.map(_.key).distinct.mkString(", ")
+              )
+              LoaderExit.Config
+            case Right(settings) => body(parsed, settings)
+    }
+
+  def adapterProblems(what: String, problems: Vector[String]): Fail =
+    Fail(LoaderExit.Adapters, s"$what could not be built: " + problems.mkString("; "))
+
+  def refuse(name: String, out: LoaderOut, f: Fail): Int =
+    out.error(name, f.text)
+    f.code
+
+  /** Exit code and lines for a ledger outcome of a load that itself succeeded. */
+  def ledgerCode(name: String, out: LoaderOut, ledger: LedgerOutcome): Int =
+    ledger match
+      case LedgerOutcome.Failed(e) =>
+        out.error(
+          name,
+          "the load succeeded but its RunLedger record was not written (rerun is safe): " +
+            e.message.take(LoaderOut.MaxMessageChars)
+        )
+        LoaderExit.LedgerFailed
+      case _ => LoaderExit.Ok
+
+  def ledgerWord(l: LedgerOutcome): String = l match
+    case LedgerOutcome.NotConfigured => "not-configured"
+    case LedgerOutcome.NotRecorded(_) => "not-recorded"
+    case LedgerOutcome.Recorded(status, _, _) => s"recorded-$status"
+    case LedgerOutcome.Failed(_) => "failed"

@@ -1,0 +1,177 @@
+# Smoke fixture (Phase 14)
+
+SYNTHETIC data only. Every researcher is named "... Testfixture", every source record ID
+contains "smoke", and no real person or publication is described. The `dblp` and `openalex`
+source types are only the slots the identity anchors require. No third-party data and no
+dataset license applies.
+
+This directory is the real output of the ScholarChain Spark job (`SparkAnalytics.run`:
+identity, coauthor graph, metrics, components, communities, bridges, k-core, paths, temporal
+comparison, semantic summaries, export tables, load manifests, run manifest, run metrics, and
+the `_RUN_SUCCESS` completion marker) over the inputs of `SmokeFixture`
+(`modules/spark/src/test/scala/scholarchain/spark/smoke/`). It is generated, not hand-written.
+
+## Values for the human (smoke deploy)
+
+| Item | Value |
+| --- | --- |
+| snapshot label (`snapshot_label`, `snapshotId`) | `smoke-fixture-1` |
+| run ID | `run:v1:cc61ff46fbb1725c1387a76863150b2d` |
+| run directory | `run=run_v1_cc61ff46fbb1725c1387a76863150b2d` |
+| run scope | `bounded` |
+| graph windows (`SCHOLARCHAIN_GRAPH_WINDOWS`) | `2020-2021,2022-2023` (inclusive year windows) |
+| graph policy (`SCHOLARCHAIN_GRAPH_POLICY_VERSION`) | `graph-policy-smoke-v1` |
+| identity policy (`SCHOLARCHAIN_IDENTITY_POLICY_VERSION`) | `identity-policy-smoke-v1` |
+| max path depth (`SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH`) | `3` |
+| metric version | `metrics-smoke-v1` |
+| load manifest version | `spark-load-manifest-v3` |
+| total size | 462702 bytes |
+
+The size is dominated by the export format itself: about 50 small Parquet files, each with a
+footer that carries the full Spark schema (every table has a nested `provenance` struct), plus
+`run/run-metrics.json` (stage timings). Nothing was added beyond what the job writes.
+
+Suggested smoke question (names a fixture researcher):
+
+    Who are the coauthors of Alma Testfixture and which joint publications support that?
+
+Hand-derivable expectation: Alma Testfixture has coauthors Boris Testfixture (works s1 and s2),
+Cleo Testfixture (s1) and Dario Testfixture (s3) in window 2020-2021, and Elin Testfixture
+(s4, s5), Farid Testfixture (s5) and an unresolved "D. Testfixture" (s4) in window 2022-2023.
+
+## Placeholder S3 location
+
+The storage loaders require a manifest to name the S3 location it is read from. This committed
+copy names the placeholder `s3://scholarchain-smoke-fixture/smoke/run=run_v1_cc61ff46fbb1725c1387a76863150b2d` in the four
+load manifests (`outputRoot`) and in `run/run-metrics.json`. Make a copy that names your real
+location, then upload that copy's `run=run_v1_cc61ff46fbb1725c1387a76863150b2d` directory to `s3://BUCKET/PREFIX/`:
+
+    SMOKE_FIXTURE_S3_ROOT=s3://BUCKET/PREFIX SMOKE_FIXTURE_OUT_DIR=<new empty dir> \
+      sbt "sparkAnalytics/testOnly scholarchain.spark.smoke.SmokeFixtureSpec"
+
+Only text files change (the placeholder root is replaced); Parquet files are copied unchanged,
+so the checksums below hold for the committed placeholder form only.
+
+## Regeneration
+
+    SMOKE_FIXTURE_WRITE=1 sbt "sparkAnalytics/testOnly scholarchain.spark.smoke.SmokeFixtureSpec"
+
+`sbt check` runs the same spec without the variable: it regenerates into a temporary directory
+and asserts equality with this directory. Non-Parquet files are compared byte for byte,
+except `run/plans/*.txt` (compared with Spark expression IDs such as `#123` masked) and
+`run/run-metrics.json`, which is compared as JSON without its `stageMetrics` member
+(wall-clock stage timings and shuffle sizes differ between runs). Parquet tables are compared
+logically (same schema, same multiset of rows) because row order inside a part file follows
+shuffle fetch order and is not byte-stable. The Parquet bytes below are those of the
+committed copy.
+
+Normalizations applied by the generator to the raw run directory (no record changes):
+Hadoop `.crc` files are not copied; the random job UUID is removed from Parquet part file names;
+the generation-time output directory is replaced by the placeholder S3 location above; the
+absolute working directory in `run/plans/*.txt` becomes `<WORKDIR>`. The run ID does not depend
+on the machine: the input paths are fixed relative paths and the code version is 40 zeros.
+
+## SHA-256 of every file (same content as `SHA256SUMS`)
+
+```
+ad91760133a85748d0b580ab9aad301817468da22134aec1db5b2d511e55dad6  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/_RUN_SUCCESS
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/communities/cross_edges/_SUCCESS
+52a2429b82480b8ee10feb57748aa7b63c181694acf4ea04d3cc480b0e1de195  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/communities/cross_edges/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/communities/members/_SUCCESS
+edf71b997d32cbea572a78c8c1e984159577308ea6d2dbda69191a17f06a6f23  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/communities/members/windowKey=2020-2021/part-00000.c000.snappy.parquet
+b0262249540def5cc5bfa0f53688b104cd6d41fd0cc957ba56b11ce456ac9c0d  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/communities/members/windowKey=2022-2023/part-00000.c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/communities/summary/_SUCCESS
+bbaf96322da3d10786c9ce80eb887e2b56237601472a65613fe9a7bed7365b65  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/communities/summary/windowKey=2020-2021/part-00000.c000.snappy.parquet
+542e31d1816f51f736ac6a4b6db86289583a96ee66d0f76d37d9eb58f9919eda  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/communities/summary/windowKey=2022-2023/part-00000.c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/components/members/_SUCCESS
+54e02c16eb0a61461deddf04e91fb3257ba3409e6e3c5325320e47f311299456  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/components/members/windowKey=2020-2021/part-00000.c000.snappy.parquet
+9d2b628c20cadd9e67eb64e62331bdbfb045b814a5687c7fd31b604e07d46739  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/components/members/windowKey=2022-2023/part-00000.c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/components/summary/_SUCCESS
+01530146ccb709868342dfd1aeb82b69a69be0b8029548d1991b2a15b2a92ec7  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/components/summary/windowKey=2020-2021/part-00000.c000.snappy.parquet
+09bdd1fbf5da123f9293530aadc9a652f1ed12cc37ce962fa2ae413767c5ee16  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/components/summary/windowKey=2022-2023/part-00000.c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/affiliated_with/_SUCCESS
+dd14a9d293d86491df76551e5e6de0ba51102b65e45500aaa8917e6d54791716  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/affiliated_with/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/authored/_SUCCESS
+e16cec2db508b68137b9b905c27b18f16dc04785999264046adf0094ce7e1192  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/authored/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/authorship_records/_SUCCESS
+f3a6b41aabb7ce5abb77aea09d950c089e8053281d6b1b09bd1eeed1d026f7d5  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/authorship_records/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/coauthor/_SUCCESS
+e6c20bd9f97ed2b26bacecf59506f0fcc546d1391e84c26e31b11af772d6d4bc  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/coauthor/windowKey=2020-2021/part-00000.c000.snappy.parquet
+f0605c66378e2863ca837ad365e0ebd3a6abcc5bc7c4515e4f3b4f68e1d2217f  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/coauthor/windowKey=2022-2023/part-00000.c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/coauthor_support/_SUCCESS
+50034472e8b7549c4f6af118e9074c564b35fdb8e5f6d7d442f06ed1353127a3  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/coauthor_support/windowKey=2020-2021/part-00000.c000.snappy.parquet
+43a4e5087d1be6a6c093dbb526adcd6a4d0675f72f69895698d7609ca4056f5f  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/coauthor_support/windowKey=2022-2023/part-00000.c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/has_topic/_SUCCESS
+e0f4fc3846dcc2999cedcc55b0c17edfb8b5906439a8411d1b14553b5de86520  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/has_topic/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/published_in/_SUCCESS
+168d21eb4fcce6cace52564e0953a79535047622ed4d5ff9bef66c038b5370da  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/published_in/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/resolves_to/_SUCCESS
+0df9f354f50f98a538a0994a7c09796e0322546eabe9ab796779644b4e63fb11  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/resolves_to/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/work_relations/_SUCCESS
+07217a8f8e79bb6ebb5fd98e501d28b53244877a0ca1eb6dfde8d70e119e04d1  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/edges/work_relations/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/graph/dropped_pairs/_SUCCESS
+21e31bfb5fbbb0f8d883a264c459afc06d36b7a6e7d779b50529622f69d8d687  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/graph/dropped_pairs/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/identity/contested_person_keys/_SUCCESS
+67c665b478fb07375ce8c1fe626c0e3e44d8944d8845af138f7b75511704b03e  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/identity/contested_person_keys/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/identity/internal_disagreements/_SUCCESS
+7492d0bf42c5e7d2293ca5c2d15d3d1bec3761a0b8a4fdc4ff44bf724e051389  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/identity/internal_disagreements/part-00000-c000.snappy.parquet
+09c8e1f8ab9d58a62b02fb980403079d92799a55a67d0e5225d6cf03b79033bd  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/load-manifests/dynamodb.json
+4dc4b141f7efb9d0941e2c1e4fc683cb51c629ba290379c4516e98336344972b  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/load-manifests/neptune.json
+537b32b46eea30fc4f7ee1dfdf22aaae5969eb96ebab896b3be5364712cc9408  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/load-manifests/s3.json
+0f309c50a9386035c1ecea381c1f26083cdc5406bd4d6a155dd24fc17ecff194  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/load-manifests/s3vectors.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/metrics/researcher/_SUCCESS
+bc98b819789347c36504b18d851a0f13e7c345e3a1cb6b1ae959e120a66f2d42  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/metrics/researcher/windowKey=2020-2021/part-00000.c000.snappy.parquet
+e04be121071c48d0766a4f92a1893b1952e9035a9e806d3a6ede22f9c99d4000  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/metrics/researcher/windowKey=2022-2023/part-00000.c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/metrics/researcher_works/_SUCCESS
+088c1f930e557393549d7dd5d99641e94204c50ebd8868777d56bca4875d6f5d  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/metrics/researcher_works/windowKey=2020-2021/part-00000.c000.snappy.parquet
+6e3ba63eb2ddcc4995ab1c9c25c4c510f23a45ba62b3ad16aee9c4a8a49628a5  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/metrics/researcher_works/windowKey=2022-2023/part-00000.c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/author_mentions/_SUCCESS
+0c6a78cbcff6294744513e3c1cedf787876139f2051ec5ce643beab0ec64e134  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/author_mentions/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/institutions/_SUCCESS
+513ab588498fed40c44a6c7c2161fb11577cd31774c027061f0f3c5d99c17a6f  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/institutions/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/researchers/_SUCCESS
+2c1d6e0c7a31550153177abeb62439f9db072113e1eb04823bf24f04cfda47d5  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/researchers/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/source_works/_SUCCESS
+cf6b23ec8979cfca9a9f0c1e62a45935f6cb892f9432ab21d13803db57a0e0ac  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/source_works/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/topics/_SUCCESS
+9344dd2e6b5f2306cf0e2904dfe170dc27d5121ad8db9e5a310b3737900205e7  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/topics/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/venues/_SUCCESS
+78048408819ee154d92aa15b3fc86cf1028eae5197f6ccaf4aa2a6276d99aa87  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/venues/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/works/_SUCCESS
+5d7bc6b1b07493f613bf67b1d700d9b93bfc60687bfd71286e359e31132c5382  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/nodes/works/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/paths/hops/_SUCCESS
+b32ae8344007304f33effc56c670e5d0f5b2d0a6121750f88c065c482cf983dd  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/paths/hops/windowKey=2020-2021/part-00000.c000.snappy.parquet
+5d8fc12a3f68ed4d54ec11559c36f13fd25dff8b204e594924d2328880b4065a  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/paths/hops/windowKey=2022-2023/part-00000.c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/paths/length_estimates/_SUCCESS
+b9bec4e72c0c40d022f314852dbec5eb3371bd9351fd91753c498f6ce692b04f  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/paths/length_estimates/windowKey=2020-2021/part-00000.c000.snappy.parquet
+55032263cc5b37b7eeb7e4199ab4f00f42254bbbd8fa10a10f68e32c85e814ae  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/paths/length_estimates/windowKey=2022-2023/part-00000.c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/paths/length_histogram/_SUCCESS
+71a7936e61d0bcb0682884c3cf9d1190a7e6c978e590f4b70c2ee0014901149e  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/paths/length_histogram/windowKey=2020-2021/part-00000.c000.snappy.parquet
+34e429fd7167a1e58d8d9898817403848175b5cce9e920dd358cee0e9cbc6ae3  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/paths/length_histogram/windowKey=2022-2023/part-00000.c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/paths/results/_SUCCESS
+36b22e6139f3e3be1f730dd510f652781cf7ec0e243481474dfa12d34f3cb237  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/paths/results/windowKey=2020-2021/part-00000.c000.snappy.parquet
+a2b52a0514e10e8254d84106ba2c269228adb1bca2e58df3200f26edb5f801d4  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/paths/results/windowKey=2022-2023/part-00000.c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/rejects/_SUCCESS
+c505709a3027c5e661279479991c10dc7cfaa62b2186b16f4bb899f73c896a4a  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/rejects/part-00000-c000.snappy.parquet
+eb4ef75982fb0d2cdb84a94b300de6de971d786ee087ff0ee0d783947373a9f8  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/run/plans/coauthor-edges.txt
+2ea394e91ce85463261719fc8586b38d46a19c2b2e0e547f81e7bb0a9c25ef4d  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/run/plans/community-members.txt
+07640b1b7a070de6d5e905abd22974c6bbfeb48f0c2184a34aed7cb6536fc770  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/run/plans/path-results.txt
+6bee134d0ece4af6747dd1e3f4e2d51ddfe4f05991786303247ab487702266e6  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/run/plans/researcher-metrics.txt
+74c3de65cf009b2251375cdc7fd8011012cd7446ae6dcf1dedbc0e6dbd7b1d7c  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/run/run-manifest.json
+b5708b344b0eefc15f6311178b6bd077d856bc8cea35837898af4387c8a4992e  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/run/run-metrics.json
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/semantic/summaries/_SUCCESS
+36fa18caa96341547771bb6a3ec6892a4e540afcff7ed2f7f167d53077c979c6  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/semantic/summaries/part-00000-c000.snappy.parquet
+dac87ed4779e411a56b73b67925810725a7cd24f9c0f6174da1ad90b54f5cf09  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/semantic/summaries/part-00001-c000.snappy.parquet
+534f2f7930b83da15a3f30370bbc94a464ab0782c4f7236e1f590513d3dab82d  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/semantic/summaries/part-00002-c000.snappy.parquet
+7168977d94ea1a68ca12af115c569293944d8b715ad86381990d4dae1f2fda44  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/semantic/summaries/part-00003-c000.snappy.parquet
+5322269fbc4d1e7dc3d96bb9bc1e62dac72ae9860cd0216a1e4737d6002ed768  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/semantic/summaries/part-00004-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/teams/publication_teams/_SUCCESS
+b031962e374d9935372a84570c2e8cbf2788632e20bd90e8ed87fa829cc47170  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/teams/publication_teams/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/temporal/changes/_SUCCESS
+70589ff3e9e92aec16b65318b13f433327e9e1fd45a91ffa245cfcc4276ada9a  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/temporal/changes/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/temporal/comparisons/_SUCCESS
+f0b5ffb23df28f5c9731c27ff125119b7842d65f9d1d526a84c7f2102fd9daa0  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/temporal/comparisons/part-00000-c000.snappy.parquet
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/windows/summary/_SUCCESS
+dc191600cdaa70d26232ee396ae7e4d77b09e496e02dca8f3facb6a492ef7bef  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/windows/summary/windowKey=2020-2021/part-00000.c000.snappy.parquet
+639e1493b361b01aaf3671da9b3870867e53fb69158fb91366a8ad3e818c8a97  run=run_v1_cc61ff46fbb1725c1387a76863150b2d/windows/summary/windowKey=2022-2023/part-00000.c000.snappy.parquet
+```

@@ -42,6 +42,7 @@ stores:
   neptune_writer_role_arn: null       # SCHOLARCHAIN_NEPTUNE_WRITER_ROLE_ARN (IAM role ARN; loader only, refused by services)
   neptune_bulk_load_role_arn: null    # SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN (cluster-associated bulk-load IAM role ARN; graph loader only, refused by services)
   embedding_queue_url: null         # SCHOLARCHAIN_EMBEDDING_QUEUE_URL (SQS URL; embedding worker and loader)
+  embedding_dlq_url: null           # SCHOLARCHAIN_EMBEDDING_DLQ_URL (SQS URL of the embedding queue's DLQ; optional; embedding worker and loader)
 
 graph:
   windows: null                       # SCHOLARCHAIN_GRAPH_WINDOWS, e.g. "YYYY-YYYY,YYYY-YYYY"

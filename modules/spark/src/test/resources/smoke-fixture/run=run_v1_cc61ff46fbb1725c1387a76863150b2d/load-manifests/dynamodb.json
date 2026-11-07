@@ -1,0 +1,34 @@
+{
+  "manifestVersion": "spark-load-manifest-v3",
+  "target": "dynamodb",
+  "runId": "run:v1:cc61ff46fbb1725c1387a76863150b2d",
+  "outputRoot": "s3://scholarchain-smoke-fixture/smoke/run=run_v1_cc61ff46fbb1725c1387a76863150b2d",
+  "items": [
+    {
+      "role": "run-record",
+      "key": {
+        "runId": "run:v1:cc61ff46fbb1725c1387a76863150b2d"
+      },
+      "attributes": {
+        "stage": "spark-analytics",
+        "status": "COMPLETE",
+        "runScope": "bounded",
+        "codeVersion": "0000000000000000000000000000000000000000",
+        "configDigest": "sha256:cf024af9b565daddbf6f8eabdfc7e64fb5c85ee3f24fe333984ff45916b7d6fc",
+        "graphPolicyVersion": "graph-policy-smoke-v1",
+        "attempt": 1,
+        "invariantFailures": 0,
+        "runManifest": "run/run-manifest.json",
+        "runMetrics": "run/run-metrics.json"
+      },
+      "condition": "attribute_not_exists(runId)"
+    }
+  ],
+  "runScope": "bounded",
+  "runScopeRule": "Refuse this run unless its runScope equals the runScope recorded on the target (Neptune graph, DynamoDB tables, S3 Vectors index, S3 load target); bounded and full runs never share a target. runScope is never part of any stable entity, edge, chunk or summary ID or key; it IS part of the run ID (via configDigest), and therefore of run-scoped keys such as DynamoDB {runId} and output/checkpoint paths.",
+  "runStatus": "COMPLETE",
+  "loadable": true,
+  "completionMarker": "_RUN_SUCCESS",
+  "requiresCompletionMarker": true,
+  "loadRule": "load only when runStatus is COMPLETE and the completion marker exists in outputRoot"
+}

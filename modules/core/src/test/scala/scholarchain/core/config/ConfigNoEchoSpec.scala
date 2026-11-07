@@ -41,6 +41,8 @@ class ConfigNoEchoSpec extends AnyFunSuite:
     ProfileSettings.neptuneWriterRoleArn,
     ProfileSettings.neptuneBulkLoadRoleArn,
     ProfileSettings.embeddingQueueUrl,
+    ProfileSettings.embeddingDlqUrl,
+    ProfileSettings.optionalEmbeddingDlqUrl,
     ServicesConfig.from
   )
 

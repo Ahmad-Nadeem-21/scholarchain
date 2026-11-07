@@ -1,0 +1,2 @@
+*(1) Scan ExistingRDD[gk#2948,communityId#4743,researcherId#4744,communitySeed#4745,communitySize#4746L,provenance#4770]
+

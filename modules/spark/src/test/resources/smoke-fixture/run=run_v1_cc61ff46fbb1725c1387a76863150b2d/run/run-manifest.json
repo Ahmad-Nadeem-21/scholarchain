@@ -1,0 +1,52 @@
+{
+  "manifestVersion": "run-manifest-v1",
+  "stage": "spark-analytics",
+  "codeVersion": "0000000000000000000000000000000000000000",
+  "configDigest": "sha256:cf024af9b565daddbf6f8eabdfc7e64fb5c85ee3f24fe333984ff45916b7d6fc",
+  "policyVersion": "graph-policy-smoke-v1",
+  "inputs": [
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "smoke-fixture-1#works",
+      "uri": "target/smoke-fixture-gen/hadoop/works",
+      "sha256": "sha256:9b936c39034e91ac5adf451f0e2a689db5f1391204fc546b3b02f608d96c352a"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "smoke-fixture-1#teams",
+      "uri": "target/smoke-fixture-gen/hadoop/teams",
+      "sha256": "sha256:63f2b1f6a3ec3c6b7fc89bfda77d20a0b1d62e139e0c8c34de752a938b780fb7"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "smoke-fixture-1#pairs",
+      "uri": "target/smoke-fixture-gen/hadoop/pairs",
+      "sha256": "sha256:46c57b8987e7800936acc1b818ffea66d03a8e74231cabc3e627039eba3426ec"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "smoke-fixture-1#venues",
+      "uri": "target/smoke-fixture-gen/hadoop/venues",
+      "sha256": "sha256:00828e000bdce9202fa88204f9c60a57720430b44bac61ffe2b045cb8ba4d9a0"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "smoke-fixture-1#institutions",
+      "uri": "target/smoke-fixture-gen/hadoop/institutions",
+      "sha256": "sha256:a5ccd18f535c80ac4889386877bf8ec5d71a31336a64273b795575a8ab6535eb"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "smoke-fixture-1#topics",
+      "uri": "target/smoke-fixture-gen/hadoop/topics",
+      "sha256": "sha256:7b961b0b2ab619a87de490f9749b312df058751453ea695e2d5fdbabebc731dd"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "smoke-fixture-1#er-decisions",
+      "uri": "target/smoke-fixture-gen/er/decisions.jsonl",
+      "sha256": "sha256:9062c0c67948668f4074570b9b8f118068b503705ff2459823d638c2f683d716"
+    }
+  ],
+  "attempt": 1
+}

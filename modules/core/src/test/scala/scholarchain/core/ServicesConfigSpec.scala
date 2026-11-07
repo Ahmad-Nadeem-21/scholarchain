@@ -506,12 +506,97 @@ class ServicesConfigSpec extends AnyFunSuite:
     assert(ProfileSettings.neptuneBulkLoadRoleArn(f) == Right(role))
   }
 
+  private val DlqUrl = "https://sqs.xx-test-1.amazonaws.com/000000000000/embedding-dlq"
+
+  test("Phase 13 D-02 item 8: stores.embedding_dlq_url name, env var, null default, last key") {
+    val k = ConfigContract.byName("stores.embedding_dlq_url")
+    assert(k.envVar == "SCHOLARCHAIN_EMBEDDING_DLQ_URL" && !k.required)
+    assert(ConfigContract.Phase13Keys == Vector(k.name))
+    assert(ConfigContract.keys.last.name == k.name)
+    assert(values().get(k.name).isEmpty && !ConfigContract.ReferenceValueAllowed.contains(k.name))
+    assert(reference.contains("embedding_dlq_url: null"))
+    assert(reference.contains("SCHOLARCHAIN_EMBEDDING_DLQ_URL"))
+    assert(k.envVar != ConfigContract.byName("stores.embedding_queue_url").envVar)
+    // additive: config_version stays 1, and unset is valid everywhere
+    assert(Settings.checkAllValues(values()) == Right(()))
+    assert(services().isRight)
+    // the strict reader names key and variable when unset
+    assert(ProfileSettings.embeddingDlqUrl(values()).left.exists(
+      _.exists(e => e.key == k.name && e.message.contains(k.envVar))
+    ))
+    // the optional reader treats unset as None, nothing defaulted
+    assert(ProfileSettings.optionalEmbeddingDlqUrl(values()) == Right(None))
+  }
+
+  test("Phase 13 D-02 item 8: DLQ URL uses the queue URL check, env wins, never echoed") {
+    val k = ConfigContract.byName("stores.embedding_dlq_url")
+    Vector(DlqUrl, DlqUrl + ".fifo", "https://sqs.us-east-1.amazonaws.com/123456789012/q-1_a")
+      .foreach { u =>
+        val v = values(Map(k.envVar -> u))
+        assert(ProfileSettings.embeddingDlqUrl(v) == Right(u), u)
+        assert(ProfileSettings.optionalEmbeddingDlqUrl(v) == Right(Some(u)), u)
+      }
+    Vector(
+      "http://sqs.xx-test-1.amazonaws.com/000000000000/q",
+      "https://example.com/000000000000/q",
+      "https://sqs.xx-test-1.amazonaws.com/0000/q",
+      "https://sqs.xx-test-1.amazonaws.com/000000000000/",
+      "https://sqs.xx-test-1.amazonaws.com/000000000000/q/extra",
+      "sqs://q",
+      "SECRETvalue-pasted"
+    ).foreach { u =>
+      val v = values(Map(k.envVar -> u))
+      Vector(ProfileSettings.embeddingDlqUrl(v), ProfileSettings.optionalEmbeddingDlqUrl(v))
+        .foreach { r =>
+          val es = r.left.getOrElse(Vector.empty)
+          assert(es.nonEmpty, u)
+          es.foreach { e =>
+            assert(e.key == k.name && e.message.contains(k.envVar), e.toString)
+            assert(!e.message.contains(u) && !e.key.contains(u), e.toString)
+          }
+        }
+    }
+    // file layer carries it; the environment wins over the file
+    val f = values(file =
+      Some(servicesFile.replace("stores:\n", s"stores:\n  embedding_dlq_url: $DlqUrl\n"))
+    )
+    assert(ProfileSettings.embeddingDlqUrl(f) == Right(DlqUrl))
+    val other = "https://sqs.xx-test-1.amazonaws.com/000000000000/other-dlq"
+    val both = values(
+      Map(k.envVar -> other),
+      Some(servicesFile.replace("stores:\n", s"stores:\n  embedding_dlq_url: $DlqUrl\n"))
+    )
+    assert(ProfileSettings.embeddingDlqUrl(both) == Right(other))
+  }
+
+  test(
+    "Phase 13 D-02 item 8: embedding worker accepts the DLQ optionally; services does not read it"
+  ) {
+    val file = "config_version: 1\naws:\n  region: xx-test-1\n  account_id: \"000000000000\"\n" +
+      "storage:\n  curated_bucket: file-curated-bucket\n  artifact_bucket: file-artifact-bucket\n" +
+      "models:\n  embedding_model_id: m\n  embedding_model_version: v1\n" +
+      "  embedding_dimension: 1024\n  embedding_distance_metric: cosine\n" +
+      "stores:\n  dynamodb_table_prefix: sc-test\n  vector_bucket: file-vector-bucket\n"
+    val base = Map("SCHOLARCHAIN_EMBEDDING_QUEUE_URL" -> QueueUrl)
+    val absent = values(base, Some(file))
+    val present = values(base + ("SCHOLARCHAIN_EMBEDDING_DLQ_URL" -> DlqUrl), Some(file))
+    val bad = values(base + ("SCHOLARCHAIN_EMBEDDING_DLQ_URL" -> "not-a-url"), Some(file))
+    assert(RuntimeProfile.validate(RuntimeProfile.EmbeddingWorker, absent) == Right(()))
+    assert(RuntimeProfile.validate(RuntimeProfile.EmbeddingWorker, present) == Right(()))
+    val es = RuntimeProfile.validate(RuntimeProfile.EmbeddingWorker, bad).left
+      .getOrElse(Vector.empty)
+    assert(es.exists(_.key == "stores.embedding_dlq_url"))
+    assert(es.forall(!_.message.contains("not-a-url")))
+    // the services profile neither requires nor refuses it (same as the queue URL)
+    assert(services(Map("SCHOLARCHAIN_EMBEDDING_DLQ_URL" -> DlqUrl)).isRight)
+  }
+
   test("D-S: services.snapshot_label name, env var, null default, required by services only") {
     val k = ConfigContract.byName("services.snapshot_label")
     assert(k.envVar == "SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL" && !k.required)
     assert(ConfigContract.ServicesSnapshotLabelKey == k.name)
     assert(ConfigContract.Phase12Keys.last == k.name)
-    assert(ConfigContract.keys.last.name == k.name)
+    assert(ConfigContract.keys.map(_.name).init.last == k.name) // Phase 13 appended one key after
     assert(values().get(k.name).isEmpty && !ConfigContract.ReferenceValueAllowed.contains(k.name))
     assert(reference.contains("snapshot_label: null"))
     assert(reference.contains("SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL"))
@@ -610,7 +695,8 @@ class ServicesConfigSpec extends AnyFunSuite:
   private def sha(s: String): String = Digest.sha256Hex(s.getBytes(UTF_8))
 
   test("every pre-Phase-10 key, environment variable and flag is unchanged and keeps its place") {
-    val later = ConfigContract.Phase10Keys ++ ConfigContract.Phase12Keys
+    val later =
+      ConfigContract.Phase10Keys ++ ConfigContract.Phase12Keys ++ ConfigContract.Phase13Keys
     val legacy = ConfigContract.keys.filterNot(k => later.contains(k.name))
     assert(
       ConfigContract.keys.take(legacy.size) == legacy,

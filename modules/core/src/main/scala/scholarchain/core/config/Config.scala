@@ -176,6 +176,9 @@ object ConfigContract:
   val Phase12Keys: Vector[String] =
     Vector("stores.neptune_bulk_load_role_arn", ServicesSnapshotLabelKey)
 
+  /** Keys added in Phase 13 (D-02 item 8), appended after the Phase 12 keys. */
+  val Phase13Keys: Vector[String] = Vector("stores.embedding_dlq_url")
+
   /** Keys whose reference value may be non-null. */
   val ReferenceValueAllowed: Set[String] =
     Set(VersionKey, "environment", "run.scope", MaxWindowsKey, VectorMaxRejectsKey) ++
@@ -560,6 +563,13 @@ object ConfigContract:
       "SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL",
       false,
       "served snapshot-set label, 1 to 8 sorted labels joined with + (services profile requires it); deploy-time"
+    ),
+    // Phase 13 D-02 item 8, additive (config_version stays 1). Appended last.
+    Key(
+      "stores.embedding_dlq_url",
+      "SCHOLARCHAIN_EMBEDDING_DLQ_URL",
+      false,
+      "SQS dead-letter queue URL of the embedding queue (optional; embedding worker and loader); deploy-time"
     )
   )
 

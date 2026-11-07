@@ -1,0 +1,2 @@
+*(1) Scan ExistingRDD[queryId#5918,gk#2948,sourceEndpoint#5919,targetEndpoint#5920,sourceResearcherId#7031,targetResearcherId#7032,status#7033,length#6998,nodes#6996,maxDepth#7034,method#7035,pathId#7036,provenance#7046]
+

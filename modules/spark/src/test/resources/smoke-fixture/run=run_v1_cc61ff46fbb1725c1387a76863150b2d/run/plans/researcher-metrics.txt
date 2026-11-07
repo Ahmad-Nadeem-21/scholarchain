@@ -1,0 +1,2 @@
+*(1) Scan ExistingRDD[researcherId#3323,window#5459,publicationCount#5460L,distinctCoauthorCount#5461L,totalCoauthorOccurrences#5462L,averageCoauthorsPerPaper#5463,maximumCoauthorsOnOnePaper#5464L,maximumTeamWorkIds#5465,weightedDegree#5466,componentId#5433,communityId#5446,bridgeScore#5467,bridgeMethod#5468,coreness#5407,metricVersion#5469,provenance#5479,gk#2948,maximumTeamWorkCount#5480,oversizeWorkCount#3327L,componentSize#5434L,inLargestComponent#5481,communitySize#5449L,crossCommunityDegree#5482L,crossCommunityWeight#5483L,otherCommunitiesConnected#5484L]
+
