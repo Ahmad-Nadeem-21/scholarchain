@@ -21,6 +21,18 @@ case "${args[0]:-}" in
       echo " M scripts/plan.sh"
     fi
     ;;
+  ls-files)
+    # run-experiment.sh: is the manifest tracked? (git ls-files --error-unmatch)
+    # STUB_GIT_UNTRACKED_MATCH=<text> makes only the paths containing the text untracked.
+    if [ "${STUB_GIT_UNTRACKED:-0}" = 1 ]; then exit 1; fi
+    if [ -n "${STUB_GIT_UNTRACKED_MATCH:-}" ] && [[ "$*" == *"$STUB_GIT_UNTRACKED_MATCH"* ]]; then exit 1; fi
+    ;;
+  diff)
+    # run-experiment.sh: does the manifest equal HEAD? (git diff --quiet HEAD -- path)
+    # STUB_GIT_MODIFIED_MATCH=<text> makes only the paths containing the text modified.
+    if [ "${STUB_GIT_MODIFIED:-0}" = 1 ]; then exit 1; fi
+    if [ -n "${STUB_GIT_MODIFIED_MATCH:-}" ] && [[ "$*" == *"$STUB_GIT_MODIFIED_MATCH"* ]]; then exit 1; fi
+    ;;
   check-ignore)
     if [ "${STUB_GIT_IGNORED:-1}" = 1 ]; then exit 0; else exit 1; fi
     ;;

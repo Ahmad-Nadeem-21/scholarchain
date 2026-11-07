@@ -131,9 +131,9 @@ variable "alarm_emails" {
 }
 
 variable "emr_max_total_instances" {
-  description = "EMR total instance ceiling, primary included. 5 is the approved placeholder (docs/agents.md escalation rule 6); raising it is a human gate. Default 4: 1 primary + 3 core of 4 vCPUs = 16 vCPUs (phase-12 D-03 item 10)."
+  description = "EMR total instance ceiling, primary included. 5 is the approved ceiling (docs/agents.md escalation rule 6); raising it is a human gate. Default 5: 1 primary + 4 core of 4 vCPUs = 20 vCPUs under the approved 64 vCPU quota (phase-13 D-02 item 15). Fallback for a 16 vCPU quota: 4 with emr_max_vcpus 16."
   type        = number
-  default     = 4
+  default     = 5
 
   validation {
     condition     = var.emr_max_total_instances >= 2 && var.emr_max_total_instances <= 5
@@ -142,12 +142,36 @@ variable "emr_max_total_instances" {
 }
 
 variable "emr_max_vcpus" {
-  description = "Ceiling on the vCPUs of the EMR cluster at its largest (emr_max_total_instances x vCPUs of the instance type). 16 is the account's On-Demand Standard vCPU quota (phase-12 D-03 item 10); a higher value needs the quota increase and the human's decision. The plan is refused when the cluster would exceed it."
+  description = "Ceiling on the vCPUs of the EMR cluster at its largest (emr_max_total_instances x vCPUs of the instance type). Default 20 (5 x 4); the account's On-Demand Standard vCPU quota is 64 (phase-13 D-02 item 15). A value above 64 is refused. The plan is refused when the cluster would exceed it. Fallback for a 16 vCPU quota: 16 with emr_max_total_instances 4."
   type        = number
-  default     = 16
+  default     = 20
 
   validation {
     condition     = var.emr_max_vcpus >= 4 && var.emr_max_vcpus <= 64
     error_message = "emr_max_vcpus must be between 4 and 64."
   }
+}
+
+variable "allow_adjudication_bedrock" {
+  description = "Grant the EMR instance profile the entity-resolution adjudication Bedrock statements (only if adjudication runs on EMR). Off by default."
+  type        = bool
+  default     = false
+}
+
+variable "adjudication_inference_profile_id" {
+  description = "Adjudication inference profile (Amazon Nova 2 Lite, phase-13 D-02 item 2). Config-only switch-back to Haiku: us.anthropic.claude-haiku-5-5 with adjudication_foundation_model_id anthropic.claude-haiku-5-5."
+  type        = string
+  default     = "us.amazon.nova-2-lite-v1:0"
+}
+
+variable "adjudication_foundation_model_id" {
+  description = "Foundation model behind the adjudication profile (Nova 2 Lite: amazon.nova-2-lite-v1:0)."
+  type        = string
+  default     = "amazon.nova-2-lite-v1:0"
+}
+
+variable "adjudication_destination_regions" {
+  description = "Destination Regions of the US adjudication profile when called from us-east-1 (Nova 2 Lite model card: us-east-1, us-east-2, us-west-2)."
+  type        = list(string)
+  default     = ["us-east-1", "us-east-2", "us-west-2"]
 }

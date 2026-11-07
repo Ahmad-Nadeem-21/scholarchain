@@ -77,9 +77,9 @@ variable "core_instance_count" {
 }
 
 variable "max_total_instances" {
-  description = "Hard ceiling on all EMR instances (primary + core). 5 is the approved placeholder (docs/agents.md escalation rule 6); raising it is a human gate. The default is 4 so that 4 x 4 vCPUs fits the 16 vCPU On-Demand Standard quota (phase-12 D-03 item 10)."
+  description = "Hard ceiling on all EMR instances (primary + core). 5 is the approved ceiling (docs/agents.md escalation rule 6); raising it is a human gate. Default 5: with the 64 vCPU On-Demand Standard quota (phase-13 D-02 item 15) 5 x 4 vCPUs = 20 vCPUs fits. Quota fallback (a 16 vCPU quota): max_total_instances = 4 and max_vcpus = 16."
   type        = number
-  default     = 4
+  default     = 5
 
   validation {
     condition     = var.max_total_instances >= 2 && var.max_total_instances <= 5
@@ -88,13 +88,13 @@ variable "max_total_instances" {
 }
 
 variable "max_vcpus" {
-  description = "Ceiling on the vCPUs of the whole cluster at its largest: max_total_instances x the vCPUs of instance_type. 16 is the On-Demand Standard vCPU quota of the account (phase-12 D-03 item 10: a 1 primary + 3 core cluster of 4-vCPU instances). Raising it needs the quota increase and a human decision."
+  description = "Ceiling on the vCPUs of the whole cluster at its largest: max_total_instances x the vCPUs of instance_type. Default 20 (5 x 4-vCPU m5.xlarge) under the approved 64 vCPU On-Demand Standard quota (phase-13 D-02 item 15). Fallback for a 16 vCPU quota: 16 with max_total_instances 4."
   type        = number
-  default     = 16
+  default     = 20
 
   validation {
     condition     = var.max_vcpus >= 4 && var.max_vcpus <= 64
-    error_message = "max_vcpus must be between 4 and 64 (the quota increase the human requested is 64)."
+    error_message = "max_vcpus must be between 4 and 64 (the approved On-Demand Standard vCPU quota is 64)."
   }
 }
 
@@ -110,25 +110,25 @@ variable "idle_timeout_seconds" {
 }
 
 variable "allow_adjudication_bedrock" {
-  description = "Grant the EMR instance profile the Haiku adjudication Bedrock statements (contract 7.4, only if entity-resolution adjudication runs on EMR). Off by default."
+  description = "Grant the EMR instance profile the adjudication Bedrock statements for the Nova 2 Lite profile (contract 7.4, only if entity-resolution adjudication runs on EMR). Off by default."
   type        = bool
   default     = false
 }
 
 variable "adjudication_inference_profile_id" {
-  description = "Haiku inference profile (same as synthesis; Phase 10 D-02 C-8)."
+  description = "Adjudication inference profile (same as synthesis: Amazon Nova 2 Lite, phase-13 D-02 item 2). Config-only switch-back to Haiku: us.anthropic.claude-haiku-5-5 plus adjudication_foundation_model_id anthropic.claude-haiku-5-5."
   type        = string
-  default     = "us.anthropic.claude-haiku-5-5"
+  default     = "us.amazon.nova-2-lite-v1:0"
 }
 
 variable "adjudication_foundation_model_id" {
-  description = "Foundation model behind the profile."
+  description = "Foundation model behind the profile (Nova 2 Lite: amazon.nova-2-lite-v1:0)."
   type        = string
-  default     = "anthropic.claude-haiku-5-5"
+  default     = "amazon.nova-2-lite-v1:0"
 }
 
 variable "adjudication_destination_regions" {
-  description = "Destination Regions of the US profile when called from us-east-1."
+  description = "Destination Regions of the US profile when called from us-east-1 (Nova 2 Lite model card: us-east-1, us-east-2, us-west-2)."
   type        = list(string)
   default     = ["us-east-1", "us-east-2", "us-west-2"]
 }

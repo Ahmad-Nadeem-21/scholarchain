@@ -509,6 +509,73 @@ sc_json_get() {
   printf '%s\n' "$line" | sed -E 's/^  "[a-z0-9_]+":[[:space:]]*//; s/,[[:space:]]*$//; s/^"//; s/"$//; s/^null$//'
 }
 
+# sc_backend_args: sets the array SC_BACKEND_ARGS for `terraform init`. Empty by default (then the
+# operator's TF_CLI_ARGS_init, if any, supplies the partial backend settings). When the optional
+# SCHOLARCHAIN_BACKEND_CONFIG names an untracked backend config file (bucket and kms_key_id of the
+# state backend, infra/terraform/README.md "State backend"), the array holds one -backend-config
+# argument for it. The file must be a regular file, not a link, and may not hold credential keys.
+SC_BACKEND_ARGS=()
+sc_backend_args() {
+  SC_BACKEND_ARGS=()
+  local f="${SCHOLARCHAIN_BACKEND_CONFIG:-}"
+  [ -n "$f" ] || return 0
+  f="$(sc_abs_path "$f")"
+  if [ -L "$f" ] || [ ! -f "$f" ]; then
+    sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_BACKEND_CONFIG is not a regular file: $f"
+  fi
+  if grep -Eqi '^[[:space:]]*(access_key|secret_key|token|session_token|profile|assume_role)' "$f"; then
+    sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_BACKEND_CONFIG holds a credential or identity key (only bucket and kms_key_id belong there)"
+  fi
+  SC_BACKEND_ARGS=("-backend-config=$(sc_native_path "$f")")
+  sc_info "terraform init uses the backend config file named by SCHOLARCHAIN_BACKEND_CONFIG"
+}
+
+# sc_json_nested_get <file> <outer-key> <inner-key>: a string member of a top-level object of a
+# pretty-printed `terraform output -json` document (outer key at two spaces, inner key at four).
+# Prints nothing when absent or null.
+sc_json_nested_get() {
+  local file="$1" outer="$2" inner="$3"
+  case "$outer$inner" in
+    *[!A-Za-z0-9_-]* | "") sc_die "$SC_E_FAIL" "bad outputs key '$outer' / '$inner'" ;;
+  esac
+  awk -v outer="$outer" -v inner="$inner" '
+    $0 ~ "^  \"" outer "\": \\{" { inside = 1; next }
+    inside && /^  \}/ { exit }
+    inside && $0 ~ "^    \"" inner "\":" {
+      sub(/^    "[^"]+":[ \t]*/, ""); sub(/,[ \t]*$/, ""); gsub(/^"|"$/, ""); if ($0 != "null") print; exit
+    }' "$file"
+}
+
+# sc_json_list_get <file> <key>: the string items of a top-level array (items at four spaces),
+# one per line. Prints nothing when absent or null.
+sc_json_list_get() {
+  local file="$1" key="$2"
+  case "$key" in
+    *[!a-z0-9_]* | "") sc_die "$SC_E_FAIL" "bad outputs key '$key'" ;;
+  esac
+  awk -v key="$key" '
+    $0 ~ "^  \"" key "\": \\[" { inside = 1; next }
+    inside && /^  \]/ { exit }
+    inside { sub(/^[ \t]*"/, ""); sub(/",?[ \t]*$/, ""); if ($0 != "") print }' "$file"
+}
+
+# sc_native_path <path>: under MSYS or Git Bash a native Windows program (aws.exe) cannot open an
+# MSYS path such as /tmp/x, so the path is converted with `cygpath -w`; elsewhere it is unchanged.
+# Fail safe: a failed conversion is a refusal, never an empty path.
+sc_native_path() {
+  local f="$1" kernel win
+  kernel="$(uname -s 2>/dev/null || true)"
+  case "$kernel" in
+    MINGW* | MSYS*)
+      command -v cygpath >/dev/null 2>&1 || sc_die "$SC_E_REFUSED" "running under $kernel but cygpath is not available: the path cannot be converted for the native aws.exe"
+      win="$(cygpath -w "$f")" || sc_die "$SC_E_REFUSED" "cygpath -w failed for $f"
+      [[ "$win" =~ ^[A-Za-z]:\\[^[:cntrl:]]+$ ]] || sc_die "$SC_E_REFUSED" "cygpath -w did not give a Windows drive path ('${win:0:60}')"
+      printf '%s' "$win"
+      ;;
+    *) printf '%s' "$f" ;;
+  esac
+}
+
 # sc_require_hex <value> <name> <min> <max>
 sc_require_hex() {
   local v="$1" name="$2" min="$3" max="$4"

@@ -79,21 +79,26 @@ variable "ecs_cluster_name" {
 }
 
 variable "synthesis_inference_profile_id" {
-  description = "Geographic inference profile for synthesis and entity-resolution adjudication (Phase 10 D-02 C-8)."
+  description = "Geographic inference profile for synthesis (phase-13 D-02 item 1: Amazon Nova 2 Lite). Switch-back to Haiku is config only: us.anthropic.claude-haiku-5-5 with synthesis_foundation_model_id anthropic.claude-haiku-5-5."
   type        = string
-  default     = "us.anthropic.claude-haiku-5-5"
+  default     = "us.amazon.nova-2-lite-v1:0"
 }
 
 variable "synthesis_foundation_model_id" {
-  description = "Foundation model behind the profile."
+  description = "Foundation model behind the profile (Nova 2 Lite: amazon.nova-2-lite-v1:0)."
   type        = string
-  default     = "anthropic.claude-haiku-5-5"
+  default     = "amazon.nova-2-lite-v1:0"
 }
 
 variable "synthesis_destination_regions" {
-  description = "Destination Regions of the US profile when called from us-east-1 (model card: us-east-1, us-east-2, us-west-2)."
+  description = "Destination Regions of the US profile when called from us-east-1 (model card https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-2-lite.html: us-east-1, us-east-2, us-west-2)."
   type        = list(string)
   default     = ["us-east-1", "us-east-2", "us-west-2"]
+}
+
+variable "dlq_arn" {
+  description = "Embedding dead-letter queue ARN. The worker role gets sqs:GetQueueAttributes on it and nothing else (phase-13 D-02 item 8, D-03 item 2: the DLQ depth is read by the worker)."
+  type        = string
 }
 
 variable "embedding_model_id" {

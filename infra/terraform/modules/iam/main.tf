@@ -1,6 +1,6 @@
 # Identity: ECS task roles, loader roles and the application deployment role, exactly the actions
 # of integration contract section 7 (with the Phase 10 D-02 additions: the Titan embedding model
-# and the Haiku synthesis profile). Runtime and deployment permissions are separate roles.
+# and the Nova 2 Lite synthesis profile). Runtime and deployment permissions are separate roles.
 # Runtime graph access is read-only: the api role holds neptune-db:ReadDataViaQuery and nothing
 # else on the graph. No role here holds any Delete* action, a wildcard resource on a store, or
 # iam:* beyond the bounded PassRole of the deploy role.
@@ -197,7 +197,7 @@ data "aws_iam_policy_document" "api" {
     }
   }
 
-  # Synthesis: the Haiku geographic inference profile (statement 1) and its foundation models in
+  # Synthesis: the Nova 2 Lite geographic inference profile (statement 1) and its foundation models in
   # every destination Region, reachable only through that profile (statement 2).
   statement {
     sid       = "InvokeSynthesisProfile"
@@ -295,6 +295,14 @@ data "aws_iam_policy_document" "worker" {
     effect    = "Allow"
     actions   = ["bedrock:InvokeModel"]
     resources = [local.embedding_model_arn]
+  }
+
+  # The dead-letter queue: attribute read only (phase-13 D-03 item 2). No receive, send or delete.
+  statement {
+    sid       = "ReadDeadLetterQueueAttributes"
+    effect    = "Allow"
+    actions   = ["sqs:GetQueueAttributes"]
+    resources = [var.dlq_arn]
   }
 
   statement {

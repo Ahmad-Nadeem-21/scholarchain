@@ -74,6 +74,16 @@ output "idle_timeout_seconds" {
   value       = var.idle_timeout_seconds
 }
 
+output "adjudication_config" {
+  description = "The adjudication Bedrock grant settings in effect (gate, inference profile, foundation model, destination Regions). No secret."
+  value = {
+    enabled              = var.allow_adjudication_bedrock
+    inference_profile_id = var.adjudication_inference_profile_id
+    foundation_model_id  = var.adjudication_foundation_model_id
+    destination_regions  = var.adjudication_destination_regions
+  }
+}
+
 output "role_permissions_boundaries" {
   description = "permissions_boundary attribute of every IAM role of this module."
   value = {

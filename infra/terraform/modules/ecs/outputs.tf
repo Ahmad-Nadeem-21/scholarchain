@@ -38,6 +38,11 @@ output "loader_task_definition_families" {
   value       = { for k, t in aws_ecs_task_definition.loader : k => t.family }
 }
 
+output "loader_entry_points" {
+  description = "Container entry point of each loader task definition (java, JVM flags, -cp, main class). The command is supplied per run-task override."
+  value       = { for k in sort(keys(local.loader_main_classes)) : k => concat(["java"], var.loader_jvm_flags, ["-cp", "/app/app.jar", local.loader_main_classes[k]]) if contains(keys(aws_ecs_task_definition.loader), k) }
+}
+
 output "loader_container_names" {
   description = "Loader container names by loader (the pipeline container overrides name them)."
   value       = { for k, t in aws_ecs_task_definition.loader : k => "${k}-loader" }

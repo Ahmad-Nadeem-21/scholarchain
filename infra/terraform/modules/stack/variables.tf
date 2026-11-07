@@ -75,6 +75,12 @@ variable "enable_demo_access" {
   default     = false
 }
 
+variable "enable_smoke_token_secret" {
+  description = "Create the smoke-test token secret CONTAINER scholarchain/<env>/smoke-token (no value; phase-13 D-03 item 3). dev only: the module refuses any other environment."
+  type        = bool
+  default     = false
+}
+
 variable "alb_certificate_arn" {
   description = "ACM certificate ARN for an HTTPS internal listener. Null serves HTTP on 80 inside the private network."
   type        = string
@@ -111,15 +117,39 @@ variable "emr_core_instance_count" {
 }
 
 variable "emr_max_total_instances" {
-  description = "EMR total instance ceiling, primary included (approved placeholder 5; raising it is a human gate). Default 4: 4 x 4 vCPUs fits the 16 vCPU quota (phase-12 D-03 item 10)."
+  description = "EMR total instance ceiling, primary included (approved ceiling 5; raising it is a human gate). Default 5: 5 x 4 vCPUs = 20 fits the approved 64 vCPU quota (phase-13 D-02 item 15). Fallback for a 16 vCPU quota: 4 with emr_max_vcpus 16."
   type        = number
-  default     = 4
+  default     = 5
 }
 
 variable "emr_max_vcpus" {
-  description = "Ceiling on the vCPUs of the EMR cluster at its largest (emr_max_total_instances x the vCPUs of emr_instance_type). Default 16, the On-Demand Standard vCPU quota (phase-12 D-03 item 10)."
+  description = "Ceiling on the vCPUs of the EMR cluster at its largest (emr_max_total_instances x the vCPUs of emr_instance_type). Default 20 (5 x 4). Fallback for a 16 vCPU quota: 16 with emr_max_total_instances 4."
   type        = number
-  default     = 16
+  default     = 20
+}
+
+variable "allow_adjudication_bedrock" {
+  description = "Grant the EMR instance profile the entity-resolution adjudication Bedrock statements (only if adjudication runs on EMR). Off by default."
+  type        = bool
+  default     = false
+}
+
+variable "adjudication_inference_profile_id" {
+  description = "Adjudication inference profile: Amazon Nova 2 Lite (phase-13 D-02 item 2). Config-only switch-back to Haiku: us.anthropic.claude-haiku-5-5 with adjudication_foundation_model_id anthropic.claude-haiku-5-5."
+  type        = string
+  default     = "us.amazon.nova-2-lite-v1:0"
+}
+
+variable "adjudication_foundation_model_id" {
+  description = "Foundation model behind the adjudication profile (Nova 2 Lite: amazon.nova-2-lite-v1:0)."
+  type        = string
+  default     = "amazon.nova-2-lite-v1:0"
+}
+
+variable "adjudication_destination_regions" {
+  description = "Destination Regions of the US adjudication profile when called from us-east-1 (Nova 2 Lite model card: us-east-1, us-east-2, us-west-2)."
+  type        = list(string)
+  default     = ["us-east-1", "us-east-2", "us-west-2"]
 }
 
 variable "alarm_emails" {
@@ -165,9 +195,21 @@ variable "embedding_distance_metric" {
 }
 
 variable "synthesis_model_id" {
-  description = "SCHOLARCHAIN_SYNTHESIS_MODEL_ID: the Haiku inference profile (Phase 10 D-02 C-8). The iam module grants the same profile."
+  description = "SCHOLARCHAIN_SYNTHESIS_MODEL_ID: the Nova 2 Lite inference profile (phase-13 D-02 item 1; Haiku was the Phase 10 D-02 C-8 choice). It is also the profile the iam module grants (synthesis_inference_profile_id). Config-only switch-back to Haiku: set this to us.anthropic.claude-haiku-5-5 and synthesis_foundation_model_id to anthropic.claude-haiku-5-5."
   type        = string
-  default     = "us.anthropic.claude-haiku-5-5"
+  default     = "us.amazon.nova-2-lite-v1:0"
+}
+
+variable "synthesis_foundation_model_id" {
+  description = "Foundation model behind synthesis_model_id (Nova 2 Lite: amazon.nova-2-lite-v1:0). Granted by the iam module, reachable only through the profile."
+  type        = string
+  default     = "amazon.nova-2-lite-v1:0"
+}
+
+variable "synthesis_destination_regions" {
+  description = "Destination Regions of the US geographic profile when called from us-east-1 (Nova 2 Lite model card: us-east-1, us-east-2, us-west-2)."
+  type        = list(string)
+  default     = ["us-east-1", "us-east-2", "us-west-2"]
 }
 
 variable "query_max_graph_limit" {

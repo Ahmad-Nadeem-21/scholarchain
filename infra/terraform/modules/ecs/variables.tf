@@ -211,6 +211,12 @@ variable "loader_commands" {
   default     = {}
 }
 
+variable "loader_jvm_flags" {
+  description = "JVM flags placed between java and -cp in the loader entry point. They match the services image ENTRYPOINT (docker/services/Dockerfile): heap as a percentage of the task memory, and exit on out-of-memory."
+  type        = list(string)
+  default     = ["-XX:InitialRAMPercentage=50.0", "-XX:MaxRAMPercentage=75.0", "-XX:+ExitOnOutOfMemoryError"]
+}
+
 variable "loader_cpu" {
   description = "Loader task CPU units."
   type        = number

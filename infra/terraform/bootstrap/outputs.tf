@@ -14,8 +14,28 @@ output "ops_read_role_arn" {
 }
 
 output "cleanup_role_arn" {
-  description = "Cleanup-role ARN (assumed with MFA through a human-configured AWS profile, by scripts/cleanup.sh after the inventory and the human's confirmation)."
+  description = "Cleanup-role ARN (assumed through a human-configured AWS profile that uses the Identity Center role as source, by scripts/cleanup.sh after the inventory and the human's confirmation; no MFA condition, phase-13 D-02 item 3)."
   value       = aws_iam_role.cleanup.arn
+}
+
+output "state_bucket_name" {
+  description = "Name of the Terraform state bucket created by this bootstrap (backend config key: bucket)."
+  value       = aws_s3_bucket.state.id
+}
+
+output "state_kms_key_arn" {
+  description = "ARN of the state bucket's own KMS key (backend config key: kms_key_id). Tagged Environment=shared."
+  value       = aws_kms_key.state.arn
+}
+
+output "state_key" {
+  description = "Backend key of this environment's stack state (the only state object the four roles reach, plus its .tflock object)."
+  value       = local.state_key
+}
+
+output "bootstrap_state_key" {
+  description = "Key under which this bootstrap's own state is stored after `init -migrate-state` (outside every role's reach)."
+  value       = "bootstrap/${local.env}/terraform.tfstate"
 }
 
 output "permissions_boundary_arn" {

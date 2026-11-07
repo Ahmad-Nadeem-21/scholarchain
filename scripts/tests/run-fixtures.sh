@@ -95,12 +95,13 @@ done
 
 R="$T/repo"
 mkdir -p "$R/scripts/lib" "$R/infra/terraform/environments/dev" "$R/infra/terraform/environments/staging" "$R/.claude/hooks"
-for s in plan.sh deploy.sh package.sh smoke-test.sh rollback.sh run-bounded-pipeline.sh cleanup.sh; do
+for s in plan.sh deploy.sh package.sh smoke-test.sh rollback.sh run-bounded-pipeline.sh cleanup.sh run-experiment.sh archive-evidence.sh check.sh; do
   cp "$SCRIPTS/$s" "$R/scripts/$s"
 done
 cp "$SCRIPTS/pipeline-input-template.json" "$R/scripts/pipeline-input-template.json"
 cp "$SCRIPTS/lib/common.sh" "$R/scripts/lib/common.sh"
 cp "$SCRIPTS/lib/cleanup-lib.sh" "$R/scripts/lib/cleanup-lib.sh"
+cp "$SCRIPTS/lib/fixture-load-lib.sh" "$R/scripts/lib/fixture-load-lib.sh"
 printf 'provider lock\n' >"$R/infra/terraform/environments/dev/.terraform.lock.hcl"
 printf 'provider lock\n' >"$R/infra/terraform/environments/staging/.terraform.lock.hcl"
 cat >"$R/.claude/hooks/verify-tests-ran.sh" <<'EOF'
@@ -118,6 +119,8 @@ export PATH="$STUBS:$PATH"
 # The input path of the pipeline start depends on the kernel name (MSYS gets cygpath -w): the suite
 # answers "Linux" on every host, and the Windows cases below set STUB_UNAME themselves.
 export STUB_UNAME=Linux
+# The stubbed suite polls at once; the scripts refuse an interval under 5 seconds without this.
+export SCHOLARCHAIN_TEST_FAST_POLL=1
 unset AWS_PROFILE SCHOLARCHAIN_OPS_DIR SCHOLARCHAIN_ALLOWED_ACCOUNT_ID SCHOLARCHAIN_BOUNDARY_ARN || true
 
 OUT="$T/out"
@@ -136,7 +139,7 @@ reset_state() {
     STUB_ECR_EXISTS STUB_S3_EXISTS_SHA STUB_CHECK_RC STUB_ABSTAIN STUB_APPLY_FAIL STUB_GIT_SHA_OVERRIDE \
     STUB_FAIL STUB_PKG_MANIFEST STUB_STATE_SESSION_AFTER STUB_STATE_EMPTY STUB_DESTROY_VARIANT STUB_ZONES STUB_VPCS_NONE \
     STUB_KMS_STATE STUB_KMS_DELETION STUB_LOGGROUPS STUB_NEPTUNE STUB_SNAPSHOTS STUB_EMR STUB_SECRETS STUB_BUCKETS_EMPTY \
-    STUB_DELETE_ERRORS STUB_SFN_STATUS STUB_START_FAIL STUB_ECR_REPO STUB_GIT_HOOK || true
+    STUB_DELETE_ERRORS STUB_SFN_STATUS STUB_START_FAIL STUB_ECR_REPO STUB_GIT_HOOK STUB_LOADER_RUNNING STUB_RUNTASK_FAIL STUB_LOADER_STATUS STUB_EXIT_RUN STUB_EXIT_GRAPH STUB_EXIT_VECTOR STUB_LISTED_KEYS STUB_GIT_UNTRACKED STUB_GIT_MODIFIED STUB_GIT_UNTRACKED_MATCH STUB_GIT_MODIFIED_MATCH STUB_AWS_HOOK STUB_GIT_IGNORED || true
   export STUB_GIT_SHA="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
@@ -196,14 +199,14 @@ mk_symlink() { # mk_symlink <target> <link>: 0 only when a real symbolic link wa
 skip_ok() { ok "$1 (SKIPPED: this platform cannot create symbolic links)"; }
 
 echo "== A. syntax, help, line endings"
-for s in plan deploy package smoke-test rollback run-bounded-pipeline cleanup; do
+for s in plan deploy package smoke-test rollback run-bounded-pipeline cleanup run-experiment archive-evidence check; do
   if bash -n "$SCRIPTS/$s.sh"; then ok "bash -n $s.sh"; else bad "bash -n $s.sh"; fi
   reset_state
   run "help-$s" 0 bash "scripts/$s.sh" --help
   has "help-$s-usage" '^USAGE$'
   no_tool_calls "help-$s-no-calls"
 done
-if bash -n "$SCRIPTS/lib/common.sh" && bash -n "$SCRIPTS/lib/cleanup-lib.sh" && bash -n "$HERE/run-fixtures.sh"; then ok "bash -n lib and fixture"; else bad "bash -n lib and fixture"; fi
+if bash -n "$SCRIPTS/lib/common.sh" && bash -n "$SCRIPTS/lib/cleanup-lib.sh" && bash -n "$SCRIPTS/lib/fixture-load-lib.sh" && bash -n "$HERE/run-fixtures.sh"; then ok "bash -n lib and fixture"; else bad "bash -n lib and fixture"; fi
 if grep -q $'\r' "$SCRIPTS"/*.sh "$SCRIPTS"/lib/*.sh "$HERE"/run-fixtures.sh "$HERE"/stubs/* 2>/dev/null; then bad "LF line endings" "a CR byte was found"; else ok "LF line endings (no CR in scripts, lib, tests, stubs)"; fi
 
 echo "== B. plan.sh dry-run"
@@ -634,7 +637,7 @@ EOF
 sed 's/"r"/"AKIAIOSFODNN7EXAMPLE"/' "$R/tpl.json" >"$R/tpl-secret.json"
 sed 's/{{SCOPE}}/{{NOT_A_PLACEHOLDER}}/' "$R/tpl.json" >"$R/tpl-unknown.json"
 sed 's/"spark"/"sparkx"/' "$R/tpl.json" >"$R/tpl-nospark.json"
-P_COMMON=(--env dev --snapshot dblp-2026-10 --config-version cfg-v1 --input-template tpl.json --approved-instances 3
+P_COMMON=(--env dev --snapshot dblp-2026-10 --config-version cfg-v1 --input-template tpl.json --approved-instances 5
   --approved-cost-usd 4.50 --approval-ref phase-12/human-gate.md#pipeline
   --output-prefix s3://scholarchain-dev-bounded-curated-111122223333/graph/)
 pipeline_args() { # pipeline_args <replace-flag> <new-value>: P_COMMON with one value replaced
@@ -680,7 +683,7 @@ SCHOLARCHAIN_EMR_MAX_INSTANCES=2 run pipeline-prepare-lower-guard-ceiling 3 bash
 reset_state
 mapfile -t A_FULL < <(pipeline_args --env dev)
 run pipeline-prepare-scope-full 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]}" --scope full
-run pipeline-prepare-missing-approval-ref 2 bash scripts/run-bounded-pipeline.sh prepare --env dev --snapshot s --config-version c --input-template tpl.json --approved-instances 3 --approved-cost-usd 1
+run pipeline-prepare-missing-approval-ref 2 bash scripts/run-bounded-pipeline.sh prepare --env dev --snapshot s --config-version c --input-template tpl.json --approved-instances 5 --approved-cost-usd 1
 run pipeline-prepare-staging-real-refused 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/dev/staging}"
 STUB_GIT_DIRTY=1 run pipeline-prepare-dirty-refused 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]}"
 run pipeline-prepare-no-package-manifest 3 env SCHOLARCHAIN_OPS_DIR=.ops-none bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]}"
@@ -694,9 +697,9 @@ PP_REL="${PP_DIR#"$R"/}"
 PP_BUNDLE="$(awk 'NR == 1 { print $1 }' <(sha256sum "$PP_DIR/approved-bundle.txt"))"
 has "pipeline-prepare-bundle-checksum-printed" "bundle_sha256=$PP_BUNDLE"
 has "pipeline-input-hadoop-jar-sha-versioned" "hadoop-jar\",\"s3://scholarchain-dev-bounded-artifact-111122223333/emr-code/env=dev/scope=bounded/jars/$SHA/scholarchain-hadoop-0\.1\.0\.jar" "$PP_DIR/input.json"
-has "pipeline-input-instances" '"--instances","3"' "$PP_DIR/input.json"
+has "pipeline-input-instances" '"--instances","5"' "$PP_DIR/input.json"
 hasnt "pipeline-input-no-placeholder-left" '\{\{' "$PP_DIR/input.json"
-has "pipeline-bundle-approved-values" '^approved_instances=3$' "$PP_DIR/approved-bundle.txt"
+has "pipeline-bundle-approved-values" '^approved_instances=5$' "$PP_DIR/approved-bundle.txt"
 # The provenance fields are INSIDE the approved bundle (review 02, m2), not in a second file.
 has "pipeline-bundle-snapshot" '^dataset_snapshot=dblp-2026-10$' "$PP_DIR/approved-bundle.txt"
 has "pipeline-bundle-scope" '^scope=bounded$' "$PP_DIR/approved-bundle.txt"
@@ -708,6 +711,23 @@ has "pipeline-bundle-jar-with-sha256" '^jar=[0-9a-f]{64} s3://' "$PP_DIR/approve
 has "pipeline-prepare-prints-input" '::input:: '
 if grep -E '^aws ' "$STUB_LOG" | grep -Evq '^aws (sts get-caller-identity|s3api head-object)'; then bad "pipeline-prepare-only-read-only-aws-calls"; else ok "pipeline-prepare-only-read-only-aws-calls"; fi
 if grep -Eq 'start-execution' "$STUB_LOG"; then bad "pipeline-prepare-starts-nothing"; else ok "pipeline-prepare-starts-nothing"; fi
+# 13-I2-R2 M1: the template is copied once into a private directory. A writer that swaps the template
+# between the checksum and the substitution (the jar check sits between them) never reaches input.json.
+cp "$R/tpl.json" "$T/tpl.orig.json"
+TPL_ORIG_SHA="$(sha256sum "$T/tpl.orig.json" | awk '{print $1}')"
+sed 's/"r"/"SWAPPED-AFTER-HASH"/' "$R/tpl.json" >"$T/tpl.swapped.json"
+cat >"$T/swap-tpl-aws-hook.sh" <<EOF
+cp "$T/tpl.swapped.json" "$R/tpl.json"
+EOF
+sleep 1
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" STUB_AWS_HOOK="$T/swap-tpl-aws-hook.sh" run pipeline-prepare-template-swapped-mid-prepare 0 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]}"
+SW_DIR="$(ls -dt "$R"/.ops/dev/pipeline-dev-*/ | head -n 1)"
+has "pipeline-prepare-swap-hook-really-swapped-the-template" 'SWAPPED-AFTER-HASH' "$R/tpl.json"
+hasnt "pipeline-prepare-swapped-content-never-reaches-input" 'SWAPPED-AFTER-HASH' "$SW_DIR/input.json"
+has "pipeline-prepare-swap-bundle-binds-the-original-template" "^template_sha256=$TPL_ORIG_SHA\$" "$SW_DIR/approved-bundle.txt"
+cp "$T/tpl.orig.json" "$R/tpl.json"
+rm -rf "$SW_DIR"
 export SCHOLARCHAIN_POLL_INTERVAL_S=0
 reset_state
 run pipeline-start-no-checksum 2 bash scripts/run-bounded-pipeline.sh start --prepared-dir "$PP_REL"
@@ -725,7 +745,7 @@ printf ' ' >>"$PP_DIR/input.json"
 run pipeline-start-input-tampered 4 bash scripts/run-bounded-pipeline.sh start --prepared-dir "$PP_REL" --approved-bundle-sha256 "$PP_BUNDLE"
 cp "$T/input.bak" "$PP_DIR/input.json"
 cp "$PP_DIR/approved-bundle.txt" "$T/bundle.bak"
-sed -i 's/^approved_instances=3$/approved_instances=9/' "$PP_DIR/approved-bundle.txt"
+sed -i 's/^approved_instances=5$/approved_instances=9/' "$PP_DIR/approved-bundle.txt"
 run pipeline-start-bundle-edited-scale 4 bash scripts/run-bounded-pipeline.sh start --prepared-dir "$PP_REL" --approved-bundle-sha256 "$PP_BUNDLE"
 cp "$T/bundle.bak" "$PP_DIR/approved-bundle.txt"
 sed -i 's/^dataset_snapshot=.*/dataset_snapshot=other-snapshot/' "$PP_DIR/approved-bundle.txt"
@@ -767,7 +787,7 @@ has "pipeline-evidence-status" '^status=SUCCEEDED$' "$EV"
 has "pipeline-evidence-snapshot" '^dataset_snapshot=dblp-2026-10$' "$EV"
 has "pipeline-evidence-config-version" '^config_version=cfg-v1$' "$EV"
 has "pipeline-evidence-execution-arn" '^execution_arn=arn:aws:states:us-east-1:111122223333:execution:' "$EV"
-has "pipeline-evidence-approved-scale" '^approved_instances=3$' "$EV"
+has "pipeline-evidence-approved-scale" '^approved_instances=5$' "$EV"
 has "pipeline-evidence-approval-ref" '^approval_ref=phase-12/human-gate\.md#pipeline$' "$EV"
 has "pipeline-evidence-jar-recorded" '^jar=[0-9a-f]{64} s3://' "$EV"
 has "pipeline-evidence-run-dir" '^run_dir=s3://scholarchain-dev-bounded-curated-111122223333/graph/run=run_v1_abc/$' "$EV"
@@ -835,7 +855,7 @@ done
 
 # review 02 m3: the approved scale must equal the deployed maximum (outputs key emr_max_total_instances).
 cp "$R/.ops/dev/outputs.json" "$T/outputs.bak"
-sed -i 's/"emr_max_total_instances": 3,/"emr_max_total_instances": 4,/' "$R/.ops/dev/outputs.json"
+sed -i 's/"emr_max_total_instances": 5,/"emr_max_total_instances": 4,/' "$R/.ops/dev/outputs.json"
 reset_state
 STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-prepare-approved-below-deployed-max-refused 3 bash scripts/run-bounded-pipeline.sh prepare "${A_PARAMTPL[@]}" "${GOOD_PARAMS[@]}"
 has "pipeline-prepare-approved-below-deployed-max-message" 'differ from the deployed maximum \(4'
@@ -852,7 +872,7 @@ run pipeline-prepare-outputs-without-the-maximum-dry-run-warns 0 bash scripts/ru
 has "pipeline-prepare-outputs-without-the-maximum-dry-run-warning" 'deployed maximum is not compared'
 cp "$T/outputs.bak" "$R/.ops/dev/outputs.json"
 # start compares again (the deployed maximum may change between prepare and start).
-sed -i 's/"emr_max_total_instances": 3,/"emr_max_total_instances": 4,/' "$R/.ops/dev/outputs.json"
+sed -i 's/"emr_max_total_instances": 5,/"emr_max_total_instances": 4,/' "$R/.ops/dev/outputs.json"
 reset_state
 run pipeline-start-deployed-max-changed-refused 3 bash scripts/run-bounded-pipeline.sh start --prepared-dir "$PP_REL" --approved-bundle-sha256 "$PP_BUNDLE"
 has "pipeline-start-deployed-max-changed-message" 'differ from the deployed maximum \(4'
@@ -1289,13 +1309,552 @@ run cleanup-report-session-network-still-there 5 bash scripts/cleanup.sh report 
 has "cleanup-report-session-flags-undestroyed-module" 'UNEXPECTED +state module\.stack\.module\.network'
 has "cleanup-report-session-flags-vpc" 'UNEXPECTED +vpc vpc-0abc'
 
+echo "== L. run-bounded-pipeline.sh load-fixture-prepare / load-fixture-start (13-I2 item 5)"
+export SCHOLARCHAIN_POLL_INTERVAL_S=0
+FXC="$R/modules/spark/src/test/resources/smoke-fixture"
+FXRUN="run=run_v1_0123456789abcdef0123456789abcdef"
+FXPH="s3://scholarchain-smoke-fixture/smoke"
+FXTARGET="s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded"
+mkdir -p "$FXC/$FXRUN/load-manifests" "$FXC/$FXRUN/nodes" "$FXC/$FXRUN/run"
+printf 'ok\n' >"$FXC/$FXRUN/_RUN_SUCCESS"
+for m in neptune s3 s3vectors dynamodb; do
+  printf '{\n  "target": "%s",\n  "outputRoot": "%s/%s",\n  "tables": []\n}\n' "$m" "$FXPH" "$FXRUN" >"$FXC/$FXRUN/load-manifests/$m.json"
+done
+printf 'PAR1-synthetic-parquet-bytes-PAR1\n' >"$FXC/$FXRUN/nodes/part-00000.snappy.parquet"
+printf '{"root": "%s/%s", "stageMetrics": []}\n' "$FXPH" "$FXRUN" >"$FXC/$FXRUN/run/run-metrics.json"
+(cd "$FXC" && find "$FXRUN" -type f | LC_ALL=C sort | while read -r f; do printf '%s  %s\n' "$(sha256sum "$f" | awk '{print $1}')" "$f"; done >SHA256SUMS)
+FXN="$(grep -c . "$FXC/SHA256SUMS")"
+printf '# Smoke fixture\nS3 root: %s\n' "$FXPH" >"$FXC/README.md"
+fx_rewrite_text() { # fx_rewrite_text <dir> <from> <to>: rewrite what SmokeFixtureGenerator.isText rewrites, and nothing else
+  find "$1" -type f \( -name '*.json' -o -name '*.txt' -o -name '_RUN_SUCCESS' \) -exec sed -i "s|$2|$3|g" {} +
+}
+mk_retarget() { # mk_retarget <dir>: a fresh copy in the layout SmokeFixtureGenerator.retarget writes (README.md and SHA256SUMS byte-identical)
+  rm -rf "$1"
+  mkdir -p "$1"
+  cp -r "$FXC/$FXRUN" "$1/"
+  cp "$FXC/README.md" "$FXC/SHA256SUMS" "$1/"
+  fx_rewrite_text "$1" "$FXPH" "$FXTARGET"
+}
+FXR="$T/fx-retarget"
+mk_retarget "$FXR"
+FX_ARGS=(--env dev --fixture-dir "$FXR" --approval-ref phase-13/human-gate.md#fixture)
+
+reset_state
+run fixture-prepare-dry-run 0 bash scripts/run-bounded-pipeline.sh load-fixture-prepare "${FX_ARGS[@]}" --dry-run
+has "fixture-prepare-readme-keeps-the-placeholder-regression" "scholarchain-smoke-fixture" "$FXR/README.md"
+has "fixture-prepare-dry-run-readme-placeholder-passes" '::check:: placeholder-root-absent PASS'
+has "fixture-prepare-dry-run-file-set" '::check:: fixture-file-set-equals-committed PASS'
+has "fixture-prepare-dry-run-parquet" '::check:: fixture-parquet-equals-committed PASS'
+has "fixture-prepare-dry-run-text-only-root" '::check:: fixture-text-differs-only-by-the-s3-root PASS retargeted_files=5'
+has "fixture-prepare-dry-run-manifests-root" "::check:: manifests-outputRoot-equals-target PASS root=$FXTARGET/$FXRUN"
+no_tool_calls "fixture-prepare-dry-run-no-calls"
+[ -z "$(ls -d "$R"/.ops/dev/fixture-load-* 2>/dev/null)" ] && ok "fixture-prepare-dry-run-writes-nothing" || bad "fixture-prepare-dry-run-writes-nothing"
+reset_state
+run fixture-prepare-no-fixture-dir 2 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --approval-ref phase-13/x
+run fixture-prepare-no-approval-ref 2 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir "$FXR"
+run fixture-prepare-staging-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env staging --fixture-dir "$FXR" --approval-ref phase-13/x
+run fixture-prepare-scope-full-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare "${FX_ARGS[@]}" --scope full
+STUB_GIT_DIRTY=1 run fixture-prepare-dirty-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare "${FX_ARGS[@]}"
+run fixture-prepare-committed-copy-keeps-the-placeholder-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir "$FXC" --approval-ref phase-13/x
+FXBAD="$T/fx-bad"
+mk_retarget "$FXBAD"
+printf 'tampered\n' >>"$FXBAD/$FXRUN/nodes/part-00000.snappy.parquet"
+run fixture-prepare-tampered-parquet-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir "$FXBAD" --approval-ref phase-13/x
+has "fixture-prepare-tampered-parquet-message" 'Parquet file differs from the committed fixture'
+mk_retarget "$FXBAD"
+printf 'extra\n' >"$FXBAD/$FXRUN/extra.txt"
+run fixture-prepare-extra-file-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir "$FXBAD" --approval-ref phase-13/x
+has "fixture-prepare-extra-file-message" 'file set'
+mk_retarget "$FXBAD"
+rm -f "$FXBAD/$FXRUN/_RUN_SUCCESS"
+run fixture-prepare-missing-file-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir "$FXBAD" --approval-ref phase-13/x
+mk_retarget "$FXBAD"
+printf ' ' >>"$FXBAD/$FXRUN/load-manifests/s3.json"
+run fixture-prepare-more-than-the-root-changed-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir "$FXBAD" --approval-ref phase-13/x
+has "fixture-prepare-more-than-the-root-message" 'by more than the S3 root'
+mk_retarget "$FXBAD"
+fx_rewrite_text "$FXBAD" "$FXTARGET" "s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=other"
+run fixture-prepare-wrong-target-root-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir "$FXBAD" --approval-ref phase-13/x
+mk_retarget "$FXBAD"
+mkdir -p "$FXBAD/other"
+run fixture-prepare-extra-top-level-entry-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir "$FXBAD" --approval-ref phase-13/x
+# 13-I2-R1 M3: the top-level documents of the generator layout are verified, and the run-only layout is refused.
+mk_retarget "$FXBAD"
+rm -f "$FXBAD/README.md"
+run fixture-prepare-missing-readme-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir "$FXBAD" --approval-ref phase-13/x
+mk_retarget "$FXBAD"
+printf 'tampered\n' >>"$FXBAD/README.md"
+run fixture-prepare-tampered-readme-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir "$FXBAD" --approval-ref phase-13/x
+has "fixture-prepare-tampered-readme-message" 'README.md of the fixture directory differs'
+mk_retarget "$FXBAD"
+printf '%s  %s\n' "$(printf '2%.0s' $(seq 1 64))" "$FXRUN/x" >>"$FXBAD/SHA256SUMS"
+run fixture-prepare-tampered-sums-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir "$FXBAD" --approval-ref phase-13/x
+has "fixture-prepare-tampered-sums-message" 'SHA256SUMS of the fixture directory differs'
+run fixture-prepare-poll-under-5s-refused 2 env SCHOLARCHAIN_TEST_FAST_POLL=0 SCHOLARCHAIN_POLL_INTERVAL_S=0 bash scripts/run-bounded-pipeline.sh load-fixture-prepare "${FX_ARGS[@]}" --dry-run
+has "fixture-prepare-poll-message" 'at least 5 seconds'
+run fixture-prepare-loader-timeout-ceiling 2 bash scripts/run-bounded-pipeline.sh load-fixture-prepare "${FX_ARGS[@]}" --loader-timeout-s 7201 --dry-run
+reset_state
+run fixture-prepare-real 0 bash scripts/run-bounded-pipeline.sh load-fixture-prepare "${FX_ARGS[@]}"
+FL_DIR="$(ls -d "$R"/.ops/dev/fixture-load-dev-* | head -n 1)"
+FL_REL="${FL_DIR#"$R"/}"
+FL_BUNDLE="$(sha256sum "$FL_DIR/approved-bundle.txt" | awk '{print $1}')"
+has "fixture-prepare-prints-bundle-checksum" "bundle_sha256=$FL_BUNDLE"
+has "fixture-bundle-schema" '^schema=scholarchain-fixture-load-bundle/v1$' "$FL_DIR/approved-bundle.txt"
+has "fixture-bundle-target-run-uri" "^target_run_uri=$FXTARGET/$FXRUN\$" "$FL_DIR/approved-bundle.txt"
+has "fixture-bundle-three-task-definitions" '^task_definition_vector=arn:aws:ecs:us-east-1:111122223333:task-definition/scholarchain-dev-bounded-vector-loader:3$' "$FL_DIR/approved-bundle.txt"
+has "fixture-bundle-loader-order" '^loader_order=run,graph,vector$' "$FL_DIR/approved-bundle.txt"
+has "fixture-bundle-subnets" '^subnets=subnet-0aaa1111\+subnet-0bbb2222$' "$FL_DIR/approved-bundle.txt"
+has "fixture-bundle-file-count" "^fixture_file_count=$FXN\$" "$FL_DIR/approved-bundle.txt"
+has "fixture-bundle-records-run-loader-flag" '^run_loader_flags=--with-summary-texts$' "$FL_DIR/approved-bundle.txt"
+if grep -E '^aws ' "$STUB_LOG" | grep -Evq '^aws sts get-caller-identity'; then bad "fixture-prepare-only-sts"; else ok "fixture-prepare-only-sts"; fi
+
+reset_state
+run fixture-start-no-checksum 2 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL"
+reset_state
+run fixture-start-wrong-checksum 4 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$(printf '0%.0s' $(seq 1 64))"
+no_tool_calls "fixture-start-wrong-checksum-no-calls"
+run fixture-start-dir-outside-ops 3 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir /tmp/x --approved-bundle-sha256 "$FL_BUNDLE"
+STUB_GIT_DIRTY=1 run fixture-start-dirty-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE"
+STUB_GIT_SHA="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" run fixture-start-commit-changed 4 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE"
+run fixture-start-staging-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-start --env staging --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE"
+cp "$FL_DIR/approved-bundle.txt" "$T/fl-bundle.bak"
+sed -i 's/^account=.*/account=999999999999/' "$FL_DIR/approved-bundle.txt"
+run fixture-start-edited-bundle-refused 4 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE"
+cp "$T/fl-bundle.bak" "$FL_DIR/approved-bundle.txt"
+cp "$FL_DIR/fixture-files.sha256" "$T/fl-list.bak"
+printf '%s  %s\n' "$(printf '1%.0s' $(seq 1 64))" "$FXRUN/x" >>"$FL_DIR/fixture-files.sha256"
+run fixture-start-edited-file-list-refused 4 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE"
+cp "$T/fl-list.bak" "$FL_DIR/fixture-files.sha256"
+printf 'changed after prepare\n' >>"$FXR/$FXRUN/_RUN_SUCCESS"
+reset_state
+run fixture-start-fixture-file-changed-since-prepare 4 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE"
+has "fixture-start-changed-file-message" 'changed since prepare'
+if grep -Eq 'put-object|run-task' "$STUB_LOG"; then bad "fixture-start-changed-file-writes-nothing"; else ok "fixture-start-changed-file-writes-nothing"; fi
+mk_retarget "$FXR"
+
+reset_state
+STUB_S3_EXISTS_SHA="0000000000000000000000000000000000000000000000000000000000000000" run fixture-start-different-content-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE"
+has "fixture-start-different-content-message" 'refusing to overwrite'
+if grep -Eq 'put-object|run-task' "$STUB_LOG"; then bad "fixture-start-different-content-writes-nothing"; else ok "fixture-start-different-content-writes-nothing"; fi
+reset_state
+STUB_LISTED_KEYS="graph/env=dev/scope=bounded/$FXRUN/not-a-fixture-file.parquet" run fixture-start-foreign-object-under-the-run-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE"
+has "fixture-start-foreign-object-message" 'not files of this fixture'
+reset_state
+STUB_LOADER_RUNNING=1 run fixture-start-loader-already-running-refused 3 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE"
+has "fixture-start-loader-running-message" 'already running'
+if grep -Eq 'put-object|run-task' "$STUB_LOG"; then bad "fixture-start-loader-running-writes-nothing"; else ok "fixture-start-loader-running-writes-nothing"; fi
+reset_state
+run fixture-start-dry-run 0 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE" --dry-run
+has "fixture-start-dry-run-put-object" '::dry-run:: aws s3api put-object .*--if-none-match \\\*'
+has "fixture-start-dry-run-run-task" '::dry-run:: aws ecs run-task --cluster scholarchain-dev-bounded --task-definition arn:aws:ecs:us-east-1:111122223333:task-definition/scholarchain-dev-bounded-run-loader:3'
+no_tool_calls "fixture-start-dry-run-no-calls"
+
+reset_state
+run fixture-start-real 0 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE"
+[ "$(wc -l <"$STUB_STATE_DIR/puts.txt" | tr -d '[:space:]')" -eq "$FXN" ] && ok "fixture-start-uploads-every-file-once" || bad "fixture-start-uploads-every-file-once"
+if grep -Ev "^graph/env=dev/scope=bounded/$FXRUN/" "$STUB_STATE_DIR/puts.txt" | grep -q .; then bad "fixture-start-uploads-only-below-the-exact-run-prefix"; else ok "fixture-start-uploads-only-below-the-exact-run-prefix"; fi
+has "fixture-start-puts-conditional" 's3api put-object --bucket scholarchain-dev-bounded-curated-111122223333 .*--if-none-match' "$STUB_LOG"
+[ "$(grep -c '^aws ecs run-task' "$STUB_LOG")" -eq 3 ] && ok "fixture-start-three-loader-tasks" || bad "fixture-start-three-loader-tasks"
+ORDER="$(grep -o '"name":"[a-z]*-loader"' "$STUB_STATE_DIR/runtask-overrides.txt" | sed -e 's/"name":"//; s/-loader"//' | tr '\n' ' ')"
+[ "$ORDER" = "run graph vector " ] && ok "fixture-start-loader-order-run-graph-vector" || bad "fixture-start-loader-order-run-graph-vector" "got '$ORDER'"
+has "fixture-start-loader-command" "\"command\":\\[\"--output-root\",\"$FXTARGET/$FXRUN\"\\]" "$STUB_STATE_DIR/runtask-overrides.txt"
+has "fixture-start-run-loader-has-summary-texts-flag" "\"name\":\"run-loader\",\"command\":\\[\"--output-root\",\"$FXTARGET/$FXRUN\",\"--with-summary-texts\"\\]" "$STUB_STATE_DIR/runtask-overrides.txt"
+if grep -E '"name":"(graph|vector)-loader"' "$STUB_STATE_DIR/runtask-overrides.txt" | grep -q 'with-summary-texts'; then bad "fixture-start-graph-and-vector-have-no-summary-flag"; else ok "fixture-start-graph-and-vector-have-no-summary-flag"; fi
+has "fixture-start-uploads-from-the-private-copy" 'put-object .*--body [^ ]*files/run=' "$STUB_LOG"
+if grep -E 'put-object' "$STUB_LOG" | grep -q 'README.md\|SHA256SUMS'; then bad "fixture-start-never-uploads-the-top-level-documents"; else ok "fixture-start-never-uploads-the-top-level-documents"; fi
+has "fixture-start-run-task-client-token" '--client-token dev-aaaaaaaaaaaa-.*-run' "$STUB_LOG"
+has "fixture-start-loader-checks" '::check:: loader-vector PASS exit=0'
+if grep -E '^aws ' "$STUB_LOG" | grep -Evq '^aws (sts get-caller-identity|s3api (list-objects-v2|head-object|put-object)|ecs (list-tasks|run-task|describe-tasks))'; then bad "fixture-start-no-other-aws-call" "$(grep -E '^aws ' "$STUB_LOG" | grep -Ev '^aws (sts|s3api|ecs)' | head -n 3)"; else ok "fixture-start-no-other-aws-call"; fi
+if grep -Eq 'delete|stop-task|terminate|update-' "$STUB_LOG"; then bad "fixture-start-never-deletes-or-stops"; else ok "fixture-start-never-deletes-or-stops"; fi
+FLEV="$FL_DIR/fixture-load-evidence.env"
+has "fixture-evidence-uploaded-count" "^uploaded_files=$FXN\$" "$FLEV"
+has "fixture-evidence-graph-exit" '^graph_exit_code=0$' "$FLEV"
+has "fixture-evidence-bundle-sha" "^bundle_sha256=$FL_BUNDLE\$" "$FLEV"
+reset_state
+STUB_EXIT_GRAPH=8 run fixture-start-graph-exit-8 5 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE"
+has "fixture-start-exit-8-meaning" 'loader-graph FAIL exit=8 \(no Parquet table reader'
+[ "$(grep -c '^aws ecs run-task' "$STUB_LOG")" -eq 2 ] && ok "fixture-start-stops-after-the-first-failing-loader" || bad "fixture-start-stops-after-the-first-failing-loader"
+has "fixture-evidence-records-the-failure" '^graph_exit_code=8$' "$FLEV"
+reset_state
+STUB_RUNTASK_FAIL=1 run fixture-start-run-task-failure 5 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "$FL_REL" --approved-bundle-sha256 "$FL_BUNDLE"
+has "fixture-start-run-task-failure-message" 'did not start'
+sleep 1
+reset_state
+run fixture-prepare-short-timeout 0 bash scripts/run-bounded-pipeline.sh load-fixture-prepare "${FX_ARGS[@]}" --loader-timeout-s 1
+FL_DIR2="$(ls -dt "$R"/.ops/dev/fixture-load-dev-* | head -n 1)"
+FL_BUNDLE2="$(sha256sum "$FL_DIR2/approved-bundle.txt" | awk '{print $1}')"
+reset_state
+STUB_LOADER_STATUS=RUNNING run fixture-start-loader-timeout 6 bash scripts/run-bounded-pipeline.sh load-fixture-start --prepared-dir "${FL_DIR2#"$R"/}" --approved-bundle-sha256 "$FL_BUNDLE2"
+has "fixture-start-timeout-not-stopped" 'NOT stopped'
+has "fixture-start-timeout-evidence" '^run_status=RUNNING_AT_TIMEOUT$' "$FL_DIR2/fixture-load-evidence.env"
+if grep -Eq 'stop-task' "$STUB_LOG"; then bad "fixture-start-timeout-does-not-stop"; else ok "fixture-start-timeout-does-not-stop"; fi
+unset SCHOLARCHAIN_POLL_INTERVAL_S
+
+echo "== M. run-experiment.sh (13-I2 item 2)"
+mkdir -p "$R/experiments/exp-one"
+write_manifest() { # write_manifest <file> [sed expression]: the valid base manifest, optionally edited
+  cat >"$1" <<'EOF'
+# fixture manifest
+schema=scholarchain-experiment-manifest/v1
+experiment_id=exp-one
+description=Smoke check at the approved scale
+environment=dev
+region=us-east-1
+scope=bounded
+dataset_snapshot=dblp-2026-10
+config_version=cfg-v1
+approval_ref=docs/agent-runs/phase-15/human-gate.md#exp-one
+estimated_cost_usd=6.00
+max_emr_instances=5
+max_concurrent_clients=10
+metric_location=s3://scholarchain-dev-bounded-artifact-111122223333/experiments/exp-one/
+metric_location=experiments/exp-one/results/
+step=smoke --poll-attempts 5
+EOF
+  if [ -n "${2:-}" ]; then sed -i "$2" "$1"; fi
+}
+EXPM="experiments/exp-one/experiment.manifest"
+write_manifest "$R/$EXPM"
+EXP_SHA="$(sha256sum "$R/$EXPM" | awk '{print $1}')"
+EXP_Q="Who are the frequent coauthors of Ada Example?"
+reset_state
+SCHOLARCHAIN_SMOKE_QUESTION="$EXP_Q" run experiment-dry-run-prints-checksum 0 bash scripts/run-experiment.sh --manifest "$EXPM" --dry-run
+has "experiment-dry-run-checksum" "manifest_sha256=$EXP_SHA"
+has "experiment-dry-run-bounds" '::check:: bounds-within-escalation-rule-6 PASS cost_usd=6.00 emr_instances=5 clients=10 steps=1'
+has "experiment-dry-run-step-gets-dry-run" '::dry-run:: aws secretsmanager get-secret-value|::exec:: bash scripts/smoke-test.sh --env dev --poll-attempts 5 --dry-run'
+no_tool_calls "experiment-dry-run-no-calls"
+[ ! -e "$R/.ops/dev/experiments" ] && ok "experiment-dry-run-writes-nothing" || bad "experiment-dry-run-writes-nothing"
+reset_state
+run experiment-real-needs-checksum 2 bash scripts/run-experiment.sh --manifest "$EXPM"
+run experiment-wrong-checksum 4 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$(printf '0%.0s' $(seq 1 64))"
+STUB_GIT_DIRTY=1 run experiment-dirty-tree-refused 3 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$EXP_SHA"
+STUB_GIT_UNTRACKED=1 run experiment-untracked-manifest-refused 3 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$EXP_SHA"
+has "experiment-untracked-message" 'not tracked by Git'
+STUB_GIT_MODIFIED=1 run experiment-modified-manifest-refused 3 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$EXP_SHA"
+has "experiment-modified-message" 'differs from HEAD'
+run experiment-staging-real-refused 3 bash scripts/run-experiment.sh --manifest "$EXPM" --env staging --approved-manifest-sha256 "$EXP_SHA"
+run experiment-path-outside-experiments 3 bash scripts/run-experiment.sh --manifest scripts/check.sh --approved-manifest-sha256 "$EXP_SHA"
+run experiment-path-dotdot 3 bash scripts/run-experiment.sh --manifest "experiments/exp-one/../exp-one/experiment.manifest" --approved-manifest-sha256 "$EXP_SHA"
+run experiment-absolute-path 3 bash scripts/run-experiment.sh --manifest "$R/$EXPM" --approved-manifest-sha256 "$EXP_SHA"
+mk_variant() { # mk_variant <name> <sed expression> <message regex>: a bad manifest must be refused with exit 3
+  write_manifest "$R/$EXPM" "$2"
+  local sha
+  sha="$(sha256sum "$R/$EXPM" | awk '{print $1}')"
+  reset_state
+  run "experiment-bad-$1" 3 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$sha"
+  has "experiment-bad-$1-message" "$3"
+  if grep -Eq '^(aws (stepfunctions|s3api|ecs|secretsmanager)|terraform)' "$STUB_LOG"; then bad "experiment-bad-$1-runs-nothing"; else ok "experiment-bad-$1-runs-nothing"; fi
+}
+mk_variant cost-above-10 's/^estimated_cost_usd=.*/estimated_cost_usd=10.01/' 'outside 0 to 10.00'
+mk_variant emr-above-5 's/^max_emr_instances=.*/max_emr_instances=6/' 'above the ceiling of 5'
+mk_variant clients-above-100 's/^max_concurrent_clients=.*/max_concurrent_clients=101/' 'above 100'
+mk_variant unknown-step-kind 's/^step=smoke.*/step=terraform apply/' 'unknown step kind'
+mk_variant step-token-injection 's/^step=smoke.*/step=smoke --poll-attempts 5;rm/' 'outside the allowed set'
+mk_variant step-apply-token 's/^step=smoke.*/step=verify apply/' 'is not allowed'
+TPLSHA="$(sha256sum "$R/tpl.json" | awk '{print $1}')"
+P_BASE="--snapshot dblp-2026-10 --config-version cfg-v1 --input-template tpl.json --approved-instances 5 --approved-cost-usd 4.50 --approval-ref docs/agent-runs/phase-15/human-gate.md#exp-one"
+P_STEP="step=pipeline template_sha256=$TPLSHA $P_BASE"
+mk_variant step-dry-run-token 's/^step=smoke.*/step=smoke --dry-run/' 'the only argument allowed'
+mk_variant step-env-override 's/^step=smoke.*/step=smoke --env staging/' 'the only argument allowed'
+# 13-I2-R1 M2: positive allowlists; nothing outside them reaches a script.
+mk_variant smoke-base-url "s|^step=smoke.*|step=smoke --poll-attempts 5 --base-url http://203.0.113.9:8080|" 'the only argument allowed'
+mk_variant smoke-base-url-alone "s|^step=smoke.*|step=smoke --base-url http://203.0.113.9:8080|" 'the only argument allowed'
+mk_variant smoke-outputs-file "s|^step=smoke.*|step=smoke --outputs-file other/outputs.json|" 'the only argument allowed'
+mk_variant verify-allow-zero-tasks 's/^step=smoke.*/step=verify --allow-zero-tasks/' 'takes no arguments'
+mk_variant verify-skip-image-check 's/^step=smoke.*/step=verify --skip-image-check/' 'takes no arguments'
+mk_variant verify-reports-dir 's|^step=smoke.*|step=verify --reports-dir other/reports|' 'takes no arguments'
+mk_variant verify-outputs-file 's|^step=smoke.*|step=verify --outputs-file other/outputs.json|' 'takes no arguments'
+mk_variant pipeline-outputs-file "s|^step=smoke.*|$P_STEP --outputs-file other/outputs.json|" 'is not allowed'
+mk_variant pipeline-timeout-s "s|^step=smoke.*|$P_STEP --timeout-s 99999|" 'is not allowed'
+mk_variant pipeline-scope "s|^step=smoke.*|$P_STEP --scope full|" 'is not allowed'
+mk_variant pipeline-fixture-dir "s|^step=smoke.*|$P_STEP --fixture-dir x|" 'is not allowed'
+mk_variant pipeline-template-absolute "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/tpl.json//etc/hosts}|" 'repository-relative'
+DOTX='../x.json'
+mk_variant pipeline-template-dotdot "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/tpl.json/$DOTX}|" 'repository-relative'
+mk_variant pipeline-no-template-sha "s|^step=smoke.*|step=pipeline $P_BASE|" 'needs template_sha256='
+mk_variant pipeline-template-sha-not-hex "s|^step=smoke.*|step=pipeline template_sha256=zz $P_BASE|" 'must be 64 lowercase hex'
+mk_variant pipeline-approval-ref-differs "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/human-gate.md#exp-one/other-gate.md#y}|" 'is not the manifest approval_ref'
+mk_variant pipeline-snapshot-differs "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/--snapshot dblp-2026-10/--snapshot other-snap}|" 'is not the manifest dataset_snapshot'
+mk_variant pipeline-config-version-differs "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/--config-version cfg-v1/--config-version cfg-v2}|" 'is not the manifest config_version'
+mk_variant pipeline-instances-above-manifest "s|^step=smoke.*|$P_STEP|;s/^max_emr_instances=.*/max_emr_instances=3/" 'exceeds max_emr_instances'
+mk_variant pipeline-cost-above-estimate "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/4.50/6.01}|" 'above estimated_cost_usd'
+mk_variant pipeline-missing-cost "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/--approved-cost-usd 4.50/}|" 'needs --approved-cost-usd'
+# The template is approved content: ignored or untracked, modified, or a different checksum is refused.
+write_manifest "$R/$EXPM" "s|^step=smoke.*|$P_STEP|"
+EXP_SHAT="$(sha256sum "$R/$EXPM" | awk '{print $1}')"
+reset_state
+STUB_GIT_UNTRACKED_MATCH=tpl.json run experiment-pipeline-template-untracked-refused 3 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$EXP_SHAT"
+has "experiment-pipeline-template-untracked-message" 'template tpl.json is not tracked by Git'
+STUB_GIT_MODIFIED_MATCH=tpl.json run experiment-pipeline-template-modified-refused 3 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$EXP_SHAT"
+has "experiment-pipeline-template-modified-message" 'template tpl.json differs from HEAD'
+cp "$R/tpl.json" "$T/tpl.json.bak"
+printf ' ' >>"$R/tpl.json"
+run experiment-pipeline-template-edited-after-approval-refused 4 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$EXP_SHAT"
+has "experiment-pipeline-template-checksum-message" 'is not the template_sha256 written in the manifest'
+cp "$T/tpl.json.bak" "$R/tpl.json"
+if grep -Eq '^(aws (stepfunctions|s3api|ecs|secretsmanager)|terraform)' "$STUB_LOG"; then bad "experiment-pipeline-template-refusals-run-nothing"; else ok "experiment-pipeline-template-refusals-run-nothing"; fi
+mk_variant unknown-key 's/^scope=bounded/scope=bounded\nextra=1/' "unknown key 'extra'"
+mk_variant duplicate-key 's/^scope=bounded/scope=bounded\nscope=bounded/' "duplicate key 'scope'"
+mk_variant id-differs-from-dir 's/^experiment_id=.*/experiment_id=exp-two/' 'is not the directory name'
+mk_variant region 's/^region=.*/region=eu-west-1/' 'region must be'
+mk_variant scope-full 's/^scope=.*/scope=full/' 'scope must be bounded'
+mk_variant no-step 's/^step=smoke.*//' 'at least one step'
+mk_variant no-metric-location 's/^metric_location=.*//' 'at least one metric_location'
+mk_variant metric-location-dotdot 's|^metric_location=experiments/exp-one/results/|metric_location=experiments/../x|' 'may not contain'
+mk_variant schema 's/^schema=.*/schema=other/' 'unsupported schema'
+
+write_manifest "$R/$EXPM"
+reset_state
+SCHOLARCHAIN_SMOKE_QUESTION="$EXP_Q" run experiment-real-smoke 0 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$EXP_SHA"
+EXPREC="$(ls -d "$R"/.ops/dev/experiments/exp-one-aaaaaaaaaaaa-* | head -n 1)"
+has "experiment-record-status" '^status=SUCCEEDED$' "$EXPREC/run-record.env"
+has "experiment-record-commit" "^commit=$SHA\$" "$EXPREC/run-record.env"
+has "experiment-record-region" '^region=us-east-1$' "$EXPREC/run-record.env"
+has "experiment-record-limits" '^limit_estimated_cost_usd=6.00$' "$EXPREC/run-record.env"
+has "experiment-record-emr-limit" '^limit_emr_instances=5$' "$EXPREC/run-record.env"
+has "experiment-record-clients-limit" '^limit_concurrent_clients=10$' "$EXPREC/run-record.env"
+has "experiment-record-start-utc" '^start_utc=20[0-9]{2}-[0-9]{2}-[0-9]{2}T' "$EXPREC/run-record.env"
+has "experiment-record-end-utc" '^end_utc=20[0-9]{2}-[0-9]{2}-[0-9]{2}T' "$EXPREC/run-record.env"
+has "experiment-record-metric-location" '^metric_location=s3://scholarchain-dev-bounded-artifact-111122223333/experiments/exp-one/$' "$EXPREC/run-record.env"
+has "experiment-record-approved-sha" "^approved_manifest_sha256=$EXP_SHA\$" "$EXPREC/run-record.env"
+has "experiment-record-step-exit" '^step_1_main_exit=0$' "$EXPREC/run-record.env"
+[ "$(sha256sum "$EXPREC/manifest-copy.manifest" | awk '{print $1}')" = "$EXP_SHA" ] && ok "experiment-record-manifest-copy-is-the-approved-one" || bad "experiment-record-manifest-copy-is-the-approved-one"
+has "experiment-smoke-took-the-secret-from-the-outputs" 'secretsmanager get-secret-value --secret-id arn:aws:secretsmanager:us-east-1:111122223333:secret:scholarchain/dev/smoke-token-AbCdEf' "$STUB_LOG"
+no_terraform_apply "experiment-never-applies"
+if grep -Rq "$STUB_TOKEN" "$EXPREC" 2>/dev/null; then bad "experiment-evidence-has-no-bearer-key"; else ok "experiment-evidence-has-no-bearer-key"; fi
+write_manifest "$R/$EXPM" 's/^step=smoke.*/step=smoke --poll-attempts 5\nstep=verify/'
+EXP_SHA2="$(sha256sum "$R/$EXPM" | awk '{print $1}')"
+reset_state
+STUB_ABSTAIN=1 SCHOLARCHAIN_SMOKE_QUESTION="$EXP_Q" run experiment-failed-step 5 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$EXP_SHA2"
+EXPREC2="$(ls -dt "$R"/.ops/dev/experiments/exp-one-aaaaaaaaaaaa-* | head -n 1)"
+has "experiment-failed-record-status" '^status=FAILED$' "$EXPREC2/run-record.env"
+has "experiment-failed-record-step" '^failed_step=1:smoke$' "$EXPREC2/run-record.env"
+hasnt "experiment-failed-later-step-not-run" 'step_2_' "$EXPREC2/run-record.env"
+write_manifest "$R/$EXPM" "s|^step=smoke.*|$P_STEP|"
+EXP_SHA3="$(sha256sum "$R/$EXPM" | awk '{print $1}')"
+reset_state
+run experiment-pipeline-step-dry-run 0 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$EXP_SHA3" --dry-run
+has "experiment-pipeline-dry-run-prepare" '::exec:: bash scripts/run-bounded-pipeline.sh prepare --env dev --snapshot dblp-2026-10'
+has "experiment-pipeline-dry-run-flag" 'approval-ref docs/agent-runs/phase-15/human-gate.md#exp-one --dry-run'
+hasnt "experiment-pipeline-template-token-not-passed-on" '::exec:: .*template_sha256'
+has "experiment-pipeline-template-check" "::check:: pipeline-template-tracked-unmodified-and-approved PASS template=tpl.json sha256=$TPLSHA"
+no_tool_calls "experiment-pipeline-dry-run-no-calls"
+# A real pipeline step: prepare, the runner's comparison of the bundle with the manifest, then start.
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run experiment-pipeline-real 0 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$EXP_SHA3"
+has "experiment-pipeline-bundle-equals-manifest" '::check:: bundle-template-and-provenance-equal-manifest PASS'
+EXPREC3="$(ls -dt "$R"/.ops/dev/experiments/exp-one-aaaaaaaaaaaa-* | head -n 1)"
+has "experiment-pipeline-record-template-sha" "^step_1_pipeline_template_sha256=$TPLSHA\$" "$EXPREC3/run-record.env"
+has "experiment-pipeline-record-status" '^status=SUCCEEDED$' "$EXPREC3/run-record.env"
+# The template edited between the runner's check and prepare is caught by the bundle comparison.
+cat >"$T/swap-template-hook.sh" <<EOF
+n=\$(cat "$T/swap.n" 2>/dev/null || echo 0)
+n=\$((n + 1))
+echo "\$n" >"$T/swap.n"
+if [ "\$n" -eq 2 ]; then printf ' ' >>"$R/tpl.json"; fi
+EOF
+rm -f "$T/swap.n"
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" STUB_GIT_HOOK="$T/swap-template-hook.sh" run experiment-pipeline-template-swapped-before-prepare 4 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$EXP_SHA3"
+has "experiment-pipeline-template-swapped-message" 'bundle template_sha256 is not the template_sha256 approved in the manifest'
+if grep -Eq 'start-execution' "$STUB_LOG"; then bad "experiment-pipeline-template-swapped-starts-nothing"; else ok "experiment-pipeline-template-swapped-starts-nothing"; fi
+cp "$T/tpl.json.bak" "$R/tpl.json"
+write_manifest "$R/$EXPM"
+
+echo "== N. archive-evidence.sh (13-I2 item 3)"
+reset_state
+run archive-dry-run 0 bash scripts/archive-evidence.sh --dry-run
+has "archive-dry-run-lists-plan-checksum" '::dry-run:: copy .*plan\.sha256'
+hasnt "archive-dry-run-never-lists-plan-files" 'plan\.tfplan|plan\.txt|plan\.log|tfstate'
+no_tool_calls "archive-dry-run-no-calls"
+[ ! -e "$R/.ops/evidence" ] && ok "archive-dry-run-writes-nothing" || bad "archive-dry-run-writes-nothing"
+run archive-staging-real-refused 3 bash scripts/archive-evidence.sh --env staging
+printf 'key AKIAIOSFODNN7EXAMPLE leaked\n' >"$R/.ops/dev/smoke-leaky.txt"
+reset_state
+run archive-credential-pattern-refused 3 bash scripts/archive-evidence.sh
+has "archive-credential-pattern-names-the-file" 'credential pattern found in smoke/smoke-leaky\.txt'
+hasnt "archive-credential-pattern-never-prints-the-key" 'AKIAIOSFODNN7EXAMPLE'
+[ ! -e "$R/.ops/evidence" ] && ok "archive-credential-pattern-writes-nothing" || bad "archive-credential-pattern-writes-nothing"
+rm -f "$R/.ops/dev/smoke-leaky.txt"
+# 13-I2-R1 m1: the AWS SSO token cache fields are credential patterns too.
+printf '{"startUrl": "https://x.awsapps.com/start", "accessToken": "abc"}\n' >"$R/.ops/dev/smoke-sso-cache.txt"
+reset_state
+run archive-sso-token-cache-refused 3 bash scripts/archive-evidence.sh
+has "archive-sso-token-names-the-file" 'credential pattern found in smoke/smoke-sso-cache\.txt'
+hasnt "archive-sso-token-never-prints-the-value" '"accessToken"'
+rm -f "$R/.ops/dev/smoke-sso-cache.txt"
+printf '{"refreshToken": "abc"}\n' >"$R/.ops/dev/smoke-sso-refresh.txt"
+run archive-sso-refresh-token-refused 3 bash scripts/archive-evidence.sh
+rm -f "$R/.ops/dev/smoke-sso-refresh.txt"
+# --test-reports and --experiment-dir are confined.
+mkdir -p "$T/outside-reports" "$R/.ops/dev/experiments/exp-keep"
+printf 'ok\n' >"$T/outside-reports/r.xml"
+run archive-test-reports-outside-refused 3 bash scripts/archive-evidence.sh --test-reports "$T/outside-reports" --dry-run
+has "archive-test-reports-outside-message" 'must be inside the repository or the ops directory'
+run archive-test-reports-dotdot-refused 3 bash scripts/archive-evidence.sh --test-reports "$R/scripts/../.ops/dev/experiments" --dry-run
+run archive-experiment-dir-whole-ops-env-refused 3 bash scripts/archive-evidence.sh --experiment-dir .ops/dev --dry-run
+has "archive-experiment-dir-ops-env-message" 'must be <env>/experiments/'
+printf 'plan output with outputs\n' >"$R/.ops/dev/apply.log"
+printf 'step ok\n' >"$R/.ops/dev/experiments/exp-keep/step-1-smoke.log"
+printf 'terraform said things\n' >"$R/.ops/dev/experiments/exp-keep/apply.log"
+printf 'terraform said things\n' >"$R/.ops/dev/experiments/exp-keep/terraform-crash.log"
+run archive-experiment-dir-ok 0 bash scripts/archive-evidence.sh --experiment-dir .ops/dev/experiments/exp-keep --dry-run
+has "archive-experiment-dir-keeps-step-log" 'copy .*step-1-smoke\.log'
+hasnt "archive-experiment-dir-excludes-apply-log" 'copy .*apply\.log'
+hasnt "archive-experiment-dir-excludes-crash-log" 'copy .*crash\.log'
+has "archive-apply-log-excluded-by-name" 'excluded by name: .*apply\.log'
+rm -f "$R/.ops/dev/apply.log"
+rm -rf "$R/.ops/dev/experiments/exp-keep"
+# 13-I2-R2 m3: --test-reports is confined to test-report trees; .git, .claude and other paths are refused.
+mkdir -p "$R/.claude/reports" "$R/.git/reports" "$R/modules/core/target/test-reports" "$R/tests/tr" "$R/.ops/dev/test-reports"
+printf '<testsuite/>\n' >"$R/modules/core/target/test-reports/TEST-a.xml"
+printf '<testsuite/>\n' >"$R/tests/tr/TEST-b.xml"
+printf '<testsuite/>\n' >"$R/.ops/dev/test-reports/TEST-c.xml"
+run archive-test-reports-claude-refused 3 bash scripts/archive-evidence.sh --test-reports .claude/reports --dry-run
+has "archive-test-reports-claude-message" 'may not point into \.git, \.claude'
+run archive-test-reports-git-refused 3 bash scripts/archive-evidence.sh --test-reports .git/reports --dry-run
+run archive-test-reports-other-repo-path-refused 3 bash scripts/archive-evidence.sh --test-reports scripts --dry-run
+has "archive-test-reports-other-repo-path-message" 'must be a test-report tree'
+run archive-test-reports-ops-env-refused 3 bash scripts/archive-evidence.sh --test-reports .ops/dev --dry-run
+has "archive-test-reports-ops-env-message" '<env>/test-reports/'
+run archive-test-reports-target-tree-ok 0 bash scripts/archive-evidence.sh --test-reports modules/core/target/test-reports --dry-run
+has "archive-test-reports-target-tree-lists-xml" 'copy .*TEST-a\.xml'
+STUB_GIT_IGNORED=1 run archive-test-reports-ignored-tests-dir-refused 3 bash scripts/archive-evidence.sh --test-reports tests/tr --dry-run
+has "archive-test-reports-ignored-message" 'is git-ignored'
+STUB_GIT_IGNORED=0 run archive-test-reports-tests-dir-ok 0 bash scripts/archive-evidence.sh --test-reports tests/tr --dry-run
+has "archive-test-reports-tests-dir-lists-xml" 'copy .*TEST-b\.xml'
+run archive-test-reports-ops-dir-ok 0 bash scripts/archive-evidence.sh --test-reports .ops/dev/test-reports --dry-run
+has "archive-test-reports-ops-dir-lists-xml" 'copy .*TEST-c\.xml'
+rm -rf "$R/.claude/reports" "$R/.git/reports" "$R/modules/core/target" "$R/tests/tr" "$R/.ops/dev/test-reports"
+rmdir "$R/.git" "$R/.claude" 2>/dev/null || true
+# GitHub tokens are credential patterns.
+GHTOK="ghp_$(printf 'a%.0s' $(seq 1 36))"
+printf 'token %s\n' "$GHTOK" >"$R/.ops/dev/smoke-gh.txt"
+run archive-github-token-refused 3 bash scripts/archive-evidence.sh --dry-run
+has "archive-github-token-names-the-file" 'credential pattern found in smoke/smoke-gh\.txt'
+hasnt "archive-github-token-never-printed" "$GHTOK"
+rm -f "$R/.ops/dev/smoke-gh.txt"
+printf 'github_pat_%s\n' "$(printf 'b%.0s' $(seq 1 30))" >"$R/.ops/dev/smoke-gh2.txt"
+run archive-github-pat-refused 3 bash scripts/archive-evidence.sh --dry-run
+rm -f "$R/.ops/dev/smoke-gh2.txt"
+# 13-I2-R2 m4: the CloudWatch queries file is scanned.
+printf '[{"Id":"m1","Label":"AKIAIOSFODNN7EXAMPLE"}]\n' >"$T/queries-leaky.json"
+reset_state
+run archive-cloudwatch-queries-credential-refused 3 bash scripts/archive-evidence.sh --cloudwatch-queries "$T/queries-leaky.json" --dry-run
+has "archive-cloudwatch-queries-credential-names-the-file" 'credential pattern found in metrics/queries\.json'
+if grep -Eq '^aws cloudwatch' "$STUB_LOG"; then bad "archive-cloudwatch-queries-credential-no-call"; else ok "archive-cloudwatch-queries-credential-no-call"; fi
+reset_state
+run archive-real 0 bash scripts/archive-evidence.sh
+AR="$(ls -d "$R"/.ops/evidence/aaaaaaaaaaaa-* | head -n 1)"
+(cd "$AR" && sha256sum -c SHA256SUMS >/dev/null 2>&1) && ok "archive-sha256sums-verify" || bad "archive-sha256sums-verify"
+has "archive-manifest-commit" "^commit=$SHA\$" "$AR/ARCHIVE.env"
+has "archive-manifest-schema" '^schema=scholarchain-evidence-archive/v1$' "$AR/ARCHIVE.env"
+has "archive-holds-plan-checksum" 'plan/' "$AR/SHA256SUMS"
+has "archive-holds-package-manifest" 'packages/' "$AR/SHA256SUMS"
+has "archive-holds-pipeline-bundle" 'pipeline/' "$AR/SHA256SUMS"
+has "archive-holds-fixture-load-evidence" 'fixture-load/' "$AR/SHA256SUMS"
+has "archive-holds-experiment-record" 'experiments/' "$AR/SHA256SUMS"
+has "archive-holds-smoke-evidence" 'smoke/' "$AR/SHA256SUMS"
+hasnt "archive-never-holds-plan-files-or-state" '\.tfplan|plan\.txt|plan\.log|\.tfstate|\.env\.|/\.env' "$AR/SHA256SUMS"
+[ ! -e "$R/.ops/dev/evidence-archived.env" ] && ok "archive-writes-no-marker-unless-asked" || bad "archive-writes-no-marker-unless-asked"
+no_terraform_apply "archive-never-applies"
+if grep -E '^aws ' "$STUB_LOG" | grep -q .; then bad "archive-default-makes-no-aws-call"; else ok "archive-default-makes-no-aws-call"; fi
+sleep 1
+reset_state
+run archive-with-marker 0 bash scripts/archive-evidence.sh --write-marker
+has "archive-marker-location" '^archive_location=\.ops/evidence/aaaaaaaaaaaa-' "$R/.ops/dev/evidence-archived.env"
+has "archive-marker-sums-checksum" '^sha256sums_sha256=[0-9a-f]{64}$' "$R/.ops/dev/evidence-archived.env"
+sleep 1
+reset_state
+run archive-upload-into-the-env-bucket-refused 3 bash scripts/archive-evidence.sh --upload-s3 s3://scholarchain-dev-bounded-artifact-111122223333/evidence/ --approval-ref phase-13/x
+run archive-upload-needs-approval-ref 2 bash scripts/archive-evidence.sh --upload-s3 s3://scholarchain-archive-test/evidence/
+run archive-upload-needs-a-prefix 2 bash scripts/archive-evidence.sh --upload-s3 s3://scholarchain-archive-test/ --approval-ref phase-13/x
+run archive-upload 0 bash scripts/archive-evidence.sh --upload-s3 s3://scholarchain-archive-test/evidence/ --approval-ref phase-13/human-gate.md#archive
+AR2="$(ls -dt "$R"/.ops/evidence/aaaaaaaaaaaa-*/ | head -n 1)"
+UPN="$(grep -c '^aws s3api put-object' "$STUB_LOG")"
+[ "$UPN" -eq "$(( $(grep -c . "$AR2/SHA256SUMS") + 1 ))" ] && ok "archive-upload-every-file-once" || bad "archive-upload-every-file-once" "put-objects=$UPN"
+has "archive-upload-never-overwrites" '--if-none-match' "$STUB_LOG"
+has "archive-upload-key-prefix" '--bucket scholarchain-archive-test --key evidence/aaaaaaaaaaaa-' "$STUB_LOG"
+sleep 1
+printf '[{"Id":"m1","MetricStat":{"Metric":{"Namespace":"AWS/ECS","MetricName":"CPUUtilization"},"Period":300,"Stat":"Average"}}]\n' >"$T/queries.json"
+reset_state
+run archive-cloudwatch 0 bash scripts/archive-evidence.sh --cloudwatch-queries "$T/queries.json" --cloudwatch-hours 6
+AR3="$(ls -dt "$R"/.ops/evidence/aaaaaaaaaaaa-*/ | head -n 1)"
+[ -s "$AR3/metrics/get-metric-data.json" ] && ok "archive-cloudwatch-export-written" || bad "archive-cloudwatch-export-written"
+has "archive-cloudwatch-one-read-call" '^aws cloudwatch get-metric-data --metric-data-queries file://' "$STUB_LOG"
+run archive-cloudwatch-bad-hours 2 bash scripts/archive-evidence.sh --cloudwatch-queries "$T/queries.json" --cloudwatch-hours 0
+
+echo "== O. smoke secret default, backend config, check.sh (13-I2 items 1, 4, 6)"
+reset_state
+SCHOLARCHAIN_SMOKE_QUESTION="$EXP_Q" run smoke-secret-from-the-outputs 0 bash scripts/smoke-test.sh
+has "smoke-secret-default-message" 'taken from the outputs key smoke_token_secret_arn'
+has "smoke-secret-default-used" 'secretsmanager get-secret-value --secret-id arn:aws:secretsmanager:us-east-1:111122223333:secret:scholarchain/dev/smoke-token-AbCdEf' "$STUB_LOG"
+reset_state
+SCHOLARCHAIN_SMOKE_QUESTION="$EXP_Q" run smoke-secret-env-wins 0 env SCHOLARCHAIN_SMOKE_KEY_SECRET_ID=scholarchain/dev/other-key bash scripts/smoke-test.sh
+has "smoke-secret-env-used" 'secretsmanager get-secret-value --secret-id scholarchain/dev/other-key' "$STUB_LOG"
+reset_state
+SCHOLARCHAIN_SMOKE_QUESTION="$EXP_Q" run smoke-no-secret-anywhere-refused 3 bash scripts/smoke-test.sh --outputs-file "$T/no-such-outputs.json" --base-url http://127.0.0.1:1
+has "smoke-no-secret-message" 'SCHOLARCHAIN_SMOKE_KEY_SECRET_ID is required'
+printf 'bucket     = "scholarchain-tfstate-dev-111122223333"\nkey        = "bootstrap/dev/terraform.tfstate"\nkms_key_id = "arn:aws:kms:us-east-1:111122223333:key/abcd"\n' >"$T/dev.s3.tfbackend"
+reset_state
+run plan-backend-config 0 env "SCHOLARCHAIN_BACKEND_CONFIG=$T/dev.s3.tfbackend" bash scripts/plan.sh
+has "plan-backend-config-passed" 'init -input=false -no-color -lockfile=readonly -backend-config=' "$STUB_LOG"
+has "plan-backend-config-init-string-kept" 'init -input=false -no-color -lockfile=readonly' "$STUB_LOG"
+reset_state
+run plan-without-backend-config-unchanged 0 bash scripts/plan.sh
+hasnt "plan-no-backend-config-argument" 'backend-config' "$STUB_LOG"
+printf 'bucket = "x"\naccess_key = "AKIA"\n' >"$T/bad.s3.tfbackend"
+reset_state
+run plan-backend-config-with-credentials-refused 3 env "SCHOLARCHAIN_BACKEND_CONFIG=$T/bad.s3.tfbackend" bash scripts/plan.sh
+run plan-backend-config-missing-refused 3 env "SCHOLARCHAIN_BACKEND_CONFIG=$T/nope.s3.tfbackend" bash scripts/plan.sh
+reset_state
+run check-unknown-argument 2 bash scripts/check.sh --nope
+reset_state
+run check-gates-fail-without-the-repository-files 5 bash scripts/check.sh --skip-sbt
+has "check-agent-files-gate-fails" '::check:: agent-files FAIL'
+has "check-json-gate-fails" '::check:: json FAIL'
+has "check-bash-syntax-gate-passes" '::check:: bash-syntax PASS'
+has "check-sbt-skipped" '::check:: sbt SKIPPED'
+has "check-summary" '::summary:: agent-files FAIL'
+has "check-final-result" '::result:: FAIL script=check.sh code=5'
+if grep -Eq '^sbt ' "$STUB_LOG"; then bad "check-skip-sbt-runs-no-sbt"; else ok "check-skip-sbt-runs-no-sbt"; fi
+
+# 13-I2-R3 (D-04): the guard-selftest gate has its own timeout variable. A stub selftest stands in for
+# the real one (which takes about 16 minutes); the real selftest is never run here.
+printf '#!/usr/bin/env bash\nexit 0\n' >"$R/.claude/hooks/guard-selftest.sh"
+reset_state
+run check-selftest-default-timeout 5 bash scripts/check.sh --skip-sbt
+has "check-selftest-default-2400" 'timeouts: guard-selftest=2400s other-gates=600s'
+has "check-selftest-stub-passes" '::check:: guard-selftest PASS'
+reset_state
+run check-selftest-override-timeout 5 env SCHOLARCHAIN_SELFTEST_TIMEOUT_S=1234 SCHOLARCHAIN_GATE_TIMEOUT_S=77 bash scripts/check.sh --skip-sbt
+has "check-selftest-override-honoured" 'timeouts: guard-selftest=1234s other-gates=77s'
+reset_state
+run check-gate-timeout-does-not-affect-selftest 5 env SCHOLARCHAIN_GATE_TIMEOUT_S=7 bash scripts/check.sh --skip-sbt
+has "check-selftest-ignores-gate-variable" 'timeouts: guard-selftest=2400s other-gates=7s'
+for v in abc 0 -5 007 1.5 14401 99999 123456; do
+  reset_state
+  run "check-selftest-invalid-timeout-[$v]" 2 env "SCHOLARCHAIN_SELFTEST_TIMEOUT_S=$v" bash scripts/check.sh --skip-sbt
+  has "check-selftest-invalid-message-[$v]" 'SCHOLARCHAIN_SELFTEST_TIMEOUT_S must be a positive integer'
+  hasnt "check-selftest-invalid-runs-no-gate-[$v]" '::step:: gate'
+done
+reset_state
+run check-selftest-at-ceiling-accepted 5 env SCHOLARCHAIN_SELFTEST_TIMEOUT_S=14400 bash scripts/check.sh --skip-sbt
+has "check-selftest-ceiling-14400" 'timeouts: guard-selftest=14400s'
+printf '#!/usr/bin/env bash\nexec sleep 30\n' >"$R/.claude/hooks/guard-selftest.sh"
+reset_state
+run check-selftest-exceeding-timeout-fails-gate 5 env SCHOLARCHAIN_SELFTEST_TIMEOUT_S=1 bash scripts/check.sh --skip-sbt
+has "check-selftest-timeout-reported" '::check:: guard-selftest FAIL \(timed out after 1s\)'
+has "check-selftest-timeout-final-result" '::result:: FAIL script=check.sh code=5'
+rm -f "$R/.claude/hooks/guard-selftest.sh"
+
 echo "== H. shellcheck"
 SC_BIN="${SHELLCHECK_BIN:-shellcheck}"
 if command -v "$SC_BIN" >/dev/null 2>&1; then
   # Warnings and errors fail the suite. The info and style classes (SC2015 for the idiomatic
   # `[ test ] && ok || bad`, SC2012 for ls on known names, SC2016) are reported by
   # a manual run with -S style, and are not enforced here.
-  if "$SC_BIN" -x -S warning -P "$SCRIPTS" "$SCRIPTS/lib/common.sh" "$SCRIPTS/lib/cleanup-lib.sh" "$SCRIPTS/plan.sh" "$SCRIPTS/deploy.sh" "$SCRIPTS/package.sh" "$SCRIPTS/smoke-test.sh" "$SCRIPTS/rollback.sh" "$SCRIPTS/run-bounded-pipeline.sh" "$SCRIPTS/cleanup.sh" "$HERE/run-fixtures.sh" "$HERE"/stubs/*; then
+  if "$SC_BIN" -x -S warning -P "$SCRIPTS" "$SCRIPTS/lib/common.sh" "$SCRIPTS/lib/cleanup-lib.sh" "$SCRIPTS/lib/fixture-load-lib.sh" "$SCRIPTS/run-experiment.sh" "$SCRIPTS/archive-evidence.sh" "$SCRIPTS/check.sh" "$SCRIPTS/plan.sh" "$SCRIPTS/deploy.sh" "$SCRIPTS/package.sh" "$SCRIPTS/smoke-test.sh" "$SCRIPTS/rollback.sh" "$SCRIPTS/run-bounded-pipeline.sh" "$SCRIPTS/cleanup.sh" "$HERE/run-fixtures.sh" "$HERE"/stubs/*; then
     ok "shellcheck clean"
   else
     bad "shellcheck" "findings above"

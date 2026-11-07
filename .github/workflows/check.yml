@@ -1,7 +1,9 @@
-# CI gate: runs scripts/check.sh (sbt check) on every push and pull request.
+# CI gate: runs scripts/check.sh (the full non-cloud gate) on every push and pull request.
 # Owner: infra-engineer. Per docs/agents.md, workflows call only scripts/**.
-# No secrets and no cloud credentials are used.
-name: sbt check
+# No secrets and no cloud credentials are used; the job makes no AWS call (the Terraform steps use
+# `init -backend=false` and mock-provider tests). scripts/check.sh runs: the agent-file and guard
+# checks, JSON parse, bash -n, shellcheck, terraform fmt/validate/test, and `sbt -batch check`.
+name: check
 
 on:
   push:
@@ -19,8 +21,14 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
+      # TODO(human, review 13-I2 m4): pin every `uses:` below to a full commit SHA
+      # (uses: owner/action@<40-hex> # vX.Y.Z). The SHAs were NOT looked up in this change: the
+      # infra-engineer has no trusted way to resolve them (no registry or GitHub API access), and a
+      # SHA written from memory would be a guess. Resolve each tag from the action's own releases
+      # page or with `git ls-remote https://github.com/<owner>/<action> refs/tags/<tag>^{}`, then
+      # let dependabot (github-actions ecosystem) keep them current.
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
@@ -28,5 +36,25 @@ jobs:
           java-version: "17"
           cache: sbt
       - uses: sbt/setup-sbt@v1
-      - name: sbt check
-        run: bash scripts/check.sh
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15.8"
+          terraform_wrapper: false
+      - name: Install shellcheck, jq and PyYAML
+        # Versions are those of the ubuntu-latest image's apt archive; they are recorded in the next
+        # step so a run can be reproduced. python3-yaml is the datasets gate prerequisite.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck jq python3-yaml
+      - name: Record tool versions
+        run: |
+          shellcheck --version | sed -n '1,2p'
+          jq --version
+          python3 --version
+          python3 -c 'import yaml; print("PyYAML", yaml.__version__)'
+          terraform version
+          java -version 2>&1 | sed -n '1p'
+          bash --version | sed -n '1p'
+          git --version
+      - name: scripts/check.sh
+        run: bash scripts/check.sh --with-terraform-test

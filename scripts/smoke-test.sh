@@ -2,7 +2,9 @@
 # smoke-test.sh -- exercises the deployed API through the SSM port forward to the INTERNAL load
 # balancer: health and readiness, one bounded researcher query, the evidence of a returned claim,
 # an idempotent replay, and expected error paths.
-# Owner: infra-engineer (scripts/**). Run by deploy-engineer after `deploy.sh verify`.
+# Owner: infra-engineer (scripts/**). Run by the HUMAN with the human's SSO profile (phase-13 D-02
+# item 12 and D-03 item 4: no agent has an AWS profile), after `deploy.sh verify`. The evidence file
+# it writes is then handed to deploy-engineer for the deployment report.
 #
 # USAGE
 #   bash scripts/smoke-test.sh [--env dev|staging] [--outputs-file FILE] [--local-port N]
@@ -52,17 +54,23 @@
 #     SCHOLARCHAIN_SMOKE_KEY_SECRET_ID).
 #
 # ENVIRONMENT VARIABLES (names only)
-#   SCHOLARCHAIN_SMOKE_KEY_SECRET_ID  REQUIRED (real run): ID or ARN of the secret holding the
-#                                     plain bearer token <keyId>~<secret> as its SecretString.
+#   SCHOLARCHAIN_SMOKE_KEY_SECRET_ID  ID or ARN of the secret holding the plain bearer token
+#                                     <keyId>~<secret> as its SecretString. Optional when the
+#                                     outputs file has smoke_token_secret_arn (the dev-only container
+#                                     Terraform creates, phase-13 D-03 item 3; the human writes its
+#                                     value): the variable wins, else that output is used. A real
+#                                     run with neither is refused.
 #   SCHOLARCHAIN_SMOKE_QUESTION       REQUIRED (real run): the bounded researcher question, 1 to
 #                                     300 characters from [A-Za-z0-9 .,?:;'()_-], naming a
 #                                     researcher that exists in the loaded bounded data.
-#   AWS_PROFILE                       an identity that may read that secret and start an SSM session
-#                                     on the demo-access instance. NOT the ops-read role:
+#   AWS_PROFILE                       the HUMAN'S OWN IAM Identity Center (SSO) profile (phase-13 D-02
+#                                     item 12, D-03 item 4: the human runs the smoke test; no agent
+#                                     holds an AWS profile and there is no smoke-test role). It must
+#                                     be able to read that secret and start an SSM session on the
+#                                     demo-access instance. NOT the ops-read role:
 #                                     scholarchain-<env>-ops-read is describe/get/list only and holds
-#                                     neither secretsmanager:GetSecretValue nor ssm:StartSession. The
-#                                     human supplies this identity (infra/terraform/README.md,
-#                                     "Smoke-test identity").
+#                                     neither secretsmanager:GetSecretValue nor ssm:StartSession.
+#                                     Start the session first: aws sso login --profile <profile>.
 #   SCHOLARCHAIN_OPS_DIR, SCHOLARCHAIN_AWS_TIMEOUT_S, SCHOLARCHAIN_HTTP_TIMEOUT_S (default 30)
 #
 # OUTPUTS
@@ -145,20 +153,29 @@ sc_require_tools curl aws timeout
 
 QUESTION="${SCHOLARCHAIN_SMOKE_QUESTION:-}"
 SECRET_ID="${SCHOLARCHAIN_SMOKE_KEY_SECRET_ID:-}"
+OPS="$(sc_ops_dir)"
+OUTPUTS="${OUTPUTS_FILE_ARG:-$OPS/$SC_ENV/outputs.json}"
+# Default of the secret ID (phase-13 D-03 item 3): the Terraform output smoke_token_secret_arn (the
+# dev-only container that holds the smoke token; the human writes its value). The environment
+# variable always wins.
+if [ -z "$SECRET_ID" ] && [ -f "$OUTPUTS" ]; then
+  SECRET_ID="$(sc_json_get "$OUTPUTS" smoke_token_secret_arn)"
+  if [ -n "$SECRET_ID" ]; then
+    sc_info "smoke key secret: taken from the outputs key smoke_token_secret_arn (SCHOLARCHAIN_SMOKE_KEY_SECRET_ID is unset)"
+  fi
+fi
 if [ "$SC_DRY_RUN" = 1 ]; then
   [ -n "$QUESTION" ] || QUESTION="<researcher question>"
   [ -n "$SECRET_ID" ] || SECRET_ID="<smoke-key-secret-id>"
 else
   [ -n "$QUESTION" ] || sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_SMOKE_QUESTION is required"
-  [ -n "$SECRET_ID" ] || sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_SMOKE_KEY_SECRET_ID is required"
+  [ -n "$SECRET_ID" ] || sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_SMOKE_KEY_SECRET_ID is required, or an outputs file with smoke_token_secret_arn (dev only; $OUTPUTS)"
   printf '%s' "$QUESTION" | grep -Eq "^[A-Za-z0-9 .,?:;'()_-]{1,300}$" ||
     sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_SMOKE_QUESTION must be 1 to 300 characters from [A-Za-z0-9 .,?:;'()_-]"
 fi
 printf '%s' "$SECRET_ID" | grep -Eq '^[A-Za-z0-9/_+=.@:<>-]{1,2048}$' ||
-  sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_SMOKE_KEY_SECRET_ID has characters outside the allowed set"
+  sc_die "$SC_E_REFUSED" "the smoke key secret ID has characters outside the allowed set"
 
-OPS="$(sc_ops_dir)"
-OUTPUTS="${OUTPUTS_FILE_ARG:-$OPS/$SC_ENV/outputs.json}"
 SSM_TARGET="<demo-access-instance-id>"
 ALB_DNS="<alb-dns-name>"
 ALB_PORT="80"

@@ -64,7 +64,15 @@ locals {
     },
   )
 
-  worker_environment = merge(var.extra_environment, local.common_environment)
+  # The worker also gets the dead-letter queue URL (core key stores.embedding_dlq_url; phase-13
+  # D-02 item 8). The worker role may read only the queue attributes of that queue.
+  worker_environment = merge(
+    var.extra_environment,
+    local.common_environment,
+    {
+      SCHOLARCHAIN_EMBEDDING_DLQ_URL = module.messaging.dlq_url
+    },
+  )
 
   # Loaders use the cluster (writer) endpoint and the separate writer credential reference.
   loader_environment = merge(
@@ -167,6 +175,15 @@ module "api_auth" {
   recovery_window_days = var.protect_stateful ? 30 : 0
 }
 
+# The smoke-test token secret CONTAINER (phase-13 D-03 item 3): dev only, no value, no reader role.
+module "smoke_token" {
+  source = "../smoke_token"
+  count  = var.enable_smoke_token_secret ? 1 : 0
+
+  environment = var.environment
+  kms_key_arn = module.kms.key_arn
+}
+
 module "neptune" {
   source = "../neptune"
 
@@ -211,6 +228,7 @@ module "iam" {
   artifact_bucket_arn           = module.data_lake.artifact_bucket_arn
   table_arns                    = module.dynamodb.table_arns
   queue_arn                     = module.messaging.queue_arn
+  dlq_arn                       = module.messaging.dlq_arn
   vector_index_arns             = module.s3_vectors.index_arns
   neptune_cluster_resource_id   = module.neptune.cluster_resource_id
   api_auth_secret_arn           = module.api_auth.secret_arn
@@ -220,6 +238,11 @@ module "iam" {
   embedding_model_id            = var.embedding_model_id
   deploy_trusted_principal_arns = var.deploy_trusted_principal_arns
   pipeline_state_machine_name   = "${local.name_prefix}-pipeline"
+
+  # One source of truth for the synthesis model: the env value and the IAM grant cannot diverge.
+  synthesis_inference_profile_id = var.synthesis_model_id
+  synthesis_foundation_model_id  = var.synthesis_foundation_model_id
+  synthesis_destination_regions  = var.synthesis_destination_regions
 }
 
 # Internal ALB only (phase-11 D-03 item 1): no public subnet, no internet gateway.
@@ -290,6 +313,11 @@ module "emr" {
   core_instance_count      = var.emr_core_instance_count
   max_total_instances      = var.emr_max_total_instances
   max_vcpus                = var.emr_max_vcpus
+
+  allow_adjudication_bedrock        = var.allow_adjudication_bedrock
+  adjudication_inference_profile_id = var.adjudication_inference_profile_id
+  adjudication_foundation_model_id  = var.adjudication_foundation_model_id
+  adjudication_destination_regions  = var.adjudication_destination_regions
 }
 
 module "pipeline" {

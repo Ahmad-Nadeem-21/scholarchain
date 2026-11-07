@@ -83,6 +83,7 @@ run "vector_roles_may_read_index_tags_on_index_arns_only" {
     curated_bucket_arn          = "arn:aws:s3:::scholarchain-dev-curated"
     artifact_bucket_arn         = "arn:aws:s3:::scholarchain-dev-artifacts"
     queue_arn                   = "arn:aws:sqs:us-east-1:123456789012:scholarchain-dev-embedding"
+    dlq_arn                     = "arn:aws:sqs:us-east-1:123456789012:scholarchain-dev-embedding-dlq"
     neptune_cluster_resource_id = "cluster-ABCDEFGHIJKLMNOP"
     api_auth_secret_arn         = "arn:aws:secretsmanager:us-east-1:123456789012:secret:scholarchain/dev/api-auth-AbCdEf"
     ecr_repository_arn          = "arn:aws:ecr:us-east-1:123456789012:repository/scholarchain-dev-services"

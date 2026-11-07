@@ -23,12 +23,15 @@
 #                    inventory and the diff.
 #   report           read-only. deploy-engineer or human. AFTER inventory and the diff, any time later
 #                    (also to re-check once the eventually consistent tag index has caught up).
-#   The destructive steps need a terminal (stdin and stdout), the MFA cleanup role
-#   (scholarchain-dev-tf-cleanup), the approved plan checksum, the approved manifest checksum and a
-#   typed confirmation TOKEN passed as an argument. There is no prompt. THE TERMINAL CHECK IS A
-#   SPEED BUMP, NOT PROOF OF A HUMAN: a pseudo-terminal wrapper satisfies it, and the token is
-#   derivable. The real controls are the human-held MFA cleanup-role credentials and the agent
-#   permission rules that deny these subcommands (pending factory-engineer and the human).
+#   The destructive steps need a terminal (stdin and stdout), the cleanup role
+#   (scholarchain-dev-tf-cleanup, reached through the human's IAM Identity Center session: the same
+#   SSO-only trust as the other roles, NO MFA condition, phase-13 D-02 item 3), the approved plan
+#   checksum, the approved manifest checksum and a typed confirmation TOKEN passed as an argument.
+#   There is no prompt. THE TERMINAL CHECK IS A SPEED BUMP, NOT PROOF OF A HUMAN: a pseudo-terminal
+#   wrapper satisfies it, and the token is derivable. The real controls are the human-held SSO
+#   session that can assume the cleanup role (the script checks that the caller IS that role, in
+#   require_cleanup_role) and the agent permission rules and guard rule that deny these
+#   subcommands (amendment A-2, ratified).
 #
 # SNAPSHOT (apply and empty-buckets). The first thing both do after the terminal check is copy the
 #   approval artifacts ONCE into a private mktemp directory (mode 700): the destroy plan, plan.sha256,
@@ -95,8 +98,12 @@
 #
 # ENVIRONMENT VARIABLES (names only; none holds a secret)
 #   AWS_PROFILE                       inventory/report: scholarchain-<env>-ops-read; plan: the tf-plan role;
-#                                     empty-buckets/apply: the human-held MFA cleanup-role profile.
+#                                     empty-buckets/apply: the human's profile that assumes
+#                                     the cleanup role with the Identity Center role as its source
+#                                     (no MFA condition).
 #   SCHOLARCHAIN_ALLOWED_ACCOUNT_ID   optional account guard.
+#   SCHOLARCHAIN_BACKEND_CONFIG       optional path of the untracked backend config file (bucket,
+#                                     kms_key_id) given to terraform init as -backend-config.
 #   SCHOLARCHAIN_OPS_DIR              default .ops/ at the repository root (git-ignored; sbt clean does not touch it).
 #   SCHOLARCHAIN_INVENTORY_MAX_AGE_S  default 86400.
 #   SCHOLARCHAIN_TF_TIMEOUT_S (1800), SCHOLARCHAIN_AWS_TIMEOUT_S (120)
@@ -232,7 +239,7 @@ resolve_session() { # requires an existing session directory
 require_terminal() {
   if [ "$SC_DRY_RUN" != 1 ]; then
     if [ ! -t 0 ] || [ ! -t 1 ]; then
-      sc_die "$SC_E_REFUSED" "$SUBCOMMAND is an intended human step: stdin and stdout must be terminals. This is a speed bump against a pipe or an unattended run, NOT proof of a human: the real controls are the human-held MFA cleanup-role credentials and the agent permission rules."
+      sc_die "$SC_E_REFUSED" "$SUBCOMMAND is an intended human step: stdin and stdout must be terminals. This is a speed bump against a pipe or an unattended run, NOT proof of a human: the real controls are the human-held SSO session that can assume the cleanup role and the agent permission rules."
     fi
   else
     sc_info "dry-run: a real $SUBCOMMAND additionally requires stdin and stdout to be terminals (a speed bump, not proof of a human)"
@@ -245,7 +252,7 @@ require_cleanup_role() {
     [ "$SC_ACCOUNT" = "$S_ACCOUNT" ] || sc_die "$SC_E_REFUSED" "the caller's account is not the account of the cleanup session"
     case "$SC_CALLER_ARN" in
       *"assumed-role/scholarchain-${SC_ENV}-tf-cleanup/"*) printf '::check:: caller-is-cleanup-role PASS\n' ;;
-      *) sc_die "$SC_E_REFUSED" "$SUBCOMMAND must run as the scholarchain-${SC_ENV}-tf-cleanup role (MFA session; set AWS_PROFILE)" ;;
+      *) sc_die "$SC_E_REFUSED" "$SUBCOMMAND must run as the scholarchain-${SC_ENV}-tf-cleanup role (a profile that assumes it from the human's SSO session; set AWS_PROFILE)" ;;
     esac
   fi
 }
@@ -457,7 +464,8 @@ do_plan() {
   fi
 
   sc_step init
-  sc_run "$SC_TF_TIMEOUT_S" terraform -chdir="$ENV_DIR" init -input=false -no-color -lockfile=readonly
+  sc_backend_args
+  sc_run "$SC_TF_TIMEOUT_S" terraform -chdir="$ENV_DIR" init -input=false -no-color -lockfile=readonly "${SC_BACKEND_ARGS[@]}"
   sc_step plan-destroy
   local vars=(-var "permissions_boundary_arn=$boundary" -var "image_tag=$commit")
   [ -z "${SCHOLARCHAIN_ALLOWED_ACCOUNT_ID:-}" ] || vars+=(-var "allowed_account_id=$SCHOLARCHAIN_ALLOWED_ACCOUNT_ID")
@@ -521,7 +529,7 @@ do_plan() {
   local msha
   msha="$(sc_sha256 "$PLAN_DIR/plan-manifest.env")"
   sc_info "plan_sha256=$plan_sha manifest_sha256=$msha"
-  sc_info "READ $PLAN_DIR/plan.txt, then (the human, holding the MFA cleanup-role credentials):"
+  sc_info "READ $PLAN_DIR/plan.txt, then (the human, in an SSO session that assumes the cleanup role):"
   [ "$MODE" != full ] || sc_info "  bash scripts/cleanup.sh empty-buckets --env $SC_ENV --mode full --session-dir $SESSION --approved-checksum $plan_sha --approved-manifest-sha256 $msha --confirm EMPTY-BUCKETS-$SC_ENV-$acct"
   sc_info "  bash scripts/cleanup.sh apply --env $SC_ENV --mode $MODE --session-dir $SESSION --approved-checksum $plan_sha --approved-manifest-sha256 $msha --confirm DESTROY-${MODE^^}-$SC_ENV-$acct"
 }
@@ -642,7 +650,8 @@ do_apply() {
   elif [ -e "$ENV_DIR/.terraform.lock.hcl" ]; then
     sc_die "$SC_E_APPROVAL" "$ENV_DIR/.terraform.lock.hcl appeared after the snapshot"
   fi
-  sc_run "$SC_TF_TIMEOUT_S" terraform -chdir="$ENV_DIR" init -input=false -no-color -lockfile=readonly
+  sc_backend_args
+  sc_run "$SC_TF_TIMEOUT_S" terraform -chdir="$ENV_DIR" init -input=false -no-color -lockfile=readonly "${SC_BACKEND_ARGS[@]}"
   sc_step apply-destroy-plan
   local rc=0 last
   last="$(sc_sha256 "$SNAP/plan.tfplan")"

@@ -21,22 +21,27 @@
 #                                  managed policies are pinned by an allow-list and the two tf-*
 #                                  roles themselves are protected by an explicit Deny. An explicit
 #                                  Deny blocks internet gateways, NAT gateways and Elastic IPs.
-#                                  Trust (phase-12 D-03 item 3): only the human's IAM Identity Center
-#                                  administrator role (account principal plus an ArnLike
-#                                  aws:PrincipalArn condition), no MFA condition.
+#                                  Trust (phase-13 D-02 item 4): only the human's exact IAM Identity
+#                                  Center administrator role (account principal plus an ArnEquals
+#                                  aws:PrincipalArn condition on var.sso_role_name; no wildcard),
+#                                  no MFA condition.
 #   scholarchain-<env>-tf-plan     read plus plan permissions only (D-03 item 5); same trust.
 #   scholarchain-<env>-ops-read    describe, get and list only, for deploy.sh verify and cleanup.sh
 #                                  inventory (D-03 item 5); same trust.
 #   scholarchain-<env>-tf-cleanup  the only identity with delete actions. Every delete is scoped to
 #                                  this environment: by the aws:ResourceTag/Environment tag where
 #                                  the service evaluates it, else by scholarchain-<env>-* name ARNs
-#                                  (table in the 12b-R1 report). Assumed with MFA, by principals the
-#                                  human lists. scripts/cleanup.sh uses it only after the resource
+#                                  (table in the 12b-R1 report). Same SSO-only trust as the other
+#                                  roles (phase-13 D-02 item 3: no MFA condition, no listed
+#                                  principals). scripts/cleanup.sh uses it only after the resource
 #                                  inventory and the human's explicit confirmation.
 #
-# Both roles may read and write this environment's Terraform state objects (a key prefix of the
-# human-created state bucket). The policies are customer-managed policies split by concern to stay
-# below the 6144-character policy limit; tests/boundary.tftest.hcl measures the boundary.
+# The roles reach only the EXACT state object of this environment (<env>/terraform.tfstate) and, where
+# they write the lock, its <key>.tflock object (phase-13 D-02 item 13; review-4 m3). The state
+# bucket and its customer-managed KMS key are created by this bootstrap (state_backend.tf) and can
+# never be destroyed by the stack cleanup role. The policies are customer-managed policies split by
+# concern to stay below the 6144-character policy limit; tests/boundary.tftest.hcl measures the
+# boundary.
 #
 # The two tf-* roles themselves do not carry the boundary: they are created by the human, outside
 # the stack, and the boundary is what constrains the roles THEY create.
@@ -48,7 +53,7 @@ locals {
     RunScope    = "bounded"
     Owner       = var.owner
     ManagedBy   = "terraform"
-    Contract    = "integration-contract-v1"
+    Contract    = "integration-contract-v3"
   }
 }
 
@@ -62,7 +67,16 @@ provider "aws" {
   }
 }
 
-data "aws_caller_identity" "current" {}
+data "aws_caller_identity" "current" {
+  # Review-1 m4: the SSO trust names the account root of sso_account_id. It must be the account this
+  # bootstrap runs in, or the roles would trust a principal of a foreign account.
+  lifecycle {
+    postcondition {
+      condition     = var.sso_account_id == self.account_id
+      error_message = "sso_account_id must equal the account this bootstrap runs in: the four Terraform identities trust the SSO role of the bootstrap account only."
+    }
+  }
+}
 data "aws_partition" "current" {}
 
 locals {
@@ -107,7 +121,14 @@ locals {
   arn_key           = "arn:${local.partition}:kms:${var.region}:${local.account_id}:key/*"
   arn_alias         = "arn:${local.partition}:kms:${var.region}:${local.account_id}:alias/scholarchain-${local.env}"
   arn_state_bucket  = "arn:${local.partition}:s3:::${var.state_bucket_name}"
-  arn_state         = "arn:${local.partition}:s3:::${var.state_bucket_name}/${local.env}/*"
+  # The EXACT state object of this environment and its native S3 lock object (phase-13 D-02 item
+  # 13, review-4 m3): no prefix wildcard. The S3 backend writes <key>.tflock when use_lockfile is on.
+  state_key      = "${local.env}/terraform.tfstate"
+  arn_state_key  = "arn:${local.partition}:s3:::${var.state_bucket_name}/${local.state_key}"
+  arn_state_lock = "arn:${local.partition}:s3:::${var.state_bucket_name}/${local.state_key}.tflock"
+  arn_state_boot = "arn:${local.partition}:s3:::${var.state_bucket_name}/bootstrap/*"
+  # Terraform's S3 backend lists workspaces under env:/ on init; the list never reaches an object.
+  state_list_prefix = ["env:/*", "${local.env}/*"]
   arn_ami           = "arn:${local.partition}:ssm:${var.region}::parameter/aws/service/ami-amazon-linux-latest/*"
 
   # Name-scoped ARNs for services whose actions cannot be scoped by tag (or whose tag support is
@@ -174,26 +195,10 @@ module "foundation" {
 # Trust policies.
 # ---------------------------------------------------------------------------------------------
 
-# The apply, plan and ops-read roles trust ONLY the human's IAM Identity Center administrator role
-# (local.sso_trust_policy, phase-12 D-03 item 3). No MFA condition: Identity Center sessions may
-# not carry aws:MultiFactorAuthPresent and would lock the human out (D-03 item 3). The cleanup
-# role keeps its MFA trust below (unchanged; see the report for the consequence).
-data "aws_iam_policy_document" "cleanup_assume" {
-  statement {
-    sid     = "TrustedCleanupPrincipalsWithMfa"
-    effect  = "Allow"
-    actions = ["sts:AssumeRole"]
-    principals {
-      type        = "AWS"
-      identifiers = var.cleanup_trusted_principal_arns
-    }
-    condition {
-      test     = "Bool"
-      variable = "aws:MultiFactorAuthPresent"
-      values   = ["true"]
-    }
-  }
-}
+# The apply, plan, ops-read AND cleanup roles trust ONLY the human's exact IAM Identity Center
+# administrator role (local.sso_trust_policy, phase-13 D-02 items 3 and 4). No MFA condition:
+# Identity Center sessions may not carry aws:MultiFactorAuthPresent and would lock the human out.
+# There is no separate list of cleanup principals any more.
 
 # ---------------------------------------------------------------------------------------------
 # The permissions boundary of every role of the stack (phase-11 D-04 M1).
@@ -486,22 +491,24 @@ data "aws_iam_policy_document" "refresh_read" {
   }
 }
 
-# This environment's Terraform state objects, read and write, for the apply and cleanup roles
-# (unchanged content: these three statements were part of refresh_read until phase-12 D-03 item 5
-# split them out so that the plan role can take the read part without the write part).
+# This environment's Terraform state object, read and write, for the apply and cleanup roles
+# (these statements were part of refresh_read until phase-12 D-03 item 5 split them out so that the
+# plan role can take the read part without the write part). Phase-13 D-02 item 13: the EXACT state
+# key <env>/terraform.tfstate and its lock object <key>.tflock, no prefix wildcard (review-4 m3).
 data "aws_iam_policy_document" "state_readwrite" {
   statement {
     sid       = "ReadWriteThisEnvironmentState"
     effect    = "Allow"
     actions   = ["s3:GetObject", "s3:PutObject"]
-    resources = [local.arn_state]
+    resources = [local.arn_state_key]
   }
 
+  # The native S3 lock object: written and deleted by every apply (use_lockfile).
   statement {
     sid       = "StateLockfile"
     effect    = "Allow"
-    actions   = ["s3:DeleteObject"]
-    resources = ["${local.arn_state}.tflock"]
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = [local.arn_state_lock]
   }
 
   statement {
@@ -512,7 +519,7 @@ data "aws_iam_policy_document" "state_readwrite" {
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["${local.env}/*"]
+      values   = local.state_list_prefix
     }
   }
 }
@@ -529,8 +536,8 @@ data "aws_iam_policy_document" "refresh_read_with_state" {
 # ---------------------------------------------------------------------------------------------
 # Plan role (phase-12 D-03 item 5): scholarchain-<env>-tf-plan. Read plus plan permissions only.
 #   - policy "refresh-read": the same document as the apply role's refresh read (without state);
-#   - policy "state-plan": GET on this environment's state objects, and PUT/DELETE only on the
-#     native S3 lock object (<key>.tflock) that `terraform plan` takes; NO write to the state
+#   - policy "state-plan": GET on this environment's exact state object, and GET/PUT/DELETE only on
+#     its native S3 lock object (<key>.tflock) that `terraform plan` takes; NO write to the state
 #     itself (a plan never persists state);
 #   - policy "plan-extra": the three reads a refresh of existing stack objects needs beyond the
 #     refresh read (the emr-code object, kms:Decrypt for its SSE-KMS read, and the boundary policy
@@ -543,22 +550,22 @@ locals {
       Sid      = "ReadThisEnvironmentState"
       Effect   = "Allow"
       Action   = ["s3:GetObject"]
-      Resource = [local.arn_state]
+      Resource = [local.arn_state_key]
     },
     # The only writes: the lock object. `terraform plan` takes and releases the lock; there is no
-    # PutObject on the state object itself (the pattern ends in .tflock).
+    # PutObject on the state object itself (the resource ends in .tflock).
     {
       Sid      = "TakeAndReleaseTheStateLock"
       Effect   = "Allow"
-      Action   = ["s3:PutObject", "s3:DeleteObject"]
-      Resource = ["${local.arn_state}.tflock"]
+      Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+      Resource = [local.arn_state_lock]
     },
     {
       Sid       = "ListThisEnvironmentStatePrefix"
       Effect    = "Allow"
       Action    = ["s3:ListBucket"]
       Resource  = [local.arn_state_bucket]
-      Condition = { StringLike = { "s3:prefix" = ["${local.env}/*"] } }
+      Condition = { StringLike = { "s3:prefix" = local.state_list_prefix } }
     },
   ]
 
@@ -674,26 +681,28 @@ locals {
       Condition = local.cond_tag
     },
     # `terraform init` and `terraform state list` read the state object: the inventory lists the
-    # state addresses. Read only; no lock and no write.
+    # state addresses. Read only: the EXACT state key (phase-13 D-02 item 13); no lock object, no
+    # write, no other object of the bucket.
     {
       Sid      = "ReadThisEnvironmentState"
       Effect   = "Allow"
       Action   = ["s3:GetObject"]
-      Resource = [local.arn_state]
+      Resource = [local.arn_state_key]
     },
     {
       Sid       = "ListThisEnvironmentStatePrefix"
       Effect    = "Allow"
       Action    = ["s3:ListBucket"]
       Resource  = [local.arn_state_bucket]
-      Condition = { StringLike = { "s3:prefix" = ["${local.env}/*"] } }
+      Condition = { StringLike = { "s3:prefix" = local.state_list_prefix } }
     },
   ]
 
-  # The human's IAM Identity Center administrator role (phase-12 D-03 item 3). IAM does not allow
-  # a wildcard in a trust Principal, so the principal is the account and the role pattern is an
-  # aws:PrincipalArn condition. The permission-set name and the account come from variables.
-  sso_role_pattern = "arn:${local.partition}:iam::${var.sso_account_id}:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_${var.sso_permission_set_name}_*"
+  # The human's exact IAM Identity Center administrator role (phase-13 D-02 item 4; closes review-4
+  # m2). IAM does not allow a wildcard in a trust Principal, so the principal is the account and
+  # the role is an aws:PrincipalArn condition on the FULL role ARN. var.sso_role_name is validated
+  # to hold no wildcard character, so ArnEquals matches exactly one role.
+  sso_role_arn = "arn:${local.partition}:iam::${var.sso_account_id}:role/aws-reserved/sso.amazonaws.com/${var.sso_role_name}"
 
   sso_trust_policy = jsonencode({
     Version = "2012-10-17"
@@ -702,7 +711,7 @@ locals {
       Effect    = "Allow"
       Action    = "sts:AssumeRole"
       Principal = { AWS = "arn:${local.partition}:iam::${var.sso_account_id}:root" }
-      Condition = { ArnLike = { "aws:PrincipalArn" = local.sso_role_pattern } }
+      Condition = { ArnEquals = { "aws:PrincipalArn" = local.sso_role_arn } }
     }]
   })
 
@@ -1005,8 +1014,9 @@ data "aws_iam_policy_document" "apply_data" {
     resources = [local.arn_s3_buckets]
   }
 
-  # The state bucket is human-created and may share the name prefix: its bucket-level settings are
-  # never changeable through this role.
+  # Defence in depth (review-1 n1): the state bucket is created by this bootstrap and its name may
+  # not start with scholarchain-dev- or scholarchain-staging-, so the name prefix above never
+  # matches it; its bucket-level settings are still never changeable through this role.
   statement {
     sid       = "ProtectStateBucket"
     effect    = "Deny"
@@ -1093,8 +1103,9 @@ data "aws_iam_policy_document" "apply_data" {
   # resource is every key of this account and Region. It is limited to keys that carry NO
   # Environment tag yet, and the request must set this environment's tag (phase-11 D-05 B1). An
   # existing key tagged for another environment can no longer be re-tagged to this one. Keys that
-  # have no Environment tag at all (for example a customer-managed state bucket key) remain
-  # taggable: accepted residual (D-05 item 3, "staging is never applied in this account").
+  # have no Environment tag at all (for example a key created outside Terraform) remain taggable:
+  # accepted residual (D-05 item 3, "staging is never applied in this account"). The state key
+  # of this bootstrap is tagged Environment=shared (state_backend.tf), so it is not such a key.
   statement {
     sid       = "TagNewKeyForThisEnvironment"
     effect    = "Allow"
@@ -1538,7 +1549,8 @@ locals {
       ]
       Resource = ["${local.arn_s3_buckets}/*"]
     },
-    # The state bucket is human-created and may share the name prefix: its bucket-level settings are
+    # Defence in depth (review-1 n1): the state bucket is created by this bootstrap and its name may
+    # not start with scholarchain-dev- or scholarchain-staging-; its bucket-level settings are
     # never changeable here (objects of this environment's key prefix stay readable and writable
     # through refresh-read).
     {
@@ -1635,6 +1647,32 @@ locals {
       Resource = [local.arn_boundary]
     },
   ]
+
+  # The state backend (phase-13 D-02 item 14, D-03 item 6) must outlive every stack cleanup. These
+  # explicit Denies are defence in depth on top of the Allow scoping: the state bucket name cannot
+  # match scholarchain-<env>-* (variable validation), the state key carries Environment=shared so
+  # no tag-scoped Allow reaches it, and the bootstrap state objects live under bootstrap/.
+  cleanup_protect_state_statements = [
+    {
+      Sid      = "ProtectBootstrapStateObjects"
+      Effect   = "Deny"
+      Action   = ["s3:*"]
+      Resource = [local.arn_state_boot]
+    },
+    {
+      Sid       = "ProtectStateKey"
+      Effect    = "Deny"
+      Action    = ["kms:ScheduleKeyDeletion", "kms:DisableKey", "kms:PutKeyPolicy", "kms:TagResource", "kms:UntagResource"]
+      Resource  = [local.arn_key]
+      Condition = { StringEquals = { "aws:ResourceTag/Environment" = local.state_key_tag } }
+    },
+    {
+      Sid      = "ProtectStateKeyAlias"
+      Effect   = "Deny"
+      Action   = ["kms:DeleteAlias", "kms:UpdateAlias"]
+      Resource = [local.arn_state_alias]
+    },
+  ]
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -1653,7 +1691,7 @@ locals {
     delete-network = jsonencode({ Version = "2012-10-17", Statement = local.cleanup_network_statements })
     delete-service = jsonencode({ Version = "2012-10-17", Statement = local.cleanup_services_statements })
     delete-stores  = jsonencode({ Version = "2012-10-17", Statement = local.cleanup_stores_statements })
-    delete-iam     = jsonencode({ Version = "2012-10-17", Statement = local.cleanup_iam_statements })
+    delete-iam     = jsonencode({ Version = "2012-10-17", Statement = concat(local.cleanup_iam_statements, local.cleanup_protect_state_statements) })
   }
 }
 
@@ -1687,8 +1725,8 @@ resource "aws_iam_role_policy_attachment" "apply" {
 
 resource "aws_iam_role" "cleanup" {
   name                 = "${local.prefix}-tf-cleanup"
-  description          = "Terraform cleanup for ${var.environment}: the only delete identity; MFA required (contract 7.5)"
-  assume_role_policy   = data.aws_iam_policy_document.cleanup_assume.json
+  description          = "Terraform cleanup for ${var.environment}: the only delete identity; same Identity Center-only trust as the other roles (contract 7.5, phase-13 D-02 item 3)"
+  assume_role_policy   = local.sso_trust_policy
   max_session_duration = var.session_seconds
 }
 

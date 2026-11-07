@@ -27,10 +27,10 @@ mock_provider "aws" {
 }
 
 variables {
-  sso_account_id                 = "123456789012"
-  cleanup_trusted_principal_arns = ["arn:aws:iam::123456789012:role/human-cleanup"]
-  state_bucket_name              = "scholarchain-tfstate-test"
-  budget_alert_emails            = ["budget-alerts@example.invalid"]
+  sso_account_id      = "123456789012"
+  sso_role_name       = "AWSReservedSSO_AdministratorAccess_2bba6f730bc64584"
+  state_bucket_name   = "scholarchain-tfstate-test"
+  budget_alert_emails = ["budget-alerts@example.invalid"]
 }
 
 run "boundary_is_within_the_policy_size_limit" {
@@ -483,10 +483,10 @@ run "apply_role_tagging_and_alias_actions_are_scoped" {
   }
 }
 
-# Phase-12 D-03 items 3 and 5: the apply, plan and ops-read roles trust only the human's Identity
-# Center administrator role. IAM forbids a wildcard in a Principal, so the principal is the account
-# root and the role pattern is an ArnLike condition on aws:PrincipalArn.
-run "apply_plan_and_ops_roles_trust_only_the_identity_center_role" {
+# Phase-13 D-02 items 3 and 4: the apply, plan, ops-read AND cleanup roles trust only the human's
+# exact Identity Center administrator role. IAM forbids a wildcard in a Principal, so the principal
+# is the account root and the role is an ArnEquals condition on aws:PrincipalArn (no wildcard).
+run "all_four_terraform_roles_trust_only_the_exact_identity_center_role" {
   command = plan
 
   variables {
@@ -495,7 +495,7 @@ run "apply_plan_and_ops_roles_trust_only_the_identity_center_role" {
 
   assert {
     condition = alltrue([
-      for r in [aws_iam_role.apply, aws_iam_role.plan, aws_iam_role.ops_read] :
+      for r in [aws_iam_role.apply, aws_iam_role.plan, aws_iam_role.ops_read, aws_iam_role.cleanup] :
       jsondecode(r.assume_role_policy) == {
         Version = "2012-10-17"
         Statement = [{
@@ -503,56 +503,74 @@ run "apply_plan_and_ops_roles_trust_only_the_identity_center_role" {
           Effect    = "Allow"
           Action    = "sts:AssumeRole"
           Principal = { AWS = "arn:aws:iam::123456789012:root" }
-          Condition = { ArnLike = { "aws:PrincipalArn" = "arn:aws:iam::123456789012:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_AdministratorAccess_*" } }
+          Condition = { ArnEquals = { "aws:PrincipalArn" = "arn:aws:iam::123456789012:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_AdministratorAccess_2bba6f730bc64584" } }
         }]
       }
     ])
-    error_message = "The apply, plan and ops-read roles must trust exactly the account root with ArnLike aws:PrincipalArn = the AWSReservedSSO_AdministratorAccess_* role of the account, and nothing else."
+    error_message = "tf-apply, tf-plan, ops-read and tf-cleanup must trust exactly the account root with ArnEquals aws:PrincipalArn = the exact AWSReservedSSO role ARN, and nothing else."
   }
 
-  # No MFA condition on these three (Identity Center sessions may lack aws:MultiFactorAuthPresent).
+  # No wildcard anywhere in any of the four trust policies.
   assert {
     condition = alltrue([
-      for r in [aws_iam_role.apply, aws_iam_role.plan, aws_iam_role.ops_read] :
+      for r in [aws_iam_role.apply, aws_iam_role.plan, aws_iam_role.ops_read, aws_iam_role.cleanup] :
+      !strcontains(r.assume_role_policy, "*") && !strcontains(r.assume_role_policy, "?") && !strcontains(r.assume_role_policy, "ArnLike")
+    ])
+    error_message = "No trust policy may hold a wildcard or an ArnLike condition."
+  }
+
+  # No MFA condition on any of them (Identity Center sessions may lack aws:MultiFactorAuthPresent).
+  assert {
+    condition = alltrue([
+      for r in [aws_iam_role.apply, aws_iam_role.plan, aws_iam_role.ops_read, aws_iam_role.cleanup] :
       !strcontains(r.assume_role_policy, "MultiFactorAuthPresent")
     ])
-    error_message = "The apply, plan and ops-read trust policies carry no MFA condition (phase-12 D-03 item 3)."
+    error_message = "No Terraform identity trust policy carries an MFA condition (phase-13 D-02 item 3)."
   }
 
-  # The cleanup role is unchanged: its MFA trust stays.
+  # The cleanup trust is the same document as the other three, so no listed principal can be added.
   assert {
-    condition = anytrue([
-      for s in data.aws_iam_policy_document.cleanup_assume.statement :
-      anytrue([for c in s.condition : c.variable == "aws:MultiFactorAuthPresent" && contains(c.values, "true")])
-    ])
-    error_message = "The cleanup role must keep its aws:MultiFactorAuthPresent trust condition."
+    condition     = aws_iam_role.cleanup.assume_role_policy == aws_iam_role.apply.assume_role_policy
+    error_message = "The cleanup role must have the same trust policy as the apply role."
   }
 }
 
-run "permission_set_name_and_account_are_variables" {
+run "sso_role_name_and_account_are_variables" {
   command = plan
 
   variables {
-    environment             = "dev"
-    sso_account_id          = "210987654321"
-    sso_permission_set_name = "PlatformAdmin"
+    environment = "dev"
+    # Review-1 m4: the account must be the bootstrap account (the mock caller account).
+    sso_account_id = "123456789012"
+    sso_role_name  = "AWSReservedSSO_PlatformAdmin_0123456789abcdef"
   }
 
   assert {
-    condition     = jsondecode(aws_iam_role.apply.assume_role_policy).Statement[0].Principal.AWS == "arn:aws:iam::210987654321:root" && jsondecode(aws_iam_role.apply.assume_role_policy).Statement[0].Condition.ArnLike["aws:PrincipalArn"] == "arn:aws:iam::210987654321:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_PlatformAdmin_*"
-    error_message = "The trusted account and the permission-set name must come from sso_account_id and sso_permission_set_name."
+    condition     = jsondecode(aws_iam_role.apply.assume_role_policy).Statement[0].Principal.AWS == "arn:aws:iam::123456789012:root" && jsondecode(aws_iam_role.apply.assume_role_policy).Statement[0].Condition.ArnEquals["aws:PrincipalArn"] == "arn:aws:iam::123456789012:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_PlatformAdmin_0123456789abcdef"
+    error_message = "The trusted account and the role name must come from sso_account_id and sso_role_name."
   }
 }
 
-run "a_wildcard_permission_set_name_is_refused" {
+run "a_wildcard_sso_role_name_is_refused" {
   command = plan
 
   variables {
-    environment             = "dev"
-    sso_permission_set_name = "Admin*"
+    environment   = "dev"
+    sso_role_name = "AWSReservedSSO_AdministratorAccess_*"
   }
 
-  expect_failures = [var.sso_permission_set_name]
+  expect_failures = [var.sso_role_name]
+}
+
+run "a_path_or_non_sso_role_name_is_refused" {
+  command = plan
+
+  variables {
+    environment   = "dev"
+    sso_role_name = "AdministratorAccess"
+  }
+
+  expect_failures = [var.sso_role_name]
 }
 
 run "a_malformed_sso_account_id_is_refused" {
@@ -587,7 +605,7 @@ run "plan_role_has_no_resource_write" {
         s.Effect != "Allow" || alltrue([
           for a in s.Action :
           startswith(a, "s3:Get") || startswith(a, "s3:List") || startswith(a, "kms:Decrypt") || startswith(a, "kms:Describe") || startswith(a, "iam:Get") ||
-          (contains(["s3:PutObject", "s3:DeleteObject"], a) && s.Sid == "TakeAndReleaseTheStateLock" && s.Resource == ["arn:aws:s3:::scholarchain-tfstate-test/dev/*.tflock"])
+          (contains(["s3:PutObject", "s3:DeleteObject"], a) && s.Sid == "TakeAndReleaseTheStateLock" && s.Resource == ["arn:aws:s3:::scholarchain-tfstate-test/dev/terraform.tfstate.tflock"])
         ])
       ]
     ]))
@@ -785,7 +803,7 @@ run "staging_bootstrap_has_no_budget_and_the_roles_no_budget_access" {
   # worst-case policy size.
   variables {
     environment       = "staging"
-    state_bucket_name = "scholarchain-terraform-state-0123456789-us-east-1-an-aaaaaaaaaaa"
+    state_bucket_name = "scholarchain-terraform-state-0123456789-us-east-1-an-aaaaaaaaaa"
   }
 
   assert {

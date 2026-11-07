@@ -30,6 +30,16 @@ locals {
   api_env    = [for k in sort(keys(var.api_environment)) : { name = k, value = var.api_environment[k] }]
   worker_env = [for k in sort(keys(var.worker_environment)) : { name = k, value = var.worker_environment[k] }]
   loader_env = [for k in sort(keys(var.loader_environment)) : { name = k, value = var.loader_environment[k] }]
+
+  # The loader entry points (modules/storage, package scholarchain.storage.cli, 13-S1). The image
+  # ENTRYPOINT runs the services jar with -jar, so each loader task definition overrides the
+  # entry point to put the jar on the class path and name the loader main class. The command is
+  # supplied per run-task override (--output-root s3://<curated>/graph/env=<env>/scope=<scope>/run=<dir>).
+  loader_main_classes = {
+    graph  = "scholarchain.storage.cli.GraphLoaderMain"
+    run    = "scholarchain.storage.cli.RunLoaderMain"
+    vector = "scholarchain.storage.cli.VectorLoaderMain"
+  }
 }
 
 resource "aws_ecs_cluster" "this" {
@@ -322,8 +332,9 @@ resource "aws_appautoscaling_policy" "worker_backlog" {
 
 # ---------------------------------------------------------------------------------------------
 # Loader task definitions (contract C-7: ECS one-off tasks, three roles). One image, one role per
-# task definition. The container command comes from the pipeline input (the app track defines the
-# loader entry points); var.loader_commands may set a default.
+# task definition. The entry point selects the loader main class (local.loader_main_classes); the
+# container command comes from the pipeline input or the run-task override; var.loader_commands may
+# set a default.
 # ---------------------------------------------------------------------------------------------
 
 resource "aws_ecs_task_definition" "loader" {
@@ -369,6 +380,9 @@ resource "aws_ecs_task_definition" "loader" {
             "awslogs-stream-prefix" = "${each.key}-loader"
           }
         }
+      },
+      {
+        entryPoint = concat(["java"], var.loader_jvm_flags, ["-cp", "/app/app.jar", local.loader_main_classes[each.key]])
       },
       lookup(var.loader_commands, each.key, null) == null ? {} : { command = var.loader_commands[each.key] }
     )

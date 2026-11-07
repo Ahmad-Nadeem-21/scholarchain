@@ -70,7 +70,8 @@ locals {
 }
 
 # The cluster at its largest (primary + managed-scaling core nodes up to max_total_instances) must
-# fit the vCPU ceiling (phase-12 D-03 item 10: 16 vCPUs, the On-Demand Standard quota), in addition
+# fit the vCPU ceiling (phase-13 D-02 item 15: 20 vCPUs by default under the approved 64 vCPU
+# On-Demand Standard quota; 16 is the variable-reachable fallback), in addition
 # to the instance-count ceiling validated on max_total_instances. The pipeline module launches the
 # cluster with exactly these numbers.
 resource "terraform_data" "capacity_ceiling" {

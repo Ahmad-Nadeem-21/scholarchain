@@ -96,6 +96,16 @@ output "api_auth_secret_name" {
   value       = module.api_auth.secret_name
 }
 
+output "smoke_token_secret_arn" {
+  description = "tf:smoke_token_secret_arn: ARN of the smoke-test token secret container (dev only; null elsewhere). ARN only; no role may read the value, the human uses the SSO profile."
+  value       = one(module.smoke_token[*].secret_arn)
+}
+
+output "smoke_token_secret_name" {
+  description = "Smoke-test token secret name (dev only; null elsewhere)."
+  value       = one(module.smoke_token[*].secret_name)
+}
+
 output "kms_key_arn" {
   description = "tf:kms_key_arn."
   value       = module.kms.key_arn
@@ -161,6 +171,11 @@ output "emr_max_total_instances" {
   value       = module.emr.max_total_instances
 }
 
+output "emr_adjudication_config" {
+  description = "The EMR adjudication Bedrock grant settings in effect (gate, inference profile, foundation model, destination Regions)."
+  value       = module.emr.adjudication_config
+}
+
 output "emr_max_total_vcpus" {
   description = "vCPUs of the EMR cluster at its largest (emr_max_total_instances x the vCPUs of the instance type)."
   value       = module.emr.max_total_vcpus
@@ -174,6 +189,21 @@ output "emr_code_prefix_uri" {
 output "loader_task_definition_arns" {
   description = "Loader task definition ARNs by loader (graph, run, vector)."
   value       = module.ecs.loader_task_definition_arns
+}
+
+output "loader_subnet_ids" {
+  description = "Private application subnet IDs the loader one-off tasks run in (the same subnets the pipeline state machine uses)."
+  value       = module.network.app_subnet_ids
+}
+
+output "loader_security_group_id" {
+  description = "Security group of the loader one-off tasks (egress only; no ingress)."
+  value       = module.network.sg_loader_id
+}
+
+output "loader_entry_points" {
+  description = "Container entry point of each loader task definition (graph, run, vector)."
+  value       = module.ecs.loader_entry_points
 }
 
 output "access_log_bucket_name" {

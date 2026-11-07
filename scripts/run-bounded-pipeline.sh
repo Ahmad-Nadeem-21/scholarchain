@@ -6,16 +6,24 @@
 # Owner: infra-engineer (scripts/**). Operator: deploy-engineer (/run-pipeline), after the human
 # approved scale and cost. Stage failures route to the stage owners.
 #
-# THE ONLY AWS WRITE is `states:StartExecution` (one call, in `start`). The script never stops an
-# execution, never touches EMR, ECS, S3 or any other service. Everything else is read-only.
+# AWS WRITES. The pipeline subcommands (prepare, start) make ONE AWS write: `states:StartExecution`
+# (in `start`). The fixture-load subcommands (load-fixture-prepare, load-fixture-start, below) make
+# exactly two kinds of write: conditional `s3:PutObject` of the committed smoke fixture, and
+# `ecs:RunTask` of the three loader one-off tasks. The script never stops an execution or a task,
+# never deletes anything, never touches EMR or any other service. Everything else is read-only.
 #
 # USAGE
+#   (the fixture-load subcommands are documented in their own section, FIXTURE LOAD, further down)
 #   bash scripts/run-bounded-pipeline.sh prepare --env dev --snapshot ID --config-version V
 #        --input-template FILE --approved-instances N --approved-cost-usd X --approval-ref REF
 #        [--scope bounded] [--output-prefix S3URI]... [--param NAME=VALUE]...
 #        [--outputs-file FILE] [--dry-run]
 #   bash scripts/run-bounded-pipeline.sh start --env dev --prepared-dir DIR
 #        --approved-bundle-sha256 SHA256 [--timeout-s N] [--dry-run]
+#   bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir DIR
+#        --approval-ref REF [--scope bounded] [--outputs-file FILE] [--loader-timeout-s N] [--dry-run]
+#   bash scripts/run-bounded-pipeline.sh load-fixture-start --env dev --prepared-dir DIR
+#        --approved-bundle-sha256 SHA256 [--outputs-file FILE] [--dry-run]
 #   bash scripts/run-bounded-pipeline.sh --help
 #
 # prepare (local plus read-only AWS; starts nothing)
@@ -79,6 +87,56 @@
 #                           exit 6; the execution is NOT stopped (the state machine and the EMR
 #                           cluster have their own timeouts). Evidence says RUNNING.
 #
+# FIXTURE LOAD (loaders only; phase-13 D-02 item 7 scope (b)). No EMR, no Step Functions. HUMAN-RUN
+#   (D-03 item 4: no agent has an AWS profile; the human's own SSO session, see AWS_PROFILE below).
+#   It puts the committed smoke fixture (modules/spark/src/test/resources/smoke-fixture, synthetic
+#   data) into the curated bucket at EXACTLY
+#       s3://<curated bucket>/graph/env=dev/scope=bounded/run=run_v1_<hex>/
+#   and runs the three loader ECS one-off tasks in the order run, graph, vector.
+#   STEP 0 (human, before prepare): the committed manifests name a placeholder S3 root and the
+#   loaders require outputRoot to equal the location they read, so make a RETARGETED copy (only text
+#   files change, Parquet is copied unchanged):
+#       SMOKE_FIXTURE_S3_ROOT=s3://<curated bucket>/graph/env=dev/scope=bounded \
+#         SMOKE_FIXTURE_OUT_DIR=<new empty dir> \
+#         sbt "sparkAnalytics/testOnly scholarchain.spark.smoke.SmokeFixtureSpec"
+#   (the curated bucket name is the outputs key curated_bucket_name). This script does not run sbt.
+#   load-fixture-prepare (local plus read-only sts; uploads and starts nothing)
+#     --fixture-dir DIR     the retargeted copy, in the layout SmokeFixtureGenerator.retarget writes.
+#                           Refused (exit 3) unless: it holds exactly README.md, SHA256SUMS and the
+#                           one run=run_v1_<hex> directory and no link; its SHA256SUMS equals the
+#                           committed one and its README.md equals the committed one once the target
+#                           root is turned back (neither is uploaded); its run file set equals the
+#                           committed SHA256SUMS; every Parquet file matches the committed SHA-256; every other
+#                           file matches it once the target root is turned back into the placeholder
+#                           (so only the root differs); every load manifest's outputRoot is exactly
+#                           s3://<curated>/graph/env=dev/scope=bounded/run=<dir>; the placeholder
+#                           root is gone.
+#     --loader-timeout-s N  bounded wait per loader task, 1 to 7200 (default
+#                           $SCHOLARCHAIN_LOADER_TIMEOUT_S or 1800). Environment dev and scope bounded
+#                           only (else exit 3).
+#     Writes fixture-files.sha256 and approved-bundle.txt (schema scholarchain-fixture-load-bundle/v1:
+#     commit, account, target run location, cluster, subnets, task definitions, file-list checksum,
+#     approval ref). The human approves the printed bundle checksum.
+#   load-fixture-start (the AWS writes)
+#     Gates before any write (exit 3 or 4): bundle checksum; file list unchanged; every fixture file
+#     still has its approved SHA-256; clean tree and HEAD equal to the prepared commit; the caller's
+#     account is the prepared account; S3 holds no object under the run location that is not a
+#     fixture file and no fixture file with different content (the SHA-256 is stored as object
+#     metadata; identical objects are skipped); no loader task (run, graph, vector) of this
+#     environment is running. Then s3api put-object per missing file with --if-none-match '*' (never an
+#     overwrite; AWS CLI v2.17 or newer), then the three loaders in order, one at a time, each
+#     started with ecs run-task (command --output-root <run location>, plus --with-summary-texts for
+#     the run loader only, recorded in the bundle as run_loader_flags; client token = the prepared
+#     name + role, so a repeated start of the same directory cannot launch a second task), polled
+#     with describe-tasks until STOPPED or the bound. On the bound: exit 6, the task is NOT stopped.
+#     The first loader that does not exit 0 stops the sequence (exit 5); its exit code is printed with
+#     its meaning from the storage README table (0 ok, 2 config, 3 usage, 4 adapters, 5 refused, 6
+#     transient, 7 stale, 8 no Parquet reader, 9 unexpected, 10 ledger not written).
+#     Evidence: fixture-load-evidence.env in the prepared directory (bundle, uploaded and skipped
+#     counts, per loader: task ARN, start, stop, exit code, stopped reason). Never committed.
+#     Rollback: nothing is deleted by this script. Loaders are rerun-safe (a repeat is an unchanged
+#     rerun); removing the objects or the loaded data is a cleanup.sh matter (human, escalation rule 2).
+#
 # EVIDENCE (in the prepared directory, never committed)
 #   input.json  approved-bundle.txt  pipeline-evidence.env
 #   The approved bundle (v2) holds every provenance field, so they are covered by the approved
@@ -98,10 +156,18 @@
 #                                     scholarchain-<env>-ops-read has no object read and no
 #                                     StartExecution, so it cannot run either step; the tf-apply,
 #                                     tf-plan and tf-cleanup roles never start a pipeline.
+#                                     The fixture-load subcommands need s3:PutObject, GetObject and
+#                                     ListBucket on the curated bucket, ecs:RunTask, ListTasks and
+#                                     DescribeTasks, and iam:PassRole for the loader roles: the
+#                                     human's OWN IAM Identity Center (SSO) administrator profile
+#                                     (aws sso login --profile <profile> first). No agent has one.
 #   SCHOLARCHAIN_ALLOWED_ACCOUNT_ID   optional account guard.
+#   SCHOLARCHAIN_LOADER_TIMEOUT_S     fixture load: wait per loader task (1800).
 #   SCHOLARCHAIN_OPS_DIR              default .ops.
 #   SCHOLARCHAIN_EMR_MAX_INSTANCES    optional lower ceiling (the human sets it when launching).
-#   SCHOLARCHAIN_PIPELINE_TIMEOUT_S (10800), SCHOLARCHAIN_POLL_INTERVAL_S (30), SCHOLARCHAIN_AWS_TIMEOUT_S
+#   SCHOLARCHAIN_PIPELINE_TIMEOUT_S (10800), SCHOLARCHAIN_POLL_INTERVAL_S (30; at least 5),
+#   SCHOLARCHAIN_AWS_TIMEOUT_S. SCHOLARCHAIN_TEST_FAST_POLL=1 lifts the 5 second minimum and is for the
+#   stubbed fixtures (scripts/tests/run-fixtures.sh) only.
 #
 # EXIT CODES
 #   0 execution SUCCEEDED (or prepare done)   2 usage error
@@ -119,8 +185,12 @@ set -Eeuo pipefail
 # shellcheck source=lib/common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/common.sh"
 sc_init run-bounded-pipeline.sh "${BASH_SOURCE[0]}"
+# shellcheck source=lib/fixture-load-lib.sh
+source "$SC_ROOT/scripts/lib/fixture-load-lib.sh"
 
 SUBCOMMAND=""
+FIXTURE_DIR_ARG=""
+LOADER_TIMEOUT_S="${SCHOLARCHAIN_LOADER_TIMEOUT_S:-1800}"
 SC_ENV="dev"
 SCOPE="bounded"
 SNAPSHOT=""
@@ -137,18 +207,18 @@ APPROVED_BUNDLE=""
 TIMEOUT_S="${SCHOLARCHAIN_PIPELINE_TIMEOUT_S:-10800}"
 POLL_S="${SCHOLARCHAIN_POLL_INTERVAL_S:-30}"
 
-[ $# -gt 0 ] || sc_usage_error "a subcommand is required: prepare or start"
+[ $# -gt 0 ] || sc_usage_error "a subcommand is required: prepare, start, load-fixture-prepare or load-fixture-start"
 case "$1" in
   --help | -h)
     sc_help "$SC_SELF"
     trap - EXIT ERR
     exit 0
     ;;
-  prepare | start)
+  prepare | start | load-fixture-prepare | load-fixture-start)
     SUBCOMMAND="$1"
     shift
     ;;
-  *) sc_usage_error "unknown subcommand '$1' (prepare or start)" ;;
+  *) sc_usage_error "unknown subcommand '$1' (prepare, start, load-fixture-prepare or load-fixture-start)" ;;
 esac
 
 while [ $# -gt 0 ]; do
@@ -162,9 +232,11 @@ while [ $# -gt 0 ]; do
       SC_DRY_RUN=1
       shift
       ;;
-    --env | --scope | --snapshot | --config-version | --input-template | --approved-instances | --approved-cost-usd | --approval-ref | --output-prefix | --param | --outputs-file | --prepared-dir | --approved-bundle-sha256 | --timeout-s)
+    --env | --scope | --snapshot | --config-version | --input-template | --approved-instances | --approved-cost-usd | --approval-ref | --output-prefix | --param | --outputs-file | --prepared-dir | --approved-bundle-sha256 | --timeout-s | --fixture-dir | --loader-timeout-s)
       [ $# -ge 2 ] || sc_usage_error "$1 needs a value"
       case "$1" in
+        --fixture-dir) FIXTURE_DIR_ARG="$2" ;;
+        --loader-timeout-s) LOADER_TIMEOUT_S="$2" ;;
         --env) SC_ENV="$2" ;;
         --scope) SCOPE="$2" ;;
         --snapshot) SNAPSHOT="$2" ;;
@@ -191,6 +263,11 @@ sc_require_env "$SC_ENV"
 sc_refuse_staging "run-bounded-pipeline $SUBCOMMAND"
 printf '%s' "$TIMEOUT_S" | grep -Eq '^[0-9]{1,6}$' || sc_usage_error "--timeout-s must be a whole number of seconds"
 printf '%s' "$POLL_S" | grep -Eq '^[0-9]{1,4}$' || sc_usage_error "SCHOLARCHAIN_POLL_INTERVAL_S must be a whole number"
+if [ "$POLL_S" -lt 5 ] && [ "${SCHOLARCHAIN_TEST_FAST_POLL:-}" != 1 ]; then
+  sc_usage_error "SCHOLARCHAIN_POLL_INTERVAL_S must be at least 5 seconds (a faster poll would hammer the API; SCHOLARCHAIN_TEST_FAST_POLL=1 is for the stubbed fixtures only)"
+fi
+printf '%s' "$LOADER_TIMEOUT_S" | grep -Eq '^[1-9][0-9]{0,3}$' && [ "$LOADER_TIMEOUT_S" -le 7200 ] ||
+  sc_usage_error "--loader-timeout-s must be a whole number of seconds from 1 to 7200"
 sc_info "subcommand=$SUBCOMMAND environment=$SC_ENV dry_run=$SC_DRY_RUN"
 OPS="$(sc_ops_dir)"
 
@@ -321,9 +398,15 @@ do_prepare() {
   sha12="${commit:0:12}"
 
   sc_step template
-  local tpl
-  tpl="$(sc_abs_path "$TEMPLATE")"
-  [ -f "$tpl" ] || sc_die "$SC_E_REFUSED" "input template not found: $TEMPLATE"
+  local tpl tpl_src
+  tpl_src="$(sc_abs_path "$TEMPLATE")"
+  [ -f "$tpl_src" ] || sc_die "$SC_E_REFUSED" "input template not found: $TEMPLATE"
+  # The template is copied ONCE into a private mode-700 directory. The credential scan, the
+  # checksum and the substitution all read that copy, never the original again, so a concurrent
+  # writer cannot show the checksum one file and the substitution another (13-I2-R2 M1).
+  sc_private_dir
+  tpl="$SC_PRIV/template.json"
+  sc_snapshot_file "$tpl_src" "$tpl"
   [ "$(wc -c <"$tpl" | tr -d '[:space:]')" -le 200000 ] || sc_die "$SC_E_REFUSED" "input template is larger than 200000 bytes (the execution input limit is 262144)"
   if grep -Eq 'AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|BEGIN ([A-Z]+ )?PRIVATE KEY|[Bb]earer [A-Za-z0-9._~+/-]{20,}' "$tpl"; then
     sc_die "$SC_E_REFUSED" "the input template looks like it holds a credential: secrets are referenced by ARN, never written here"
@@ -625,4 +708,6 @@ sc_retry_read_out() {
 case "$SUBCOMMAND" in
   prepare) do_prepare ;;
   start) do_start ;;
+  load-fixture-prepare) fx_prepare ;;
+  load-fixture-start) fx_start ;;
 esac

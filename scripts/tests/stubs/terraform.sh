@@ -206,8 +206,19 @@ case "$sub" in
   "ecr_repository_url": "111122223333.dkr.ecr.us-east-1.amazonaws.com/scholarchain-dev-services",
   "ecs_cluster_name": "scholarchain-dev-bounded",
   "emr_code_prefix_uri": "s3://scholarchain-dev-bounded-artifact-111122223333/emr-code/env=dev/scope=bounded/",
-  "emr_max_total_instances": ${STUB_EMR_MAX:-3},
+  "emr_max_total_instances": ${STUB_EMR_MAX:-5},
   "pipeline_state_machine_arn": "arn:aws:states:us-east-1:111122223333:stateMachine:scholarchain-dev-bounded-pipeline",
+  "smoke_token_secret_arn": "arn:aws:secretsmanager:us-east-1:111122223333:secret:scholarchain/dev/smoke-token-AbCdEf",
+  "loader_task_definition_arns": {
+    "graph": "arn:aws:ecs:us-east-1:111122223333:task-definition/scholarchain-dev-bounded-graph-loader:3",
+    "run": "arn:aws:ecs:us-east-1:111122223333:task-definition/scholarchain-dev-bounded-run-loader:3",
+    "vector": "arn:aws:ecs:us-east-1:111122223333:task-definition/scholarchain-dev-bounded-vector-loader:3"
+  },
+  "loader_subnet_ids": [
+    "subnet-0aaa1111",
+    "subnet-0bbb2222"
+  ],
+  "loader_security_group_id": "sg-0123456789abcdef0",
   "role_arns": {
     "api": "arn:aws:iam::111122223333:role/scholarchain-dev-bounded-api",
     "deploy": null

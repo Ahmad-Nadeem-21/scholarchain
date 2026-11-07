@@ -1,4 +1,4 @@
-# ScholarChain `dev` environment root (integration-contract-v1). Default environment.
+# ScholarChain `dev` environment root (integration-contract-v3). Default environment.
 # Run scope: bounded only (contract C-2); `full` is named in the contract but not provisioned.
 
 locals {
@@ -9,7 +9,7 @@ locals {
     RunScope    = var.run_scope
     Owner       = var.owner
     ManagedBy   = "terraform"
-    Contract    = "integration-contract-v1"
+    Contract    = "integration-contract-v3"
   }
 }
 
@@ -39,6 +39,7 @@ module "stack" {
   protect_stateful              = false # phase-11 D-02 item 4: dev has NO prevent_destroy (the cleanup destroys everything after confirmation)
   endpoint_az_count             = 1     # phase-11 D-02 item 1: dev interface endpoints in ONE Availability Zone
   enable_demo_access            = true  # phase-11 D-03 item 1: SSM port-forwarding host plus its three SSM endpoints
+  enable_smoke_token_secret     = true  # phase-13 D-03 item 3: smoke token secret container, dev only, no value
   alb_certificate_arn           = var.alb_certificate_arn
   image_tag                     = var.image_tag
   snapshot_label                = var.snapshot_label
@@ -56,4 +57,9 @@ module "stack" {
   alarm_emails                  = var.alarm_emails
   emr_max_total_instances       = var.emr_max_total_instances
   emr_max_vcpus                 = var.emr_max_vcpus
+
+  allow_adjudication_bedrock        = var.allow_adjudication_bedrock
+  adjudication_inference_profile_id = var.adjudication_inference_profile_id
+  adjudication_foundation_model_id  = var.adjudication_foundation_model_id
+  adjudication_destination_regions  = var.adjudication_destination_regions
 }

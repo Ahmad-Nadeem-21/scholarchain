@@ -1,6 +1,7 @@
-# Phase-12 D-03 item 10: the EMR cluster at its largest must fit 16 vCPUs (the account's On-Demand
-# Standard vCPU quota) by default, and a larger cluster needs an explicit max_vcpus. Mock providers
-# only: no credentials, no AWS call.
+# Phase-13 D-02 item 15: the 64 vCPU On-Demand Standard quota is approved, so the bounded cluster
+# defaults to the designed 5-instance ceiling (5 x 4 vCPUs = 20). The 16 vCPU fallback (4 instances,
+# 16 vCPUs) stays reachable by variable. A ceiling above the 64 vCPU quota, or above 5 instances,
+# is refused. Mock providers only: no credentials, no AWS call.
 
 variables {
   permissions_boundary_arn      = "arn:aws:iam::123456789012:policy/scholarchain-dev-stack-boundary"
@@ -29,30 +30,30 @@ mock_provider "aws" {
   }
 }
 
-run "dev_defaults_fit_sixteen_vcpus" {
+run "dev_defaults_are_the_designed_five_instance_cluster" {
   command = plan
-
-  assert {
-    condition     = output.contract_outputs.emr_max_total_instances == 4 && output.contract_outputs.emr_max_total_vcpus == 16
-    error_message = "The default dev cluster is 1 primary + 3 core of 4-vCPU instances: 4 instances, 16 vCPUs."
-  }
-}
-
-run "a_larger_cluster_needs_an_explicit_vcpu_ceiling" {
-  command = plan
-
-  variables {
-    emr_max_total_instances = 5
-    emr_max_vcpus           = 20
-  }
 
   assert {
     condition     = output.contract_outputs.emr_max_total_instances == 5 && output.contract_outputs.emr_max_total_vcpus == 20
-    error_message = "An explicit emr_max_vcpus = 20 allows the 5-instance (20 vCPU) cluster."
+    error_message = "The default dev cluster is 1 primary + 4 core of 4-vCPU instances: 5 instances, 20 vCPUs."
   }
 }
 
-run "a_vcpu_ceiling_above_the_quota_request_is_refused" {
+run "the_sixteen_vcpu_fallback_is_reachable_by_variable" {
+  command = plan
+
+  variables {
+    emr_max_total_instances = 4
+    emr_max_vcpus           = 16
+  }
+
+  assert {
+    condition     = output.contract_outputs.emr_max_total_instances == 4 && output.contract_outputs.emr_max_total_vcpus == 16
+    error_message = "emr_max_total_instances = 4 with emr_max_vcpus = 16 must remain a valid fallback for a 16 vCPU quota."
+  }
+}
+
+run "a_vcpu_ceiling_above_the_approved_quota_is_refused" {
   command = plan
 
   variables {
@@ -97,7 +98,7 @@ run "emr_module_refuses_an_unknown_instance_type" {
   expect_failures = [terraform_data.capacity_ceiling]
 }
 
-run "emr_module_refuses_five_instances_of_four_vcpus_under_the_default_ceiling" {
+run "emr_module_refuses_five_instances_of_four_vcpus_under_a_sixteen_vcpu_ceiling" {
   command = plan
 
   module {
@@ -116,12 +117,13 @@ run "emr_module_refuses_five_instances_of_four_vcpus_under_the_default_ceiling" 
     artifact_bucket_name     = "scholarchain-dev-artifacts"
     permissions_boundary_arn = "arn:aws:iam::123456789012:policy/scholarchain-dev-stack-boundary"
     max_total_instances      = 5
+    max_vcpus                = 16
   }
 
   expect_failures = [terraform_data.capacity_ceiling]
 }
 
-run "emr_module_sixteen_vcpu_cluster_passes" {
+run "emr_module_default_is_five_instances_and_twenty_vcpus" {
   command = plan
 
   module {
@@ -142,7 +144,35 @@ run "emr_module_sixteen_vcpu_cluster_passes" {
   }
 
   assert {
+    condition     = output.max_total_vcpus == 20 && output.max_vcpus == 20 && output.max_total_instances == 5
+    error_message = "The module default is 5 instances x 4 vCPUs = 20 vCPUs, ceiling 20."
+  }
+}
+
+run "emr_module_sixteen_vcpu_fallback_passes" {
+  command = plan
+
+  module {
+    source = "../../modules/emr"
+  }
+
+  variables {
+    name_prefix              = "scholarchain-dev-bounded"
+    environment              = "dev"
+    run_scope                = "bounded"
+    region                   = "us-east-1"
+    kms_key_arn              = "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"
+    raw_bucket_arn           = "arn:aws:s3:::scholarchain-dev-raw"
+    curated_bucket_arn       = "arn:aws:s3:::scholarchain-dev-curated"
+    artifact_bucket_arn      = "arn:aws:s3:::scholarchain-dev-artifacts"
+    artifact_bucket_name     = "scholarchain-dev-artifacts"
+    permissions_boundary_arn = "arn:aws:iam::123456789012:policy/scholarchain-dev-stack-boundary"
+    max_total_instances      = 4
+    max_vcpus                = 16
+  }
+
+  assert {
     condition     = output.max_total_vcpus == 16 && output.max_vcpus == 16 && output.max_total_instances == 4
-    error_message = "The module default is 4 instances x 4 vCPUs = 16 vCPUs, ceiling 16."
+    error_message = "The 16 vCPU fallback is 4 instances x 4 vCPUs = 16 vCPUs, ceiling 16."
   }
 }

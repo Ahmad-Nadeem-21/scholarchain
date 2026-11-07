@@ -73,6 +73,9 @@
 #                                     (human-held; it trusts only the human's Identity Center role).
 #                                     verify: the scholarchain-<env>-ops-read role profile.
 #   SCHOLARCHAIN_ALLOWED_ACCOUNT_ID   optional account guard.
+#   SCHOLARCHAIN_BACKEND_CONFIG       optional path of the untracked backend config file (bucket,
+#                                     kms_key_id) given to terraform init as -backend-config; the
+#                                     alternative is TF_CLI_ARGS_init (infra/terraform/README.md).
 #   SCHOLARCHAIN_OPS_DIR              plans, manifests, outputs (default .ops).
 #   SCHOLARCHAIN_TF_TIMEOUT_S, SCHOLARCHAIN_AWS_TIMEOUT_S, SCHOLARCHAIN_WAIT_TIMEOUT_S
 #
@@ -361,7 +364,8 @@ do_apply() {
   elif [ -e "$ENV_DIR/.terraform.lock.hcl" ]; then
     sc_die "$SC_E_APPROVAL" "$ENV_DIR/.terraform.lock.hcl appeared after the snapshot"
   fi
-  sc_run "$SC_TF_TIMEOUT_S" terraform -chdir="$ENV_DIR" init -input=false -no-color -lockfile=readonly
+  sc_backend_args
+  sc_run "$SC_TF_TIMEOUT_S" terraform -chdir="$ENV_DIR" init -input=false -no-color -lockfile=readonly "${SC_BACKEND_ARGS[@]}"
 
   sc_step apply
   local rc=0 last

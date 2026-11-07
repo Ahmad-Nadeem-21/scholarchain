@@ -59,10 +59,64 @@ case "$svc $op" in
     fi
     ;;
   "ecs list-tasks")
-    echo "arn:aws:ecs:us-east-1:111122223333:task/scholarchain-dev-bounded/0123456789abcdef"
+    case "$*" in
+      *--family*)
+        # Loader idle check (fixture load): a task is "running" only when the test says so.
+        if [ -n "${STUB_LOADER_RUNNING:-}" ]; then echo "arn:aws:ecs:us-east-1:111122223333:task/scholarchain-dev-bounded/running0001"; else echo "None"; fi
+        ;;
+      *) echo "arn:aws:ecs:us-east-1:111122223333:task/scholarchain-dev-bounded/0123456789abcdef" ;;
+    esac
+    ;;
+  "ecs run-task")
+    # Records the overrides file content (the loader command) and answers with a task ARN that
+    # carries the loader role, so describe-tasks can answer per role.
+    ovr=""
+    prev=""
+    for a in "$@"; do
+      [ "$prev" = "--overrides" ] && ovr="${a#file://}"
+      prev="$a"
+    done
+    role="$(grep -o '"name":"[a-z]*-loader"' "$ovr" 2>/dev/null | sed -e 's/"name":"//; s/-loader"//' | head -n 1)"
+    cat "$ovr" >>"${STUB_STATE_DIR:?}/runtask-overrides.txt" 2>/dev/null || true
+    if [ "${STUB_RUNTASK_FAIL:-0}" = 1 ]; then
+      printf 'None\tRESOURCE:FARGATE\n'
+    else
+      printf 'arn:aws:ecs:us-east-1:111122223333:task/scholarchain-dev-bounded/%s0001\tNone\n' "$role"
+    fi
     ;;
   "ecs describe-tasks")
-    echo "$digest"
+    case "$*" in
+      *lastStatus*) echo "${STUB_LOADER_STATUS:-STOPPED}" ;;
+      *containers\[0\].exitCode*)
+        trole="$(printf '%s' "$*" | grep -o 'task/scholarchain-dev-bounded/[a-z]*0001' | sed -e 's|.*/||; s/0001$//')"
+        case "$trole" in
+          run) echo "${STUB_EXIT_RUN:-0}" ;;
+          graph) echo "${STUB_EXIT_GRAPH:-0}" ;;
+          vector) echo "${STUB_EXIT_VECTOR:-0}" ;;
+          *) echo "None" ;;
+        esac
+        ;;
+      *stoppedReason*) echo "Essential container in task exited" ;;
+      *startedAt*) echo "2026-11-06T10:00:00+00:00" ;;
+      *stoppedAt*) echo "2026-11-06T10:01:00+00:00" ;;
+      *) echo "$digest" ;;
+    esac
+    ;;
+  "s3api put-object")
+    key=""
+    prev=""
+    for a in "$@"; do
+      [ "$prev" = "--key" ] && key="$a"
+      prev="$a"
+    done
+    printf '%s\n' "$key" >>"${STUB_STATE_DIR:?}/puts.txt"
+    echo '"stub-etag"'
+    ;;
+  "s3api list-objects-v2")
+    echo "${STUB_LISTED_KEYS:-None}"
+    ;;
+  "cloudwatch get-metric-data")
+    echo '{"MetricDataResults": []}'
     ;;
   "cloudwatch describe-alarms")
     printf '%s\n' "${STUB_ALARMS:-}"
@@ -71,6 +125,12 @@ case "$svc $op" in
     printf '%s\n' "${STUB_TOKEN:?}"
     ;;
   "s3api head-object")
+    # Test hook (13-I2-R2 M1): STUB_AWS_HOOK names a script run on every head-object call. The jar
+    # check sits between the template checksum and the substitution of prepare, so the hook models
+    # a concurrent writer swapping the template between the two.
+    if [ -n "${STUB_AWS_HOOK:-}" ] && [ -f "$STUB_AWS_HOOK" ]; then
+      bash "$STUB_AWS_HOOK" >/dev/null 2>&1 || true
+    fi
     if [ -n "${STUB_PKG_MANIFEST:-}" ]; then
       # Answer with the sha256 recorded for the key's file name in a package manifest.
       key=""

@@ -26,6 +26,8 @@ output "contract_outputs" {
     worker_service_name         = module.stack.worker_service_name
     api_internal_dns_name       = module.stack.api_internal_dns_name
     api_auth_secret_name        = module.stack.api_auth_secret_name
+    smoke_token_secret_arn      = module.stack.smoke_token_secret_arn
+    smoke_token_secret_name     = module.stack.smoke_token_secret_name
     alb_dns_name                = module.stack.alb_dns_name
     alb_listener_port           = module.stack.alb_listener_port
     demo_access_instance_id     = module.stack.demo_access_instance_id
@@ -35,10 +37,22 @@ output "contract_outputs" {
     emr_max_total_instances     = module.stack.emr_max_total_instances
     emr_max_total_vcpus         = module.stack.emr_max_total_vcpus
     loader_task_definition_arns = module.stack.loader_task_definition_arns
+    loader_subnet_ids           = module.stack.loader_subnet_ids
+    loader_security_group_id    = module.stack.loader_security_group_id
     access_log_bucket_name      = module.stack.access_log_bucket_name
     alarm_topic_arn             = module.stack.alarm_topic_arn
     role_arns                   = module.stack.role_arns
   }
+}
+
+output "emr_adjudication_config" {
+  description = "The EMR adjudication Bedrock grant settings in effect (gate, inference profile, foundation model, destination Regions)."
+  value       = module.stack.emr_adjudication_config
+}
+
+output "loader_entry_points" {
+  description = "Container entry point of each loader task definition (graph, run, vector); the command is supplied per run-task override."
+  value       = module.stack.loader_entry_points
 }
 
 output "environment_variables_api" {

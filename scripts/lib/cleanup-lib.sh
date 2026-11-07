@@ -86,7 +86,8 @@ cl_inventory() {
   local out="" a b c d name key line
 
   sc_step "inventory-$label"
-  cl_try state-init out terraform -chdir="$envdir" init -input=false -no-color -lockfile=readonly
+  sc_backend_args
+  cl_try state-init out terraform -chdir="$envdir" init -input=false -no-color -lockfile=readonly "${SC_BACKEND_ARGS[@]}"
   cl_try state out terraform -chdir="$envdir" state list
   while IFS= read -r line; do
     case "$line" in "" | data.* | *.data.*) continue ;; esac

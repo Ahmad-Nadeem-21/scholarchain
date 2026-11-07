@@ -32,39 +32,41 @@ variable "allowed_account_id" {
 }
 
 variable "sso_account_id" {
-  description = "12-digit account ID of the human's IAM Identity Center administrator role. The tf-apply, tf-plan and ops-read roles trust only role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_<sso_permission_set_name>_* in this account (phase-12 D-03 item 3). Supplied by the human at plan time (-var or an untracked tfvars file); never hardcoded."
+  description = "12-digit account ID of the human's IAM Identity Center administrator role. The tf-apply, tf-plan, ops-read and tf-cleanup roles trust only role/aws-reserved/sso.amazonaws.com/<sso_role_name> in this account (phase-13 D-02 items 3 and 4). Supplied by the human at plan time (-var or an untracked tfvars file); never hardcoded."
   type        = string
 
   validation {
     condition     = can(regex("^[0-9]{12}$", var.sso_account_id))
     error_message = "sso_account_id must be a 12-digit AWS account ID."
   }
-}
 
-variable "sso_permission_set_name" {
-  description = "Name of the Identity Center permission set of the human's administrator role (the AWSReservedSSO_<name>_<suffix> role). A fixed name, never a pattern."
-  type        = string
-  default     = "AdministratorAccess"
-
+  # Review-1 m4: the trust names the account root of THIS account. A different account would trust
+  # a foreign principal, so the value must equal allowed_account_id when that is set; the caller
+  # account is compared by a postcondition on the aws_caller_identity data source in main.tf.
   validation {
-    condition     = can(regex("^[A-Za-z0-9+=,.@_-]{1,32}$", var.sso_permission_set_name))
-    error_message = "sso_permission_set_name must be 1 to 32 permission-set name characters (letters, digits and + = , . @ _ -), with no wildcard and no slash."
+    condition     = var.allowed_account_id == null || var.sso_account_id == var.allowed_account_id
+    error_message = "sso_account_id must equal allowed_account_id: the four Terraform identities trust the SSO role of the bootstrap account only."
   }
 }
 
-variable "cleanup_trusted_principal_arns" {
-  description = "Principals allowed to assume the cleanup role (the only identity with delete actions). Assumption requires MFA. At least one."
-  type        = list(string)
+variable "sso_role_name" {
+  description = "Exact name of the human's IAM Identity Center administrator role, including the generated suffix: AWSReservedSSO_<permission-set>_<hex suffix>. REQUIRED, no default: the human supplies it in the untracked tfvars file (phase-13 D-02 item 4). The four Terraform identities trust exactly this one role (ArnEquals on aws:PrincipalArn); a wildcard is refused."
+  type        = string
 
   validation {
-    condition     = length(var.cleanup_trusted_principal_arns) > 0 && alltrue([for a in var.cleanup_trusted_principal_arns : can(regex("^arn:aws[a-z-]*:iam::[0-9]{12}:(role|user)/.+$", a))])
-    error_message = "cleanup_trusted_principal_arns needs at least one IAM role or user ARN."
+    condition     = can(regex("^AWSReservedSSO_[A-Za-z0-9+=,.@_-]+$", var.sso_role_name)) && length(var.sso_role_name) <= 64
+    error_message = "sso_role_name must be an exact Identity Center role name AWSReservedSSO_<permission-set>_<suffix> (letters, digits and + = , . @ _ - only; no wildcard, no slash; at most 64 characters)."
   }
 }
 
 variable "state_bucket_name" {
-  description = "Name of the Terraform state bucket (one-time human bootstrap, outside this stack; see environments/dev/backend.tf). The roles may read and write only the objects under <environment>/ (the key <environment>/terraform.tfstate and its lock file)."
+  description = "Name of the Terraform state bucket CREATED by this bootstrap (phase-13 D-02 item 14), one per environment, e.g. scholarchain-tfstate-<env>-<ACCOUNT_ID>. Supplied by the human (no account ID in source). It must NOT start with scholarchain-dev- or scholarchain-staging- (those prefixes are the environments' cleanup grants), and must be a valid S3 bucket name. The roles reach only <environment>/terraform.tfstate and its .tflock object."
   type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.state_bucket_name)) && !can(regex("^scholarchain-(dev|staging)-", var.state_bucket_name))
+    error_message = "state_bucket_name must be a valid S3 bucket name (3 to 63 lower-case letters, digits, '.' and '-') and must not start with scholarchain-dev- or scholarchain-staging- (every environment's cleanup grants cover that prefix)."
+  }
 }
 
 variable "create_budget" {

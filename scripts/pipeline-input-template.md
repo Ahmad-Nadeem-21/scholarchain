@@ -103,5 +103,7 @@ points exist. The loader task also receives `SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE
 | `LOADER_GRAPH_COMMAND_JSON`, `LOADER_RUN_COMMAND_JSON`, `LOADER_VECTOR_COMMAND_JSON` | loader container commands | storage-engineer |
 
 A value uses only `A-Z a-z 0-9 . _ : / = , + @ -` (no quote, brace, space, backslash). The cluster
-size is not a parameter: it comes from Terraform (`emr_max_total_instances`, default 4 and at most 16
-vCPUs), and `prepare` and `start` require `--approved-instances` to equal it.
+size is not a parameter: it comes from Terraform (`emr_max_total_instances`, default 5 with
+`emr_max_vcpus` 20, under the approved 64 vCPU quota; the fallback for a 16 vCPU quota is 4 instances
+and 16 vCPUs, by variables only), and `prepare` and `start` require `--approved-instances` to equal the
+deployed value.

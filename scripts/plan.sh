@@ -55,6 +55,9 @@
 #                                     that creates, changes or deletes a resource. A plan made with
 #                                     the apply or cleanup role is warned about.
 #   SCHOLARCHAIN_ALLOWED_ACCOUNT_ID   optional 12-digit account guard (checked and passed to Terraform).
+#   SCHOLARCHAIN_BACKEND_CONFIG       optional path of the untracked backend config file (bucket,
+#                                     kms_key_id) given to terraform init as -backend-config; the
+#                                     alternative is TF_CLI_ARGS_init (infra/terraform/README.md).
 #   SCHOLARCHAIN_BOUNDARY_ARN         optional override of the derived boundary ARN.
 #   SCHOLARCHAIN_OPS_DIR              plans and manifests (default .ops, git-ignored).
 #   SCHOLARCHAIN_TF_TIMEOUT_S         terraform timeout, default 1800.
@@ -260,7 +263,8 @@ sc_capture TF_VERSION "Terraform v<version>" "$SC_AWS_TIMEOUT_S" terraform versi
 TF_VERSION="$(printf '%s\n' "$TF_VERSION" | head -n 1)"
 
 sc_step init
-sc_run "$SC_TF_TIMEOUT_S" terraform -chdir="$ENV_DIR" init -input=false -no-color -lockfile=readonly
+sc_backend_args
+sc_run "$SC_TF_TIMEOUT_S" terraform -chdir="$ENV_DIR" init -input=false -no-color -lockfile=readonly "${SC_BACKEND_ARGS[@]}"
 
 sc_step validate
 sc_run "$SC_TF_TIMEOUT_S" terraform -chdir="$ENV_DIR" validate -no-color
