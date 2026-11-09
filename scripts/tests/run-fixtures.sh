@@ -139,7 +139,7 @@ reset_state() {
     STUB_ECR_EXISTS STUB_S3_EXISTS_SHA STUB_CHECK_RC STUB_ABSTAIN STUB_APPLY_FAIL STUB_GIT_SHA_OVERRIDE \
     STUB_FAIL STUB_PKG_MANIFEST STUB_STATE_SESSION_AFTER STUB_STATE_EMPTY STUB_DESTROY_VARIANT STUB_ZONES STUB_VPCS_NONE \
     STUB_KMS_STATE STUB_KMS_DELETION STUB_LOGGROUPS STUB_NEPTUNE STUB_SNAPSHOTS STUB_EMR STUB_SECRETS STUB_BUCKETS_EMPTY \
-    STUB_DELETE_ERRORS STUB_SFN_STATUS STUB_START_FAIL STUB_ECR_REPO STUB_GIT_HOOK STUB_LOADER_RUNNING STUB_RUNTASK_FAIL STUB_LOADER_STATUS STUB_EXIT_RUN STUB_EXIT_GRAPH STUB_EXIT_VECTOR STUB_LISTED_KEYS STUB_GIT_UNTRACKED STUB_GIT_MODIFIED STUB_GIT_UNTRACKED_MATCH STUB_GIT_MODIFIED_MATCH STUB_AWS_HOOK STUB_GIT_IGNORED || true
+    STUB_DELETE_ERRORS STUB_SFN_STATUS STUB_START_FAIL STUB_ECR_REPO STUB_GIT_HOOK STUB_LOADER_RUNNING STUB_RUNTASK_FAIL STUB_LOADER_STATUS STUB_EXIT_RUN STUB_EXIT_GRAPH STUB_EXIT_VECTOR STUB_LISTED_KEYS STUB_GIT_UNTRACKED STUB_GIT_MODIFIED STUB_GIT_UNTRACKED_MATCH STUB_GIT_MODIFIED_MATCH STUB_AWS_HOOK STUB_GIT_IGNORED STUB_GRAPH_NODE STUB_GRAPH_NEIGHBORS STUB_GRAPH_NEIGHBORS_STATUS STUB_GRAPH_PAGED STUB_GRAPH_ENDLESS SCHOLARCHAIN_SMOKE_NODE_ID SCHOLARCHAIN_SMOKE_WINDOW SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS || true
   export STUB_GIT_SHA="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
@@ -522,6 +522,97 @@ has "smoke-evidence-file-failures-zero" '^failures=0$' "$SM"
 reset_state
 run smoke-abstained 5 env STUB_ABSTAIN=1 SCHOLARCHAIN_SMOKE_KEY_SECRET_ID=scholarchain/dev/smoke-key 'SCHOLARCHAIN_SMOKE_QUESTION=Who is X?' bash scripts/smoke-test.sh
 has "smoke-abstained-check" '::check:: query-answered FAIL'
+
+echo "== G2. smoke-test.sh optional graph checks (phase-14 D-08 item 2)"
+GNODE="scr:v2:b6536582f8c652cbe9010d0c377fbdc6"
+GKEY="scholarchain/dev/smoke-key"
+GQ="SCHOLARCHAIN_SMOKE_QUESTION=Who are the frequent coauthors of Ada Example?"
+reset_state
+run smoke-graph-skipped-when-unset 0 env SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" bash scripts/smoke-test.sh
+hasnt "smoke-graph-skipped-no-node-check" '::check:: graph-'
+hasnt "smoke-graph-skipped-no-graph-call" '/v1/graph/' "$STUB_LOG"
+reset_state
+run smoke-graph-pass-2020-2021 0 env SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+has "smoke-graph-node-pass" '::check:: graph-node PASS'
+has "smoke-graph-neighbors-pass" '::check:: graph-neighbors PASS status=200 window=2020-2021 count=3'
+has "smoke-graph-neighbor-ids-recorded" 'neighborIds=scr:v2:0{31}1,scr:v2:0{31}2,scr:v2:0{31}3$'
+hasnt "smoke-graph-neighbor-names-not-printed" 'Name [0-9]|Alma'
+has "smoke-graph-path-encoded" 'curl .*--url http://127.0.0.1:8080/v1/graph/nodes/scr%3Av2%3Ab6536582f8c652cbe9010d0c377fbdc6$' "$STUB_LOG"
+has "smoke-graph-neighbors-window-in-url" 'neighbors\?window=2020-2021' "$STUB_LOG"
+hasnt "smoke-graph-token-not-in-output" "$STUB_TOKEN"
+hasnt "smoke-graph-token-not-in-argv" "$STUB_TOKEN|smokekey01|Bearer" "$STUB_LOG"
+SMG="$(ls "$R"/.ops/dev/smoke-aaaaaaaaaaaa-*.txt 2>/dev/null | tail -n 1 || echo /nonexistent)"
+has "smoke-graph-evidence-has-checks" 'graph-neighbors PASS .*count=3' "$SMG"
+has "smoke-graph-evidence-failures-zero" '^failures=0$' "$SMG"
+hasnt "smoke-graph-evidence-no-key" "$STUB_TOKEN|Name [0-9]|Alma" "$SMG"
+reset_state
+run smoke-graph-pass-2022-2023 0 env SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2022-2023 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+has "smoke-graph-neighbors-pass-2022" '::check:: graph-neighbors PASS status=200 window=2022-2023 count=3'
+reset_state
+STUB_GRAPH_PAGED=1 run smoke-graph-paged-pass 0 env SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+has "smoke-graph-paged-two-pages" '::check:: graph-neighbors PASS .*count=3 pages=2'
+has "smoke-graph-cursor-encoded" 'cursor=c%2Fnext%3D' "$STUB_LOG"
+reset_state
+STUB_GRAPH_ENDLESS=1 run smoke-graph-endless-pages-fail 5 env SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+has "smoke-graph-endless-bounded" '::check:: graph-neighbors FAIL more than 5 pages'
+if [ "$(grep -c 'neighbors?window' "$STUB_LOG")" -eq 5 ]; then ok "smoke-graph-endless-stops-at-five-calls"; else bad "smoke-graph-endless-stops-at-five-calls" "calls: $(grep -c 'neighbors?window' "$STUB_LOG")"; fi
+reset_state
+run smoke-graph-count-mismatch 5 env STUB_GRAPH_NEIGHBORS=2 SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+has "smoke-graph-count-mismatch-fail" '::check:: graph-neighbors FAIL .*count=2 expected=3'
+has "smoke-graph-count-mismatch-node-still-pass" '::check:: graph-node PASS'
+has "smoke-graph-mismatch-query-unaffected" '::check:: query-answered PASS'
+reset_state
+run smoke-graph-node-404 5 env STUB_GRAPH_NODE=404 SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+has "smoke-graph-node-404-fail" '::check:: graph-node FAIL status=404'
+reset_state
+run smoke-graph-node-422 5 env STUB_GRAPH_NODE=422 SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+has "smoke-graph-node-422-fail" '::check:: graph-node FAIL status=422'
+reset_state
+run smoke-graph-node-wrong-id 5 env STUB_GRAPH_NODE=wrong SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+has "smoke-graph-node-wrong-id-fail" '::check:: graph-node FAIL .*not the requested id'
+reset_state
+run smoke-graph-neighbors-404 5 env STUB_GRAPH_NEIGHBORS_STATUS=404 SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+has "smoke-graph-neighbors-404-fail" '::check:: graph-neighbors FAIL status=404'
+reset_state
+run smoke-graph-neighbors-422 5 env STUB_GRAPH_NEIGHBORS_STATUS=422 SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+has "smoke-graph-neighbors-422-fail" '::check:: graph-neighbors FAIL status=422'
+reset_state
+run smoke-graph-abstained-still-fails 5 env STUB_ABSTAIN=1 SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+has "smoke-graph-abstained-query-fail" '::check:: query-answered FAIL'
+has "smoke-graph-abstained-graph-pass" '::check:: graph-neighbors PASS'
+for badnode in "scr:v2:B6536582F8C652CBE9010D0C377FBDC6" "scr:v2:b6536582" "scr:v1:b6536582f8c652cbe9010d0c377fbdc6" 'scr:v2:b6536582f8c652cbe9010d0c377fbdc6/../x' 'scr:v2:b6536582f8c652cbe9010d0c377fbdc6?x=1'; do
+  reset_state
+  run "smoke-graph-bad-node-refused-${#badnode}-$RANDOM" 3 env SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" "SCHOLARCHAIN_SMOKE_NODE_ID=$badnode" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+  has "smoke-graph-bad-node-message-${#badnode}" 'SCHOLARCHAIN_SMOKE_NODE_ID must match'
+  no_tool_calls "smoke-graph-bad-node-no-calls-${#badnode}"
+done
+for badwin in 2020 20-21 2021-2020 "2020-2021;x" 2020_2021; do
+  reset_state
+  run "smoke-graph-bad-window-refused-${#badwin}-$RANDOM" 3 env SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" "SCHOLARCHAIN_SMOKE_WINDOW=$badwin" SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+  has "smoke-graph-bad-window-message-${#badwin}" 'SCHOLARCHAIN_SMOKE_WINDOW must'
+  no_tool_calls "smoke-graph-bad-window-no-calls-${#badwin}"
+done
+for badcount in 0 -1 abc 3.5 "" 10000; do
+  reset_state
+  run "smoke-graph-bad-count-refused-${badcount:-empty}" 3 env SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 "SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=$badcount" bash scripts/smoke-test.sh
+  has "smoke-graph-bad-count-message-${badcount:-empty}" 'SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS must|SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS is required'
+  no_tool_calls "smoke-graph-bad-count-no-calls-${badcount:-empty}"
+done
+reset_state
+run smoke-graph-missing-window-refused 3 env SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$GKEY" "$GQ" SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh
+has "smoke-graph-missing-window-message" 'SCHOLARCHAIN_SMOKE_WINDOW is required'
+reset_state
+run smoke-graph-dry-run 0 env SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh --dry-run
+has "smoke-graph-dry-run-node-call" '\[graph-node\] curl .*--url http://127.0.0.1:8080/v1/graph/nodes/scr%3Av2%3Ab6536582f8c652cbe9010d0c377fbdc6 '
+has "smoke-graph-dry-run-neighbors-call" '\[graph-neighbors\] curl .*neighbors\\?[?]window=2020-2021'
+has "smoke-graph-dry-run-redacted" 'graph-node.*Bearer <redacted>'
+no_tool_calls "smoke-graph-dry-run-no-calls"
+reset_state
+run smoke-graph-dry-run-unset 0 bash scripts/smoke-test.sh --dry-run
+hasnt "smoke-graph-dry-run-unset-no-graph-calls" '\[graph-'
+has "smoke-graph-dry-run-unset-says-skipped" 'graph checks skipped'
+reset_state
+run smoke-graph-dry-run-bad-node 3 env SCHOLARCHAIN_SMOKE_NODE_ID=nonsense bash scripts/smoke-test.sh --dry-run
 
 echo "== I. rollback.sh"
 TAG_OLD="cccccccccccccccccccccccccccccccccccccccc"

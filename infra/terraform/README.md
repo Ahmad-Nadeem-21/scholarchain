@@ -1,6 +1,6 @@
 # ScholarChain Terraform (Phase 12a, 12b, 12c-1 and Phase 13 wave 1)
 
-Authority: integration contract `integration-contract-v3` (`docs/integration-contract.md`; the resource `Contract` tag carries this version) and the decisions in `docs/agent-runs/phase-10/decisions.md`, `docs/agent-runs/phase-11/decisions.md` (D-02, D-03), `docs/agent-runs/phase-12/decisions.md` and `docs/agent-runs/phase-13/decisions.md` (D-02, D-03). Owner: infra-engineer. Only a human approves applying anything here. No agent runs apply or destroy.
+Authority: integration contract `integration-contract-v4` (`docs/integration-contract.md`; the resource `Contract` tag carries this version) and the decisions in `docs/agent-runs/phase-10/decisions.md`, `docs/agent-runs/phase-11/decisions.md` (D-02, D-03), `docs/agent-runs/phase-12/decisions.md` and `docs/agent-runs/phase-13/decisions.md` (D-02, D-03). Owner: infra-engineer. Only a human approves applying anything here. No agent runs apply or destroy.
 
 ## Layout
 

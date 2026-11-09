@@ -38,6 +38,15 @@
 #   idempotency-conflict  the same key with a different body is 409
 #   missing-idempotency-key  POST /v1/query with a key but no Idempotency-Key is 400
 #
+# OPTIONAL DETERMINISTIC GRAPH CHECKS (LLM-free; run only when SCHOLARCHAIN_SMOKE_NODE_ID is set;
+# phase-14 D-07 and D-08 item 2: they verify the data path while the LLM path is a known issue)
+#   graph-node         GET /v1/graph/nodes/{id} is 200 and the body's nodeId equals the requested id
+#   graph-neighbors    GET /v1/graph/nodes/{id}/neighbors?window=W is 200 and the number of coauthors
+#                      (over at most 5 cursor pages) equals SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS; the
+#                      neighbor ids (never names) are recorded in the evidence file
+#   They run after the query checks and never change them: query-answered still FAILS on an
+#   abstention. A bad node id, window or expected count is refused (exit 3) before any call.
+#
 # THE BEARER KEY (never printed, logged, written to disk, or put in a process argument)
 #   - It is read with `aws secretsmanager get-secret-value` into a shell variable (command
 #     substitution). Only the secret ID is in that command's arguments, never the value.
@@ -63,6 +72,12 @@
 #   SCHOLARCHAIN_SMOKE_QUESTION       REQUIRED (real run): the bounded researcher question, 1 to
 #                                     300 characters from [A-Za-z0-9 .,?:;'()_-], naming a
 #                                     researcher that exists in the loaded bounded data.
+#   SCHOLARCHAIN_SMOKE_NODE_ID        OPTIONAL: a stable researcher id (^scr:v2:[0-9a-f]{32}$) that
+#                                     enables the graph-node and graph-neighbors checks. When set,
+#                                     the next two are REQUIRED (real run).
+#   SCHOLARCHAIN_SMOKE_WINDOW         the graph window, YYYY-YYYY (start year not after the end year)
+#   SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS  the exact coauthor count expected in that window (positive
+#                                     integer, at most 9999)
 #   AWS_PROFILE                       the HUMAN'S OWN IAM Identity Center (SSO) profile (phase-13 D-02
 #                                     item 12, D-03 item 4: the human runs the smoke test; no agent
 #                                     holds an AWS profile and there is no smoke-test role). It must
@@ -175,6 +190,51 @@ else
 fi
 printf '%s' "$SECRET_ID" | grep -Eq '^[A-Za-z0-9/_+=.@:<>-]{1,2048}$' ||
   sc_die "$SC_E_REFUSED" "the smoke key secret ID has characters outside the allowed set"
+
+# Optional graph checks (phase-14 D-08 item 2): enabled only by SCHOLARCHAIN_SMOKE_NODE_ID.
+NODE_ID="${SCHOLARCHAIN_SMOKE_NODE_ID:-}"
+NODE_WINDOW="${SCHOLARCHAIN_SMOKE_WINDOW:-}"
+NODE_EXPECT="${SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS:-}"
+GRAPH_MAX_PAGES=5
+if [ -n "$NODE_ID" ]; then
+  printf '%s' "$NODE_ID" | grep -Eq '^scr:v2:[0-9a-f]{32}$' ||
+    sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_SMOKE_NODE_ID must match ^scr:v2:[0-9a-f]{32}\$"
+  if [ "$SC_DRY_RUN" = 1 ]; then
+    [ -n "$NODE_WINDOW" ] || NODE_WINDOW="<window>"
+    [ -n "$NODE_EXPECT" ] || NODE_EXPECT="<count>"
+  else
+    [ -n "$NODE_WINDOW" ] || sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_SMOKE_WINDOW is required when SCHOLARCHAIN_SMOKE_NODE_ID is set"
+    [ -n "$NODE_EXPECT" ] || sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS is required when SCHOLARCHAIN_SMOKE_NODE_ID is set"
+  fi
+  if [ "$NODE_WINDOW" != "<window>" ]; then
+    printf '%s' "$NODE_WINDOW" | grep -Eq '^[0-9]{4}-[0-9]{4}$' ||
+      sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_SMOKE_WINDOW must be YYYY-YYYY"
+    [ "$((10#${NODE_WINDOW%-*}))" -le "$((10#${NODE_WINDOW#*-}))" ] ||
+      sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_SMOKE_WINDOW must have the start year first"
+  fi
+  if [ "$NODE_EXPECT" != "<count>" ]; then
+    printf '%s' "$NODE_EXPECT" | grep -Eq '^[1-9][0-9]{0,3}$' ||
+      sc_die "$SC_E_REFUSED" "SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS must be a positive integer (at most 9999)"
+  fi
+elif [ -n "$NODE_WINDOW" ] || [ -n "$NODE_EXPECT" ]; then
+  sc_warn "SCHOLARCHAIN_SMOKE_WINDOW / SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS are ignored: SCHOLARCHAIN_SMOKE_NODE_ID is unset (graph checks skipped)"
+fi
+# The id has only [a-z0-9:] characters; the colons are percent-encoded in the path.
+NODE_PATH="/v1/graph/nodes/${NODE_ID//:/%3A}"
+
+# urlenc <text>: percent-encodes everything outside the unreserved set (for an opaque cursor).
+urlenc() {
+  local s="$1" out="" c i
+  local LC_ALL=C
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    case "$c" in
+      [A-Za-z0-9._~-]) out+="$c" ;;
+      *) out+="$(printf '%%%02X' "'$c")" ;;
+    esac
+  done
+  printf '%s' "$out"
+}
 
 SSM_TARGET="<demo-access-instance-id>"
 ALB_DNS="<alb-dns-name>"
@@ -342,6 +402,14 @@ if [ "$SC_DRY_RUN" = 1 ]; then
   dry_http idempotent-replay POST /v1/query 1 "$IDEM_KEY" "x"
   dry_http idempotency-conflict POST /v1/query 1 "$IDEM_KEY" "x"
   dry_http missing-idempotency-key POST /v1/query 1 "" "x"
+  if [ -n "$NODE_ID" ]; then
+    sc_step graph
+    dry_http graph-node GET "$NODE_PATH" 1 "" ""
+    dry_http graph-neighbors GET "${NODE_PATH}/neighbors?window=${NODE_WINDOW}" 1 "" ""
+    sc_info "dry-run: graph-neighbors expects $NODE_EXPECT coauthors; follows at most $GRAPH_MAX_PAGES pages with &cursor=<next>"
+  else
+    sc_info "dry-run: graph checks skipped (SCHOLARCHAIN_SMOKE_NODE_ID is unset)"
+  fi
   sc_info "dry-run: would write $OPS/$SC_ENV/smoke-${COMMIT:0:12}-<UTC>.txt"
   exit 0
 fi
@@ -426,6 +494,59 @@ http_call POST /v1/query 1 "$IDEM_KEY" "$TMP_DIR/query-other.json"
 if [ "$HTTP_CODE" = 409 ]; then pass idempotency-conflict "status=409"; else fail idempotency-conflict "status=$HTTP_CODE (expected 409)"; fi
 http_call POST /v1/query 1 "" "$QUERY_BODY"
 if [ "$HTTP_CODE" = 400 ]; then pass missing-idempotency-key "status=400"; else fail missing-idempotency-key "status=$HTTP_CODE (expected 400)"; fi
+
+if [ -n "$NODE_ID" ]; then
+  sc_step graph
+  http_call GET "$NODE_PATH" 1 "" ""
+  if [ "$HTTP_CODE" != 200 ]; then
+    fail graph-node "status=$HTTP_CODE (expected 200) nodeId=$NODE_ID"
+  else
+    GOT_ID="$(json_string nodeId "$BODY_FILE")"
+    if [ "$GOT_ID" = "$NODE_ID" ]; then
+      pass graph-node "status=200 nodeId=$GOT_ID"
+    else
+      fail graph-node "status=200 but the body's nodeId is not the requested id"
+    fi
+  fi
+
+  NB_COUNT=0
+  NB_IDS=""
+  NB_PAGES=0
+  NB_CURSOR=""
+  NB_STATUS=200
+  NB_MORE=0
+  while :; do
+    NB_PATH="${NODE_PATH}/neighbors?window=${NODE_WINDOW}"
+    [ -z "$NB_CURSOR" ] || NB_PATH+="&cursor=$(urlenc "$NB_CURSOR")"
+    http_call GET "$NB_PATH" 1 "" ""
+    NB_PAGES=$((NB_PAGES + 1))
+    if [ "$HTTP_CODE" != 200 ]; then
+      NB_STATUS="$HTTP_CODE"
+      break
+    fi
+    page_n="$(grep -oE '"edgeId"[[:space:]]*:' "$BODY_FILE" | wc -l | tr -d '[:space:]' || true)"
+    NB_COUNT=$((NB_COUNT + page_n))
+    # The first nodeId of the body is the requested node; the rest are coauthors (ids only).
+    page_ids="$(grep -oE '"nodeId"[[:space:]]*:[[:space:]]*"[^"]+"' "$BODY_FILE" | tail -n +2 | sed -E 's/^"nodeId"[[:space:]]*:[[:space:]]*"//; s/"$//' | tr '\n' ',' || true)"
+    NB_IDS+="$page_ids"
+    NB_CURSOR="$(json_string next "$BODY_FILE")"
+    [ -n "$NB_CURSOR" ] || break
+    if [ "$NB_PAGES" -ge "$GRAPH_MAX_PAGES" ]; then
+      NB_MORE=1
+      break
+    fi
+  done
+  NB_IDS="${NB_IDS%,}"
+  if [ "$NB_STATUS" != 200 ]; then
+    fail graph-neighbors "status=$NB_STATUS (expected 200) window=$NODE_WINDOW page=$NB_PAGES"
+  elif [ "$NB_MORE" = 1 ]; then
+    fail graph-neighbors "more than $GRAPH_MAX_PAGES pages for window=$NODE_WINDOW (count so far $NB_COUNT)"
+  elif [ "$NB_COUNT" -eq "$NODE_EXPECT" ]; then
+    pass graph-neighbors "status=200 window=$NODE_WINDOW count=$NB_COUNT pages=$NB_PAGES neighborIds=$NB_IDS"
+  else
+    fail graph-neighbors "status=200 window=$NODE_WINDOW count=$NB_COUNT expected=$NODE_EXPECT pages=$NB_PAGES neighborIds=$NB_IDS"
+  fi
+fi
 
 SMOKE_TOKEN=""
 

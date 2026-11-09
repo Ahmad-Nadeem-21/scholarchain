@@ -53,7 +53,7 @@ locals {
     RunScope    = "bounded"
     Owner       = var.owner
     ManagedBy   = "terraform"
-    Contract    = "integration-contract-v3"
+    Contract    = "integration-contract-v4"
   }
 }
 

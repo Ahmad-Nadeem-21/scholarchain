@@ -1,4 +1,4 @@
-# ScholarChain `staging` environment root (integration-contract-v3).
+# ScholarChain `staging` environment root (integration-contract-v4).
 # Run scope: bounded only (contract C-2 leaves the staging scope to the human; bounded is the
 # conservative default). staging is a persistent environment: deletion protection is on.
 
@@ -10,7 +10,7 @@ locals {
     RunScope    = var.run_scope
     Owner       = var.owner
     ManagedBy   = "terraform"
-    Contract    = "integration-contract-v3"
+    Contract    = "integration-contract-v4"
   }
 }
 

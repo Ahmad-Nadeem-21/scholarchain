@@ -40,18 +40,20 @@ locals {
   embedding_model_arn = "arn:${local.partition}:bedrock:${var.region}::foundation-model/${var.embedding_model_id}"
 
   # S3 prefixes (KeyLayout.scala).
-  curated_summaries   = "${var.curated_bucket_arn}/semantic-context/env=${local.env}/summaries"
-  artifact_bundles    = "${var.artifact_bucket_arn}/reports/env=${local.env}/evidence-bundles"
-  curated_graph       = "${var.curated_bucket_arn}/graph/env=${local.env}/scope=${local.scope}"
-  curated_marker      = "${var.curated_bucket_arn}/scholarchain-target/env=${local.env}"
-  artifact_marker     = "${var.artifact_bucket_arn}/scholarchain-target/env=${local.env}"
-  artifact_runs       = "${var.artifact_bucket_arn}/runs/env=${local.env}/scope=${local.scope}"
-  artifact_reports    = "${var.artifact_bucket_arn}/reports/env=${local.env}/scope=${local.scope}"
-  neptune_data_arn    = "arn:${local.partition}:neptune-db:${var.region}:${local.account_id}:${var.neptune_cluster_resource_id}/*"
-  index_arns          = values(var.vector_index_arns)
-  read_table_names    = ["run-ledger", "entity-link-cache", "artifact-registry"]
-  session_table_names = ["query-session", "evidence-bundle"]
-  writer_table_names  = ["run-ledger", "entity-link-cache", "artifact-registry"]
+  curated_summaries = "${var.curated_bucket_arn}/semantic-context/env=${local.env}/summaries"
+  artifact_bundles  = "${var.artifact_bucket_arn}/reports/env=${local.env}/evidence-bundles"
+  curated_graph     = "${var.curated_bucket_arn}/graph/env=${local.env}/scope=${local.scope}"
+  curated_marker    = "${var.curated_bucket_arn}/scholarchain-target/env=${local.env}"
+  artifact_marker   = "${var.artifact_bucket_arn}/scholarchain-target/env=${local.env}"
+  # KeyLayout.scala: the one marker object the runtime api may read (phase-14 B11).
+  artifact_scope_marker = "${var.artifact_bucket_arn}/scholarchain-target/env=${local.env}/scope.json"
+  artifact_runs         = "${var.artifact_bucket_arn}/runs/env=${local.env}/scope=${local.scope}"
+  artifact_reports      = "${var.artifact_bucket_arn}/reports/env=${local.env}/scope=${local.scope}"
+  neptune_data_arn      = "arn:${local.partition}:neptune-db:${var.region}:${local.account_id}:${var.neptune_cluster_resource_id}/*"
+  index_arns            = values(var.vector_index_arns)
+  read_table_names      = ["run-ledger", "entity-link-cache", "artifact-registry"]
+  session_table_names   = ["query-session", "evidence-bundle"]
+  writer_table_names    = ["run-ledger", "entity-link-cache", "artifact-registry"]
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -183,6 +185,16 @@ data "aws_iam_policy_document" "api" {
     effect    = "Allow"
     actions   = ["s3:GetObject", "s3:PutObject"]
     resources = ["${local.artifact_bundles}/*"]
+  }
+
+  # Phase-14 B11 (D-02 item 8, escalation rule 3): EvidenceBundle.record verifies the target-scope
+  # marker first (TargetScope.verifyOrClaim, RuntimeZone.Reports). EXACTLY one object, read only: no
+  # wildcard, no ListBucket (a missing marker is AccessDenied, which fails closed), no PutObject.
+  statement {
+    sid       = "ReadTargetScopeMarker"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = [local.artifact_scope_marker]
   }
 
   statement {
@@ -450,6 +462,27 @@ data "aws_iam_policy_document" "run_loader" {
     }
   }
 
+  # Phase-14 B10 (D-02 item 2, escalation rule 3): read the graph export the loader stages for
+  # Neptune (hash and shape checks). Read only: no PutObject on this prefix.
+  statement {
+    sid       = "ReadCuratedGraphPrefix"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["${local.curated_graph}/*"]
+  }
+
+  statement {
+    sid       = "ListCuratedGraphPrefix"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [var.curated_bucket_arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["graph/env=${local.env}/scope=${local.scope}/*"]
+    }
+  }
+
   statement {
     sid       = "EnvironmentKeyUse"
     effect    = "Allow"
@@ -507,6 +540,27 @@ data "aws_iam_policy_document" "vector_loader" {
     effect    = "Allow"
     actions   = ["s3:GetObject"]
     resources = ["${local.curated_summaries}/*"]
+  }
+
+  # Phase-14 B10 (D-02 item 2, escalation rule 3): read the graph export prefix. Read only: no
+  # PutObject on this prefix.
+  statement {
+    sid       = "ReadCuratedGraphPrefix"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["${local.curated_graph}/*"]
+  }
+
+  statement {
+    sid       = "ListCuratedGraphPrefix"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [var.curated_bucket_arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["graph/env=${local.env}/scope=${local.scope}/*"]
+    }
   }
 
   # Titan embeddings: InvokeModel ONLY (no Converse, no InvokeModelWithResponseStream).

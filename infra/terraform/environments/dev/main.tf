@@ -1,4 +1,4 @@
-# ScholarChain `dev` environment root (integration-contract-v3). Default environment.
+# ScholarChain `dev` environment root (integration-contract-v4). Default environment.
 # Run scope: bounded only (contract C-2); `full` is named in the contract but not provisioned.
 
 locals {
@@ -9,7 +9,7 @@ locals {
     RunScope    = var.run_scope
     Owner       = var.owner
     ManagedBy   = "terraform"
-    Contract    = "integration-contract-v3"
+    Contract    = "integration-contract-v4"
   }
 }
 
