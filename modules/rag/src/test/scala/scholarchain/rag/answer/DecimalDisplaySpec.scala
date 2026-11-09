@@ -58,7 +58,7 @@ class DecimalDisplaySpec extends AnyFunSuite:
       s.bundle.bundleId,
       Snap,
       RunId,
-      "answer-synthesis-v3",
+      "answer-synthesis-v4",
       "v1",
       Some(report),
       Vector.empty,

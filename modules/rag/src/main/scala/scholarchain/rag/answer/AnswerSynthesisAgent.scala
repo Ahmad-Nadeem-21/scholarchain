@@ -2,7 +2,13 @@ package scholarchain.rag.answer
 
 import scholarchain.core.ids.IdSyntax
 import scholarchain.core.model.{EvidenceBundle, QueryStage, StageAudit}
-import scholarchain.core.modelcall.{LlmPort, LlmRequest, LlmResponse, ModelCallLimits}
+import scholarchain.core.modelcall.{
+  LlmPort,
+  LlmRequest,
+  LlmResponse,
+  ModelCallLimits,
+  StructuredOutputSpec
+}
 import scholarchain.rag.evidence.{EvidenceBuildResult, OperationEvidence}
 import scholarchain.rag.json.{SchemaCheck, StrictJson}
 import scholarchain.rag.pipeline.{
@@ -13,7 +19,7 @@ import scholarchain.rag.pipeline.{
   RuntimeLimits
 }
 import scholarchain.rag.plan.{Rejection, RejectionCode}
-import scholarchain.rag.prompt.{PromptEscaping, PromptLibrary, PromptSpec}
+import scholarchain.rag.prompt.{PromptEscaping, PromptLibrary, PromptSpec, StructuredOutputs}
 
 /** What the synthesis stage is given: the user's question (data), the built bundle, and the
   * operations the model answers (see [[Abstentions.modelOperations]]; the system states the others
@@ -107,6 +113,7 @@ final class AnswerSynthesisAgent private (
     spec: PromptSpec,
     limits: RuntimeLimits,
     callLimits: ModelCallLimits,
+    structuredOutput: StructuredOutputSpec,
     nanoTime: () => Long
 ):
   import AnswerSynthesisAgent.*
@@ -226,7 +233,8 @@ final class AnswerSynthesisAgent private (
           p.user,
           limits.runtime.synthesisMaxOutputTokens,
           Temperature,
-          callLimits
+          callLimits,
+          Some(structuredOutput)
         ).left.map(e => CallFailure.InvalidRequest(e.message))
     }
 
@@ -234,6 +242,9 @@ final class AnswerSynthesisAgent private (
   private def accept(response: LlmResponse): Either[Vector[Rejection], SynthesisOutput] =
     if response.truncated then
       Left(Vector(Rejection(RejectionCode.Truncated, "the reply reached the output token bound")))
+    else if response.text.trim.isEmpty then
+      // no tool call came back (the port returns empty text then): refused as NOT_JSON, never repaired
+      Left(Vector(Rejection(RejectionCode.NotJson, "the reply is empty")))
     else
       for
         json <- StrictJson.parse(response.text.trim).left.map { e =>
@@ -264,6 +275,10 @@ object AnswerSynthesisAgent:
   val Temperature: Double = 0.0
 
   val PromptId: String = "answer-synthesis"
+
+  /** The one forced tool of the stage (phase-14 D-03 item 1). */
+  val SynthesisToolName: String = StructuredOutputs.SynthesisToolName
+  val SynthesisToolDescription: String = StructuredOutputs.SynthesisToolDescription
 
   /** Most violations kept per refused reply. A log bound, not a policy value. */
   private val MaxReported = 10
@@ -299,10 +314,14 @@ object AnswerSynthesisAgent:
         val callLimits =
           ModelCallLimits.of(1, budget, budget, limits.runtime.synthesisMaxOutputTokens)
         callLimits.left.foreach(problems ++= _)
+        val toolSpec = callLimits.toOption.map(cl =>
+          StructuredOutputs.specFor(spec, SynthesisToolName, SynthesisToolDescription, cl)
+        )
+        toolSpec.foreach(_.left.foreach(e => problems += s"the synthesis tool: ${e.message}"))
         val ps = problems.result()
-        callLimits match
-          case Right(cl) if ps.isEmpty =>
-            Right(new AnswerSynthesisAgent(llm, spec, limits, cl, nanoTime))
+        (callLimits, toolSpec) match
+          case (Right(cl), Some(Right(tool))) if ps.isEmpty =>
+            Right(new AnswerSynthesisAgent(llm, spec, limits, cl, tool, nanoTime))
           case _ => Left(ps)
 
   /** Decision D-05 as a configuration check: a claim of the output schema has no sentence. Every

@@ -533,7 +533,7 @@ Each reads its configuration only through the core loader (`ConfigLoader.loadFro
 argument, `--output-root s3://<bucket>/<prefix>/run=<run dir>` (Spark's run directory), builds the
 real adapters from the default credentials chain, and exits with a code from `LoaderExit`.
 
-| Role | Class | Loads | Needs a Parquet reader |
+| Role | Class | Loads | Reads Parquet tables |
 |---|---|---|---|
 | `graph` | `scholarchain.storage.cli.GraphLoaderMain` | `neptune.json` into Neptune (bulk load, role `stores.neptune_bulk_load_role_arn`) | yes |
 | `run` | `scholarchain.storage.cli.RunLoaderMain` | `s3.json` into ordinary S3, then `dynamodb.json` into the RunLedger; `--with-summary-texts` also writes the summary texts | only with the flag |
@@ -541,11 +541,32 @@ real adapters from the default credentials chain, and exits with a code from `Lo
 
 Exit codes: 0 ok (also an unchanged rerun), 2 configuration (keys only), 3 usage, 4 adapters, 5
 refused, 6 transient outlasted the bound (rerun is safe), 7 stale (another load moved the pointer:
-one load per scope at a time), 8 no Parquet table reader linked, 9 unexpected (class name only), 10
-the load succeeded but its ledger record was not written (rerun is safe). Output lines carry run
-IDs and counts only.
+one load per scope at a time), 8 this build links no reader (not reachable in this build; the code
+stays defined so nothing renumbers), 9 unexpected (class name only), 10 the load succeeded but its
+ledger record was not written (rerun is safe). Output lines carry run IDs and counts only.
 
-`AwsLoaderAdapters.tableReader` returns `Left`: this build links no Parquet reader (a new
-dependency, which needs human approval and build-engineer), so `graph`, `vector` and
-`run --with-summary-texts` exit 8 without reading or writing anything. The vector loader uses an
-in-process embedding queue; it does not read `stores.embedding_queue_url`.
+`AwsLoaderAdapters.tableReader` returns a `ParquetGraphRowSource` (package
+`scholarchain.storage.tables`) over the S3 client the adapters built, with one bounded retry layer.
+It reads Spark's snappy Parquet tables through the S3 object port only (no Hadoop file system, no
+`s3a`, no local file):
+
+- Listing under `<root>/<table.path>/`: only `part-*.parquet` files are read; `_SUCCESS`,
+  `_RUN_SUCCESS` and `.crc` files are ignored; any other object is refused. For a partitioned table
+  the files sit below `<column>=<value>/` directories in the manifest's column order, and the column
+  is added to every row, last, as a string restored (percent-decoded) from the directory name. A
+  file that also holds that column, an empty, undecodable or Hive-null value, or an unexpected
+  level is refused.
+- Types: string (UTF-8, strict), int32, int64 (beyond 2^53 refused, never rounded), float, double,
+  boolean, nested struct, LIST (3-level and legacy 2-level), MAP with string keys (object; a
+  duplicate key is refused). Absent optional fields are JSON null. INT96, decimals, timestamps,
+  dates, narrow integers, binary without the string annotation and fixed-length binary are refused.
+- Codecs: SNAPPY and UNCOMPRESSED only. snappy-java extracts its native library to `java.io.tmpdir`
+  (the writable `/tmp` of the ECS task) on first use; nothing sets a system property.
+- Bounds (structural constants in `ParquetBounds.Default`, no configuration key; backlog item for a
+  core `storage.table_read_*` section): 2,000,000 rows per table, 256 MiB stored bytes per table,
+  10,000 objects per table path, 64 MiB per part file (and the store's own `maxObjectBytes`),
+  512 MiB declared uncompressed bytes per part file. After the last file the row count must equal
+  the manifest's `rowCount`. Refusals are `StorageError.Invalid` or `TooLarge` (exit 5) with fixed
+  texts that name the table and never a data value; a store fault stays `Transient` (exit 6).
+
+The vector loader uses an in-process embedding queue; it does not read `stores.embedding_queue_url`.

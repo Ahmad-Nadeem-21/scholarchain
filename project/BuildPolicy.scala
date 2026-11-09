@@ -296,8 +296,10 @@ object BuildPolicy {
       }
     }
 
-  // Entries that must not be in a services jar, by prefix.
-  private val forbiddenPrefixes = Seq("org/apache/hadoop/", "org/apache/spark/")
+  // Entries that must not be in a services jar, by prefix. Spark never ships in services. Hadoop
+  // client classes are allowed since phase 14 (D-02 item 1): the Fargate runtime supplies no Hadoop,
+  // and the storage loaders read Parquet through parquet-hadoop.
+  private val forbiddenPrefixes = Seq("org/apache/spark/")
 
   /** Problems found in a built services fat jar; empty when the jar is as expected. */
   def servicesJarProblems(root: File, jar: File): Seq[String] = {
@@ -350,7 +352,24 @@ object BuildPolicy {
       val forbidden = names
         .filter(n => forbiddenPrefixes.exists(n.startsWith))
         .take(5)
-        .map(n => s"forbidden Hadoop or Spark entry $n")
+        .map(n => s"forbidden Spark entry $n")
+      // The Parquet reader and the Hadoop file systems it needs must be present, and the codecs
+      // and modules that were refused (zstd-jni, parquet-avro) must be absent.
+      val parquetNeeded = Seq(
+        "org/apache/parquet/hadoop/ParquetFileReader.class" -> "parquet-hadoop",
+        "org/apache/hadoop/fs/FileSystem.class" -> "hadoop-client-api",
+        "org/xerial/snappy/Snappy.class" -> "snappy-java"
+      ).collect { case (entry, lib) if !nameSet(entry) => s"$lib classes are missing ($entry)" }
+      val fsService = lines("META-INF/services/org.apache.hadoop.fs.FileSystem")
+      val fsProblem =
+        if (fsService.exists(_.contains("org.apache.hadoop.fs.LocalFileSystem"))) Nil
+        else Seq("META-INF/services/org.apache.hadoop.fs.FileSystem lacks LocalFileSystem")
+      val refused = names
+        .filter(n =>
+          n.startsWith("com/github/luben/zstd/") || n.startsWith("org/apache/parquet/avro/")
+        )
+        .take(3)
+        .map(n => s"refused codec or module entry $n (zstd-jni and parquet-avro are excluded)")
       val moduleInfo = names
         .filter(n =>
           n == "module-info.class" || n.matches("""META-INF/versions/.*/module-info\.class""")
@@ -360,8 +379,8 @@ object BuildPolicy {
         .filter(n => n.matches("""META-INF/[^/]+\.(SF|DSA|RSA|EC)"""))
         .map(n => s"$n is a signature file and must be discarded")
 
-      apache ++ httpService ++ dupes ++ promptProblems ++ forbidden ++ moduleInfo ++
-        signatures
+      apache ++ httpService ++ dupes ++ promptProblems ++ forbidden ++ parquetNeeded ++
+        fsProblem ++ refused ++ moduleInfo ++ signatures
     } finally zip.close()
   }
 }

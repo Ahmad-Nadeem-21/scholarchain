@@ -21,7 +21,9 @@ import scholarchain.storage.vectors.S3VectorsManifestReader
   * What it can prove without a Parquet reader: all four load manifests parse with the strict
   * readers, and the RUN loader entry point (S3 run record, then DynamoDB run record) accepts the
   * real run manifest, run metrics and completion marker, and is idempotent on them. The Parquet
-  * tables are not read here (no reader is linked; see [[LoaderExit.NoTableReader]]).
+  * tables are not read here: reading the committed Parquet fixture from storage tests is
+  * cross-module data (test-engineer, 14-P1d). A reader is linked now; see
+  * [[scholarchain.storage.tables.ParquetGraphRowSource]].
   *
   * The test is cancelled, not failed, when the fixture directory is absent (the module may be built
   * without the spark sources).

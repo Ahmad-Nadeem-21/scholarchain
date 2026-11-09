@@ -123,6 +123,11 @@ final class DeterministicLlm(val model: LlmModelIdentity) extends LlmPort:
   /** Every request received, in order. */
   def requests: Vector[LlmRequest] = lock.synchronized(seen.toVector)
 
+  /** The structured-output spec of every request received, in order (`None` for a plain request).
+    */
+  def structuredOutputs: Vector[Option[StructuredOutputSpec]] =
+    lock.synchronized(seen.toVector.map(_.structuredOutput))
+
   /** Every call whose prompt is exactly `prompt` answers `text` (still cut to the token bound). */
   def answer(prompt: String, text: String): Unit = lock.synchronized { scripted(prompt) = text }
 

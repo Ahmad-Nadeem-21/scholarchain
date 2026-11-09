@@ -19,8 +19,9 @@ import scholarchain.storage.vectors.S3VectorsSummaryTexts
   * also reads the run's `semantic/summaries` table (a Parquet table) and writes each text to
   * `semantic-context/env=<env>/summaries/<id>.txt`; the VECTOR loader refuses to advance its
   * pointer unless those texts exist, so run this step with the flag before the vector loader. The
-  * flag needs the Parquet table reader, which this build does not link (exit
-  * [[LoaderExit.NoTableReader]]); without the flag the step needs none.
+  * flag needs the Parquet table reader (`ParquetGraphRowSource`, linked by the production adapters;
+  * [[LoaderExit.NoTableReader]] is not reachable in this build); without the flag the step needs
+  * none.
   *
   * Idempotent: every S3 write is a conditional put and the DynamoDB write is a conditional put of
   * an identical item, so a rerun writes nothing (exit 0). The two steps run in order, S3 then

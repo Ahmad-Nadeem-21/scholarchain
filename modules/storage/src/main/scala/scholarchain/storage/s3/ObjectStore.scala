@@ -32,7 +32,8 @@ object ObjectHash:
 
 /** Bounds a port enforces. The S3 values are the documented service limits (see the S1 report for
   * the sources); `maxObjectBytes` is ScholarChain's own bound for objects this port handles whole,
-  * in memory. Bulk table data (Parquet) is never moved through this port.
+  * in memory. Parquet part files are read whole through `get` only by `ParquetGraphRowSource`,
+  * under its own bounds; the loaders never copy Parquet through this port.
   *
   * @param maxKeyBytes
   *   S3 object key limit: 1,024 bytes of UTF-8

@@ -43,7 +43,9 @@ import scholarchain.storage.vectors.{VectorIndexAdmin, VectorWritePort, WriterVe
   *   - 7 `Stale`: another load moved the pointer first. Rule: ONE LOAD PER (environment, run scope)
   *     AT A TIME. Find the other load; rerun when it is finished.
   *   - 8 `NoTableReader`: this build links no reader for the Spark Parquet tables; nothing was read
-  *     or written
+  *     or written. Not reachable in this build (the production adapters link
+  *     [[scholarchain.storage.tables.ParquetGraphRowSource]]); the code stays defined so that the
+  *     table does not renumber and a [[LoaderAdapters]] without a reader still maps to it
   *   - 9 `Unexpected`: an unexpected exception (its class name is printed, never its message)
   *   - 10 `LedgerFailed`: the load itself SUCCEEDED but its RunLedger record could not be written;
   *     a rerun is safe and writes the record
@@ -276,7 +278,10 @@ trait LoaderAdapters:
       callTimeoutMs: Int
   ): Either[Vector[String], TextEmbedder]
 
-  /** The reader of Spark's Parquet tables. `Left` is a fixed text: this build links none. */
+  /** The reader of Spark's Parquet tables. `Left` is a fixed text (an adapter set that links no
+    * reader); the production adapters return a
+    * [[scholarchain.storage.tables.ParquetGraphRowSource]].
+    */
   def tableReader(): Either[String, GraphRowSource]
 
   /** Releases every client built so far. Safe to call more than once. */

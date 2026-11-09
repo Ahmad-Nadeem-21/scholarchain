@@ -64,7 +64,7 @@
       "provenance": {
         "runId": "run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "snapshot": "2024-06-01",
-        "promptVersion": "answer-synthesis-v3",
+        "promptVersion": "answer-synthesis-v4",
         "modelVersion": "v1"
       }
     }

@@ -236,7 +236,7 @@ class BenchmarkPart1Spec extends AnyFunSuite:
     assert(p("outputSchemaVersion").str == spec.outputSchemaVersion)
     assert(p("promptSha256").str == spec.promptSha256)
     assert(
-      spec.promptSha256 == "sha256:ea1c3dd095cbdf0ef8fad447cdf7eb4d87f97418e482c8e18b260b1557e2c6ee"
+      spec.promptSha256 == "sha256:b4c7b6e4c124b97ab7f85a87109aa2dd0b31a3d1c42ab3cbf8ec046d93d3e1c0"
     )
   }
 

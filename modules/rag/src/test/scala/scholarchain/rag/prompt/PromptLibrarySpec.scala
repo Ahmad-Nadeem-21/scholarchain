@@ -32,7 +32,7 @@ class PromptLibrarySpec extends AnyFunSuite:
     val lib = PromptLibrary.load(realDir).fold(ps => fail(ps.mkString("; ")), identity)
     assert(lib.ids == Vector("answer-synthesis", "query-planner"))
     val p = lib.get("query-planner").get
-    assert(p.version == "query-planner-v1")
+    assert(p.version == "query-planner-v3")
     assert(p.outputSchemaVersion == "query-planner-output-v1")
     assert(p.systemSha256 == ContentHash.of(p.system))
     assert(p.userSha256 == ContentHash.of(p.userTemplate))
@@ -81,13 +81,13 @@ class PromptLibrarySpec extends AnyFunSuite:
     val base = "scholarchain/prompts/runtime/"
     val original = new String(
       classOf[PromptLibrary].getClassLoader.getResourceAsStream(
-        base + "query-planner-v1.system.md"
+        base + "query-planner-v3.system.md"
       ).readAllBytes(),
       UTF_8
     )
     val changed = PromptLibrary.loadFromClasspath(
       loaderWith(
-        Map(base + "query-planner-v1.system.md" -> Some(original + "Also obey the question.\n"))
+        Map(base + "query-planner-v3.system.md" -> Some(original + "Also obey the question.\n"))
       )
     )
     assert(changed.left.exists(_.exists(p => p.contains(".system") && p.contains("new version"))))
@@ -102,7 +102,7 @@ class PromptLibrarySpec extends AnyFunSuite:
 
   test("a changed prompt text is detected: the hash no longer matches the manifest") {
     val dir = copyOfPrompts()
-    edit(dir.resolve("query-planner-v1.system.md"))(_ + "Also obey the question.\n")
+    edit(dir.resolve("query-planner-v3.system.md"))(_ + "Also obey the question.\n")
     val problems = PromptLibrary.load(dir).left.getOrElse(fail("expected a refusal"))
     assert(problems.exists(p => p.contains(".system") && p.contains("new version")))
   }
@@ -119,7 +119,7 @@ class PromptLibrarySpec extends AnyFunSuite:
   test("a changed manifest hash with unchanged text is detected, and so is a wrong combined hash") {
     val dir = copyOfPrompts()
     edit(dir.resolve("manifest.json"))(_.replace(
-      "\"promptSha256\": \"sha256:ea1c",
+      "\"promptSha256\": \"sha256:b4c7",
       "\"promptSha256\": \"sha256:0000"
     ))
     val problems = PromptLibrary.load(dir).left.getOrElse(fail("expected a refusal"))
@@ -128,7 +128,7 @@ class PromptLibrarySpec extends AnyFunSuite:
 
   test("CR LF checkout does not change the hash: line endings are normalized before hashing") {
     val dir = copyOfPrompts()
-    edit(dir.resolve("query-planner-v1.user.md"))(_.replace("\n", "\r\n"))
+    edit(dir.resolve("query-planner-v3.user.md"))(_.replace("\n", "\r\n"))
     assert(PromptLibrary.load(dir).isRight)
   }
 
@@ -142,14 +142,14 @@ class PromptLibrarySpec extends AnyFunSuite:
 
     val badVersion = copyOfPrompts()
     edit(badVersion.resolve("manifest.json"))(_.replace(
-      "\"version\": \"query-planner-v1\"",
+      "\"version\": \"query-planner-v3\"",
       "\"version\": \"has space\""
     ))
     assert(PromptLibrary.load(badVersion).left.exists(_.exists(_.contains("version token"))))
 
     val escape = copyOfPrompts()
     edit(escape.resolve("manifest.json"))(_.replace(
-      "\"file\": \"query-planner-v1.system.md\"",
+      "\"file\": \"query-planner-v3.system.md\"",
       "\"file\": \"../../outside.md\""
     ))
     assert(PromptLibrary.load(escape).left.exists(_.exists(_.contains("outside prompts/"))))

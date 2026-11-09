@@ -1,42 +1,42 @@
 {
   "manifestVersion": "prompt-manifest-v1",
-  "note": "Each sha256 is over the file text with LF line endings, UTF-8. promptSha256 is sha256 over the text 'system:<system sha256>' LF 'user:<user sha256>' LF 'schema:<schema sha256>' (no trailing newline), where each <sha256> is the full 'sha256:<64 hex>' string. Any change to a prompt or its schema changes promptSha256; change the version when you change the text. Files of a version that is no longer listed (answer-synthesis-v1, answer-synthesis-v2) stay on disk as history and are never loaded.",
+  "note": "Each sha256 is over the file text with LF line endings, UTF-8. promptSha256 is sha256 over the text 'system:<system sha256>' LF 'user:<user sha256>' LF 'schema:<schema sha256>' (no trailing newline), where each <sha256> is the full 'sha256:<64 hex>' string. Any change to a prompt or its schema changes promptSha256; change the version when you change the text. Files of a version that is no longer listed (query-planner-v1, query-planner-v2, answer-synthesis-v1, answer-synthesis-v2, answer-synthesis-v3) stay on disk as history and are never loaded.",
   "prompts": [
     {
       "id": "query-planner",
-      "version": "query-planner-v1",
+      "version": "query-planner-v3",
       "system": {
-        "file": "query-planner-v1.system.md",
-        "sha256": "sha256:fefa352de11cf04cf5badb7c3f1f5bf98214a4d468f0872faffbd9fe049ca731"
+        "file": "query-planner-v3.system.md",
+        "sha256": "sha256:e836f2332d85d2d17e68c338999bfb663e7f0ddfd94773210ec43ab57784270e"
       },
       "user": {
-        "file": "query-planner-v1.user.md",
-        "sha256": "sha256:710adfbf8c71932babd9f0ec4f467206d4abfe6a9a3f6662ff2393db0307cf37"
+        "file": "query-planner-v3.user.md",
+        "sha256": "sha256:31b80ec06c325674f3bc30da39ac644698cd2cdc0e430ceccdc80cfeeeb5d30e"
       },
       "outputSchema": {
         "version": "query-planner-output-v1",
         "file": "../schemas/query-planner-output-v1.schema.json",
         "sha256": "sha256:eccca6c281919a255a0ab9a0bd6a6eee93d314780ff9a595402c280897d13fdf"
       },
-      "promptSha256": "sha256:ea1c3dd095cbdf0ef8fad447cdf7eb4d87f97418e482c8e18b260b1557e2c6ee"
+      "promptSha256": "sha256:b4c7b6e4c124b97ab7f85a87109aa2dd0b31a3d1c42ab3cbf8ec046d93d3e1c0"
     },
     {
       "id": "answer-synthesis",
-      "version": "answer-synthesis-v3",
+      "version": "answer-synthesis-v4",
       "system": {
-        "file": "answer-synthesis-v3.system.md",
-        "sha256": "sha256:9308d5b1910ecc717a3bcf17138e5677ee2697971b1b3dc7acf02f89e1ca1c78"
+        "file": "answer-synthesis-v4.system.md",
+        "sha256": "sha256:e62ba2ec9b870fc6b5d8787998ee927894f7e6e783c553e7c6deed2c3750ca2f"
       },
       "user": {
-        "file": "answer-synthesis-v3.user.md",
-        "sha256": "sha256:48f405e7e2ddac0bf9f9ad42cbb0804ff5808104a51a926f9029e1607100fd7b"
+        "file": "answer-synthesis-v4.user.md",
+        "sha256": "sha256:43dbe4acb1fc66a917a86a33863bd320b26a77e1d311234ed304515c436dd995"
       },
       "outputSchema": {
         "version": "answer-synthesis-output-v2",
         "file": "../schemas/answer-synthesis-output-v2.schema.json",
         "sha256": "sha256:36b5635a853305fb4defbab94f344d976ccf4d4a13c47c369b50e4148ca3c896"
       },
-      "promptSha256": "sha256:0a124848581849f04cb29996ddd5e306e69c97ff92a2161265db9bc51519c405"
+      "promptSha256": "sha256:35465fcc18f4cabb54e28dc1bb3e9b7d541737aa0d94b13db25edbb02e4c6b13"
     }
   ]
 }

@@ -358,7 +358,7 @@ class QueryPlannerAgentSpec extends AnyFunSuite:
 
   test("the prompt budget is configuration: a small budget refuses an ordinary question") {
     val llm = newLlm()
-    val small = limits(Map("SCHOLARCHAIN_RUNTIME_PROMPT_BUDGET_CHARS" -> "2000"))
+    val small = limits(Map("SCHOLARCHAIN_RUNTIME_PROMPT_BUDGET_CHARS" -> "4500"))
     val r = agent(llm, small).plan("q-b", Q, Run)
     assert(llm.calls == 0 && r.outcome.left.exists(_.isInstanceOf[PlannerFailure.OverBudget]))
   }
@@ -366,7 +366,7 @@ class QueryPlannerAgentSpec extends AnyFunSuite:
   test("the planner budget is unaffected by a large synthesis budget") {
     val llm = newLlm()
     val lim = limits(Map(
-      "SCHOLARCHAIN_RUNTIME_PROMPT_BUDGET_CHARS" -> "2000",
+      "SCHOLARCHAIN_RUNTIME_PROMPT_BUDGET_CHARS" -> "4500",
       "SCHOLARCHAIN_RUNTIME_SYNTHESIS_PROMPT_BUDGET_CHARS" -> "400000"
     ))
     val r = agent(llm, lim).plan("q-b", Q, Run)
@@ -420,7 +420,7 @@ class QueryPlannerAgentSpec extends AnyFunSuite:
     val usage = r.calls.head.usage.get
     assert(au.inputTokens == Some(usage.inputTokens) && au.outputTokens == Some(usage.outputTokens))
     assert(au.modelId == Some("test-planner") && au.modelVersion == Some("v1"))
-    assert(au.promptVersion == Some("query-planner-v1"))
+    assert(au.promptVersion == Some("query-planner-v3"))
     assert(au.outputSchemaVersion == Some("query-planner-output-v1"))
   }
 

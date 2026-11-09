@@ -45,7 +45,7 @@ class Phase13LoaderPinsContractSpec extends AnyFunSuite:
 
   test("the integration contract carries label v3 and the Nova 2 Lite profile for synthesis") {
     val doc = text("docs/integration-contract.md")
-    assert(doc.linesIterator.next().contains("`integration-contract-v3`"))
+    assert(doc.linesIterator.next().contains("`integration-contract-v4`"))
     assert(doc.contains("us.amazon.nova-2-lite-v1:0"))
     assert(doc.contains("amazon.nova-2-lite-v1:0"))
     assert(doc.contains("stores.embedding_dlq_url"))

@@ -19,7 +19,11 @@ private[modelcall] object TitanFixtures:
       .fold(p => throw new AssertionError(p.mkString("; ")), identity)
 
   def embedder(wire: InvokeModelWire, dim: Int = Dim): TitanTextEmbedder =
-    TitanTextEmbedder.fromWire(modelOf(dim), wire).fold(
+    TitanTextEmbedder.fromWire(
+      modelOf(dim),
+      wire,
+      gate = new FakeThrottleClock().gate()
+    ).fold(
       p => throw new AssertionError(p.mkString("; ")),
       identity
     )

@@ -4,13 +4,13 @@
  "prompts": {
   "planner": {
    "id": "query-planner",
-   "version": "query-planner-v1",
-   "promptSha256": "sha256:ea1c3dd095cbdf0ef8fad447cdf7eb4d87f97418e482c8e18b260b1557e2c6ee"
+   "version": "query-planner-v3",
+   "promptSha256": "sha256:b4c7b6e4c124b97ab7f85a87109aa2dd0b31a3d1c42ab3cbf8ec046d93d3e1c0"
   },
   "synthesis": {
    "id": "answer-synthesis",
-   "version": "answer-synthesis-v3",
-   "promptSha256": "sha256:0a124848581849f04cb29996ddd5e306e69c97ff92a2161265db9bc51519c405"
+   "version": "answer-synthesis-v4",
+   "promptSha256": "sha256:35465fcc18f4cabb54e28dc1bb3e9b7d541737aa0d94b13db25edbb02e4c6b13"
   }
  },
  "descriptors": {

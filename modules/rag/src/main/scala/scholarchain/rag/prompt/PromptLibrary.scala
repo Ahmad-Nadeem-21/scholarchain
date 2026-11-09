@@ -26,6 +26,7 @@ final class PromptSpec private[prompt] (
     val outputSchemaVersion: String,
     val outputSchemaSha256: String,
     val outputSchema: ujson.Value,
+    val outputSchemaText: String,
     val compiledSchema: SchemaCheck.Compiled,
     val promptSha256: String,
     val placeholders: Set[String]
@@ -239,6 +240,7 @@ object PromptLibrary:
                         schVersion,
                         schSha,
                         schema,
+                        schemaText,
                         compiled,
                         str(f, "promptSha256"),
                         placeholders

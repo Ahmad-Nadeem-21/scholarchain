@@ -449,7 +449,14 @@ class ShellSpec extends AnyFunSuite:
       get(rig, "/healthz")
       get(rig, "/nope")
       Http.postRaw(rig, "{".getBytes(UTF_8), "metrics-key-0001", QueryKey + "x") // unauthorized
-      val r = get(rig, "/metrics", Map("Authorization" -> s"Bearer $MetricsKey"))
+      // the server observes after closing the response: re-scrape until the last
+      // request (the 401) is counted, bounded by a timeout
+      def scrape() = get(rig, "/metrics", Map("Authorization" -> s"Bearer $MetricsKey"))
+      val deadline = System.nanoTime() + 5000L * 1000000L
+      var r = scrape()
+      while !r.body.contains("""status="401"} 1""") && System.nanoTime() < deadline do
+        Thread.sleep(10)
+        r = scrape()
       assert(r.status == 200)
       assert(r.header("content-type").exists(_.startsWith("text/plain")))
       val t = r.body
@@ -477,6 +484,11 @@ class ShellSpec extends AnyFunSuite:
       val ok = Http.post(rig, CommunityQuestion, "log-key-secret-0001")
       assert(ok.status == 200, ok.body)
       Http.post(rig, CommunityQuestion, "log-key-secret-0002", auth = s"alice~${"z" * 40}")
+      // the server records after it has closed the response: wait for both entries
+      val snap = rig.log.awaitEntries(es =>
+        es.exists(e => e.keyId.contains("alice") && e.status == 200) &&
+          es.exists(e => e.status == 401 && e.errorCode.contains("UNAUTHORIZED"))
+      )
       val text = rig.log.text
       assert(text.nonEmpty)
       Vector(
@@ -488,9 +500,11 @@ class ShellSpec extends AnyFunSuite:
         "Alda Quorvane",
         "log-key-secret-0001"
       ).foreach(s => assert(!text.contains(s), s))
-      assert(rig.log.entries.exists(e => e.keyId.contains("alice") && e.status == 200))
-      assert(rig.log.entries.exists(e => e.status == 401 && e.errorCode.contains("UNAUTHORIZED")))
-      assert(rig.log.entries.forall(e => e.requestId.nonEmpty && e.traceId.matches("[0-9a-f]{32}")))
+      assert(snap.exists(e => e.keyId.contains("alice") && e.status == 200))
+      assert(snap.exists(e => e.status == 401 && e.errorCode.contains("UNAUTHORIZED")))
+      assert(rig.log.entriesSnapshot.forall(e =>
+        e.requestId.nonEmpty && e.traceId.matches("[0-9a-f]{32}")
+      ))
     }
   }
 

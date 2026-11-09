@@ -15,7 +15,7 @@ object RequiresAws extends Tag("scholarchain.RequiresAws")
   *   - it also needs the explicit opt-in `SCHOLARCHAIN_BEDROCK_SPIKE=1`, and CANCELS without it
   *     (before any client is built);
   *   - it refuses to start (FAILS) without both prices and with a cost or call cap above its
-  *     maximum (USD 5, 30 calls).
+  *     maximum (USD 5, 60 calls; phase-14 D-05 item 2).
   *
   * The base class takes the environment and the client builder as parameters, so that
   * `BedrockSpikeHarnessSpec` can prove the cancel and the refusal without any AWS call; the
@@ -35,7 +35,7 @@ object RequiresAws extends Tag("scholarchain.RequiresAws")
   *   rc=$?; rmdir <sbt lock directory>; }
   * }}}
   * Optional: `SCHOLARCHAIN_SPIKE_MAX_COST_USD` (at most 5), `SCHOLARCHAIN_SPIKE_MAX_CALLS` (at most
-  * 30), `SCHOLARCHAIN_SPIKE_MODEL_VERSION` (a version token, default `spike-v1`), and, only after
+  * 60), `SCHOLARCHAIN_SPIKE_MODEL_VERSION` (a version token, default `spike-v1`), and, only after
   * the first call returned a `ValidationException` on the disabled-thinking field,
   * `SCHOLARCHAIN_SPIKE_THINKING_FALLBACK=1` for ONE re-run with `disableThinking = false`.
   *

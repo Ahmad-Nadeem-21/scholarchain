@@ -39,7 +39,7 @@
       "expiresAt": "2027-01-16T08:00:00Z",
       "plan": {
         "planVersion": "plan-v2",
-        "planHash": "sha256:37545c6bfdbffeddc12132f52de8d4c5d90306b2f1e05c285b30242288341fd7",
+        "planHash": "sha256:427afba7c1875202a6dbbdeb84e2699c58043540ae86fe4fa8f3ec6beb1f5c32",
         "operations": [
           "COMMUNITY_COMPARISON"
         ],
@@ -75,7 +75,7 @@
             "outputTokens": 10,
             "modelId": "test-planner",
             "modelVersion": "v1",
-            "promptVersion": "query-planner-v1",
+            "promptVersion": "query-planner-v3",
             "outputSchemaVersion": "query-planner-output-v1"
           },
           {
@@ -97,7 +97,7 @@
             "outputTokens": 10,
             "modelId": "test-synth",
             "modelVersion": "v1",
-            "promptVersion": "answer-synthesis-v3",
+            "promptVersion": "answer-synthesis-v4",
             "outputSchemaVersion": "answer-synthesis-output-v2"
           },
           {
@@ -113,7 +113,7 @@
           }
         ],
         "versions": {
-          "promptVersion": "answer-synthesis-v3",
+          "promptVersion": "answer-synthesis-v4",
           "modelVersion": "v1",
           "metricVersions": [
             "metrics-test-v1"
@@ -196,7 +196,7 @@
           "evidenceCount": 8,
           "researcherCount": 2
         },
-        "answerHash": "sha256:820f3a14744e827c692e7faa7aac53d8bbc0026eea4bb765113923851eb308d5",
+        "answerHash": "sha256:1e1c8ea1485205c58c960ede80da874be7660768bf91bbe804367358e91a67a4",
         "abstentionReason": null
       }
     }

@@ -163,9 +163,24 @@ class LoaderArgsAndConfigSpec extends AnyFunSuite:
     }
   }
 
-  test("the production adapters build no table reader and need no network to be released") {
+  test("the production adapters hand out a table reader and need no network to be released") {
     val ad = new AwsLoaderAdapters
-    assert(ad.tableReader().isLeft)
+    val reader = ad.tableReader()
+    assert(reader.isRight)
+    // no S3 client was built, so a read is refused (a fixed text) and touches no network
+    val table = scholarchain.storage.tables.ParquetTestKit.table("t", 0)
+    val root = scholarchain.storage.s3.S3Location("sc-test-spark-out", "run=x")
+    val r = reader.toOption.get.rows(root, table)
+    assert(r.left.exists(_.message.contains("before the S3 client was built")), r.toString)
     ad.close()
     ad.close()
+  }
+
+  test("the deferred reader uses the store the adapters built and caches one retry layer") {
+    val store = new scholarchain.storage.s3.InMemoryObjectStore(Set("sc-test-spark-out"))
+    val root = scholarchain.storage.s3.S3Location("sc-test-spark-out", "run=x")
+    val table = scholarchain.storage.tables.ParquetTestKit.table("t", 0)
+    val reader = new DeferredRowSource(() => Some(store))
+    assert(reader.rows(root, table) == Right(Vector.empty))
+    assert(reader.rows(root, table) == Right(Vector.empty))
   }

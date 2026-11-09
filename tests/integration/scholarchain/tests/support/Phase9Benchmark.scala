@@ -515,7 +515,7 @@ object Phase9Benchmark:
               s"abstentionReason ${a.abstentionReason} on an answer"
             )
             val promptV =
-              if o.synthesisPrompt.isDefined then "answer-synthesis-v3" else "query-planner-v1"
+              if o.synthesisPrompt.isDefined then "answer-synthesis-v4" else "query-planner-v3"
             check(
               a.provenance.promptVersion.contains(promptV),
               s"promptVersion ${a.provenance.promptVersion}"

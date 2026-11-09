@@ -68,6 +68,15 @@ lazy val commonSettings = Seq(
   ),
   javacOptions ++= Seq("--release", Versions.javaRelease),
   libraryDependencies += "org.scalatest" %% "scalatest" % Versions.scalatest % Test,
+  // Security overrides (phase-14 P1a-2) of parquet-hadoop's transitive snappy-java and
+  // aircompressor. dependencyOverrides are per project, so every project that may resolve them
+  // (storage, rag, services, crossModuleTests, ...) gets them from here. They only force the
+  // version the project resolves itself. Spark and Hadoop provided by EMR at run time are not
+  // affected: Provided jars are never packaged, and the cluster brings its own copies.
+  dependencyOverrides ++= Seq(
+    "org.xerial.snappy" % "snappy-java" % Versions.snappyJava,
+    "io.airlift" % "aircompressor" % Versions.aircompressor
+  ),
   Test / testOptions += Tests.Argument(TestFrameworks.ScalaTest, "-l", requiresAwsTag, "-oD"),
   publish / skip := true
 )
@@ -111,10 +120,18 @@ lazy val sparkScala3Settings = Seq(
 
 // Hadoop is consumed only through its Java API (shaded client jars), so no Scala binary
 // assumption is involved. The EMR runtime supplies it: Provided.
-lazy val hadoopClient = Seq(
-  "org.apache.hadoop" % "hadoop-client-api" % Versions.hadoop,
-  "org.apache.hadoop" % "hadoop-client-runtime" % Versions.hadoop
-)
+lazy val hadoopClientApi = "org.apache.hadoop" % "hadoop-client-api" % Versions.hadoop
+lazy val hadoopClientRuntime = "org.apache.hadoop" % "hadoop-client-runtime" % Versions.hadoop
+lazy val hadoopClient = Seq(hadoopClientApi, hadoopClientRuntime)
+
+// Parquet reader for the storage loaders (phase-14 D-02 item 1, D-03 item 2). Spark writes snappy,
+// so zstd-jni is excluded (other codecs are refused). parquet-avro and other modules are not added.
+// Unlike the batch jobs, the ECS Fargate runtime supplies no Hadoop, so Hadoop is NOT Provided here:
+// hadoop-client-api is compile (parquet's signatures expose Hadoop API types), and the shaded
+// hadoop-client-runtime is Runtime.
+lazy val parquetHadoop =
+  ("org.apache.parquet" % "parquet-hadoop" % Versions.parquet)
+    .exclude("com.github.luben", "zstd-jni")
 
 lazy val sparkSql =
   ("org.apache.spark" %% "spark-sql" % Versions.spark).cross(CrossVersion.for3Use2_13)
@@ -142,7 +159,8 @@ lazy val awsApacheClient = "software.amazon.awssdk" % "apache-client" % Versions
 //                                                                files from many jars must all survive)
 //   **/execution.interceptors (AWS SDK global and per-service)-> filterDistinctLines (same reason)
 //   META-INF/io.netty.versions.properties                     -> filterDistinctLines (one entry set per jar)
-//   META-INF/LICENSE*, NOTICE*, DEPENDENCIES*                 -> rename (keep every notice, no clash)
+//   META-INF/[prefix-]LICENSE*, NOTICE*, DEPENDENCIES* (e.g. FastDoubleParser-LICENSE)
+//                                                             -> rename (keep every notice, no clash)
 //   mime.types                                                -> first (identical copies)
 //   reference.conf                                            -> concat (HOCON defaults of every jar)
 lazy val packagingSettings = Seq(
@@ -150,7 +168,7 @@ lazy val packagingSettings = Seq(
   assembly / assemblyMergeStrategy := {
     val previous = (assembly / assemblyMergeStrategy).value
     val signature = """(?i)meta-inf/[^/]+\.(sf|dsa|rsa|ec)""".r
-    val notice = """(?i)meta-inf/(license|notice|dependencies)[^/]*""".r
+    val notice = """(?i)meta-inf/(?:[^/]*[-_.])?(?:license|notice|dependencies)[^/]*""".r
 
     {
       case "module-info.class" => MergeStrategy.discard
@@ -221,7 +239,10 @@ lazy val storage = (project in file("modules/storage"))
       awsSqs,
       awsSecretsManager,
       // The synchronous HTTP client is needed only when the clients run.
-      awsApacheClient % Runtime
+      awsApacheClient % Runtime,
+      parquetHadoop,
+      hadoopClientApi,
+      hadoopClientRuntime % Runtime
     )
   )
 

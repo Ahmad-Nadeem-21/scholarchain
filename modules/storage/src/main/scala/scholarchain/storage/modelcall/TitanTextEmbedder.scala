@@ -73,7 +73,8 @@ final class TitanTextEmbedder private[modelcall] (
     val model: EmbeddingModelIdentity,
     wire: InvokeModelWire,
     limits: TitanLimits,
-    onClose: () => Unit
+    onClose: () => Unit,
+    gate: ThrottleGate
 ) extends TextEmbedder:
 
   def close(): Unit = onClose()
@@ -92,10 +93,7 @@ final class TitanTextEmbedder private[modelcall] (
       )
     else
       val request = TitanTextEmbedder.request(model, text)
-      val response =
-        try Right(wire.invokeModel(request))
-        catch case NonFatal(e) => Left(BedrockLlmPort.mapFailure(e))
-      response.flatMap(TitanTextEmbedder.parse(_, model, limits))
+      gate.run(wire.invokeModel(request)).flatMap(TitanTextEmbedder.parse(_, model, limits))
 
 object TitanTextEmbedder:
   /** The model family this adapter speaks. */
@@ -108,7 +106,8 @@ object TitanTextEmbedder:
       model: EmbeddingModelIdentity,
       wire: InvokeModelWire,
       limits: TitanLimits = TitanLimits.Default,
-      onClose: () => Unit = () => ()
+      onClose: () => Unit = () => (),
+      gate: ThrottleGate = ThrottleGate.system()
   ): Either[Vector[String], TitanTextEmbedder] =
     val problems =
       (if model == null then Vector("embedding model identity is missing")
@@ -116,12 +115,13 @@ object TitanTextEmbedder:
          Vector(s"model ID is not in the Titan Text Embeddings V2 family ($ModelFamily)")
        else Vector.empty) ++
         (if wire == null then Vector("invoke wire is missing") else Vector.empty) ++
+        (if gate == null then Vector("throttle gate is missing") else Vector.empty) ++
         (if limits == null || limits.maxInputChars < 1 || limits.maxResponseBytes < 1 ||
            limits.normTolerance <= 0
          then Vector("Titan limits are missing or not positive")
          else Vector.empty)
     if problems.nonEmpty then Left(problems)
-    else Right(new TitanTextEmbedder(model, wire, limits, onClose))
+    else Right(new TitanTextEmbedder(model, wire, limits, onClose, gate))
 
   /** The real embedder: builds the client (Region from `aws.region`, one attempt per call, the call
     * timeout in `[100, 600000]` ms) and wraps it. Makes no call and reads no credential.

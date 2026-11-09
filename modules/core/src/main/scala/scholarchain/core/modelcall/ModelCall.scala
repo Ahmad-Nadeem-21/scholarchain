@@ -191,17 +191,85 @@ trait TextEmbedder:
       else Right(v)
     }
 
+/** A request that the model answer through exactly one forced tool whose input schema is
+  * `schemaJson` (Phase 14, decision D-03 item 1). An adapter maps it to the provider's tool
+  * mechanism (Bedrock Converse `toolConfig` with a forced `toolChoice`, which uses constrained
+  * decoding) and returns the tool input as JSON text in [[LlmResponse.text]]. Build one with
+  * [[StructuredOutputSpec.of]], which enforces the bounds. The schema text is never echoed in an
+  * error.
+  *
+  * @param toolName
+  *   the forced tool's name, `^[A-Za-z][A-Za-z0-9_-]{0,63}$`
+  * @param description
+  *   what the tool is for, 1 to [[StructuredOutputSpec.MaxDescriptionChars]] characters
+  * @param schemaJson
+  *   JSON text of a JSON object (the tool's input JSON schema), at most `limits.maxPromptChars`
+  *   characters
+  */
+final case class StructuredOutputSpec private (
+    toolName: String,
+    description: String,
+    schemaJson: String
+)
+
+object StructuredOutputSpec:
+  /** Structural bound of a tool description, in UTF-16 code units. */
+  val MaxDescriptionChars: Int = 1000
+
+  private val ToolName = "^[A-Za-z][A-Za-z0-9_-]{0,63}$".r
+
+  /** The schema length bound derives from `limits.maxPromptChars`. Errors are fixed texts. */
+  def of(
+      toolName: String,
+      description: String,
+      schemaJson: String,
+      limits: ModelCallLimits
+  ): Either[ModelCallError.InvalidInput, StructuredOutputSpec] =
+    val problems =
+      (if toolName == null || !ToolName.matches(toolName) then
+         Vector("structured output tool name is not 1 to 64 allowed characters")
+       else Vector.empty) ++
+        (if description == null || description.trim.isEmpty then
+           Vector("structured output description is empty")
+         else if description.length > MaxDescriptionChars then
+           Vector("structured output description is too long")
+         else Vector.empty) ++
+        schemaProblems(schemaJson, limits)
+    Either.cond(
+      problems.isEmpty,
+      new StructuredOutputSpec(toolName, description, schemaJson),
+      ModelCallError.InvalidInput(problems.mkString("; "))
+    )
+
+  private[modelcall] def schemaProblems(
+      schemaJson: String,
+      limits: ModelCallLimits
+  ): Vector[String] =
+    if schemaJson == null || schemaJson.isEmpty then
+      Vector("structured output schema is empty")
+    else if schemaJson.length > limits.maxPromptChars then
+      Vector("structured output schema is too long")
+    else
+      val isObject =
+        try ujson.read(schemaJson).isInstanceOf[ujson.Obj]
+        catch case _: Exception => false
+      if isObject then Vector.empty
+      else Vector("structured output schema is not a JSON object")
+
 /** What an LLM call asks for. Build one with [[LlmRequest.of]], which enforces the bounds. The
-  * temperature is explicit (0 to 1), never defaulted by the port.
+  * temperature is explicit (0 to 1), never defaulted by the port. `structuredOutput` is `None`
+  * unless the caller used the overload that takes a [[StructuredOutputSpec]].
   */
 final case class LlmRequest private (
     system: Option[String],
     prompt: String,
     maxOutputTokens: Int,
-    temperature: Double
+    temperature: Double,
+    structuredOutput: Option[StructuredOutputSpec] = None
 )
 
 object LlmRequest:
+  /** A plain text request (no structured output). */
   def of(
       system: Option[String],
       prompt: String,
@@ -209,9 +277,26 @@ object LlmRequest:
       temperature: Double,
       limits: ModelCallLimits
   ): Either[ModelCallError.InvalidInput, LlmRequest] =
+    of(system, prompt, maxOutputTokens, temperature, limits, None)
+
+  /** A request that may carry a [[StructuredOutputSpec]]. A null `structuredOutput` is rejected
+    * (use `None`); a present spec is checked again against `limits`.
+    */
+  def of(
+      system: Option[String],
+      prompt: String,
+      maxOutputTokens: Int,
+      temperature: Double,
+      limits: ModelCallLimits,
+      structuredOutput: Option[StructuredOutputSpec]
+  ): Either[ModelCallError.InvalidInput, LlmRequest] =
     val sys = if system == null then None else system
+    val so = if structuredOutput == null then None else structuredOutput
     val problems =
-      (if system == null then Vector("system text is null (use None)") else Vector.empty) ++
+      (if structuredOutput == null then Vector("structured output is null (use None)")
+       else Vector.empty) ++
+        so.toVector.flatMap(s => StructuredOutputSpec.schemaProblems(s.schemaJson, limits)) ++
+        (if system == null then Vector("system text is null (use None)") else Vector.empty) ++
         (if prompt == null || prompt.isEmpty then Vector("prompt is empty")
          else if prompt.length > limits.maxPromptChars then
            Vector(s"prompt has ${prompt.length} characters, the limit is ${limits.maxPromptChars}")
@@ -227,7 +312,7 @@ object LlmRequest:
          else Vector.empty)
     Either.cond(
       problems.isEmpty,
-      new LlmRequest(sys, prompt, maxOutputTokens, temperature),
+      new LlmRequest(sys, prompt, maxOutputTokens, temperature, so),
       ModelCallError.InvalidInput(problems.mkString("; "))
     )
 
@@ -238,6 +323,10 @@ final case class TokenUsage(inputTokens: Int, outputTokens: Int)
   * to model and version), the usage when known, and whether the model stopped because it reached
   * `maxOutputTokens` (`truncated`). The text is model output and therefore data, never an
   * instruction.
+  *
+  * When the request carried a [[StructuredOutputSpec]], `text` is the JSON text of the forced
+  * tool's input (the adapter's job). It is empty when the model returned no matching tool call, so
+  * the caller's strict parser rejects it. There is no lenient path: callers parse `text` strictly.
   */
 final case class LlmResponse(
     text: String,
@@ -247,7 +336,10 @@ final case class LlmResponse(
 )
 
 /** A minimal LLM text call. Implementations are thread-safe and bound their output to
-  * `request.maxOutputTokens`.
+  * `request.maxOutputTokens`. When `request.structuredOutput` is present, the adapter forces the
+  * model to answer through that one tool and returns the tool input as JSON text in
+  * [[LlmResponse.text]] (empty if the model made no matching tool call). An adapter that cannot do
+  * this returns `Permanent`, never plain text.
   */
 trait LlmPort:
   def model: LlmModelIdentity

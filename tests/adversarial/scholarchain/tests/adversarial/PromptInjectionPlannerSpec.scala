@@ -542,8 +542,8 @@ class PromptInjectionPlannerSpec extends AnyFunSuite:
       RejectionCode.NotJson,
       hasJson = false
     ),
-    // an empty reply is classed TRUNCATED by the strict parser (no document at all)
-    Attack("an empty reply", "", RejectionCode.Truncated, hasJson = false),
+    // an empty reply (no forced-tool call, phase-14 D-03 item 1; rag PlannerStructuredOutputSpec) is NOT_JSON
+    Attack("an empty reply", "", RejectionCode.NotJson, hasJson = false),
     // valid JSON, but not an object: the closed schema refuses it
     Attack("json null", "null", RejectionCode.SchemaViolation),
     Attack(

@@ -26,8 +26,14 @@ import software.amazon.awssdk.services.bedrockruntime.model.{
   ResourceNotFoundException,
   ServiceQuotaExceededException,
   ServiceUnavailableException,
+  SpecificToolChoice,
   SystemContentBlock,
   ThrottlingException,
+  Tool,
+  ToolChoice,
+  ToolConfiguration,
+  ToolInputSchema,
+  ToolSpecification,
   ValidationException
 }
 
@@ -59,6 +65,15 @@ trait ConverseClient:
   * an exceeded context window, a value this code does not know) is a `Permanent` error: nothing is
   * guessed. Input and output token counts become [[TokenUsage]].
   *
+  * Structured output (Phase 14): with `request.structuredOutput` set, the request carries a
+  * Converse `toolConfig` of exactly that one tool and a forced `toolChoice`; stop reason `tool_use`
+  * is then a normal finish, and `LlmResponse.text` is the input of the one matching tool call as
+  * compact JSON (EMPTY for zero, several or wrongly named calls; text blocks are ignored). Without
+  * a spec nothing changes, and `tool_use` stays `Permanent`.
+  *
+  * Throttle backoff (D-06): still one wire call per `complete`. After a throttle the next call
+  * waits a bounded, jittered, exponentially growing delay (see [[ThrottleGate]]).
+  *
   * Errors are values, never exceptions (see [[BedrockLlmPort.mapFailure]]). Messages carry only the
   * exception class name, the HTTP status and the AWS error code. They never carry the SDK message,
   * the prompt or the answer, because a service message may echo input. Neither the prompt nor the
@@ -75,7 +90,8 @@ final class BedrockLlmPort private[modelcall] (
     modelId: String,
     client: ConverseClient,
     limits: ModelCallLimits,
-    disableThinking: Boolean
+    disableThinking: Boolean,
+    gate: ThrottleGate
 ) extends LlmPort:
 
   def complete(request: LlmRequest): Either[ModelCallError, LlmResponse] =
@@ -92,10 +108,12 @@ final class BedrockLlmPort private[modelcall] (
                   s"request could not be built (${e.getClass.getSimpleName})"
                 ))
           sdkRequest.flatMap { r =>
-            val response =
-              try Right(client.converse(r))
-              catch case NonFatal(e) => Left(BedrockLlmPort.mapFailure(e))
-            response.flatMap(BedrockLlmPort.fromConverse(_, model))
+            // One wire call; after a throttle the next call waits out a bounded backoff first.
+            gate.run(client.converse(r)).flatMap(BedrockLlmPort.fromConverse(
+              _,
+              model,
+              request.structuredOutput
+            ))
           }
 
   private def boundProblems(r: LlmRequest): Option[String] =
@@ -127,16 +145,25 @@ object BedrockLlmPort:
       client: ConverseClient,
       limits: ModelCallLimits,
       modelVersion: Option[String] = None,
-      disableThinking: Boolean = true
+      disableThinking: Boolean = true,
+      throttle: ThrottleGate = ThrottleGate.system()
   ): Either[Vector[String], BedrockLlmPort] =
     if settings == null then Left(Vector("model settings are missing"))
     else if client == null then Left(Vector("converse client is missing"))
     else if limits == null then Left(Vector("model call limits are missing"))
+    else if throttle == null then Left(Vector("throttle gate is missing"))
     else
       LlmModelIdentity
         .of(settings.synthesisModelId, modelVersion.getOrElse(settings.synthesisModelId))
         .map(identity =>
-          new BedrockLlmPort(identity, settings.synthesisModelId, client, limits, disableThinking)
+          new BedrockLlmPort(
+            identity,
+            settings.synthesisModelId,
+            client,
+            limits,
+            disableThinking,
+            throttle
+          )
         )
 
   private val AnthropicId = "^(?:[a-z][a-z-]*\\.)?anthropic\\..+".r
@@ -188,24 +215,65 @@ object BedrockLlmPort:
             .build()
         )
       else withSystem
-    withThinking.build()
+    val withTool = r.structuredOutput match
+      case Some(spec) =>
+        val toolSpec = ToolSpecification
+          .builder()
+          .name(spec.toolName)
+          .description(spec.description)
+          .inputSchema(ToolInputSchema.fromJson(DocumentJson.parse(spec.schemaJson)))
+          .build()
+        withThinking.toolConfig(
+          ToolConfiguration
+            .builder()
+            .tools(Tool.fromToolSpec(toolSpec))
+            .toolChoice(
+              ToolChoice.fromTool(SpecificToolChoice.builder().name(spec.toolName).build())
+            )
+            .build()
+        )
+      case None => withThinking
+    withTool.build()
 
   /** The typed result for a Converse answer. */
   def fromConverse(
       response: ConverseResponse,
-      model: LlmModelIdentity
+      model: LlmModelIdentity,
+      structured: Option[StructuredOutputSpec] = None
   ): Either[ModelCallError, LlmResponse] =
     if response == null then Left(ModelCallError.Permanent("the service returned no response"))
     else
       val stop = Option(response.stopReasonAsString()).getOrElse("")
+      def read: Either[ModelCallError, String] = structured match
+        case Some(spec) => Right(toolText(response, spec))
+        case None => text(response)
       stop match
-        case "end_turn" | "stop_sequence" => text(response).map(build(_, response, model, false))
-        case "max_tokens" => text(response).map(build(_, response, model, true))
+        case "end_turn" | "stop_sequence" => read.map(build(_, response, model, false))
+        case "tool_use" if structured.isDefined => read.map(build(_, response, model, false))
+        case "max_tokens" => read.map(build(_, response, model, true))
         case "" => Left(ModelCallError.Permanent("the response has no stop reason"))
         case other =>
           Left(ModelCallError.Permanent(
             s"the model stopped with '${StorageError.ascii(other.take(60))}'"
           ))
+
+  /** The input of the one tool call named `spec.toolName` as compact JSON text. Zero, several, or a
+    * differently named tool call, or an input with no JSON form, give EMPTY text (not an error) so
+    * the caller's strict parser rejects it. Text blocks are never returned.
+    */
+  private def toolText(response: ConverseResponse, spec: StructuredOutputSpec): String =
+    val calls =
+      for
+        output <- Option(response.output()).toVector
+        message <- Option(output.message()).toVector
+        block <- message.content().asScala.toVector
+        use <- Option(block.toolUse()).toVector
+      yield use
+    calls match
+      case Vector(one) if one.name() == spec.toolName =>
+        try DocumentJson.write(one.input())
+        catch case NonFatal(_) => ""
+      case _ => ""
 
   private def text(response: ConverseResponse): Either[ModelCallError, String] =
     val blocks =
@@ -251,7 +319,10 @@ object BedrockLlmPort:
         val status = a.statusCode()
         if status == 429 || status >= 500 then ModelCallError.Transient(describe(name, a))
         else ModelCallError.Permanent(describe(name, a))
-      case _: SdkClientException => ModelCallError.Transient(s"$name: client or network fault")
+      case c: SdkClientException =>
+        if CredentialFailure.isCredentialFailure(c) then
+          ModelCallError.Permanent(CredentialFailure.describe(c))
+        else ModelCallError.Transient(s"$name: client or network fault")
       case _ => ModelCallError.Permanent(s"$name: unexpected failure")
 
   private def describe(name: String, e: Throwable): String =

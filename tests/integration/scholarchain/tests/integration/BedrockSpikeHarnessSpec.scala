@@ -156,11 +156,14 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
     }
   }
 
-  test("settings: the call cap defaults to 30 and can be lowered but never raised above 30") {
-    assert(config().maxCalls == 30)
+  test("settings: the call cap defaults to 60 and can be lowered but never raised above 60") {
+    assert(BedrockSpike.HardMaxCalls == 60)
+    assert(config().maxCalls == 60)
+    assert(config(BedrockSpike.MaxCallsVar -> "60").maxCalls == 60)
     assert(config(BedrockSpike.MaxCallsVar -> "30").maxCalls == 30)
+    assert(config(BedrockSpike.MaxCallsVar -> "1").maxCalls == 1)
     assert(config(BedrockSpike.MaxCallsVar -> "7").maxCalls == 7)
-    Vector("31", "1000", "0", "-1", "many", "2.5").foreach { bad =>
+    Vector("61", "1000", "0", "-1", "many", "2.5").foreach { bad =>
       val r = Config.parse(env(BedrockSpike.MaxCallsVar -> bad))
       assert(r.isLeft, s"call cap '$bad' was accepted")
     }
@@ -345,21 +348,21 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
 
   // ------------------------------------------------------------------ the call counter
 
-  test("counter: the cap stops the 31st call; retries count; a refused call is not forwarded") {
+  test("counter: the cap stops the 61st call; retries count; a refused call is not forwarded") {
     val stub = new StubLlm()
     val g = guard(stub, config())
     g.question = "Q"
-    val outcomes = (1 to 35).map(_ => g.complete(request("hello")))
-    assert(outcomes.take(30).forall(_.isRight))
-    assert(outcomes.drop(30).forall(_.isLeft))
-    assert(stub.calls.get == 30)
-    assert(g.ledger.calls == 30)
+    val outcomes = (1 to 65).map(_ => g.complete(request("hello")))
+    assert(outcomes.take(60).forall(_.isRight))
+    assert(outcomes.drop(60).forall(_.isLeft))
+    assert(stub.calls.get == 60)
+    assert(g.ledger.calls == 60)
     assert(g.stoppedBy.contains("MAX_CALLS"))
     val recs = g.records
-    assert(recs.size == 35 && recs.count(_.counted) == 30 && recs.count(!_.counted) == 5)
-    assert(recs.drop(30).forall(_.refused.contains("MAX_CALLS")))
-    // the 2nd to 30th calls of the one question and stage are retries (attempt > 1)
-    assert(recs.filter(_.counted).map(_.attempt) == (1 to 30).toVector)
+    assert(recs.size == 65 && recs.count(_.counted) == 60 && recs.count(!_.counted) == 5)
+    assert(recs.drop(60).forall(_.refused.contains("MAX_CALLS")))
+    // the 2nd to 60th calls of the one question and stage are retries (attempt > 1)
+    assert(recs.filter(_.counted).map(_.attempt) == (1 to 60).toVector)
     // a refusal is a Permanent error: no agent retries it
     assert(outcomes.last.left.toOption.get.isInstanceOf[ModelCallError.Permanent])
   }
@@ -679,11 +682,11 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
   }
 
   test(
-    "report: claims are built from typed fields (type, status, codes, filled slot names), and the synthesis prompt is v3 (schema v2)"
+    "report: claims are built from typed fields (type, status, codes, filled slot names), and the synthesis prompt is v4 (schema v2)"
   ) {
     val (r, _, _) = baseline
     val j = BedrockSpike.report(r)
-    assert(j("synthesisPrompt")("version").str == "answer-synthesis-v3")
+    assert(j("synthesisPrompt")("version").str == "answer-synthesis-v4")
     assert(j("synthesisPrompt")("outputSchema").str == "answer-synthesis-output-v2")
     val claims = j("questions").arr.flatMap(_("claims").arr)
     assert(claims.nonEmpty)
@@ -762,6 +765,408 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
     withText("claims")(0)("text") = "Recorded."
     val (v2, c2) = BedrockSpike.Validity.check(schema, ujson.write(withText), false)
     assert(!v2 && c2.contains("UNKNOWN_PROPERTY"), c2)
+  }
+
+  // ------------------------------------------------------------------ diagnostics (phase-14 D-05)
+
+  private def plannerOutputOf(id: String): ujson.Value =
+    ujson.read(ujson.write(Phase9Benchmark.entries.find(_.id == id).get.plannerOutput))
+
+  /** Runs one question with a planner that always returns `reply`; the report JSON as well. */
+  private def diagRun(id: String, reply: ujson.Value): (BedrockSpike.Result, ujson.Value, StubLlm) =
+    val stub = new StubLlm(plannerReply = Some(ujson.write(reply)))
+    val r = BedrockSpike.run(stub, config(), Vector(id), _ => ())
+    (r, BedrockSpike.report(r), stub)
+
+  private def planCalls(j: ujson.Value): Vector[ujson.Value] =
+    j("calls").arr.toVector.filter(_("stage").str == "PLAN")
+
+  private def violationPairs(c: ujson.Value): Vector[(String, String)] =
+    c("violations").arr.toVector.map(v => (v("path").str, v("keyword").str))
+
+  test(
+    "diagnostics: the report schema id is v3 and every call and question carries the new fields"
+  ) {
+    assert(BedrockSpike.ReportSchema == "bedrock-spike-report-v3")
+    val (r, _, _) = baseline
+    val j = BedrockSpike.report(r)
+    assert(j("schema").str == "bedrock-spike-report-v3")
+    j("calls").arr.foreach { c =>
+      assert(
+        Vector("violations", "plannerCodes", "planErrors", "typesReturned").forall(c.obj.contains),
+        c.obj.keySet
+      )
+      assert(c("planErrors").arr.isEmpty && c("typesReturned").arr.isEmpty)
+    }
+    j("questions").arr.foreach { q =>
+      val d = q("diagnostics")
+      assert(d.obj.keySet == Set("PLAN", "SYNTHESIZE"), d.obj.keySet)
+      Vector(
+        "calls",
+        "violationsByPathKeyword",
+        "plannerCodes",
+        "harnessCodes",
+        "planInvalidByPathCode",
+        "typeReturnedByPath"
+      ).foreach(k => assert(d("PLAN").obj.contains(k), k))
+    }
+    // valid scripted replies: no violation and no planner code anywhere
+    assert(j("calls").arr.forall(c => c("violations").arr.isEmpty && c("plannerCodes").arr.isEmpty))
+  }
+
+  test(
+    "diagnostics: a schema-invalid reply records path and keyword (enum, minimum, required) and nothing else"
+  ) {
+    val reply = plannerOutputOf("M01")
+    reply("targets")(0)("rankingMetric") = "NONE"
+    reply("targets")(0)("resultLimit") = 0
+    reply.obj.remove("venues")
+    val (r, j, _) = diagRun("M01", reply)
+    val plan = planCalls(j)
+    assert(plan.size == 3, plan.size)
+    val expected = Set(
+      ("$.targets[0].rankingMetric", "enum"),
+      ("$.targets[0].resultLimit", "minimum"),
+      ("$", "required")
+    )
+    plan.foreach { c =>
+      assert(c("schemaValid").bool == false)
+      assert(violationPairs(c).toSet == expected, violationPairs(c))
+      assert(c("violations").arr.forall(_.obj.keySet == Set("path", "keyword")))
+      assert(c("plannerCodes").arr.map(_.str).toSet == Set("SCHEMA_VIOLATION"), c("plannerCodes"))
+    }
+    val d = j("questions")(0)("diagnostics")("PLAN")
+    assert(d("violationsByPathKeyword")("$.targets[0].rankingMetric:enum").num == 3.0)
+    assert(d("violationsByPathKeyword")("$:required").num == 3.0)
+    assert(d("plannerCodes")("SCHEMA_VIOLATION").num == 3.0)
+    assert(r.questions.head.state == "ABSTAINED")
+    // none of the model's bad values is in the report
+    val text = ujson.write(j)
+    assert(!text.contains("NONE"), "a model value reached the report")
+    println("SAMPLE schema-invalid diagnostics: " + ujson.write(d))
+  }
+
+  test("diagnostics: an operation outside the enum is recorded with the operations path and code") {
+    val reply = plannerOutputOf("M01")
+    reply("operations")(0) = "DROP_EVERYTHING"
+    val (_, j, _) = diagRun("M01", reply)
+    val c = planCalls(j).head
+    assert(violationPairs(c) == Vector(("$.operations[0]", "enum")), violationPairs(c))
+    assert(c("plannerCodes").arr.map(_.str) == Vector("OPERATION_NOT_ALLOWED"))
+    assert(!ujson.write(j).contains("DROP_EVERYTHING"))
+  }
+
+  test(
+    "diagnostics: an undeclared key is recorded only as the placeholder; its name and value appear nowhere"
+  ) {
+    val reply = plannerOutputOf("M01")
+    reply("secretKeyXyz") = "leakValue123"
+    reply("targets")(0)("nestedSecretKey") = "nestedLeak456"
+    reply("venues.deepLeakKey") = ujson.Arr("arrLeak789")
+    val (_, j, _) = diagRun("M01", reply)
+    // "venues.deepLeakKey" is an undeclared root key that contains a dot: SchemaCheck's path cannot
+    // tell it from venues -> deepLeakKey, so it reads "$.venues.<undeclared>" (still no model text)
+    val expected = Set(
+      ("$.<undeclared>", "additionalProperties"),
+      ("$.venues.<undeclared>", "additionalProperties"),
+      ("$.targets[0].<undeclared>", "additionalProperties")
+    )
+    planCalls(j).foreach { c =>
+      assert(violationPairs(c).toSet == expected, violationPairs(c))
+      assert(c("plannerCodes").arr.map(_.str) == Vector("UNKNOWN_PROPERTY"))
+      assert(c("schemaValid").bool == false)
+    }
+    val text = ujson.write(j)
+    Vector(
+      "secretKeyXyz",
+      "leakValue123",
+      "nestedSecretKey",
+      "nestedLeak456",
+      "deepLeakKey",
+      "arrLeak789"
+    ).foreach(n => assert(!text.contains(n), s"$n reached the report"))
+  }
+
+  test("diagnostics: sanitizePath keeps only declared names and indexes, and bounds the path") {
+    val schema = Phase9Support.library.get("query-planner").get.compiledSchema.schema
+    import BedrockSpike.Violations.sanitizePath
+    assert(sanitizePath(schema, "$") == "$")
+    assert(sanitizePath(
+      schema,
+      "$.targets[12].researcherNames[3]"
+    ) == "$.targets[12].researcherNames[3]")
+    assert(sanitizePath(schema, "$.windows[0].badKey") == "$.windows[0].<undeclared>")
+    assert(sanitizePath(schema, "$.nope.targets[0]") == "$.<undeclared>")
+    // a model key that begins like a declared name is not taken for it
+    assert(sanitizePath(schema, "$.targetsEvil") == "$.<undeclared>")
+    assert(sanitizePath(schema, "$.venues[0].x") == "$.venues[0].<undeclared>")
+    val long = "$" + (".targets[0]" * 40)
+    assert(sanitizePath(schema, long).length <= BedrockSpike.MaxPathChars)
+  }
+
+  test("diagnostics: at most 10 violations are kept per call") {
+    val reply = plannerOutputOf("M01")
+    (1 to 25).foreach(i => reply(s"extra$i") = "v")
+    val (_, j, _) = diagRun("M01", reply)
+    planCalls(j).foreach { c =>
+      assert(c("violations").arr.size == 10, c("violations").arr.size)
+      assert(c("violations").arr.forall(v => v("path").str == "$.<undeclared>"))
+    }
+  }
+
+  test(
+    "diagnostics: a schema-valid but semantically rejected reply records the planner's codes (name)"
+  ) {
+    val reply = plannerOutputOf("D01")
+    reply("researcherNames") = ujson.Arr("Zed Nobody")
+    reply("targets")(0)("researcherNames") = ujson.Arr("Zed Nobody")
+    val (_, j, stub) = diagRun("D01", reply)
+    val plan = planCalls(j)
+    assert(plan.size == 3)
+    plan.foreach { c =>
+      assert(c("schemaValid").bool, "the harness schema check passes: this is a semantic rejection")
+      assert(c("violations").arr.isEmpty)
+      assert(c("plannerCodes").arr.map(_.str) == Vector("NAME_NOT_IN_QUESTION"), c("plannerCodes"))
+    }
+    val d = j("questions")(0)("diagnostics")("PLAN")
+    assert(d("plannerCodes")("NAME_NOT_IN_QUESTION").num == 3.0)
+    assert(d("violationsByPathKeyword").obj.isEmpty)
+    // the recorded code is the planner's own: its retry notice (attempts 2 and 3) names it
+    val prompts = stub.requests.map(_.prompt)
+    assert(!prompts(0).contains("NAME_NOT_IN_QUESTION"))
+    assert(
+      prompts(1).contains("NAME_NOT_IN_QUESTION") && prompts(2).contains("NAME_NOT_IN_QUESTION")
+    )
+    assert(!ujson.write(j).contains("Zed Nobody"), "a model value reached the report")
+    println("SAMPLE semantic diagnostics: " + ujson.write(d))
+  }
+
+  test(
+    "diagnostics: a ranking metric on DIRECT_COAUTHORS records the core path and code Inconsistent"
+  ) {
+    val reply = plannerOutputOf("D01")
+    reply("targets")(0)("rankingMetric") = "DISTINCT_COAUTHOR_COUNT"
+    val (_, j, _) = diagRun("D01", reply)
+    val plan = planCalls(j)
+    assert(plan.size == 3)
+    plan.foreach { c =>
+      assert(c("schemaValid").bool)
+      assert(c("plannerCodes").arr.map(_.str) == Vector("PLAN_INVALID"), c("plannerCodes"))
+      assert(
+        c("planErrors").arr.map(e => (e("path").str, e("code").str)) ==
+          Vector(("$.targets[0].rankingMetric", "Inconsistent")),
+        c("planErrors")
+      )
+      assert(c("planErrors").arr.forall(_.obj.keySet == Set("path", "code")))
+    }
+    val d = j("questions")(0)("diagnostics")("PLAN")
+    assert(d("planInvalidByPathCode")("$.targets[0].rankingMetric / Inconsistent").num == 3.0)
+    assert(d("planInvalidByPathCode").obj.size == 1)
+    println("SAMPLE plan-invalid diagnostics: " + ujson.write(d))
+  }
+
+  test(
+    "diagnostics: a target name missing from the plan's researcherNames records its path and code; the name is nowhere"
+  ) {
+    val reply = plannerOutputOf("D01")
+    reply("researcherNames") = ujson.Arr("Wanda Wrongname")
+    val (_, j, _) = diagRun("D01", reply)
+    val plan = planCalls(j)
+    assert(plan.size == 3)
+    plan.foreach { c =>
+      assert(c("plannerCodes").arr.map(_.str).contains("PLAN_INVALID"), c("plannerCodes"))
+      assert(
+        c("planErrors").arr.map(e => (e("path").str, e("code").str)) ==
+          Vector(("$.targets[0].researcherNames", "Inconsistent")),
+        c("planErrors")
+      )
+    }
+    val d = j("questions")(0)("diagnostics")("PLAN")
+    assert(d("planInvalidByPathCode")("$.targets[0].researcherNames / Inconsistent").num == 3.0)
+    val text = ujson.write(j)
+    assert(
+      !text.contains("Wanda") && !text.contains("Wrongname"),
+      "a model value reached the report"
+    )
+    assert(!text.contains("Carla Cobb"), "a target name reached the report")
+  }
+
+  test("diagnostics: two windows without TEMPORAL_COMPARISON record $.windows and Inconsistent") {
+    val reply = plannerOutputOf("D01")
+    reply("windows") = ujson.Arr(
+      ujson.Obj("startYear" -> 2020, "endYear" -> 2021),
+      ujson.Obj("startYear" -> 2020, "endYear" -> 2020)
+    )
+    val (_, j, _) = diagRun("D01", reply)
+    planCalls(j).foreach { c =>
+      assert(c("schemaValid").bool)
+      assert(c("plannerCodes").arr.map(_.str).contains("PLAN_INVALID"), c("plannerCodes"))
+      assert(
+        c("planErrors").arr.map(e => (e("path").str, e("code").str)).toSet ==
+          Set(("$.windows", "Inconsistent")),
+        c("planErrors")
+      )
+    }
+  }
+
+  test("diagnostics: a schema-invalid reply records no plan errors (the validator never runs)") {
+    val reply = plannerOutputOf("M01")
+    reply("targets")(0)("rankingMetric") = "NONE"
+    val (_, j, _) = diagRun("M01", reply)
+    planCalls(j).foreach(c => assert(c("planErrors").arr.isEmpty, c("planErrors")))
+  }
+
+  test("diagnostics: targets returned as a string records the type string and not the content") {
+    val reply = plannerOutputOf("D01")
+    reply("targets") = "LeakyTargetsContent99"
+    val (_, j, _) = diagRun("D01", reply)
+    val plan = planCalls(j)
+    assert(plan.size == 3)
+    plan.foreach { c =>
+      assert(violationPairs(c) == Vector(("$.targets", "type")), violationPairs(c))
+      assert(
+        c("typesReturned").arr.map(t => (t("path").str, t("type").str)) ==
+          Vector(("$.targets", "string")),
+        c("typesReturned")
+      )
+      assert(c("planErrors").arr.isEmpty)
+    }
+    val d = j("questions")(0)("diagnostics")("PLAN")
+    assert(d("typeReturnedByPath")("$.targets / string").num == 3.0)
+    assert(
+      !ujson.write(j).contains("LeakyTargetsContent99"),
+      "the returned value reached the report"
+    )
+    println("SAMPLE type diagnostics: " + ujson.write(d))
+  }
+
+  test("diagnostics: the JSON type names of every kind, never a value") {
+    import BedrockSpike.Violations.typeName
+    assert(typeName(ujson.Str("secret")) == "string")
+    assert(typeName(ujson.Obj("k" -> "v")) == "object")
+    assert(typeName(ujson.Arr(1)) == "array")
+    assert(typeName(ujson.Num(3)) == "integer")
+    assert(typeName(ujson.Num(3.5)) == "number")
+    assert(typeName(ujson.True) == "boolean")
+    assert(typeName(ujson.Null) == "null")
+    // through the schema walk: an object where an array is declared, a number where a string is
+    val reply = plannerOutputOf("D01")
+    reply("windows") = ujson.Obj("startYear" -> 2020)
+    reply("topics") = 5
+    val (_, j, _) = diagRun("D01", reply)
+    val got = planCalls(j).head("typesReturned").arr.map(t => (t("path").str, t("type").str)).toSet
+    assert(got == Set(("$.windows", "object"), ("$.topics", "integer")), got)
+  }
+
+  test("diagnostics: a type violation under an undeclared key is not located, so no type is kept") {
+    val reply = plannerOutputOf("D01")
+    reply("targets")(0)("nestedSecretKey") = ujson.Obj("a" -> 1)
+    val (_, j, _) = diagRun("D01", reply)
+    planCalls(j).foreach(c => assert(c("typesReturned").arr.isEmpty, c("typesReturned")))
+  }
+
+  test("diagnostics: sanitizePlanPath keeps declared plan fields and indexes, bounds the path") {
+    import BedrockSpike.sanitizePlanPath
+    assert(sanitizePlanPath("$") == "$")
+    assert(sanitizePlanPath("$.targets[0].rankingMetric") == "$.targets[0].rankingMetric")
+    assert(sanitizePlanPath("$.limits.graphLimit") == "$.limits.graphLimit")
+    assert(sanitizePlanPath("$.provenance.runId") == "$.provenance.runId")
+    assert(sanitizePlanPath("$.targets[0].Zed Nobody") == "$.targets[0].<undeclared>")
+    assert(sanitizePlanPath("$.targets[0]['Zed Nobody']") == "$.targets[0].<undeclared>")
+    assert(sanitizePlanPath("$.modelSays") == "$.<undeclared>")
+    assert(sanitizePlanPath("$" + ".windows[0]" * 60).length <= BedrockSpike.MaxPathChars)
+  }
+
+  test("diagnostics: at most 10 plan errors are kept per call, as path and code only") {
+    val many = (1 to 25).map(i => BedrockSpike.PathCode(s"$$.windows[$i]", "Inconsistent")).toVector
+    val g = guard(new StubLlm(plannerReply = Some("{}")), config())
+    g.question = "Q"
+    g.plannerValidator = Some(_ => Vector("PLAN_INVALID"))
+    g.planErrorValidator = Some(_ => many)
+    g.complete(request("plan"))
+    val rec = g.records.head
+    assert(rec.planErrors.size == BedrockSpike.MaxViolationsPerCall, rec.planErrors.size)
+    assert(rec.planErrors == many.take(10))
+    // a call whose planner codes hold neither PLAN_INVALID nor TARGET_MISSING keeps none
+    val g2 = guard(new StubLlm(plannerReply = Some("{}")), config())
+    g2.question = "Q"
+    g2.plannerValidator = Some(_ => Vector("NAME_NOT_IN_QUESTION"))
+    g2.planErrorValidator = Some(_ => many)
+    g2.complete(request("plan"))
+    assert(g2.records.head.planErrors.isEmpty)
+    // a throwing validator never breaks the call
+    val g3 = guard(new StubLlm(plannerReply = Some("{}")), config())
+    g3.question = "Q"
+    g3.plannerValidator = Some(_ => Vector("TARGET_MISSING"))
+    g3.planErrorValidator = Some(_ => throw new RuntimeException("boom"))
+    assert(g3.complete(request("plan")).isRight && g3.records.head.planErrors.isEmpty)
+  }
+
+  test("diagnostics: a year not in the question records YEAR_NOT_IN_QUESTION") {
+    val reply = plannerOutputOf("D01")
+    reply("windows")(0)("startYear") = 1999
+    val (_, j, stub) = diagRun("D01", reply)
+    planCalls(j).foreach { c =>
+      assert(c("schemaValid").bool && c("violations").arr.isEmpty)
+      assert(c("plannerCodes").arr.map(_.str) == Vector("YEAR_NOT_IN_QUESTION"), c("plannerCodes"))
+    }
+    assert(stub.requests(1).prompt.contains("YEAR_NOT_IN_QUESTION"))
+  }
+
+  test("diagnostics: a missing target for an operation that needs one records TARGET_MISSING") {
+    val reply = plannerOutputOf("D01")
+    reply("targets") = ujson.Arr()
+    val (_, j, stub) = diagRun("D01", reply)
+    planCalls(j).foreach { c =>
+      assert(c("schemaValid").bool)
+      assert(c("plannerCodes").arr.map(_.str) == Vector("TARGET_MISSING"), c("plannerCodes"))
+    }
+    assert(stub.requests(1).prompt.contains("TARGET_MISSING"))
+  }
+
+  test("diagnostics: an accepted reply records no planner code, and not-JSON records NOT_JSON") {
+    val (_, j, _) = diagRun("D01", plannerOutputOf("D01"))
+    val c = planCalls(j)
+    assert(c.size == 1 && c.head("plannerCodes").arr.isEmpty && c.head("violations").arr.isEmpty)
+    val stub = new StubLlm(plannerReply = Some("not json at all"))
+    val r = BedrockSpike.run(stub, config(), Vector("M01"), _ => ())
+    val calls = BedrockSpike.report(r)("calls").arr.toVector.filter(_("stage").str == "PLAN")
+    calls.foreach { x =>
+      assert(x("plannerCodes").arr.map(_.str) == Vector("NOT_JSON") && x("violations").arr.isEmpty)
+    }
+    assert(!ujson.write(BedrockSpike.report(r)).contains("not json at all"))
+  }
+
+  test("diagnostics: every code recorded is a fixed wire of the planner's RejectionCode") {
+    val wires = scholarchain.rag.plan.RejectionCode.values.map(_.wire).toSet
+    val reply = plannerOutputOf("D01")
+    reply("researcherNames") = ujson.Arr("Zed Nobody")
+    reply("targets")(0)("researcherNames") = ujson.Arr("Zed Nobody")
+    val (_, j, _) = diagRun("D01", reply)
+    val codes = j("calls").arr.flatMap(_("plannerCodes").arr.map(_.str))
+    assert(codes.nonEmpty && codes.forall(wires.contains), codes)
+  }
+
+  test("diagnostics: the bound is 60 calls; the cost cap still stops calls before 60") {
+    assert(Config.parse(env(BedrockSpike.MaxCallsVar -> "60")).isRight)
+    assert(Config.parse(env(BedrockSpike.MaxCallsVar -> "61")).isLeft)
+    val stub = new StubLlm(usage = None)
+    val g = guard(
+      stub,
+      config(BedrockSpike.MaxCostVar -> "0.01", BedrockSpike.OutputRateVar -> "3")
+    )
+    g.question = "Q"
+    val outcomes = (1 to 60).map(_ => g.complete(request("p" * 1000, maxOut = 1000)))
+    assert(g.stoppedBy.contains("COST_CAP"), g.stoppedBy)
+    assert(stub.calls.get == 2, stub.calls.get)
+    assert(g.ledger.spent <= BigDecimal("0.01"), g.ledger.spent)
+    assert(outcomes.exists(_.isLeft))
+  }
+
+  test("diagnostics: the live spec still cancels without the opt-in variable") {
+    val (events, built) = runLive(Map.empty)
+    assert(events.collect { case c: TestCanceled => c }.size == 1)
+    assert(built.get == 0)
   }
 
   // ------------------------------------------------------------------ output hygiene
@@ -845,6 +1250,6 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
       "SCHOLARCHAIN_SPIKE_MAX_CALLS",
       "AWS_PROFILE"
     ).foreach(n => assert(src.contains(n), n))
-    assert(BedrockSpike.HardMaxCalls == 30 && BedrockSpike.HardMaxCostUsd == BigDecimal(5))
+    assert(BedrockSpike.HardMaxCalls == 60 && BedrockSpike.HardMaxCostUsd == BigDecimal(5))
   }
 end BedrockSpikeHarnessSpec

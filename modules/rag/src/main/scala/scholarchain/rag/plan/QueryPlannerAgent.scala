@@ -16,11 +16,12 @@ import scholarchain.core.modelcall.{
   LlmResponse,
   ModelCallError,
   ModelCallLimits,
+  StructuredOutputSpec,
   TokenUsage
 }
 import scholarchain.rag.json.{SchemaCheck, StrictJson}
 import scholarchain.rag.pipeline.{RetryPolicy, RunContext, RuntimeLimits}
-import scholarchain.rag.prompt.{PromptEscaping, PromptLibrary, PromptSpec}
+import scholarchain.rag.prompt.{PromptEscaping, PromptLibrary, PromptSpec, StructuredOutputs}
 
 /** An operation the plan names that this release does not serve (decision D-02 Q5): the pipeline
   * answers with an explicit not-supported abstention and does not guess.
@@ -124,6 +125,7 @@ final class QueryPlannerAgent private (
     spec: PromptSpec,
     limits: RuntimeLimits,
     callLimits: ModelCallLimits,
+    structuredOutput: StructuredOutputSpec,
     nanoTime: () => Long
 ):
   import QueryPlannerAgent.*
@@ -200,7 +202,8 @@ final class QueryPlannerAgent private (
                 user,
                 limits.runtime.plannerMaxOutputTokens,
                 Temperature,
-                callLimits
+                callLimits,
+                Some(structuredOutput)
               ) match
                 case Left(e) => result = Some(Left(PlannerFailure.ModelFailed(e, made)))
                 case Right(request) =>
@@ -273,6 +276,9 @@ final class QueryPlannerAgent private (
   ): Either[Vector[Rejection], PlannedQuery] =
     if response.truncated then
       Left(Vector(Rejection(RejectionCode.Truncated, "the reply reached the output token bound")))
+    else if response.text.trim.isEmpty then
+      // no tool call came back (the port returns empty text then): refused as NOT_JSON, never repaired
+      Left(Vector(Rejection(RejectionCode.NotJson, "the reply is empty")))
     else
       for
         json <- StrictJson.parse(response.text.trim).left.map { e =>
@@ -324,6 +330,10 @@ object QueryPlannerAgent:
   val Temperature: Double = 0.0
 
   val PromptId: String = "query-planner"
+
+  /** The one forced tool of the stage (phase-14 D-03 item 1). */
+  val PlannerToolName: String = StructuredOutputs.PlannerToolName
+  val PlannerToolDescription: String = StructuredOutputs.PlannerToolDescription
 
   val InstitutionReason: String =
     "institution filtering is not supported by this release; the question can be answered without it"
@@ -381,10 +391,14 @@ object QueryPlannerAgent:
         val callLimits =
           ModelCallLimits.of(1, budget, budget, limits.runtime.plannerMaxOutputTokens)
         callLimits.left.foreach(problems ++= _)
+        val toolSpec = callLimits.toOption.map(cl =>
+          StructuredOutputs.specFor(spec, PlannerToolName, PlannerToolDescription, cl)
+        )
+        toolSpec.foreach(_.left.foreach(e => problems += s"the planner tool: ${e.message}"))
         val ps = problems.result()
-        callLimits match
-          case Right(cl) if ps.isEmpty =>
-            Right(new QueryPlannerAgent(llm, spec, limits, cl, nanoTime))
+        (callLimits, toolSpec) match
+          case (Right(cl), Some(Right(tool))) if ps.isEmpty =>
+            Right(new QueryPlannerAgent(llm, spec, limits, cl, tool, nanoTime))
           case _ => Left(ps)
 
   private def schemaEnum(

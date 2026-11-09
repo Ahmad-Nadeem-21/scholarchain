@@ -575,6 +575,24 @@ object TestKit:
     val queryRefEvents: ArrayBuffer[(String, String, String)] = ArrayBuffer.empty
     def queryRefMissing(sessionId: String, phase: String, kind: String): Unit =
       synchronized { queryRefEvents += ((sessionId, phase, kind)) }
+
+    /** A copy taken under the lock `access` takes: safe to read while the server still appends. */
+    def entriesSnapshot: Vector[AccessEntry] = synchronized(entries.toVector)
+
+    /** Poll the locked snapshot until `ready` holds or the timeout passes; returns the last
+      * snapshot.
+      */
+    def awaitEntries(
+        ready: Vector[AccessEntry] => Boolean,
+        timeoutMillis: Long = 5000L
+    ): Vector[AccessEntry] =
+      val deadline = System.nanoTime() + timeoutMillis * 1000000L
+      var snap = entriesSnapshot
+      while !ready(snap) && System.nanoTime() < deadline do
+        Thread.sleep(10)
+        snap = entriesSnapshot
+      snap
+
     def text: String =
       synchronized(
         (entries.map(_.toString) ++ faults ++ stageFailures ++ queryRefEvents.map(_.toString))

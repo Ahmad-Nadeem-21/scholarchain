@@ -10,10 +10,11 @@ import scholarchain.storage.s3.S3Location
   * null; a struct is an object; an array is an array). This is the read side the loader needs from
   * Spark's Parquet tables.
   *
-  * The storage module has no Parquet reader (adding one is a new dependency and needs human
-  * approval), so the production adapter is not part of S3a. Contract tests and the loader use the
-  * in-memory implementation below. An adapter must return every row of the table, in any order,
-  * with every column present, and must not add or rename columns.
+  * The production adapter is [[scholarchain.storage.tables.ParquetGraphRowSource]] (Spark's snappy
+  * Parquet tables, read through the S3 object port). Contract tests use the in-memory
+  * implementation below. An adapter must return every row of the table, in any order, with every
+  * column present, and must not add or rename columns (a partition column restored from its
+  * directory name is the one allowed addition: Spark does not store it in the files).
   */
 trait GraphRowSource:
   def rows(root: S3Location, table: ManifestTable): Either[StorageError, Vector[ujson.Obj]]
