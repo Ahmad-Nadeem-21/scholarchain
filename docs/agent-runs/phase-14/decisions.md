@@ -1,0 +1,275 @@
+# Phase 14 decisions log
+
+The orchestrator assembled this file. Each entry quotes, or closely restates, the human's own message in the Phase 14 orchestrator session. The file records decisions only. It is not a ratification statement and does not replace `human-gate.md`, which only the human writes.
+
+## D-01 (2026-11-06): operating rules carry over
+
+**Context.** Phase 13 is committed and pushed. The hashes are in `phase-13/commit.txt`: `2143613`, `96df8c8` and `0765b87`, plus the hash record `153b4b9`. This is a fresh orchestrator session for Phase 14 (deploy).
+
+**Decision (human, verbatim in substance):** the D-02 operating rules and the D-10 standing rule carry over.
+
+- **The Phase 8 D-02 operating rules.** These are restated in `phase-13/decisions.md` D-01:
+  - one code-reviewer pass per phase step;
+  - only critical, major and security findings block. Minors and nits go to the backlog;
+  - re-review only after a major fix;
+  - a focus list of 3 to 5 items in each review work order;
+  - a targeted `testOnly` plus a probe after every dispatch, and one foreground `sbt -batch clean check` per phase;
+  - parallel tracks only for disjoint owners, with at most one sbt/JVM at a time;
+  - `docs/integration-contract.md` is the shared cross-track contract, and changing it needs the human's approval;
+  - stop only for reserved decisions, usage limits (no auto-continue), or the gate.
+- **The Phase 11 D-10 standing rule.** A repair that touches messages, routes or wire formats re-runs its contract suites before it reports.
+
+## D-02 (2026-11-06): the eight Phase 13 open decisions, plus the README
+
+**Decision (human, verbatim in substance):**
+
+1. **Parquet reader: option (a).** Add a Parquet dependency for the storage loaders.
+   - First propose the exact library, version and transitive footprint, because a new dependency needs approval. Prefer the smallest library that reads Spark's snappy Parquet.
+   - Then storage-engineer implements the reader, so the graph and vector loaders no longer exit 8 on the smoke fixture.
+2. **B10: approved.** `run_loader` and `vector_loader` get `s3:GetObject` and `s3:ListBucket` on `graph/env=<env>/scope=<scope>/*`.
+3. **Manifest-only approval:** approved. A manifest checksum may approve a pipeline step, bound to the template checksum and `input_sha256`.
+4. **`template_sha256=` token:** keep it on the `step=pipeline` line.
+5. **Per-environment state bucket and KMS key:** approved.
+6. **The 463 KB fixture:** accepted.
+7. **`--approval-ref`:** approved. It must equal the manifest's `approval_ref`.
+8. **CI actions:** pin the GitHub Actions to commit SHAs now (infra-engineer).
+
+**Also this phase:** documentation-engineer writes the README reproduction section using the same scripts. This item carries over from Phase 13.
+
+**Also requested:**
+- save `prompt.md` (the course-spec Phase 14 work order, verbatim; done and checked identical with `diff`);
+- propose the split for the prep work (items 1, 2 and 8, and the README), the reviews and the gate;
+- update `smoke-deploy-runbook.md` for anything these decisions change;
+- confirm that the fixture load (S9) will work end to end after item 1;
+- then wait for the human's go.
+
+**Targets:** the prep work and the gate by Nov 8. The human's smoke deploy is on Nov 9-10.
+
+**Orchestrator notes (not human decisions).**
+- At session start the `aws-api`, `github` and `terraform` MCP servers failed to connect (timeout and connection closed).
+- Read-only checks made for the proposal (2026-11-06):
+  - All three loaders call `tableReader()`: `GraphLoaderMain.scala:98`, `VectorLoaderMain.scala:108`, and `RunLoaderMain.scala:73` (only with `--with-summary-texts`, which S9 uses). The production adapter returns `Left` at `AwsLoaderAdapters.scala:75-79`. So today all three S9 loaders exit 8, not only graph and vector.
+  - The loaders run from the services fat jar (`infra/terraform/modules/ecs/main.tf:35-41,385`). A storage dependency therefore ships in the services image.
+  - Spark 4.0.0 (`project/Versions.scala`) resolves Parquet 1.15.2. That version is already in the local coursier cache.
+  - `GraphColumnContract.scala:405,445` expects `windowKey` restored from the partition directory. Spark schemas use structs, arrays and string-to-string maps, and contain no timestamp or decimal types (`modules/spark/src/main/scala/scholarchain/spark/io/Schemas.scala`).
+  - B10 is unchanged: the `run_loader` policy (`infra/terraform/modules/iam/main.tf:420-456`) has no `graph/env=` grant. The `graph_loader` policy already has one (`:363-390`).
+  - `.github/workflows/check.yml:32-39` uses four actions by tag (`checkout@v4`, `setup-java@v4`, `setup-sbt@v1`, `setup-terraform@v3`), with the TODO at `:26`.
+  - There is no root `README.md` yet. documentation-engineer creates it.
+- **Human instruction (2026-11-06):** the human is running spike Part B (Nova 2 Lite) in the foreground. Keep the sbt lock free, and dispatch nothing that runs sbt until the human reports back.
+- **Spike Part B, attempt 1 (human, 2026-11-06):** 0 tests ran ("No tests were executed", EXIT=0, no AWS call). The cause is the build-level `-l scholarchain.RequiresAws` (`build.sbt:71`), which overrides `-n`. The orchestrator corrected the command in `phase-12/spike-runbook-part-b-nova.md` §3 with a session-only `set` of `crossModuleTests / Test / testOptions`. Model and prices (human): `us.amazon.nova-2-lite-v1:0`, USD 0.33 in and 2.75 out per 1M tokens, cap USD 4.99.
+- **Spike Part B, attempt 2 (human, 2026-11-06):** 1 test ran, EXIT=0, but all 30 calls failed with `TRANSIENT: SdkClientException: client or network fault`: 0 tokens, `stoppedBy=MAX_CALLS`, every question abstained (report `tests/target/bedrock-spike/spike-2026-11-07T043108097859300Z.json`).
+  - **Orchestrator diagnosis (read-only):** the SDK could not load credentials. The SSO `sso-session` profile needs the SDK `sso` and `ssooidc` modules, which are not on the classpath, and `SdkConverseClient` uses the default chain. It is not the request shape, the model ID, IAM or the Region: none of those raises `SdkClientException`.
+  - **Workaround:** the CLI-exported environment credentials (`phase-12/spike-runbook-part-b-nova.md` §3b). No code change is needed. An optional storage backlog item covers retry classification.
+  - **Disclosure:** to confirm the profile type, the orchestrator listed only the key names in `~/.aws/config`, with every value redacted. It did not read the credentials file or the SSO cache.
+- **Spike Part B, attempt 3 (human, 2026-11-06):** the calls reached Bedrock.
+  - **Result:** 30 calls, 20 of them retries; 32,031 tokens in and 3,056 out; USD 0.0263; p50 869 ms. PLAN `schemaValid` was 0/28, every question abstained, SYNTHESIZE was never reached, and the run stopped at `MAX_CALLS` after 11 of 15 questions. Report: `tests/target/bedrock-spike/spike-2026-11-07T051243188941200Z.json`.
+  - **Orchestrator classification (read-only):**
+    - all 28 judged replies are `NOT_JSON`, meaning `StrictJson.parse` of the trimmed reply failed (`QueryPlannerAgent.scala:278-283`, `StrictJson.scala:26-36`);
+    - every one has stop `end_turn`, `truncated` false, and 70-158 output tokens;
+    - no field, enum or schema code was reached;
+    - the report stores no reply text and no parse offset, so fences cannot be told apart from prose.
+  - **Docs (read 2026-11-06):**
+    - the Nova 2 Lite model card lists **Structured outputs as not supported** and client-side tool calling as supported;
+    - the Nova 2 user guide (`nova2-userguide/using-tools.html`) says `toolChoice: {tool: {name}}` uses constrained decoding and is "ideal for structured output use cases".
+  - `BedrockLlmPort.scala:200-208` today refuses any stop reason other than `end_turn`, `stop_sequence` or `max_tokens`, so a `tool_use` reply would become `Permanent`.
+  - `LlmRequest`, `LlmResponse` and `LlmPort` live in core (`ModelCall.scala:197-258`).
+  - **Backlog approved by the human:** storage-engineer treats credential failures as permanent (no retry) and records the cause class.
+- **Read-only S9 trace (Explore agent; the orchestrator re-checked both blockers against source):**
+  - **B11 (new blocker, escalation rule 3).** The api role cannot read the artifact-bucket scope marker that `EvidenceBundle.record` checks first:
+    - the check is at `EvidenceBundle.scala:461`, and the marker is `scholarchain-target/env=<env>/scope.json` (`KeyLayout.scala:123,215`);
+    - the api policy covers only `reports/env=<env>/evidence-bundles/*` (`iam/main.tf:181-198`);
+    - contract §7.1 (`integration-contract.md:320`) lists only the same prefix.
+  - **Ordering.** `/readyz` is 503 until the graph and vector pointers are open (`OpsRoutes.scala:19-52`). That is the ALB health check, and the api service has a rollback circuit breaker (`ecs/main.tf:157-160`). The runbook therefore moves S9 before S7 (`phase-14/smoke-deploy-runbook.md`, revision 2).
+
+## D-03 (2026-11-06): approvals and go
+
+**Decision (human, verbatim in substance):**
+
+1. **M1 to M3 approved: forced-tool structured output.** Each stage sends one forced tool. The strict parser is unchanged. D-10 applies.
+   - **M1, domain-engineer:** an optional, bounded structured-output field on `LlmRequest`. The contract change is approved.
+   - **M2, storage-engineer:** the forced tool in `BedrockLlmPort`; `tool_use` treated as a normal finish; plus the approved credential-failure item.
+   - **M3, rag-engineer:** `query-planner-v2`, `answer-synthesis-v4`, and the manifest.
+   - **Schema risk, pre-approved:** if attempt 4 returns `ValidationException` on `minimum` or `maxLength`, rag sends the API a copy of the schema without those keywords. The full schema still validates locally.
+2. **Parquet approved:** Parquet 1.15.2 (`parquet-hadoop`), aligned with Spark 4.0.0's resolution. Before merging, report the transitive footprint added to the services fat jar and run the assembly check.
+3. **B11 approved narrowly.** The api role gets `s3:GetObject` on exactly `scholarchain-target/env=<env>/scope.json`, with no broader prefix. Contract §7.1 is updated to match.
+4. **Deployment report:** deploy-engineer drafts it from the evidence `archive-evidence.sh` collects. No agent gets AWS access.
+5. **Runbook revision 2** is kept as a separate Phase 14 copy: approved.
+
+**Order:**
+1. M1, M2, M3 and the Parquet chain, one sbt at a time.
+2. Then the human runs spike attempt 4.
+3. Then one code-reviewer pass over M1 to M3 and the Parquet chain.
+4. Then the Phase 14 prep gate.
+
+**Go.** Stop on usage limits.
+
+**Orchestrator routing (not human decisions).**
+- **The sbt chain, serialized:** M1 (domain), then M2 (storage), then M3 (rag), then P1a (dependency-updater, `Versions.scala`), then P1b (build-engineer, `build.sbt`, footprint and assembly check), then P1c (storage, the Parquet reader), then P1d (test, the cross-module fixture read).
+- **In parallel, with no sbt:**
+  - P2 (infra-engineer): B10, B11 (exact key) and the CI action SHAs;
+  - P3 (documentation-engineer): the root README reproduction section and contract §7.1 (B11).
+
+## Note (2026-11-07): spike Part B attempt 4, read-only diagnosis by the orchestrator
+
+**Human-reported result.** PLAN `schemaValid` 12/30 (attempt 3: 0/28); 18 retries; 30 calls; 88,225 tokens in and 5,122 out; USD 0.0432; p50 1,617 ms; stopped at `MAX_CALLS` after 12 of 15 questions; SYNTHESIZE 0 calls. Report: `tests/target/bedrock-spike/spike-2026-11-07T183951455101900Z.json`.
+
+**What the report shows:**
+- **All 18 invalid replies are `SCHEMA_VIOLATION`.** There is no `NOT_JSON`, no `UNKNOWN_PROPERTY` and no `ValidationException`, and every stop is `end_turn`.
+  - Per question: M01 3/3, P01 3/3, P02 3/3, C01 3/3, CM01 3/3, D01 1/3 (attempt 2), IF01 1/3 (attempt 1), S01 1 (then `MAX_CALLS`).
+  - The harness (`BedrockSpike.scala:194-219`) records only the code, not the failing schema path or keyword. So the field cannot be named from this report.
+- **The retries returned the same reply.** At temperature 0 (`QueryPlannerAgent.Temperature`), each retry of M01, P01, P02, C01 and CM01 returned exactly the same output token count (145, 153, 153, 147, 155). The retry notice did not change the reply.
+- **Some replies passed the harness's schema check but were still rejected by the planner.** These are T01 (3/3), TF01 (3/3), and attempts 1 and 3 of D01.
+  - Those questions still ended `PLANNER_OUTPUT_REJECTED`, so the planner's semantic checks rejected them (the name, year or target checks after the schema).
+  - The harness judges the schema only, so those codes are not in the report.
+- **R01 and B01 ended `NO_EVIDENCE` after a valid plan.** This is expected. The Phase 9 benchmark fixture gives both an empty graph, with expectation `ABSTAINED` / `NO_EVIDENCE` (`tests/resources/phase9/benchmark-part2.json`, entries R01 and B01).
+  - The other questions in the spike set do have fixture graph data (for example M01, D01, P01, T01 and TF01), so they can reach SYNTHESIZE once their plans pass.
+- **The call bound is fixed in code:** `BedrockSpike.HardMaxCalls = 30` (`BedrockSpike.scala:55`), and `SCHOLARCHAIN_SPIKE_MAX_CALLS` can only lower it.
+
+## D-04 (2026-11-07): contract v4, security patch, footprint
+
+**Decision (human, verbatim in substance):**
+1. **Contract label bumped to `-v4`.** The edits go into one small follow-up (infra-engineer, documentation-engineer, test-engineer), with the D-10 contract-suite reruns, before the code review.
+2. **The snappy-java 1.1.10.12 and aircompressor 2.0.3 security patch is accepted** (14-P1a-2, wired in 14-P1b).
+3. **The +62.9 MB services jar footprint is accepted.** Record it in the deployment notes, and watch the ECR push and the task startup time.
+4. **The `NotJson` versus `Truncated` expectation change** (`PromptInjectionPlannerSpec.scala:545-546`, 14-P1d) goes to the code reviewer as a named focus item.
+5. The human is running spike attempt 4 now. Keep the sbt lock free.
+
+**Orchestrator routing (not human decisions).**
+- The v4 follow-up runs in two parts:
+  - **now, with no sbt:** infra-engineer (Terraform `Contract` tags and `infra/terraform/README.md:3`) and documentation-engineer (contract line 1, the Versioning row and the changelog);
+  - **after the spike:** test-engineer (`Phase13LoaderPinsContractSpec.scala:48` and any other pin), with the D-10 contract-suite rerun. It uses sbt.
+- The footprint note is added to runbook revision 2, S6.
+
+## D-05 (2026-11-07): spike harness, call bound, schema copy, order
+
+**Decision (human, verbatim in substance):**
+1. **14-H1 approved:** the spike harness records the schema path and rule for each violation, plus the planner's rejection codes. It records no model values.
+2. **`HardMaxCalls` raised from 30 to 60** for the spike. This amends the Phase 9 decision. The cap stays at USD 4.99.
+3. **14-V4-T approved:** the v4 test pin, with the D-10 rerun.
+4. **Order:**
+   1. V4-T, then H1 (serialized on sbt);
+   2. the human's spike attempt 5;
+   3. the targeted rag fix;
+   4. one code-reviewer pass;
+   5. the human's gate.
+5. **Pre-approved, for the API-sent schema copy only** (`StructuredOutputs.apiSchemaText`): adding `"type": ["string","null"]` to the null enum, in addition to removing `minimum` and `maxLength`. The full schema still validates locally.
+   - Retry-only sampling is **not approved**. Ask again only if attempt 5 shows that retries never help.
+6. **The outside edit to `phase-14/decisions.md`** was not made by the human or the human's advisor. The orchestrator is to investigate read-only and record the finding (below).
+
+**Go.** Stop on usage limits.
+
+**Finding on item 6 (orchestrator, read-only, 2026-11-07).** **No outside process wrote the file. The orchestrator itself caused the "modified since last read" notice, and the orchestrator was wrong to suggest an outside edit.**
+- `docs/agent-runs/phase-14/` is untracked (`git ls-files` returns 0 entries), so there is no committed version to diff against.
+- Claude Code's per-session file backups for this session (`~/.claude/file-history/e62b1101-92ff-47d6-990c-aa43235a7cd5/e7be08682d0c833d@v2`...`@v9`, read with Read and `git diff --no-index` only) show the following:
+  - the current file is identical to `@v9` (`git diff --no-index --stat` prints nothing);
+  - `@v8` to `@v9` adds exactly the orchestrator's Edit (the attempt-4 note, 16 lines);
+  - `@v7` to `@v8` adds exactly the D-04 block. **The orchestrator appended that block with a Bash heredoc (`cat >> ... <<'EOF'`)**, not with the Edit tool. The Edit tool's file-state tracking does not see Bash writes, so the next Edit reported the file as changed on disk. The same mechanism produced the earlier notice after the D-03 heredoc append.
+  - Every version, from `@v2` (the first Write) onwards, contains only text the orchestrator wrote in this session.
+- No hook rewrites Markdown:
+  - `.claude/settings.json` PostToolUse runs only `format-scala.sh`, which acts on `*.scala` and `*.sbt` and exits 0 for anything else (`format-scala.sh:10,46`), and `validate-agent-files.sh`;
+  - `~/.claude/settings.json` has no hooks.
+- **Also corrected:** during the check, the orchestrator briefly believed that other `phase-14` files had been reworded. That was its own misreading of what it had written. The current files match its Write calls.
+- **Process fix:** from now on, the orchestrator appends to this file only with the Edit tool.
+
+## Note (2026-11-08): spike Part B attempt 5, read-only classification by the orchestrator
+
+**Human-reported result.** All 15 questions ran. 41 calls, 26 of them retries; 99,981 tokens in and 5,690 out; USD 0.0742; p50 1,077 ms, p95 1,518 ms; `stoppedBy` none. PLAN `schemaValid` 12/34, SYNTHESIZE 0 calls, all 15 abstained. Report: `tests/target/bedrock-spike/spike-2026-11-08T054931766323100Z.json` (`bedrock-spike-report-v2`).
+
+**Per-question diagnostics** (PLAN `violationsByPathKeyword` and `plannerCodes`):
+
+| Question | Plan calls | Schema violations | Planner codes | Outcome |
+|---|---|---|---|---|
+| R01, B01 | 1 each | none | none | `NO_EVIDENCE` (the fixture graph is empty by design) |
+| M01, P01, P02, C01, CM01, S01 | 3 each | `$.targets:type` ×3 | `SCHEMA_VIOLATION` ×3 | `PLANNER_OUTPUT_REJECTED` |
+| D01 | 3 | `$.targets:type` ×2 | `SCHEMA_VIOLATION` ×2, `PLAN_INVALID` ×1 | `PLANNER_OUTPUT_REJECTED` |
+| T01, TF01 | 3 each | none | `PLAN_INVALID` ×3 | `PLANNER_OUTPUT_REJECTED` |
+| IF01 | 3 | `$.targets:type` ×1 | `PLAN_INVALID` ×2, `SCHEMA_VIOLATION` ×1 | `PLANNER_OUTPUT_REJECTED` |
+| A01 | 3 | `$.targets:type` ×1 | `SCHEMA_VIOLATION` ×1 | `PLANNER_MODEL_FAILED` |
+| U01, I01 | 3 each | none | I01: `PLAN_INVALID` ×1 | `PLANNER_MODEL_FAILED` |
+
+**Notes:**
+- `PLANNER_MODEL_FAILED` (A01, U01, I01) comes from 7 `ThrottlingException` (429) errors at the end of the run.
+- **Every schema violation is the same:** `$.targets` is not an array. Only the `targets` subtree carries the schema keywords Bedrock's structured-output documentation lists as unsupported or limited: an enum containing `null` with no `type` (`rankingMetric`), a nullable integer with `minimum` and `maximum` (`resultLimit`), and `uniqueItems`, `maxItems`, `minLength` and `maxLength` (`researcherNames`). The Nova 2 guide also advises at most two levels of nesting, and `targets[].researcherNames[]` is three. The value type Nova returned is not recorded (by design).
+- `PLAN_INVALID` comes from the core `QueryPlan` validators (`Validation.scala:866-980`, through `PlannerOutput.scala:206-221`). The likely causes are:
+  - a `rankingMetric` or `resultLimit` on an operation that takes none;
+  - a target name missing from the top-level `researcherNames`;
+  - a name count outside the operation's range;
+  - a window rule.
+
+  The harness records codes only, not the validator paths, so the cause is not identified.
+
+## D-06 (2026-11-08): planner fix F1, harness H2, throttling backoff, contingency
+
+**Decision (human, verbatim in substance):**
+1. **14-F1 approved.** It includes removing `maximum`, `minLength`, `maxItems` and `uniqueItems` from the API schema copy (`StructuredOutputs.apiSchemaText` only), on top of the D-05 changes. The full schema still validates locally. It also includes `query-planner-v3` with the explicit `PLAN_INVALID` rules.
+2. **14-H2 approved:** the harness records the core validator's error path and code for `PLAN_INVALID`, and the JSON type returned for wrong-type fields. It records no model values.
+3. **Throttling:** storage-engineer adds bounded exponential backoff with jitter on Bedrock `ThrottlingException` (429) in `BedrockLlmPort`. There is a cap on the total wait, and the calls still count toward the spike's call and cost caps.
+4. **Order:** F1, then H2, then the backoff (serialized on sbt, with D-10 reruns), then the human's spike attempt 6.
+5. **Contingency, decided now:** if attempt 6 does not get D01 and TF01 to SYNTHESIZE, the following go ahead anyway: the code review, the human's prep gate and the smoke deploy.
+   - S10 then verifies the deterministic path: the resolver plus graph evidence for Alma's coauthors.
+   - LLM planning on Nova is recorded as a known issue.
+   - In parallel, the orchestrator proposes flattening `targets` to at most two nesting levels. That is a schema change and needs the human's approval.
+6. **D-05 item 6 is resolved.** The "outside edit" was the orchestrator's own Bash heredoc. Noted.
+
+**Go.** Stop on usage limits.
+
+**Orchestrator routing (not human decisions).**
+- **Backoff design (D-06 routing):** the port keeps a per-instance throttle state. After a 429 it still returns `Transient` (one wire call for each `complete()`), and the **next** `complete()` waits a capped, jittered exponential delay before its single wire call. The caller's bounded retry therefore stays visible to the harness's call counter and cost ledger (`SdkConverseClient.scala:13-21`: one SDK attempt per call).
+
+## D-07 (2026-11-09): the D-06 contingency is triggered
+
+**Human-reported result, spike attempt 6.** 45 calls, 28 of them retries; 112,995 tokens in and 6,648 out; USD 0.1026; p50 955 ms, p95 2,096 ms. PLAN `schemaValid` 8/31. SYNTHESIZE ran 6 calls with `schemaValid` 0/4. All 15 questions abstained, including D01 and TF01. Report: `tests/target/bedrock-spike/spike-2026-11-09T063537589787400Z.json` (`bedrock-spike-report-v3`).
+
+**Decision (human, verbatim in substance):**
+1. **Proceed now:** one code-reviewer pass (the four focus items), then the human's prep gate, then the smoke deploy.
+   - S10 verifies the deterministic path: the resolver plus graph evidence for Alma's coauthors.
+   - LLM planning and synthesis on Nova are recorded as a **known issue** in the deployment report and in `human-gate.md`.
+   - The runbook's S10 is updated accordingly.
+2. **In parallel, read-only, with no sbt while the review and gate run:** from the v3 diagnostics, report:
+   - (a) the remaining PLAN violations and `PLAN_INVALID` rules;
+   - (b) the 4 synthesis schema failures (path and rule);
+   - (c) a concrete proposal to flatten `targets`, and the synthesis output schema if needed, to at most two nesting levels, as a schema change for the human's approval;
+   - whether keeping Haiku as an option is still worth pursuing (the support case is still open).
+
+**Go.** Stop on usage limits.
+
+**Orchestrator routing (not human decisions).**
+- 14-R1 (code-reviewer) has been dispatched with the four focus items:
+  1. `NotJson` versus `Truncated`;
+  2. the `ShellSpec` log-hygiene failure;
+  3. B10 and B11 against contract v4;
+  4. the services-jar policy and the Parquet path being fail-closed.
+- **Finding for S10:** `scripts/smoke-test.sh` has only one data check, `query-answered`, through `POST /v1/query` (`smoke-test.sh:28-40`). That check runs the LLM planner, so it is expected to **fail** under the known issue. The deterministic graph routes `GET /v1/graph/nodes/{nodeId}` and `GET /v1/graph/nodes/{nodeId}/neighbors?window=` (`GraphRoutes.scala:190,229`; Read permission) bypass the LLM, but no script calls them.
+  - The orchestrator proposes **14-I3** (infra-engineer, script only; needs the human's approval): optional `graph-node` and `graph-neighbors` checks in `smoke-test.sh`, driven by `SCHOLARCHAIN_SMOKE_NODE_ID`, `SCHOLARCHAIN_SMOKE_WINDOW` and an expected neighbour count. It uses the same tunnel and bearer-key handling. `query-answered` stays an honest FAIL, recorded as the known issue.
+- **Fixture IDs** (read from `nodes/researchers` and `edges/coauthor`; synthetic data):
+  - Alma Testfixture is `scr:v2:b6536582f8c652cbe9010d0c377fbdc6`.
+  - Her coauthors in 2020-2021: Boris (`scr:v2:1be54885…`, 2 joint), Cleo (`scr:v2:93b499e2…`, 1), Dario (`scr:v2:7aed47d2…`, 1).
+  - Her coauthors in 2022-2023: D. Testfixture (`scr:v2:64cb3a4f…`, 1), Elin (`scr:v2:ce5a3438…`, 2), Farid (`scr:v2:5c2725f2…`, 1).
+
+## D-08 (2026-11-09): after review 14-R1 (APPROVE)
+
+**Decision (human, verbatim in substance):**
+1. **Before the human's gate,** service-engineer fixes m1, the `ShellSpec` log-hygiene race: the assertions wait with a timeout and read a locked copy. `ShellSpec` is then run 3 times, all green. This is a test flake that could fail the full gate.
+2. **14-I3 approved:** graph checks in `smoke-test.sh` for S10, per D-07. Scripts only, with script fixtures and shellcheck. It may run alongside m1, because it does not use sbt.
+3. **n3:** the human discloses the Phase 12 runbook edits in `human-gate.md`.
+4. **m2 to m5, n1 and n2:** backlog.
+5. **Proposal 01:** deferred until after the smoke deploy.
+
+The orchestrator reports when m1 and I3 are done. The human then runs the gate (sbt, then `check.sh --skip-sbt`). Stop on usage limits.
+
+## D-09 (2026-11-09): the prep gate is green
+
+**Evidence (human, foreground):**
+- `sbt -batch clean check`: **EXIT=0** at 1:22:48 AM on 2026-11-09. Per block: storage 1520, crossModuleTests 1669, rag 685, services 183, spark 106, hadoop 154, entity resolution 154.
+- `verify-tests-ran.sh --check`: **FRESH**.
+- `bash scripts/check.sh --skip-sbt`: every gate PASS, sbt SKIPPED, `PARTIAL code=7`, EXIT=7.
+
+**The human asked:** confirm that m1 and 14-I3 had both landed before the gate started, then prepare `human-gate-draft.md` and `git-add-list.md`. The human commits, then runs the smoke deploy (runbook revision 2).
+
+**Orchestrator check (read-only, file timestamps):**
+- **m1 is included.** `ShellSpec.scala` was last written at 00:51:50 and `TestKit.scala` at 00:50:56. The compiled `ShellSpec.class` dates from **00:55:26**, which is after both edits and inside the gate's run.
+  - 14-S3 never ran sbt successfully, and 14-S3-V ran after 01:37 and changed no file, so the 00:55:26 compile is the gate's.
+  - The marker (01:22:47) is newer than every source.
+- **14-I3 is included in `check.sh`.** `scripts/smoke-test.sh` was written at 00:52:28, `scripts/tests/stubs/curl.sh` at 00:53:10 and `scripts/tests/run-fixtures.sh` at 01:07:44. All three are before `check.sh --skip-sbt`, which ran after the sbt gate ended at 01:22:48. Its `bash-syntax` and `shellcheck` gates covered them. `check.sh` does not run the script fixtures; see the note below.
+- **Overlap, disclosed.** The two `java.exe` processes that blocked 14-S3's sbt with `ServerAlreadyBootingException` (PID 29968 from 00:49:58, PID 31724 from 00:57:15) match the gate's own sbt run, which started before 14-S3's edits and ended at 01:22:48. The orchestrator wrongly guessed Metals at the time. Also, the orchestrator's background `run-fixtures.sh` run (no sbt) overlapped the tail of the gate. The gate was green regardless.
+- **Script fixtures:** the orchestrator's full `bash scripts/tests/run-fixtures.sh` run finished with `fixture summary: passed=1178 failed=0`, EXIT=0. The 4 symlink cases were skipped on Windows.
