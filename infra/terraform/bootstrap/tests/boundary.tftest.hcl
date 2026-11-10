@@ -483,6 +483,103 @@ run "apply_role_tagging_and_alias_actions_are_scoped" {
   }
 }
 
+# Phase-14 D-10: the first smoke apply failed on ec2:GetSecurityGroupsForVpc (ALB create) and on a
+# Neptune parameter group family mismatch. These assertions pin exactly what was added for the ALB
+# and Neptune create paths, and that nothing broader slipped in.
+run "apply_role_alb_and_neptune_create_prerequisites_are_pinned" {
+  command = plan
+
+  variables {
+    environment = "dev"
+    region      = "us-east-1"
+  }
+
+  # ec2:GetSecurityGroupsForVpc: one statement, that single action, Region-bound, in the apply
+  # network-compute part only.
+  assert {
+    condition = length([
+      for s in data.aws_iam_policy_document.apply_network_compute.statement : s
+      if contains(s.actions, "ec2:GetSecurityGroupsForVpc")
+      ]) == 1 && anytrue([
+      for s in data.aws_iam_policy_document.apply_network_compute.statement :
+      s.sid == "AlbSecurityGroupDiscovery" && s.effect == "Allow" && s.actions == toset(["ec2:GetSecurityGroupsForVpc"]) && s.resources == toset(["*"]) &&
+      anytrue([for c in s.condition : c.variable == "aws:RequestedRegion" && contains(c.values, "us-east-1")])
+    ])
+    error_message = "ec2:GetSecurityGroupsForVpc must be one Region-bound statement holding only that action, in the apply network-compute part."
+  }
+
+  # Not in any other role (refresh and destroy of an ALB use Describe* and DeleteLoadBalancer) and
+  # not in the boundary.
+  assert {
+    condition = !anytrue(flatten([
+      for d in [data.aws_iam_policy_document.apply_data.statement, data.aws_iam_policy_document.refresh_read.statement, data.aws_iam_policy_document.state_readwrite.statement] :
+      [for s in d : contains(s.actions, "ec2:GetSecurityGroupsForVpc")]
+      ])) && !strcontains(aws_iam_policy.apply["iam-scoped"].policy, "GetSecurityGroupsForVpc") && !strcontains(aws_iam_policy.boundary.policy, "GetSecurityGroupsForVpc") && alltrue([
+      for k, p in merge(aws_iam_policy.plan, aws_iam_policy.ops_read, aws_iam_policy.cleanup) : !strcontains(p.policy, "GetSecurityGroupsForVpc")
+    ])
+    error_message = "Only the apply network-compute part may hold ec2:GetSecurityGroupsForVpc (not plan, ops-read, cleanup, refresh-read, iam-scoped or the boundary)."
+  }
+
+  # Neptune instance create is authorized against the default instance parameter group, create only.
+  assert {
+    condition = anytrue([
+      for s in data.aws_iam_policy_document.apply_network_compute.statement :
+      s.sid == "NeptuneDefaultInstanceParameterGroup" && s.actions == toset(["rds:CreateDBInstance"]) && s.resources == toset(["arn:aws:rds:us-east-1:123456789012:pg:default.neptune*"])
+    ])
+    error_message = "rds:CreateDBInstance on the default Neptune instance parameter groups must be its own create-only statement."
+  }
+
+  # The only rds:Delete* action of the apply role is the cluster parameter group, name-scoped.
+  assert {
+    condition = length(flatten([
+      for d in [data.aws_iam_policy_document.apply_network_compute.statement, data.aws_iam_policy_document.apply_data.statement, data.aws_iam_policy_document.refresh_read.statement] :
+      [for s in d : [for a in s.actions : a if startswith(a, "rds:Delete")]]
+      ])) == 1 && anytrue([
+      for s in data.aws_iam_policy_document.apply_network_compute.statement :
+      s.sid == "NeptuneClusterParameterGroupReplacement" && s.actions == toset(["rds:DeleteDBClusterParameterGroup"]) && s.resources == toset(["arn:aws:rds:us-east-1:123456789012:cluster-pg:scholarchain-dev-*"])
+    ])
+    error_message = "The apply role's only rds:Delete* action is rds:DeleteDBClusterParameterGroup on scholarchain-<env>-* cluster parameter groups."
+  }
+
+  # Neptune storage encryption: Encrypt and ReEncrypt* only in the tag-scoped key statement.
+  assert {
+    condition = anytrue([
+      for s in data.aws_iam_policy_document.apply_data.statement :
+      s.sid == "ManageKeysOfThisEnvironment" && contains(s.actions, "kms:Encrypt") && contains(s.actions, "kms:ReEncrypt*") && contains(s.actions, "kms:CreateGrant") &&
+      anytrue([for c in s.condition : c.variable == "aws:ResourceTag/Environment" && contains(c.values, "dev")])
+      ]) && alltrue([
+      for s in data.aws_iam_policy_document.apply_data.statement :
+      !(contains(s.actions, "kms:Encrypt") || contains(s.actions, "kms:ReEncrypt*")) || s.sid == "ManageKeysOfThisEnvironment"
+    ])
+    error_message = "kms:Encrypt and kms:ReEncrypt* may appear only in the tag-scoped ManageKeysOfThisEnvironment statement."
+  }
+
+  # The boundary gained nothing: no rds, no elasticloadbalancing action.
+  assert {
+    condition     = !strcontains(aws_iam_policy.boundary.policy, "rds:") && !strcontains(aws_iam_policy.boundary.policy, "elasticloadbalancing:")
+    error_message = "The permissions boundary must not allow rds or elasticloadbalancing actions."
+  }
+
+  # Neptune prerequisites that were already present stay present: passing the bulk-load role to rds,
+  # the rds and ELB service-linked roles, AddRoleToDBCluster, and the ALB tag and attribute actions.
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.apply["iam-scoped"].policy).Statement :
+      s.Sid == "PassRolesToTheirServicesOnly" && contains(s.Condition.StringEquals["iam:PassedToService"], "rds.amazonaws.com")
+      ]) && anytrue([
+      for s in jsondecode(aws_iam_policy.apply["iam-scoped"].policy).Statement :
+      s.Sid == "ServiceLinkedRolesOfTheStack" && contains(s.Condition.StringEquals["iam:AWSServiceName"], "rds.amazonaws.com") && contains(s.Condition.StringEquals["iam:AWSServiceName"], "elasticloadbalancing.amazonaws.com")
+      ]) && anytrue([
+      for s in data.aws_iam_policy_document.apply_network_compute.statement :
+      contains(s.actions, "rds:AddRoleToDBCluster") && contains(s.actions, "rds:CreateDBCluster") && contains(s.actions, "rds:CreateDBClusterParameterGroup")
+      ]) && anytrue([
+      for s in data.aws_iam_policy_document.apply_network_compute.statement :
+      contains(s.actions, "elasticloadbalancing:Create*") && contains(s.actions, "elasticloadbalancing:Modify*") && contains(s.actions, "elasticloadbalancing:AddTags")
+    ])
+    error_message = "The ALB and Neptune create prerequisites already granted (PassRole to rds, the service-linked roles, rds create actions, elasticloadbalancing Create*, Modify*, AddTags) must stay."
+  }
+}
+
 # Phase-13 D-02 items 3 and 4: the apply, plan, ops-read AND cleanup roles trust only the human's
 # exact Identity Center administrator role. IAM forbids a wildcard in a Principal, so the principal
 # is the account root and the role is an ArnEquals condition on aws:PrincipalArn (no wildcard).

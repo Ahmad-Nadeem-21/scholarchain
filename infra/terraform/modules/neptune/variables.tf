@@ -44,15 +44,14 @@ variable "curated_bucket_arn" {
 }
 
 variable "engine_version" {
-  description = "Neptune engine version. UNVERIFIED for creation in us-east-1 (a release page exists for 1.4.5.1); check with describe-db-engine-versions before the first plan."
+  description = "Explicit four-part Neptune engine version (never the engine default). The cluster parameter group family is DERIVED from it (local.parameter_group_family: 1.4.x gives neptune1.4, 1.3.x gives neptune1.3), so the two cannot drift. Only the 1.3 and 1.4 lines are accepted: 1.5.0.0 moves Gremlin to TinkerPop 3.8 with changed step semantics and needs a reviewed change. Verify availability in the Region with `aws neptune describe-db-engine-versions --engine neptune` before the first apply."
   type        = string
-  default     = "1.4.5.1"
-}
+  default     = "1.4.8.1"
 
-variable "parameter_group_family" {
-  description = "Cluster parameter group family for the engine version (neptune1.3 for engine 1.4.x)."
-  type        = string
-  default     = "neptune1.3"
+  validation {
+    condition     = can(regex("^1\\.[34]\\.[0-9]+\\.[0-9]+$", var.engine_version))
+    error_message = "engine_version must be an explicit four-part version of the 1.3 or 1.4 line (for example 1.4.8.1); the engine default and the 1.5 line are not accepted."
+  }
 }
 
 variable "min_ncu" {

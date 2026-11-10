@@ -26,6 +26,11 @@ data "aws_caller_identity" "current" {}
 locals {
   cluster_identifier = "${var.name_prefix}-graph"
   staging_prefix     = "graph/env=${var.environment}/scope=${var.run_scope}/staging"
+
+  # The parameter group family is the first two parts of the engine version (neptune<major>.<minor>).
+  # Deriving it makes a family/version mismatch impossible (the first smoke apply failed with
+  # InvalidParameterCombination: a neptune1.3 group with a 1.4.x engine; phase-14 D-10).
+  parameter_group_family = "neptune${join(".", slice(split(".", var.engine_version), 0, 2))}"
 }
 
 resource "aws_neptune_subnet_group" "this" {
@@ -34,12 +39,20 @@ resource "aws_neptune_subnet_group" "this" {
   subnet_ids  = var.data_subnet_ids
 }
 
-# Engine 1.4.x uses the neptune1.3 parameter group family
-# (https://docs.aws.amazon.com/neptune/latest/userguide/engine-releases-1.4.0.0.html).
+# The family follows the engine line: neptune1.3 for 1.3.x, neptune1.4 for 1.4.x
+# (https://docs.aws.amazon.com/neptune/latest/userguide/parameter-groups.html; the 1.4.x release
+# notes still mention neptune1.3, and the first smoke apply showed the service rejects that
+# combination). The family is part of the NAME, so a family change creates a differently named
+# group first (create_before_destroy) and deletes the old one after the cluster has switched:
+# there is never a name collision, and a group in use is never deleted.
 resource "aws_neptune_cluster_parameter_group" "this" {
-  name        = "${local.cluster_identifier}-params"
-  family      = var.parameter_group_family
+  name        = "${local.cluster_identifier}-params-${replace(local.parameter_group_family, ".", "-")}"
+  family      = local.parameter_group_family
   description = "Audit logging and a bounded query timeout for ${local.cluster_identifier}"
+
+  lifecycle {
+    create_before_destroy = true
+  }
 
   parameter {
     name  = "neptune_enable_audit_log"

@@ -273,3 +273,33 @@ The orchestrator reports when m1 and I3 are done. The human then runs the gate (
 - **14-I3 is included in `check.sh`.** `scripts/smoke-test.sh` was written at 00:52:28, `scripts/tests/stubs/curl.sh` at 00:53:10 and `scripts/tests/run-fixtures.sh` at 01:07:44. All three are before `check.sh --skip-sbt`, which ran after the sbt gate ended at 01:22:48. Its `bash-syntax` and `shellcheck` gates covered them. `check.sh` does not run the script fixtures; see the note below.
 - **Overlap, disclosed.** The two `java.exe` processes that blocked 14-S3's sbt with `ServerAlreadyBootingException` (PID 29968 from 00:49:58, PID 31724 from 00:57:15) match the gate's own sbt run, which started before 14-S3's edits and ended at 01:22:48. The orchestrator wrongly guessed Metals at the time. Also, the orchestrator's background `run-fixtures.sh` run (no sbt) overlapped the tail of the gate. The gate was green regardless.
 - **Script fixtures:** the orchestrator's full `bash scripts/tests/run-fixtures.sh` run finished with `fixture summary: passed=1178 failed=0`, EXIT=0. The 4 symlink cases were skipped on Windows.
+
+## D-10 (2026-11-09): smoke deploy S4 failed partway; fix forward
+
+**Evidence (human):** apply 1 failed partway (evidence `.ops/dev/62f354700591-20261109T232719Z/apply.log`, human-local, not read by agents). Most resources were created; the ALB and the Neptune cluster were not. Two errors:
+1. `CreateLoadBalancer` returned 403: the tf-apply role is not authorized to perform `ec2:GetSecurityGroupsForVpc`, which ELBv2 `CreateLoadBalancer` needs.
+2. Neptune `CreateDBCluster` returned 400 `InvalidParameterCombination`: the parameter group `scholarchain-dev-bounded-graph-params` is family `neptune1.3`, but the engine default is now 1.4 and needs a `neptune1.4` family group.
+
+The stack is partly up, at about USD 0.15-0.20 per hour, with Neptune and the ALB absent. **The human is fixing forward, not cleaning up.**
+
+**Decision (human, verbatim in substance):** a minimal fix now, with Terraform tests and checkov.
+- **infra-engineer, IAM:**
+  - add `ec2:GetSecurityGroupsForVpc` to the tf-apply policy, the permissions boundary, and the cleanup or refresh-read policy if needed. This is a bootstrap change, and the human re-applies the bootstrap with the SSO profile. Escalation rule 3 is approved by this message;
+  - check for any other ELBv2 or Neptune prerequisite actions the create path needs, so a third permission does not go missing.
+- **infra-engineer, Neptune:** either pin `engine_version` to the latest 1.3.x, or move the parameter group to family `neptune1.4` with an explicit `engine_version`. Recommend one, and say whether any parameter differs in 1.4.
+- **Then:** the exact commands for the bootstrap plan and apply, the commit, the dev re-plan and apply 1.
+- **No AWS calls by agents.** Stop on usage limits.
+
+**Orchestrator notes (not human decisions).**
+- 14-I4 (infra-engineer) is complete. See `agent-report-21-infra-i4.md`: Neptune 1.4.8.1 with the family derived from the version, plus four tf-apply additions.
+- 14-R2 (code-reviewer) returned **APPROVE** (`review-report-02-r2.md`). It is conditional on the human's two plan deltas. Finding m1 asks the human to confirm `rds:DeleteDBClusterParameterGroup`.
+- R2's Q1 is resolved from the Neptune IAM docs: `CreateDBInstance` needs `db`, `pg` and `subgrp`, and no option group.
+
+**Decision (human, 2026-11-09, verbatim in substance): R2 finding m1 is accepted.** `rds:DeleteDBClusterParameterGroup` stays on the tf-apply role. It is scoped to `cluster-pg:scholarchain-<env>-*`, cannot delete a group that is in use, and is part of the normal replace lifecycle. The human is running step 0 (the read-only engine-version check).
+
+**Step 0 result (human, 2026-11-09):**
+- The us-east-1 **default** Neptune engine is **1.4.8.0** (family `neptune1.4`).
+- **1.4.8.1 is available** in us-east-1 and is the newest 1.4.x, so the pinned `engine_version = "1.4.8.1"` stands.
+- **For the deployment report:** record the default engine (1.4.8.0) next to the pinned 1.4.8.1.
+
+The human is running the bootstrap plan next.

@@ -43,6 +43,21 @@ output "skip_final_snapshot" {
   value       = aws_neptune_cluster.this.skip_final_snapshot
 }
 
+output "engine_version" {
+  description = "The pinned Neptune engine version."
+  value       = aws_neptune_cluster.this.engine_version
+}
+
+output "parameter_group_family" {
+  description = "The cluster parameter group family actually created (derived from the engine version)."
+  value       = aws_neptune_cluster_parameter_group.this.family
+}
+
+output "parameter_group_name" {
+  description = "The cluster parameter group name (carries the family)."
+  value       = aws_neptune_cluster_parameter_group.this.name
+}
+
 output "staging_prefix" {
   description = "Bulk-load staging prefix in the curated bucket (no trailing slash)."
   value       = local.staging_prefix

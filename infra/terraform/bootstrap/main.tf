@@ -138,6 +138,7 @@ locals {
   arn_rds_subgrp      = "arn:${local.partition}:rds:${var.region}:${local.account_id}:subgrp:${local.prefix}-*"
   arn_rds_cluster_pg  = "arn:${local.partition}:rds:${var.region}:${local.account_id}:cluster-pg:${local.prefix}-*"
   arn_rds_cluster_snp = "arn:${local.partition}:rds:${var.region}:${local.account_id}:cluster-snapshot:${local.prefix}-*"
+  arn_rds_default_pg  = "arn:${local.partition}:rds:${var.region}:${local.account_id}:pg:default.neptune*"
   arn_elb = [
     "arn:${local.partition}:elasticloadbalancing:${var.region}:${local.account_id}:loadbalancer/app/${local.prefix}-*/*",
     "arn:${local.partition}:elasticloadbalancing:${var.region}:${local.account_id}:targetgroup/${local.prefix}-*/*",
@@ -901,6 +902,25 @@ data "aws_iam_policy_document" "apply_network_compute" {
     }
   }
 
+  # ELBv2 CreateLoadBalancer with security groups calls ec2:GetSecurityGroupsForVpc with the
+  # CALLER's credentials (phase-14 D-10: the first smoke apply returned 403 without it). The
+  # Describe* actions in refresh-read do not match it. It is a list (read) action that takes a
+  # VpcId and carries no resource ARN, so the resource is * with the Region bound; it exists only
+  # on the create path (refresh uses Describe*, destroy uses DeleteLoadBalancer), so the plan,
+  # ops-read and cleanup roles and the boundary do not get it.
+  # https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_GetSecurityGroupsForVpc.html
+  statement {
+    sid       = "AlbSecurityGroupDiscovery"
+    effect    = "Allow"
+    actions   = ["ec2:GetSecurityGroupsForVpc"]
+    resources = ["*"]
+    condition {
+      test     = local.region_condition.test
+      variable = local.region_condition.variable
+      values   = local.region_condition.values
+    }
+  }
+
   statement {
     sid    = "EcsAndAutoscalingAndDiscovery"
     effect = "Allow"
@@ -948,6 +968,29 @@ data "aws_iam_policy_document" "apply_network_compute" {
       local.arn_rds_subgrp,
       local.arn_rds_cluster_pg,
     ]
+  }
+
+  # rds:CreateDBInstance is authorized against the db, the subnet group AND the instance parameter
+  # group (resource types db, pg and subgrp, all required; the cluster is the fourth ARN above).
+  # The Neptune instance names no parameter group, so the engine's default group
+  # (default.neptune1.4) is evaluated: without this ARN the instance create would be a third 403.
+  # Only the create action, only default groups (no stack-created pg exists).
+  # https://docs.aws.amazon.com/neptune/latest/userguide/neptune-iam-admin-actions.html
+  statement {
+    sid       = "NeptuneDefaultInstanceParameterGroup"
+    effect    = "Allow"
+    actions   = ["rds:CreateDBInstance"]
+    resources = [local.arn_rds_default_pg]
+  }
+
+  # A change of the Neptune parameter group family replaces the cluster parameter group
+  # (phase-14 D-10), and Terraform deletes the old one. Name-scoped to this environment, one
+  # action; a parameter group holds no data. This is the only rds:Delete* action of the apply role.
+  statement {
+    sid       = "NeptuneClusterParameterGroupReplacement"
+    effect    = "Allow"
+    actions   = ["rds:DeleteDBClusterParameterGroup"]
+    resources = [local.arn_rds_cluster_pg]
   }
 
   statement {
@@ -1139,6 +1182,12 @@ data "aws_iam_policy_document" "apply_data" {
       "kms:CreateGrant",
       "kms:GenerateDataKey*",
       "kms:Decrypt",
+      # Neptune storage encryption (phase-14 D-10): the creating principal needs Encrypt,
+      # Decrypt, GenerateDataKey*, ReEncryptTo/From, CreateGrant and DescribeKey on the key
+      # (DescribeKey is in refresh-read). Tag-scoped like the rest of this statement.
+      # https://docs.aws.amazon.com/neptune/latest/userguide/encrypt.html
+      "kms:Encrypt",
+      "kms:ReEncrypt*",
     ]
     resources = [local.arn_key]
     condition {
