@@ -358,3 +358,25 @@ The human is running the bootstrap plan next.
   - expected bootstrap delta: 4 in-place changes.
 - **Recommendation:** the human runs `terraform untaint` on the state machine.
 - 14-R4 (code-reviewer) returned **APPROVE**: 1 minor and 1 nit to the backlog (`review-report-04-r4.md`). Watch item: a plan-role refresh denied on `logs:*LogDelivery` would mean adding those reads to `plan-extra`.
+
+## D-13 (2026-11-10): apply 4; the dashboard body bug and the Cloud Map perpetual diff
+
+**Evidence (human):** apply 4 (plan `8107c7d…T054242Z`) succeeded, except for `module.stack.module.monitoring.aws_cloudwatch_dashboard.this`.
+- **Succeeded:** the SFN update, the ECS services, the Cloud Map replace and the pipeline alarms.
+- **The dashboard failed:** `PutDashboard` returned `InvalidParameterInput` with 48 errors, all at `/widgets/7/properties/metrics/0..23`: "Should be array... array of array of strings, optional metricRenderer object as last element". Widget 7's metrics are emitted as objects, not arrays. This is a code bug in `modules/monitoring/main.tf`, around line 360 and in the widget-7 builder.
+- **The deposed `neptune1.3` parameter group is still pending deletion,** because apply 4 stopped first.
+
+**Decision (human, verbatim in substance):**
+- **Dashboard:** emit each metric row as `["Namespace","Metric",dim...,{opts}]`, or use expression rows correctly. Add a tftest or validation that every widget's metrics entry is a list, and ideally run the body through the CloudWatch dashboard schema rules.
+- **Same change: the Cloud Map perpetual-diff fix** from the human's backlog note. `health_check_custom_config {}` forces a replacement on every plan.
+- Minimal change, one review.
+
+**Orchestrator notes (not human decisions).**
+- 14-I7 (infra-engineer) is complete (`agent-report-24-infra-i7.md`):
+  - root cause: the recursive `flatten`, fixed with `concat(...)`;
+  - Cloud Map `failure_threshold = 1`;
+  - new tftest;
+  - dev 70/0, checkov 912/0.
+- 14-R5 (code-reviewer) returned **APPROVE**: 1 minor and 2 nits to the backlog (`review-report-05-r5.md`).
+- The orchestrator's `git diff` confirms that only the two intended edits changed.
+- **Gate for apply 5:** the dev plan shows no change to `aws_service_discovery_service.api`.

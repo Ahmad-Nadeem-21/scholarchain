@@ -81,7 +81,12 @@ resource "aws_service_discovery_service" "api" {
     }
   }
 
-  health_check_custom_config {}
+  # Cloud Map always stores and returns FailureThreshold = 1 (the field is deprecated by the API).
+  # An empty block left it null in configuration against 1 in state, which forced replacement on
+  # every plan, and DeleteService fails with ResourceInUse once the api service is registered.
+  health_check_custom_config {
+    failure_threshold = 1
+  }
 }
 
 # ---------------------------------------------------------------------------------------------

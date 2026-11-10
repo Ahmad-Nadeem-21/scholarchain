@@ -346,12 +346,14 @@ locals {
     {
       type = "metric", x = 12, y = 18, width = 12, height = 6
       properties = {
-        title   = "Bedrock usage (embedding model and synthesis profile)"
-        region  = local.region
-        view    = "timeSeries"
-        stat    = "Sum"
-        period  = 300
-        metrics = flatten([for id in sort(tolist(local.bedrock_ids)) : [["AWS/Bedrock", "Invocations", "ModelId", id], [".", "InvocationThrottles", ".", "."], [".", "InvocationClientErrors", ".", "."]]])
+        title  = "Bedrock usage (embedding model and synthesis profile)"
+        region = local.region
+        view   = "timeSeries"
+        stat   = "Sum"
+        period = 300
+        # concat with expansion joins the per-model row lists one level only. flatten() would also
+        # flatten every row into bare strings, which PutDashboard rejects.
+        metrics = concat([for id in sort(tolist(local.bedrock_ids)) : [["AWS/Bedrock", "Invocations", "ModelId", id], [".", "InvocationThrottles", ".", "."], [".", "InvocationClientErrors", ".", "."]]]...)
       }
     },
   ]
