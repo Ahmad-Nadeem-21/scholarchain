@@ -580,6 +580,79 @@ run "apply_role_alb_and_neptune_create_prerequisites_are_pinned" {
   }
 }
 
+# Phase-14 D-11: the second smoke apply failed on servicediscovery:DeleteService (Cloud Map service
+# replacement) and states:ValidateStateMachineDefinition (provider pre-create validation). These
+# assertions pin exactly what was added, and that no other role or the boundary gained it.
+run "apply_role_service_replacement_and_state_machine_validation_are_pinned" {
+  command = plan
+
+  variables {
+    environment = "dev"
+    region      = "us-east-1"
+  }
+
+  assert {
+    condition = length([
+      for s in data.aws_iam_policy_document.apply_network_compute.statement : s
+      if contains(s.actions, "servicediscovery:DeleteService")
+      ]) == 1 && anytrue([
+      for s in data.aws_iam_policy_document.apply_network_compute.statement :
+      s.sid == "ServiceDiscoveryDeleteServiceForReplacement" && s.effect == "Allow" && s.actions == toset(["servicediscovery:DeleteService"]) &&
+      s.resources == toset(["arn:aws:servicediscovery:us-east-1:123456789012:service/*"]) &&
+      anytrue([for c in s.condition : c.variable == "aws:RequestedRegion" && contains(c.values, "us-east-1")]) &&
+      anytrue([for c in s.condition : c.variable == "aws:ResourceTag/Environment" && contains(c.values, "dev")])
+    ])
+    error_message = "servicediscovery:DeleteService must be one statement: service ARNs of the account and Region, Region bound, Environment tag, that single action."
+  }
+
+  # DeleteNamespace and DeregisterInstance stay cleanup-only.
+  assert {
+    condition = !anytrue(flatten([
+      for d in [data.aws_iam_policy_document.apply_network_compute.statement, data.aws_iam_policy_document.apply_data.statement, data.aws_iam_policy_document.refresh_read.statement] :
+      [for s in d : contains(s.actions, "servicediscovery:DeleteNamespace") || contains(s.actions, "servicediscovery:DeregisterInstance") || contains(s.actions, "servicediscovery:Delete*")]
+    ]))
+    error_message = "The apply role must not hold servicediscovery:DeleteNamespace, DeregisterInstance or Delete*."
+  }
+
+  # states:ValidateStateMachineDefinition: only in the Region-bound pipeline statement, with the
+  # create and update actions; not in any other apply part, plan, ops-read, cleanup or the boundary.
+  assert {
+    condition = length([
+      for s in data.aws_iam_policy_document.apply_network_compute.statement : s
+      if contains(s.actions, "states:ValidateStateMachineDefinition")
+      ]) == 1 && anytrue([
+      for s in data.aws_iam_policy_document.apply_network_compute.statement :
+      s.sid == "PipelineEmrConfigurationAndStateMachine" && s.effect == "Allow" && contains(s.actions, "states:ValidateStateMachineDefinition") && contains(s.actions, "states:CreateStateMachine") &&
+      s.resources == toset(["*"]) && anytrue([for c in s.condition : c.variable == "aws:RequestedRegion" && contains(c.values, "us-east-1")])
+      ]) && !anytrue(flatten([
+        for d in [data.aws_iam_policy_document.apply_data.statement, data.aws_iam_policy_document.refresh_read.statement, data.aws_iam_policy_document.state_readwrite.statement] :
+        [for s in d : contains(s.actions, "states:ValidateStateMachineDefinition")]
+      ])) && !strcontains(aws_iam_policy.apply["iam-scoped"].policy, "ValidateStateMachineDefinition") && !strcontains(aws_iam_policy.boundary.policy, "ValidateStateMachineDefinition") && alltrue([
+      for k, p in merge(aws_iam_policy.plan, aws_iam_policy.ops_read, aws_iam_policy.cleanup) : !strcontains(p.policy, "ValidateStateMachineDefinition")
+    ])
+    error_message = "states:ValidateStateMachineDefinition must be only in the Region-bound pipeline statement of the apply network-compute part."
+  }
+
+  # Step Functions log delivery on create: ListLogDeliveries only in the apply network-compute part
+  # (the other log delivery actions were already granted or are covered by Describe*).
+  assert {
+    condition = length([
+      for s in data.aws_iam_policy_document.apply_network_compute.statement : s
+      if contains(s.actions, "logs:ListLogDeliveries")
+      ]) == 1 && !anytrue(flatten([
+        for d in [data.aws_iam_policy_document.apply_data.statement, data.aws_iam_policy_document.refresh_read.statement] :
+        [for s in d : contains(s.actions, "logs:ListLogDeliveries")]
+    ]))
+    error_message = "logs:ListLogDeliveries must be in the apply network-compute part once and not in the apply data or refresh-read parts."
+  }
+
+  # Size: estimate per the method above; the apply network-compute part must stay below the limit.
+  assert {
+    condition     = sum([for s in data.aws_iam_policy_document.apply_network_compute.statement : length(jsonencode(s.actions)) + length(jsonencode(s.resources)) + length(jsonencode([for c in s.condition : [c.test, c.variable, c.values]])) + 80]) < 5500
+    error_message = "Estimated size of the apply network-compute policy part is above 5500 characters (limit 6144)."
+  }
+}
+
 # Phase-13 D-02 items 3 and 4: the apply, plan, ops-read AND cleanup roles trust only the human's
 # exact Identity Center administrator role. IAM forbids a wildcard in a Principal, so the principal
 # is the account root and the role is an ArnEquals condition on aws:PrincipalArn (no wildcard).

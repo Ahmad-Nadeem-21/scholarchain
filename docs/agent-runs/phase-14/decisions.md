@@ -303,3 +303,34 @@ The stack is partly up, at about USD 0.15-0.20 per hour, with Neptune and the AL
 - **For the deployment report:** record the default engine (1.4.8.0) next to the pinned 1.4.8.1.
 
 The human is running the bootstrap plan next.
+
+## D-11 (2026-11-10): apply 2 failed partway; second fix-forward
+
+**Evidence (human):** apply 2 (plan `419c05d…T005451Z`) failed partway.
+- **Created in apply 2:** the Neptune cluster and writer (16 min), the new `neptune1.4` parameter group, the ALB with its listener and 4 rules, all task definitions, the worker service, the alarms and the IAM role policies.
+- **Two IAM denials** on `scholarchain-dev-tf-apply`:
+  1. `servicediscovery:DeleteService` on `service/srv-5jrna4sfkcmsb6ni`, during the replacement of `module.stack.module.ecs.aws_service_discovery_service.api`;
+  2. `states:ValidateStateMachineDefinition` on `stateMachine:*`, during the provider's pre-create validation of `module.stack.module.pipeline.aws_sfn_state_machine.this`.
+- **Remaining for apply 3:**
+  - the service-discovery `api` service (replace);
+  - the ECS `api` service (create, including the service-discovery registration and the ALB target group attachment);
+  - the SFN state machine (create);
+  - the old `neptune1.3` cluster parameter group (delete).
+
+**Decision (human, verbatim in substance):** Neptune is billing, so fix fast.
+- Add both actions to the bootstrap apply policies, scoped like their siblings: servicediscovery to this environment's namespace and services, states to this account and Region. Check against the 6,144-character limit.
+- Audit **only the remaining resources** against the apply policies for the current provider version, including pre-create validate, describe and tag calls. Report each as resource, required actions, and covered Y/N.
+- Update the boundary tftest. One review pass. Touch nothing else.
+- The human runs the bootstrap plan and apply, then re-plans dev.
+
+**Orchestrator notes (not human decisions).**
+- 14-I5 (infra-engineer) is complete. See `agent-report-22-infra-i5.md`:
+  - `servicediscovery:DeleteService`, scoped to this environment by tag;
+  - `states:ValidateStateMachineDefinition`, a service-level action with resource `*`;
+  - `logs:ListLogDeliveries`, found by the audit;
+  - bootstrap tests 34/0;
+  - expected bootstrap delta: 1 in-place change.
+- 14-R3 (code-reviewer) returned **APPROVE** with 1 nit (`review-report-03-r3.md`).
+- **Checks for the human before apply 3:**
+  - Q1, optional: the old Cloud Map service is tagged `Environment=dev`;
+  - Q2, required: the dev plan shows no replacement of `aws_service_discovery_private_dns_namespace.this`.

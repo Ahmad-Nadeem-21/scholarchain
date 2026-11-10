@@ -116,6 +116,7 @@ locals {
   # here and by the Environment tag in the conditions (phase-11 D-05 B1).
   arn_ec2_any       = "arn:${local.partition}:ec2:${var.region}:${local.account_id}:*/*"
   arn_sd_any        = "arn:${local.partition}:servicediscovery:${var.region}:${local.account_id}:*/*"
+  arn_sd_service    = "arn:${local.partition}:servicediscovery:${var.region}:${local.account_id}:service/*"
   arn_route53_zones = "arn:${local.partition}:route53:::hostedzone/*"
   arn_vector        = "arn:${local.partition}:s3vectors:${var.region}:${local.account_id}:bucket/${local.prefix}-*"
   arn_key           = "arn:${local.partition}:kms:${var.region}:${local.account_id}:key/*"
@@ -847,6 +848,29 @@ data "aws_iam_policy_document" "apply_network_compute" {
     }
   }
 
+  # A change to a Cloud Map service that cannot be updated in place (phase-14 D-11) replaces it:
+  # Terraform deletes the old service first. One action, service ARNs of this account and Region
+  # only, tagged for this environment (the same tag scope the cleanup role uses). DeleteService
+  # fails while instances are registered, so it cannot remove a live registration. DeleteNamespace
+  # and DeregisterInstance stay cleanup-only.
+  # https://docs.aws.amazon.com/cloud-map/latest/api/API_DeleteService.html
+  statement {
+    sid       = "ServiceDiscoveryDeleteServiceForReplacement"
+    effect    = "Allow"
+    actions   = ["servicediscovery:DeleteService"]
+    resources = [local.arn_sd_service]
+    condition {
+      test     = local.region_condition.test
+      variable = local.region_condition.variable
+      values   = local.region_condition.values
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Environment"
+      values   = [local.env]
+    }
+  }
+
   # A Cloud Map private DNS namespace creates its Route 53 private hosted zone with the CALLER's
   # credentials (https://docs.aws.amazon.com/cloud-map/latest/dg/security_iam_id-based-policy-examples.html,
   # phase-11 D-05 Q-b). Route 53 is a global service: aws:RequestedRegion would be us-east-1, so no
@@ -1001,6 +1025,11 @@ data "aws_iam_policy_document" "apply_network_compute" {
       "states:CreateStateMachine",
       "states:UpdateStateMachine",
       "states:TagResource",
+      # The AWS provider validates the definition before CreateStateMachine (phase-14 D-11). A
+      # service-level action with no resource type (the denial evaluated stateMachine:*), so "*"
+      # with the Region bound, like its siblings in this statement.
+      # https://docs.aws.amazon.com/step-functions/latest/dg/concept-create-iam-advanced.html
+      "states:ValidateStateMachineDefinition",
     ]
     resources = ["*"]
     condition {
@@ -1019,6 +1048,11 @@ data "aws_iam_policy_document" "apply_network_compute" {
       "logs:AssociateKmsKey",
       "logs:GetLogDelivery",
       "logs:UpdateLogDelivery",
+      # Step Functions logging_configuration: the caller needs ListLogDeliveries on create
+      # (https://docs.aws.amazon.com/step-functions/latest/dg/cw-logs.html); the other log delivery
+      # and resource policy actions are covered by Create*, Put*, Get/UpdateLogDelivery and the
+      # refresh-read Describe*.
+      "logs:ListLogDeliveries",
       "logs:TagResource",
       "logs:TagLogGroup",
       "cloudwatch:PutMetricAlarm",
