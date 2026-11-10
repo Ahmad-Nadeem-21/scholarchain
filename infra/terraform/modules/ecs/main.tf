@@ -81,11 +81,15 @@ resource "aws_service_discovery_service" "api" {
     }
   }
 
-  # Cloud Map always stores and returns FailureThreshold = 1 (the field is deprecated by the API).
-  # An empty block left it null in configuration against 1 in state, which forced replacement on
-  # every plan, and DeleteService fails with ResourceInUse once the api service is registered.
-  health_check_custom_config {
-    failure_threshold = 1
+  # Provider 6.x does not read HealthCheckCustomConfig back into state (the API's FailureThreshold
+  # is deprecated and always 1), so any configured block would force replacement on every plan.
+  # The block is kept for create-time behaviour (ECS custom health status on a re-created service)
+  # and ignored afterwards. Never remove ignore_changes while the api service is registered: a
+  # forced DeleteService fails with ResourceInUse.
+  health_check_custom_config {}
+
+  lifecycle {
+    ignore_changes = [health_check_custom_config]
   }
 }
 

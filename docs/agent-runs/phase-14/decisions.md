@@ -380,3 +380,25 @@ The human is running the bootstrap plan next.
 - 14-R5 (code-reviewer) returned **APPROVE**: 1 minor and 2 nits to the backlog (`review-report-05-r5.md`).
 - The orchestrator's `git diff` confirms that only the two intended edits changed.
 - **Gate for apply 5:** the dev plan shows no change to `aws_service_discovery_service.api`.
+
+## D-14 (2026-11-10): the apply-5 gate failed; the Cloud Map fallback
+
+**Evidence (human):**
+- Plan `4985a1f…T064621Z` still shows `module.stack.module.ecs.aws_service_discovery_service.api` "must be replaced", triggered by `+ health_check_custom_config { + failure_threshold = 1 } # forces replacement`.
+- **State holds no block, and the configuration adds one.** The provider warns that `failure_threshold` is deprecated (`ecs/main.tf:88`).
+- Cloud Map instances right now: 0 (api desired=0).
+
+**Decision (human, verbatim in substance):**
+- Use the fallback: `lifecycle { ignore_changes = [health_check_custom_config] }` on `aws_service_discovery_service.api`. Drop the deprecated `failure_threshold`, so the warning goes away.
+- Re-review, then the human re-plans. **Gate: 0 lines for `aws_service_discovery_service.api`.**
+- The human offered an alternative: waive the gate for this one apply (with 0 instances the delete succeeds, as it did in applies 3 and 4), with the `ignore_changes` fix still needed before api tasks run. The human left the choice to the orchestrator.
+
+**Orchestrator choice:** apply the `ignore_changes` fix now, and **do not waive the gate.**
+- It is a one-line change and stops the replacement now.
+- With the fix in place, the service is not deleted and re-created, so the registration that S7's api task will use stays stable.
+- A waived apply would replace the service once more for nothing.
+
+**Orchestrator notes (not human decisions).**
+- 14-I8 (infra-engineer) is complete (`agent-report-25-infra-i8.md`): `health_check_custom_config {}` plus `ignore_changes`. The deprecation warning is gone, and dev 70/0, checkov 912/0.
+- 14-R6 (code-reviewer) returned **APPROVE** with 2 nits to the backlog (`review-report-06-r6.md`).
+- **Gate:** the human's re-plan shows no change for `aws_service_discovery_service.api`.

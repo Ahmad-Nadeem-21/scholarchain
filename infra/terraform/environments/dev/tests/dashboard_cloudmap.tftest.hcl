@@ -3,8 +3,8 @@
 #   dashboard   every metric row of the CloudWatch dashboard body is a JSON array (strings, with one
 #               optional options object LAST) or a single-element expression row. flatten() once
 #               turned the Bedrock widget into bare strings and PutDashboard rejected 48 rows.
-#   Cloud Map   health_check_custom_config sets failure_threshold = 1 (the value Cloud Map always
-#               returns) so the service is not replaced on every plan.
+#   Cloud Map   health_check_custom_config is an empty block with lifecycle ignore_changes, because
+#               provider 6.x does not read it back (D-14).
 
 variables {
   permissions_boundary_arn      = "arn:aws:iam::123456789012:policy/scholarchain-dev-stack-boundary"
@@ -176,8 +176,10 @@ run "cloud_map_api_service_declares_failure_threshold_one" {
   }
 
   assert {
-    condition     = length(aws_service_discovery_service.api.health_check_custom_config) == 1 && aws_service_discovery_service.api.health_check_custom_config[0].failure_threshold == 1
-    error_message = "The api Cloud Map service must set health_check_custom_config.failure_threshold = 1 (the value Cloud Map returns), so it is not replaced on every plan."
+    # tftest cannot assert lifecycle meta-arguments: ignore_changes = [health_check_custom_config]
+    # (which prevents replacement, D-14) is verified only by the real dev plan showing 0 lines.
+    condition     = length(aws_service_discovery_service.api.health_check_custom_config) == 1
+    error_message = "The api Cloud Map service must declare one health_check_custom_config block."
   }
 
   assert {
