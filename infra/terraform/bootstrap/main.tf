@@ -485,6 +485,18 @@ data "aws_iam_policy_document" "refresh_read" {
     resources = [local.arn_role, local.arn_profile]
   }
 
+  # The provider's aws_sfn_state_machine read (6.x) lists the versions (and aliases) of the machine
+  # after DescribeStateMachine; both are evaluated on the stateMachine resource (phase-14 D-12: the
+  # post-create read was denied states:ListStateMachineVersions). Describe* and ListTagsForResource
+  # stay in DescribeInfrastructure. Read only, this environment's machines only.
+  # https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsstepfunctions.html
+  statement {
+    sid       = "ReadStateMachineVersionsOfThisEnvironment"
+    effect    = "Allow"
+    actions   = ["states:ListStateMachineVersions", "states:ListStateMachineAliases"]
+    resources = [local.arn_sm]
+  }
+
   statement {
     sid       = "ReadAmiParameter"
     effect    = "Allow"
@@ -1529,6 +1541,16 @@ locals {
       Effect   = "Allow"
       Action   = ["states:DeleteStateMachine"]
       Resource = [local.arn_sm]
+    },
+    # Deleting a state machine with a logging_configuration removes its log delivery with the
+    # caller's credentials (phase-14 D-12, 14-I5). No resource-level support; Region bound; reads
+    # and the one delete only. The provider deletes no versions or aliases first (none exist).
+    {
+      Sid       = "StateMachineLogDeliveryNoResourceLevelSupport"
+      Effect    = "Allow"
+      Action    = ["logs:DeleteLogDelivery", "logs:GetLogDelivery", "logs:ListLogDeliveries"]
+      Resource  = ["*"]
+      Condition = local.cond_region
     },
     {
       Sid    = "NeptuneThroughRdsOfThisEnvironment"

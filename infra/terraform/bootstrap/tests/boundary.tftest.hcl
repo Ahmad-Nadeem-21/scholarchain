@@ -220,7 +220,7 @@ run "cleanup_role_deletes_are_scoped_to_the_environment" {
         for s in jsondecode(aws_iam_policy.cleanup[k].policy).Statement :
         s.Effect != "Allow" || (
           try(s.Condition.StringEquals["aws:ResourceTag/Environment"], "") == "dev" ||
-          contains(["Ec2UnverifiedTagSupportRegionOnly", "AutoscalingNoResourceLevelSupport", "EmrSecurityConfigurationNoResourceLevelSupport", "DeleteAliasOfThisEnvironment", "Route53ZonesForCloudMap", "Route53ListZonesNoResourceLevelSupport"], s.Sid) ||
+          contains(["Ec2UnverifiedTagSupportRegionOnly", "AutoscalingNoResourceLevelSupport", "EmrSecurityConfigurationNoResourceLevelSupport", "DeleteAliasOfThisEnvironment", "Route53ZonesForCloudMap", "Route53ListZonesNoResourceLevelSupport", "StateMachineLogDeliveryNoResourceLevelSupport"], s.Sid) ||
           alltrue([for r in s.Resource : strcontains(r, "scholarchain-dev") || strcontains(r, "scholarchain/dev")])
         )
       ]
@@ -233,7 +233,7 @@ run "cleanup_role_deletes_are_scoped_to_the_environment" {
     condition = alltrue(flatten([
       for k in ["delete-network", "delete-service", "delete-stores", "delete-iam"] : [
         for s in jsondecode(aws_iam_policy.cleanup[k].policy).Statement :
-        s.Effect != "Allow" || !contains(s.Resource, "*") || contains(["Ec2DeleteTaggedResources", "Ec2UnverifiedTagSupportRegionOnly", "ServiceDiscoveryTaggedResources", "AutoscalingNoResourceLevelSupport", "TerminateTaggedEmrClusters", "EmrSecurityConfigurationNoResourceLevelSupport", "Route53ListZonesNoResourceLevelSupport"], s.Sid)
+        s.Effect != "Allow" || !contains(s.Resource, "*") || contains(["Ec2DeleteTaggedResources", "Ec2UnverifiedTagSupportRegionOnly", "ServiceDiscoveryTaggedResources", "AutoscalingNoResourceLevelSupport", "TerminateTaggedEmrClusters", "EmrSecurityConfigurationNoResourceLevelSupport", "Route53ListZonesNoResourceLevelSupport", "StateMachineLogDeliveryNoResourceLevelSupport"], s.Sid)
       ]
     ]))
     error_message = "Only the documented cleanup statements may use Resource *."
@@ -650,6 +650,83 @@ run "apply_role_service_replacement_and_state_machine_validation_are_pinned" {
   assert {
     condition     = sum([for s in data.aws_iam_policy_document.apply_network_compute.statement : length(jsonencode(s.actions)) + length(jsonencode(s.resources)) + length(jsonencode([for c in s.condition : [c.test, c.variable, c.values]])) + 80]) < 5500
     error_message = "Estimated size of the apply network-compute policy part is above 5500 characters (limit 6144)."
+  }
+}
+
+# Phase-14 D-12: the state machine post-create read needs ListStateMachineVersions/Aliases (refresh
+# read, shared by apply, cleanup and plan); cleanup needs the log delivery delete.
+run "state_machine_read_and_delete_permissions_are_pinned" {
+  command = plan
+
+  variables {
+    environment = "dev"
+    region      = "us-east-1"
+  }
+
+  assert {
+    condition = anytrue([
+      for s in data.aws_iam_policy_document.refresh_read.statement :
+      s.sid == "ReadStateMachineVersionsOfThisEnvironment" && s.effect == "Allow" &&
+      s.actions == toset(["states:ListStateMachineVersions", "states:ListStateMachineAliases"]) &&
+      s.resources == toset(["arn:aws:states:us-east-1:123456789012:stateMachine:scholarchain-dev-*"])
+    ])
+    error_message = "refresh-read must allow states:ListStateMachineVersions and ListStateMachineAliases on this environment's state machines only."
+  }
+
+  # Reaches apply, cleanup and plan through the shared document (refresh_read, whose rendered JSON
+  # is unknown at plan time, so the wiring is by construction: apply_policies, cleanup_policies and
+  # plan_policies all use it); not ops-read, not the boundary.
+  assert {
+    condition     = anytrue([for s in data.aws_iam_policy_document.refresh_read.statement : s.sid == "ReadStateMachineVersionsOfThisEnvironment" && contains(s.actions, "states:ListStateMachineVersions") && !contains(s.actions, "states:DeleteStateMachine")])
+    error_message = "ListStateMachineVersions must be in the refresh-read part of apply, cleanup and plan."
+  }
+
+  assert {
+    condition = alltrue([
+      for k, p in aws_iam_policy.ops_read : !strcontains(p.policy, "ListStateMachineVersions")
+    ])
+    error_message = "ListStateMachineVersions must not be in ops-read (verify and inventory read no state machine)."
+  }
+
+  assert {
+    condition     = !strcontains(aws_iam_policy.boundary.policy, "ListStateMachineVersions")
+    error_message = "ListStateMachineVersions must not be in the boundary."
+  }
+
+  # The apply role holds no state machine delete (a tainted machine is untainted by the human).
+  assert {
+    condition = alltrue([
+      for k, p in merge(aws_iam_policy.apply, aws_iam_policy.plan, aws_iam_policy.ops_read) : !strcontains(p.policy, "states:DeleteStateMachine")
+      ]) && !anytrue(flatten([
+        for d in [data.aws_iam_policy_document.apply_network_compute.statement, data.aws_iam_policy_document.apply_data.statement, data.aws_iam_policy_document.refresh_read.statement] :
+        [for s in d : contains(s.actions, "states:DeleteStateMachine")]
+    ]))
+    error_message = "Only the cleanup role may hold states:DeleteStateMachine."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.cleanup["delete-service"].policy).Statement :
+      s.Sid == "StateMachineLogDeliveryNoResourceLevelSupport" && s.Effect == "Allow" && toset(s.Action) == toset(["logs:DeleteLogDelivery", "logs:GetLogDelivery", "logs:ListLogDeliveries"]) &&
+      s.Resource == ["*"] && s.Condition.StringEquals["aws:RequestedRegion"] == "us-east-1"
+      ]) && anytrue([
+      for s in jsondecode(aws_iam_policy.cleanup["delete-service"].policy).Statement :
+      s.Sid == "StateMachineOfThisEnvironment" && s.Action == ["states:DeleteStateMachine"] && s.Resource == ["arn:aws:states:us-east-1:123456789012:stateMachine:scholarchain-dev-*"]
+    ])
+    error_message = "Cleanup must delete state machines of this environment and their log delivery (Region bound)."
+  }
+
+  assert {
+    condition = alltrue([
+      for k, p in merge(aws_iam_policy.apply, aws_iam_policy.plan, aws_iam_policy.ops_read) : !strcontains(p.policy, "logs:DeleteLogDelivery")
+    ]) && !strcontains(aws_iam_policy.boundary.policy, "logs:DeleteLogDelivery")
+    error_message = "logs:DeleteLogDelivery must be in the cleanup role only."
+  }
+
+  # Size: refresh-read estimate (same method) and the cleanup service part.
+  assert {
+    condition     = sum([for s in data.aws_iam_policy_document.refresh_read.statement : length(jsonencode(s.actions)) + length(jsonencode(s.resources)) + length(jsonencode([for c in s.condition : [c.test, c.variable, c.values]])) + 80]) < 5500
+    error_message = "Estimated size of the refresh-read policy part is above 5500 characters (limit 6144)."
   }
 }
 

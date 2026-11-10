@@ -334,3 +334,27 @@ The human is running the bootstrap plan next.
 - **Checks for the human before apply 3:**
   - Q1, optional: the old Cloud Map service is tagged `Environment=dev`;
   - Q2, required: the dev plan shows no replacement of `aws_service_discovery_private_dns_namespace.this`.
+
+## D-12 (2026-11-10): apply 3 nearly complete; SFN read denied
+
+**Evidence (human):** apply 3 (plan `d803e87…T030526Z`) succeeded except for Step Functions.
+- The state machine `scholarchain-dev-bounded-pipeline` was **created**.
+- The provider's read after the create was then denied: `states:ListStateMachineVersions` on `stateMachine:scholarchain-dev-bounded-pipeline` (tf-apply role).
+- The resource is probably tainted in state now.
+
+**Decision (human, verbatim in substance):** a follow-up to D-11, under the same rule of one review pass.
+- **The SFN read set:** add the full read set the current provider uses on create **and** refresh, verified against the provider source for `aws_sfn_state_machine` read: `states:DescribeStateMachine`, `ListStateMachineVersions`, `ListStateMachineAliases`, `ListTagsForResource`. Scope them to `stateMachine:scholarchain-<env>-*`.
+- **Where:** in the apply policy, **and** in the refresh-read policies used by tf-plan and tf-cleanup, because every plan and destroy refreshes this resource.
+- **The other resources created in apply 3:** `aws_ecs_service`, the service-discovery service, the appautoscaling target and policy, and the dashboard. Confirm that the plan and cleanup refresh-read covers their read calls. Table: resource, read actions, then whether apply, plan and cleanup are each covered (Y/N).
+- **Cleanup:** does the SFN delete need `states:DeleteStateMachine`, plus versions and aliases? Confirm this for S11.
+- Check the character limit, update the tftest, run one review. Report the files and the table.
+
+**Orchestrator notes (not human decisions).**
+- 14-I6 (infra-engineer) is complete (`agent-report-23-infra-i6.md`):
+  - SFN `ListStateMachineVersions` and `ListStateMachineAliases` in the shared refresh-read;
+  - cleanup log-delivery actions;
+  - bootstrap tests 35/0;
+  - checkov 912/0, run by the orchestrator;
+  - expected bootstrap delta: 4 in-place changes.
+- **Recommendation:** the human runs `terraform untaint` on the state machine.
+- 14-R4 (code-reviewer) returned **APPROVE**: 1 minor and 1 nit to the backlog (`review-report-04-r4.md`). Watch item: a plan-role refresh denied on `logs:*LogDelivery` would mean adding those reads to `plan-extra`.
