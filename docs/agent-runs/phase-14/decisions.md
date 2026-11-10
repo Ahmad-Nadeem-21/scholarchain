@@ -402,3 +402,15 @@ The human is running the bootstrap plan next.
 - 14-I8 (infra-engineer) is complete (`agent-report-25-infra-i8.md`): `health_check_custom_config {}` plus `ignore_changes`. The deprecation warning is gone, and dev 70/0, checkov 912/0.
 - 14-R6 (code-reviewer) returned **APPROVE** with 2 nits to the backlog (`review-report-06-r6.md`).
 - **Gate:** the human's re-plan shows no change for `aws_service_discovery_service.api`.
+
+**Result (human, 2026-11-10): apply 5 succeeded.**
+- Plan `62623449db02…T073114Z`, `plan_sha256 4e5eef78…c3e4a7a0`. **This is the D-14 evidence.**
+- The Cloud Map gate held: 0 lines for `aws_service_discovery_service.api`.
+- **S4 is complete.** Outputs are at `.ops/dev/62623449db02-20261110T073114Z/contract-outputs.json` and `.ops/dev/outputs.json` (human-local, not read by agents).
+- The human resumes at S5.
+- **The S4 history: five applies.**
+  - Apply 1: `ec2:GetSecurityGroupsForVpc` and the Neptune family (D-10).
+  - Apply 2: `servicediscovery:DeleteService` and `states:ValidateStateMachineDefinition` (D-11).
+  - Apply 3: the SFN read `ListStateMachineVersions` (D-12).
+  - Apply 4: the dashboard body (D-13).
+  - Apply 5: the Cloud Map perpetual replace, gate held (D-14).
