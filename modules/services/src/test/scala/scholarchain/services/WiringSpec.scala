@@ -18,13 +18,20 @@ import scholarchain.core.modelcall.{
   DeterministicTextEmbedder,
   EmbeddingModelIdentity,
   LlmPort,
+  LlmModelIdentity,
   ModelCallLimits,
   TextEmbedder
 }
 import scholarchain.rag.runtime.PortChange
 import scholarchain.services.auth.{ApiKeys, CachedApiKeyStore, KeySecretReader}
 import scholarchain.services.resilience.{GuardedPorts, Resilience, RetryOwner}
-import scholarchain.services.wiring.{AdapterFactories, AwsWiring, VectorReaders, Wired}
+import scholarchain.services.wiring.{
+  AdapterFactories,
+  AwsAdapterFactories,
+  AwsWiring,
+  VectorReaders,
+  Wired
+}
 import scholarchain.storage.StorageError
 import scholarchain.storage.aws.{RetryingObjectStore, SecretSource, SecretValue}
 import scholarchain.storage.dynamodb.{
@@ -502,8 +509,60 @@ class WiringSpec extends AnyFunSuite:
     d.embedderModel = Some(OtherEmbedModel)
     val (code, err) = captureErr(launch(d))
     assert(code.left.toOption.contains(Main.ExitConfig))
-    assert(err.contains("could not be composed"))
+    assert(err.contains("could not be composed (1 problem(s))"))
+    assert(err.contains("the embedder's model is not the configured embedding model"), err)
+    assert(!err.contains(NeptuneHost) && !err.contains(SecretArn))
     assert(d.closed.get == 1)
+  }
+
+  test("the model version token is the model ID with unsafe characters replaced") {
+    assert(
+      AwsWiring.modelVersionToken("us.amazon.nova-2-lite-v1:0") ==
+        Right("us.amazon.nova-2-lite-v1-0")
+    )
+    assert(AwsWiring.modelVersionToken(":bad").isLeft)
+    assert(AwsWiring.modelVersionToken("").isLeft)
+    assert(AwsWiring.modelVersionToken("a" * 65).isLeft)
+  }
+
+  test("the real Bedrock and Titan model IDs compose; the raw model ID as version does not") {
+    val limits = ModelCallLimits.of(50, 30, 40, 100).toOption.get
+    val settings = ModelSettings("amazon.titan-embed-text-v2:0", "us.amazon.nova-2-lite-v1:0")
+    val d = new Doubles(config())
+    val base = wired(d).ports
+    // the production factory builds the real Bedrock port (client creation makes no call)
+    val factories = new AwsAdapterFactories
+    try
+      val real = factories.llm(d.config.aws, settings, d.config.runtime, limits)
+      val fixed = real.toOption.getOrElse(throw new AssertionError(real.left.toOption.toString))
+      assert(fixed.model.modelId == "us.amazon.nova-2-lite-v1:0")
+      assert(fixed.model.modelVersion == "us.amazon.nova-2-lite-v1-0")
+      val composed = ServiceComposition.build(
+        d.config,
+        base.copy(plannerLlm = fixed, synthesisLlm = fixed),
+        sleep = _ => ()
+      )
+      assert(composed.isRight, composed.left.toOption.map(_.mkString("; ")).getOrElse(""))
+      // the former behaviour: the version was the raw ID, which holds a colon
+      val raw =
+        LlmModelIdentity
+          .of("us.amazon.nova-2-lite-v1:0", "us.amazon.nova-2-lite-v1:0")
+          .toOption
+          .get
+      val rawPort = new ScriptedLlm(raw, _ => "{}")
+      val refused = ServiceComposition.build(
+        d.config,
+        base.copy(plannerLlm = rawPort, synthesisLlm = rawPort),
+        sleep = _ => ()
+      )
+      assert(refused.isLeft)
+    finally factories.close()
+  }
+
+  test("composition problem text is one line and masks configured names") {
+    val out = Main.redacted("bad bucket my-bucket\nnext\tline", Vector("my-bucket", ""))
+    assert(out == "bad bucket <configured> next line")
+    assert(Main.redacted("x" * 500, Vector.empty).length == 300)
   }
 
   test("a listener that cannot bind exits 4 and releases the clients") {

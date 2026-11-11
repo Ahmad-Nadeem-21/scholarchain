@@ -1499,10 +1499,23 @@ locals {
         "ecs:UpdateService",
         "ecs:StopTask",
         "ecs:PutClusterCapacityProviders",
-        "ecs:DeregisterTaskDefinition",
         "ecs:DeleteTaskDefinitions",
       ]
       Resource = [local.arn_ecs_cluster, local.arn_ecs_service, local.arn_ecs_task, local.arn_ecs_taskdef]
+    },
+    # Phase-14 14-I9 (S11 session cleanup): terraform destroy of aws_ecs_task_definition calls
+    # ecs:DeregisterTaskDefinition (the provider calls ecs:DeleteTaskDefinitions only with
+    # delete_on_destroy, which no module sets). The service authorization reference lists
+    # DeregisterTaskDefinition with NO resource type and no condition key (DeleteTaskDefinitions
+    # does list task-definition*), so a task-definition ARN in Resource never matched and the
+    # destroy stopped with AccessDenied. Region bound; the action only marks a revision INACTIVE.
+    # https://docs.aws.amazon.com/service-authorization/latest/reference/list_ecs.html
+    {
+      Sid       = "EcsDeregisterTaskDefinitionNoResourceLevelSupport"
+      Effect    = "Allow"
+      Action    = ["ecs:DeregisterTaskDefinition"]
+      Resource  = ["*"]
+      Condition = local.cond_region
     },
     {
       Sid       = "ServiceDiscoveryTaggedResources"
@@ -1753,6 +1766,27 @@ locals {
     },
   ]
 
+  # Phase-14 14-I9: scripts/cleanup.sh apply runs its after-inventory (do_report_core) in the SAME
+  # session, i.e. as tf-cleanup, also when terraform fails. Without these reads the tagged-
+  # resources, hosted-zones and log-groups sections were UNKNOWN (ops-read already holds them; the
+  # standalone `report` step runs as ops-read). Read-only: the ops-read inventory statements plus
+  # the two ECR reads of the ecr-repository section. No write, no delete, no object read.
+  cleanup_inventory_statements = concat(local.ops_inventory_statements, [
+    {
+      Sid       = "InventoryEcrDescribeRepositories"
+      Effect    = "Allow"
+      Action    = ["ecr:DescribeRepositories"]
+      Resource  = ["*"]
+      Condition = local.cond_region
+    },
+    {
+      Sid      = "InventoryEcrImagesOfThisEnvironment"
+      Effect   = "Allow"
+      Action   = ["ecr:DescribeImages", "ecr:ListImages"]
+      Resource = [local.arn_repo]
+    },
+  ])
+
   # The state backend (phase-13 D-02 item 14, D-03 item 6) must outlive every stack cleanup. These
   # explicit Denies are defence in depth on top of the Allow scoping: the state bucket name cannot
   # match scholarchain-<env>-* (variable validation), the state key carries Environment=shared so
@@ -1797,6 +1831,7 @@ locals {
     delete-service = jsonencode({ Version = "2012-10-17", Statement = local.cleanup_services_statements })
     delete-stores  = jsonencode({ Version = "2012-10-17", Statement = local.cleanup_stores_statements })
     delete-iam     = jsonencode({ Version = "2012-10-17", Statement = concat(local.cleanup_iam_statements, local.cleanup_protect_state_statements) })
+    inventory      = jsonencode({ Version = "2012-10-17", Statement = local.cleanup_inventory_statements })
   }
 }
 

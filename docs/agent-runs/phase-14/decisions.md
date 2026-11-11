@@ -479,3 +479,80 @@ The human recommended (a), because S9 is blocked and the stack is billing.
 - To save time, run `sbt -batch check` without `clean`. A clean build is not part of the definition of done, and the tests dominate the run time anyway.
 - Keep the machine idle while it runs (no agents, no VS Code, no Metals).
 - **Backlog, service-engineer:** make the QuerySpec "504 TIMEOUT only when the request deadline is used up before the run is accepted" test robust to load, the same way m1 fixed `ShellSpec`, and capture its failure message in the next gate log.
+
+**Result (2026-11-11):**
+- **The gate rerun was green.** The human's commit `5e7f433` records "D-16 gate green". The orchestrator's `verify-tests-ran.sh --check` gives **FRESH** (marker 2026-11-10 16:04:07), and the tree is clean.
+- **S9 PASS (human).**
+  - Prepared directory: `fixture-load-dev-5e7f433d5682-20261111T042308Z`; bundle `b6917da3…`.
+  - Run loader exit 0 (64 s), graph loader exit 0 (125 s), vector loader exit 0 (64 s); 7 m 06 s in total.
+  - The upload was skipped (100 identical objects).
+  - Image `5e7f433…`, digest `ba811864…`; task definitions at revision `:5`.
+  - **14-INC-01 is resolved:** the app-owned `/tmp` `VOLUME` works on Fargate, as documented.
+- The human proceeds to S7.
+- **14-INC-01 incident report:** marked RESOLVED by incident-responder (`docs/incidents/2026-11-10-s9-snappy-native-lib.md`). Follow-ups F3 to F9 stay open.
+
+## Note (2026-11-11): cost flag, Neptune Serverless pinned at its maximum
+
+**Evidence (human):**
+- Neptune Serverless (min 1, max 4 NCU) has been at **4.0 NCU**. Alarm `scholarchain-dev-bounded-neptune-capacity` is in ALARM, with datapoints at 4.0 from 03:52 to 04:02 UTC, **before the loaders ran**.
+- The stack has been up since about Nov 9 19:00 CST. The human is checking Cost Explorer.
+- **The human's plan:** finish S8 and S10 quickly, then S11 session cleanup tonight. No idle overnight.
+
+**Orchestrator notes (not human decisions):**
+- **Exposure estimate** (list prices from the runbook, not verified): about USD 0.16 per hour at 1 NCU and about USD 0.64 per hour at 4 NCU. If the cluster sat near 4 NCU for most of the roughly 33 hours since apply 2 created it, **Neptune alone is roughly USD 15-21**, plus the rest of the stack at about USD 0.2 per hour.
+  - That likely **exceeds the USD 10 per-run placeholder threshold of escalation rule 6**. The human should record it in `human-gate.md` against the budget.
+- **Backlog item** (infra-engineer, with incident-responder for the read-only metrics), for the next session:
+  - Why does an idle 31-node graph sit at the maximum NCU? Check `ServerlessDatabaseCapacity`, `CPUUtilization`, `BufferCacheHitRatio`, `MainRequestQueuePendingRequests`, `NumOpenCypherRequestsPerSec` and `GremlinRequestsPerSec`, together with the audit log.
+  - **Candidates:**
+    - readiness or health probes: the api's `/readyz` graph check and the ALB health checks, although the api was at 0 tasks before S7;
+    - the alarm or dashboard (these do not query Neptune);
+    - Neptune's own warm-up or maintenance on a new cluster;
+    - audit-log export.
+  - **Whether dev's `max` should drop to 2 NCU.** Lowering a maximum is not a rule-6 increase. It is a Terraform variable change with an in-place `ModifyDBCluster`, applied by the human.
+- **Not changed now,** because session cleanup (S11) destroys the Neptune cluster tonight anyway.
+
+## D-17 (2026-11-11): S7/S8 blocked; the api fails to compose
+
+**Evidence (human):**
+- The api task exits with code 2 (`ExitConfig`) in a loop: desired=1, running=0.
+- The log says only "scholarchain-services: the service could not be composed (1 problem(s))". `Main.scala:99` discards the problem list: the `AwsWiring` branch above it does `problems.foreach(err)`, the `ServiceComposition` branch does not.
+- The loaders compose fine with the same image, `5e7f433`.
+
+**Requested:**
+1. **Fix:** log each composition problem, redacted with no secret values, in that branch. The `WiringSpec:505` test also asserts the problem text.
+2. **Diagnose:** which `ServiceComposition.build` check can fail with the dev environment? The human is comparing its checks with the environment names in api task definition `:5`.
+
+Cost: the stack is at about USD 0.5-0.6 per hour. **Decision needed:** fix tonight, or run S11 cleanup now and redeploy tomorrow.
+
+**Orchestrator routing (not human decisions):**
+- **(2) runs first:** a fast read-only diagnosis by an Explore agent. It compares the `ServiceComposition.build` checks with the api environment produced by `infra/terraform/modules/{ecs,stack}` and `environments/dev`.
+- **(1) runs in parallel:** service-engineer, 14-S4.
+- **Recommendation on timing:** decide after the diagnosis, which takes about 15 minutes.
+  - **If the cause is environment or configuration only** (a missing or misnamed variable, fixable in Terraform or tfvars without a new image): fix tonight with plan and apply, then S7.
+  - **If it needs an image rebuild** (a code fix): the cycle is gate, commit, package, plan and apply, about 1.5-2 hours. **Run S11 now** and redeploy tomorrow; S9 must then be re-run.
+
+**Diagnosis (Explore agent; the orchestrator verified the source):**
+- **Root cause, a code bug:**
+  - `AwsWiring.llm` calls `BedrockLlmPort.fromConfig(settings, client, limits)` without `modelVersion` (`AwsWiring.scala:139`);
+  - so the port's model version **defaults to the model ID** (`BedrockLlmPort.scala:147,157`), which is `us.amazon.nova-2-lite-v1:0` (`stack/variables.tf:200`);
+  - `QueryPlannerAgent.create` (`:363`) and `AnswerSynthesisAgent.create` (`:300`) require `IdSyntax.isVersionToken`, `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` (`StableIds.scala:92,102`), and **`:` is not allowed**;
+  - `ServiceComposition.build` stops at the first `Left`, which explains exactly 1 problem.
+- **Why the checks missed it:**
+  - the loaders compose no planner or synthesis agent;
+  - the spike harness sets its own model version;
+  - the unit tests use fake identities.
+- **Fix: code in services.** In `AwsWiring`, pass a model version derived from the ID: characters outside `[A-Za-z0-9._-]` become `-`, giving `us.amazon.nova-2-lite-v1-0`. The Bedrock model ID itself is unchanged. The same audit covers the embedding identity `amazon.titan-embed-text-v2:0`.
+  - Added to 14-S4 (service-engineer), together with the logging fix.
+  - It needs an image rebuild, so **the orchestrator recommends running S11 now** and redeploying tomorrow.
+- **14-S4 (service-engineer)** is done (`agent-report-28-services-s4.md`):
+  - each composition problem is logged, redacted;
+  - `AwsWiring.modelVersionToken` turns `us.amazon.nova-2-lite-v1:0` into `us.amazon.nova-2-lite-v1-0`;
+  - a real-ID composition test;
+  - services 186/0; contracts plus pipeline and benchmark 282/0.
+- **14-R8 (code-reviewer)** returned **APPROVE**: 1 minor and 4 nits to the backlog (`review-report-08-r8.md`).
+- **The marker is stale** for the three services files. The human's `sbt check` is owed before the commit.
+- **New untracked `reports/`** (seen by the orchestrator in `git status`, 2026-11-11).
+  - `reports/deployments/dev-5e7f433d5682-20261111T043533Z.md` and `…T044816Z.md` are the output of the human's S8 `deploy.sh verify` runs.
+  - Both are **FAIL**: `api-ecs-stable` waiter exit 255, `api-ecs-desired-running` desired=1 running=0, and the worker at 0 without `--allow-zero-tasks`.
+  - The rest PASS: the image digest `ba811864…`, the task-definition image tag equal to the plan commit, and no alarm in ALARM.
+  - **These are the D-17 failure evidence.** They belong in the next commit; `reports/deployments/**` is deploy-engineer's tree, written by the script.

@@ -97,6 +97,13 @@ object Main:
         ) match
           case Left(problems) =>
             err(s"the service could not be composed (${problems.size} problem(s))")
+            val configured =
+              Vector(
+                cfg.dataPlane.curatedBucket,
+                cfg.dataPlane.artifactBucket,
+                cfg.dataPlane.dynamodbTablePrefix
+              )
+            problems.foreach(p => err(redacted(p, configured)))
             wired.close()
             Left(ExitConfig)
           case Right(composition) =>
@@ -129,6 +136,14 @@ object Main:
       case Right(_) =>
         err("no services configuration was supplied, so no adapters can be built.")
         ExitNoAdapters
+
+  /** A composition problem for stderr: one line, at most 300 characters, with every configured
+    * data-plane name (buckets, table prefix) masked in case a checker echoed it.
+    */
+  private[services] def redacted(problem: String, configured: Vector[String]): String =
+    val masked =
+      configured.filter(_.nonEmpty).foldLeft(problem)((t, v) => t.replace(v, "<configured>"))
+    masked.replaceAll("[\\r\\n\\t]+", " ").take(300)
 
   private def err(message: String): Unit =
     System.err.println("scholarchain-services: " + message)

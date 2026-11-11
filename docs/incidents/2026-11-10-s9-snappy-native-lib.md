@@ -4,9 +4,9 @@
 |---|---|
 | Incident ID | 14-INC-01 (Phase 14 decision D-15, `docs/agent-runs/phase-14/decisions.md:418`) |
 | Environment | `dev` (Phase 14 smoke deploy) |
-| Status | **Open.** Diagnosis is complete. The fix is routed to its owners and not yet applied. |
+| Status | **RESOLVED** (2026-11-11). The fix shipped in commit `5e7f433` and the S9 rerun passed. See "Resolution and verification". Follow-ups F3 to F9 stay open. |
 | Start time | 2026-11-10. The human gave no exact time. The first evidence is the run-loader task's log stream (see trace IDs). |
-| End time | Not ended. The fixture load stays blocked until the fix is deployed. |
+| End time | 2026-11-11, when the S9 rerun passed (prepared dir `fixture-load-dev-5e7f433d5682-20261111T042308Z`). The human gave no exact time of day. |
 | Detection source | Operator. `scripts/run-bounded-pipeline.sh load-fixture-start` (S9) reported a non-zero loader exit. |
 | User-visible impact | None for end users. This is a dev smoke deploy with no external consumers. The S9 fixture load (run loader, then the graph and vector loaders) cannot complete, so the Phase 14 smoke deploy is blocked. |
 | Trace and run IDs | ECS one-off task `4ca659df…` (run loader; the full ID is in the human's evidence). Log group `/scholarchain/dev/bounded/loader`, stream prefix `run-loader`. |
@@ -154,3 +154,45 @@ VOLUME ["/tmp"]
 ## Recovery action
 
 None taken. No rollback was requested or authorized. The fix is forward: a rebuilt image and a rerun of S9.
+
+## Resolution and verification (2026-11-11)
+
+Sources: facts the human reported on 2026-11-11, plus repository reads. No AWS calls were made in this close-out.
+
+**Fix (commit `5e7f433d56822685fbf3f39ca40b0f7a2e4e34d7`, "Phase 14: 14-INC-01 snappy native lib writable tmpdir for loaders/api (D-15, D-16 gate green)"):**
+
+- **F1 (build-engineer, 14-F1; `docs/agent-runs/phase-14/agent-report-26-build-f1.md`).** `docker/services/Dockerfile:27-28` adds `RUN mkdir -p /tmp && chown 10001:10001 /tmp && chmod 0700 /tmp` and `VOLUME ["/tmp"]` before `USER 10001:10001` (line 30). This differs from the recommended (a1): `/tmp` is owned by the runtime user with mode 0700, not 1777. That gives tighter privilege with the same single owner and no Terraform change.
+- **F2 (storage-engineer, 14-F2; `docs/agent-runs/phase-14/agent-report-27-storage-f2.md`).** The loaders map `LinkageError` to exit 9 (`Unexpected`), which closes the exit-code gap (1 instead of 9).
+- **Review:** 14-R7 APPROVE (`docs/agent-runs/phase-14/review-report-07-r7.md`).
+
+**Gate:**
+
+- `sbt -batch check` is green. A first `clean check` failed on the known QuerySpec 504 timing flake (decision D-16). That flake is not related to this incident.
+- The test marker is FRESH.
+
+**Deployment:**
+
+- Image tag `5e7f433…`, digest `ba811864…`.
+- Task definitions are at revision `:5`.
+
+**S9 rerun: PASS**
+
+- Prepared dir `fixture-load-dev-5e7f433d5682-20261111T042308Z`, bundle `b6917da3…`.
+- Run loader exit 0 (64 s), graph loader exit 0 (125 s), vector loader exit 0 (64 s). Total 7 m 06 s.
+- Upload skipped (100 identical objects). The fixture from the failed run was reused, which is consistent with the data-integrity assessment above.
+- This confirms on Fargate what point 2 of the root cause only recalled: when the image declares the path with `VOLUME`, the image path's ownership and mode are copied into the bind volume. **Root-cause confidence is now confirmed.**
+
+**Data integrity after the rerun:** all three loaders completed with exit 0 on the reused fixture. No destructive repair was performed or needed, and no escalation for data, security, or destructive action was required.
+
+**Follow-ups still open** (see the Follow-ups table above; F1 and F2 are closed by `5e7f433`):
+
+| # | Item | Owner |
+|---|---|---|
+| F3 | `-XX:ErrorFile=/tmp/hs_err_%p.log` (and the optional explicit tmpdir and snappy tempdir flags) | infra-engineer |
+| F3 | Package-then-plan same-commit check, so that no manual retag is needed | infra-engineer |
+| F4 | Smoke probe: one loader against a tiny SNAPPY Parquet fixture, or a tmpdir write probe as uid 10001 | infra-engineer (script), test-engineer (fixture) |
+| F5 | Image test that decodes SNAPPY under `--read-only --user 10001:10001` | build-engineer or test-engineer |
+| F6 | Optional pure-Java SNAPPY codec | storage-engineer |
+| F7 | Runbook entry for the failure signature and the ECR login workaround | documentation-engineer |
+| F8 | Guard over-block on `unzip -l` | factory-engineer |
+| F9 | Disclose the manual ECR `put-image` retag in `docs/agent-runs/phase-14/human-gate.md` | human |

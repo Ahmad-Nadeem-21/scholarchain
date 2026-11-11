@@ -10,6 +10,7 @@ import scholarchain.core.config.{
   RuntimeBounds,
   ServicesConfig
 }
+import scholarchain.core.ids.IdSyntax
 import scholarchain.core.modelcall.{EmbeddingModelIdentity, LlmPort, ModelCallLimits, TextEmbedder}
 import scholarchain.rag.graph.GraphSession
 import scholarchain.rag.runtime.VectorSession
@@ -136,7 +137,13 @@ final class AwsAdapterFactories extends AdapterFactories:
       limits: ModelCallLimits
   ): Either[Vector[String], LlmPort] =
     SdkConverseClient.fromConfig(aws, runtime).flatMap { client =>
-      BedrockLlmPort.fromConfig(settings, client, limits) match
+      // an explicit, token-safe version: the default would be the raw model ID, whose `:` the
+      // planner and synthesis agents refuse in a version
+      AwsWiring
+        .modelVersionToken(settings.synthesisModelId)
+        .flatMap(v =>
+          BedrockLlmPort.fromConfig(settings, client, limits, modelVersion = Some(v))
+        ) match
         case Right(port) =>
           track(client)(_.close())
           Right(port)
@@ -204,6 +211,21 @@ final class Wired(val ports: ServicePorts, val close: () => Unit)
   * or logs a configuration value; problem texts name keys only.
   */
 object AwsWiring:
+  /** The provenance version token of a model: its ID with every character outside `[A-Za-z0-9._-]`
+    * replaced by `-` (a Bedrock ID such as `us.amazon.nova-2-lite-v1:0` holds a `:`, which the
+    * planner and synthesis agents refuse in a version). Deterministic; the model ID sent to Bedrock
+    * is not changed. A result that is still not a version token is refused with a fixed text that
+    * names no value.
+    */
+  def modelVersionToken(modelId: String): Either[Vector[String], String] =
+    val token = Option(modelId).getOrElse("").map(c => if isTokenChar(c) then c else '-')
+    if IdSyntax.isVersionToken(token) then Right(token)
+    else Left(Vector("models.synthesis_model_id cannot be turned into a model version token"))
+
+  private def isTokenChar(c: Char): Boolean =
+    (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+      c == '.' || c == '_' || c == '-'
+
   /** The one retry policy of every port. */
   def retryPolicy(config: ServicesConfig, sleep: Long => Unit): RetryPolicy =
     val s = config.services

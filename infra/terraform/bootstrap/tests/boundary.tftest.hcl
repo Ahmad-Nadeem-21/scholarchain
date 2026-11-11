@@ -220,7 +220,7 @@ run "cleanup_role_deletes_are_scoped_to_the_environment" {
         for s in jsondecode(aws_iam_policy.cleanup[k].policy).Statement :
         s.Effect != "Allow" || (
           try(s.Condition.StringEquals["aws:ResourceTag/Environment"], "") == "dev" ||
-          contains(["Ec2UnverifiedTagSupportRegionOnly", "AutoscalingNoResourceLevelSupport", "EmrSecurityConfigurationNoResourceLevelSupport", "DeleteAliasOfThisEnvironment", "Route53ZonesForCloudMap", "Route53ListZonesNoResourceLevelSupport", "StateMachineLogDeliveryNoResourceLevelSupport"], s.Sid) ||
+          contains(["Ec2UnverifiedTagSupportRegionOnly", "AutoscalingNoResourceLevelSupport", "EmrSecurityConfigurationNoResourceLevelSupport", "DeleteAliasOfThisEnvironment", "Route53ZonesForCloudMap", "Route53ListZonesNoResourceLevelSupport", "StateMachineLogDeliveryNoResourceLevelSupport", "EcsDeregisterTaskDefinitionNoResourceLevelSupport"], s.Sid) ||
           alltrue([for r in s.Resource : strcontains(r, "scholarchain-dev") || strcontains(r, "scholarchain/dev")])
         )
       ]
@@ -233,7 +233,7 @@ run "cleanup_role_deletes_are_scoped_to_the_environment" {
     condition = alltrue(flatten([
       for k in ["delete-network", "delete-service", "delete-stores", "delete-iam"] : [
         for s in jsondecode(aws_iam_policy.cleanup[k].policy).Statement :
-        s.Effect != "Allow" || !contains(s.Resource, "*") || contains(["Ec2DeleteTaggedResources", "Ec2UnverifiedTagSupportRegionOnly", "ServiceDiscoveryTaggedResources", "AutoscalingNoResourceLevelSupport", "TerminateTaggedEmrClusters", "EmrSecurityConfigurationNoResourceLevelSupport", "Route53ListZonesNoResourceLevelSupport", "StateMachineLogDeliveryNoResourceLevelSupport"], s.Sid)
+        s.Effect != "Allow" || !contains(s.Resource, "*") || contains(["Ec2DeleteTaggedResources", "Ec2UnverifiedTagSupportRegionOnly", "ServiceDiscoveryTaggedResources", "AutoscalingNoResourceLevelSupport", "TerminateTaggedEmrClusters", "EmrSecurityConfigurationNoResourceLevelSupport", "Route53ListZonesNoResourceLevelSupport", "StateMachineLogDeliveryNoResourceLevelSupport", "EcsDeregisterTaskDefinitionNoResourceLevelSupport"], s.Sid)
       ]
     ]))
     error_message = "Only the documented cleanup statements may use Resource *."
@@ -1066,5 +1066,90 @@ run "staging_bootstrap_has_no_budget_and_the_roles_no_budget_access" {
   assert {
     condition     = aws_iam_policy.boundary.name == "scholarchain-staging-stack-boundary" && strcontains(aws_iam_policy.cleanup["delete-stores"].policy, "scholarchain-staging-")
     error_message = "Staging policies must be scoped to scholarchain-staging-*."
+  }
+}
+
+# Phase-14 14-I9 (S11 session cleanup). Removing an aws_ecs_task_definition calls
+# ecs:DeregisterTaskDefinition, which has no resource type in the service authorization reference:
+# it needs its own Region-bound Resource "*" statement. ecs:DeleteTaskDefinitions (resource type
+# task-definition) stays on the task-definition ARN. The after-inventory of cleanup.sh apply runs
+# as tf-cleanup, so the cleanup role gets a read-only inventory part (ops-read already has it).
+run "cleanup_ecs_task_definition_and_inventory_permissions_are_pinned" {
+  command = plan
+
+  variables {
+    environment = "dev"
+    region      = "us-east-1"
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.cleanup["delete-network"].policy).Statement :
+      s.Sid == "EcsDeregisterTaskDefinitionNoResourceLevelSupport" && s.Effect == "Allow" && s.Action == ["ecs:DeregisterTaskDefinition"] &&
+      s.Resource == ["*"] && s.Condition.StringEquals["aws:RequestedRegion"] == "us-east-1"
+      ]) && anytrue([
+      for s in jsondecode(aws_iam_policy.cleanup["delete-network"].policy).Statement :
+      s.Sid == "EcsOfThisEnvironment" && contains(s.Action, "ecs:DeleteTaskDefinitions") && !contains(s.Action, "ecs:DeregisterTaskDefinition") &&
+      contains(s.Resource, "arn:aws:ecs:us-east-1:123456789012:task-definition/scholarchain-dev-*:*")
+    ])
+    error_message = "Cleanup must hold ecs:DeregisterTaskDefinition on Resource * (Region bound, no resource type exists) and ecs:DeleteTaskDefinitions on the environment's task-definition ARNs."
+  }
+
+  # Deregister and delete of task definitions are cleanup-only.
+  assert {
+    condition = alltrue([
+      for k, p in merge(aws_iam_policy.apply, aws_iam_policy.plan, aws_iam_policy.ops_read) :
+      !strcontains(p.policy, "DeregisterTaskDefinition") && !strcontains(p.policy, "DeleteTaskDefinitions")
+    ]) && !strcontains(aws_iam_policy.boundary.policy, "DeregisterTaskDefinition")
+    error_message = "Only the cleanup role may deregister or delete task definitions."
+  }
+
+  # The cleanup inventory part: read-only, exactly the sections of cleanup.sh inventory.
+  assert {
+    condition     = contains(keys(aws_iam_policy.cleanup), "inventory") && length(keys(aws_iam_policy.cleanup)) == 6
+    error_message = "The cleanup role has six policy parts: refresh-read, delete-network, delete-service, delete-stores, delete-iam and inventory."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for s in jsondecode(aws_iam_policy.cleanup["inventory"].policy).Statement : [
+        for a in s.Action : s.Effect == "Allow" && can(regex("^[a-z0-9-]+:(Describe|Get|List)[A-Za-z]*$", a))
+      ]
+    ]))
+    error_message = "The cleanup inventory part must hold Describe, Get and List actions only."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for s in jsondecode(aws_iam_policy.cleanup["inventory"].policy).Statement : [
+        for a in s.Action : !contains(["secretsmanager:GetSecretValue", "kms:Decrypt"], a) && !(a == "s3:GetObject" && s.Sid != "ReadThisEnvironmentState")
+      ]
+    ]))
+    error_message = "The cleanup inventory part holds no secret value, no Decrypt and no object read except the state object."
+  }
+
+  # Resource * only on the documented listing statements.
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_iam_policy.cleanup["inventory"].policy).Statement :
+      !contains(s.Resource, "*") || contains(["InventoryListingsWithoutResourceLevelSupport", "InventoryHostedZones", "InventoryEcrDescribeRepositories"], s.Sid)
+    ])
+    error_message = "Only the documented inventory statements may use Resource * in the cleanup inventory part."
+  }
+
+  # The inventory sections of cleanup.sh (tagged-resources, hosted-zones, zone-vpcs, log-groups)
+  # are readable by BOTH the standalone report identity (ops-read) and the cleanup session.
+  assert {
+    condition = alltrue([
+      for p in [aws_iam_policy.ops_read["inventory"].policy, aws_iam_policy.cleanup["inventory"].policy] :
+      strcontains(p, "tag:GetResources") && strcontains(p, "route53:ListHostedZones") && strcontains(p, "route53:GetHostedZone") && strcontains(p, "logs:DescribeLogGroups")
+    ])
+    error_message = "tag:GetResources, route53:ListHostedZones, route53:GetHostedZone and logs:DescribeLogGroups must be in ops-read inventory and in the cleanup inventory part."
+  }
+
+  # The inventory part is not shared with apply or plan (no change of those roles).
+  assert {
+    condition     = alltrue([for k, p in merge(aws_iam_policy.apply, aws_iam_policy.plan) : !strcontains(p.policy, "InventoryHostedZones")])
+    error_message = "The inventory statements must not be added to apply or plan."
   }
 }
