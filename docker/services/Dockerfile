@@ -19,6 +19,14 @@ WORKDIR /app
 # Root-owned and read-only for the runtime user.
 COPY --chown=0:0 --chmod=0444 app.jar /app/app.jar
 
+# Writable scratch space for the read-only root filesystem. ECS tasks mount a volume at /tmp
+# (infra/terraform/modules/ecs). Fargate creates a bind volume root-owned 0755 unless the
+# image declares the same path with VOLUME, in which case the image directory's ownership
+# and mode are copied into the volume. snappy-java extracts its native library to
+# java.io.tmpdir (/tmp), so the runtime user must own it. Private (0700), not world-writable.
+RUN mkdir -p /tmp && chown 10001:10001 /tmp && chmod 0700 /tmp
+VOLUME ["/tmp"]
+
 USER 10001:10001
 
 # Heap and initial heap are percentages of the container memory limit, so the task size set

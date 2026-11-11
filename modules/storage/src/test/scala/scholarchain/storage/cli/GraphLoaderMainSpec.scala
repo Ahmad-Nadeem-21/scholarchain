@@ -210,6 +210,36 @@ class GraphLoaderMainSpec extends AnyFunSuite:
     assert(cap.stderr.contains("IllegalStateException") && !cap.all.contains("secret-text-9f3"))
   }
 
+  private def runThrowing(t: => Throwable, cap: Capture): Int =
+    val nr = NeptuneFixtures.neptuneRun()
+    GraphLoaderMain.run(
+      Seq("--output-root", nr.run.outputRoot),
+      LoaderTestKit.config(),
+      () => throw t,
+      cap.out,
+      RetryPolicy.NoWait
+    )
+
+  test("an UnsatisfiedLinkError exits 9 with the class name only (14-INC-01)") {
+    val cap = new Capture
+    val code = runThrowing(new UnsatisfiedLinkError("no snappyjava"), cap)
+    assert(code == LoaderExit.Unexpected)
+    assert(cap.stderr.contains("UnsatisfiedLinkError") && !cap.all.contains("snappyjava"))
+  }
+
+  test("a NoClassDefFoundError exits 9 with the class name only") {
+    val cap = new Capture
+    val code = runThrowing(new NoClassDefFoundError("org/secret/Missing"), cap)
+    assert(code == LoaderExit.Unexpected)
+    assert(cap.stderr.contains("NoClassDefFoundError") && !cap.all.contains("secret"))
+  }
+
+  test("a VirtualMachineError is not swallowed") {
+    final class FakeVmError extends VirtualMachineError("vm")
+    val cap = new Capture
+    intercept[FakeVmError](runThrowing(new FakeVmError, cap))
+  }
+
   test("the staging prefix is the Terraform one") {
     assert(
       GraphLoaderMain.stagingPrefix(Fixtures.layout()) == "graph/env=dev/scope=bounded/staging"

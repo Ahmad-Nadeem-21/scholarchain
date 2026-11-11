@@ -414,3 +414,68 @@ The human is running the bootstrap plan next.
   - Apply 3: the SFN read `ListStateMachineVersions` (D-12).
   - Apply 4: the dashboard body (D-13).
   - Apply 5: the Cloud Map perpetual replace, gate held (D-14).
+
+## D-15 (2026-11-10): S9 fixture load failed at the run loader (snappy native library)
+
+**Evidence (human):** the run loader failed: task `4ca659df…`, **exit 1**. The runbook's case for this was exit 9. The image pull was OK after the retag below. CloudWatch `/scholarchain/dev/bounded/loader`, stream prefix `run-loader`:
+- `java.io.FileNotFoundException: /tmp/snappy-1.1.10-…-libsnappyjava.so (Permission denied)`;
+- `UnsatisfiedLinkError: no snappyjava in java.library.path: /usr/java/packages/lib:/usr/lib64:/lib64:/lib:/usr/lib`.
+
+- **Call path:** `RunLoaderMain` → `S3RunLoader.planTexts` → `S3VectorsSummaryTexts.read` → `ParquetGraphRowSource` → `ParquetRowDecoder` → the Parquet record reader, at the first snappy page.
+- **Likely cause (human):** `readonlyRootFilesystem`, with `/tmp` as a Fargate bind volume owned by root. The container runs as uid 10001, so it cannot write `/tmp`, and snappy-java cannot extract its native library.
+- **Second issue:** the loader exits 1, not 9. That is an exit-code mapping gap.
+
+**Decision (human, verbatim in substance):** route to incident-responder. Candidate fixes; pick one, minimal, and compatible with the read-only root:
+- **(a)** a writable directory the app user owns (for example a directory in the image owned by 10001 and mounted as a volume, or an ECS volume plus an entrypoint `mkdir`), with `-Dorg.xerial.snappy.tempdir=<that dir>` and `-Djava.io.tmpdir` set through `JAVA_TOOL_OPTIONS`;
+- **(b)** check whether `/tmp` is actually mounted at all in the loader task definitions;
+- **(c)** a pure-Java Snappy path, if the dependency supports one.
+
+The fix must cover the run, graph and vector loaders **and** the api, which may read Parquet too. Contract and infra tests, plus one review.
+
+**Side notes for the deployment report (human):**
+- **Image tag:** the task definitions from apply 5 point at tag `62623449…` (the plan's commit), but `package.sh` pushed `5744d3b…` (HEAD, after a docs-only commit).
+  - **The human added tag `62623449…` to the same image** with an ECR `put-image`. The digest became `f399…` because of manifest whitespace; the layers are the same.
+  - **This is a manual ECR action outside the scripts.** It must be disclosed in `human-gate.md`.
+  - **Backlog:** package before planning, or check that the image tag equals the applied plan's commit.
+- **The fixture** was already uploaded to the curated bucket (100 files). Re-runs skip it.
+- **Docker on Windows:** the ECR login fails with wincred ("stub received bad data"). The workaround is `DOCKER_CONFIG=~/.docker-ecr` with a dummy auth entry.
+
+**Orchestrator notes (not human decisions).**
+- incident-responder (14-INC-01) wrote `docs/incidents/2026-11-10-s9-snappy-native-lib.md`.
+  - **Root cause:** every task definition mounts a plain task volume at `/tmp` with `readonlyRootFilesystem`. The Dockerfile declares no `VOLUME`, so Fargate creates the volume root-owned with mode 0755, and uid 10001 cannot write it.
+  - **Exit code:** 1 rather than 9, because `UnsatisfiedLinkError` is a `LinkageError` and `NonFatal` treats it as fatal (`LoaderCommon.scala:298`, `ParquetRowDecoder.scala:92`).
+  - **Scope:** the api and the worker read no Parquet, but have the same latent `/tmp` issue.
+- **The orchestrator verified the Fargate behaviour** in the AWS ECS docs ("Considerations when using bind mounts", https://docs.aws.amazon.com/AmazonECS/latest/developerguide/bind-mounts.html):
+  - a `VOLUME` path equal to the `containerPath` has its contents copied into the volume;
+  - by default the volume is mode 0755 and owned by root;
+  - the permissions can be customised in the Dockerfile (the docs' `chown node` example).
+- **The orchestrator chose the fix** (the human delegated the choice in D-15): **`/tmp` owned by `10001:10001` with mode 0700, declared as `VOLUME ["/tmp"]`, in `docker/services/Dockerfile`.**
+  - It is tighter than the report's 1777, with no world-writable directory.
+  - It needs no Terraform change, covers all four task definitions, and snappy-java and `java.io.tmpdir` already default to `/tmp`.
+- **The work orders:**
+  - **build-engineer:** the Dockerfile change;
+  - **storage-engineer:** map `LinkageError` on the guarded path to exit 9 (class name only).
+- **Backlog:** infra-engineer's `-XX:ErrorFile=/tmp/hs_err_%p.log` and the package-then-plan commit check.
+- **14-F1 (build-engineer)** is done (`agent-report-26-build-f1.md`): `sbt dockerLocal` EXIT 0, and the local read-only uid-10001 check on a fresh volume passed (owner 10001, mode 0700, write OK).
+- **14-F2 (storage-engineer)** is done (`agent-report-27-storage-f2.md`): storage 1523/0, adversarial 128/0, contracts 226/0. **The marker is stale since F2,** so `sbt check` is owed.
+- **14-R7 (code-reviewer)** returned **APPROVE** with 2 nits (`review-report-07-r7.md`). All five task definitions mount `tmp` at `/tmp`. **The real proof is the S9 rerun.**
+
+## D-16 (2026-11-10): the post-F2 gate failed on one QuerySpec test
+
+**Evidence (human):**
+- `sbt -batch clean check`: **EXIT=1** after 43 minutes. The only failure was `services` `QuerySpec`, 1 of 183; the full-run output was not captured.
+- Everything else passed: storage 1523/0, crossModuleTests 1669/0, rag 685/0, spark 106/0, hadoop 154/0, entity resolution 154/0.
+- The marker is STALE (`LoaderCommon.scala`, `GraphLoaderMainSpec.scala`).
+- A targeted rerun, `services/testOnly scholarchain.services.QuerySpec`, passed 14/14.
+
+**The human's options:**
+- (a) rerun the full gate, with output tee'd to `.ops/gate.log`, and accept it if green;
+- (b) identify and fix the flaky QuerySpec test first.
+
+The human recommended (a), because S9 is blocked and the stack is billing.
+
+**Orchestrator choice (the human asked for a decision): (a).**
+- This is the known QuerySpec 504-timeout timing flake: phase-11 S-10, and seen again in 14-S2's first run. D-15 did not touch `modules/services`.
+- To save time, run `sbt -batch check` without `clean`. A clean build is not part of the definition of done, and the tests dominate the run time anyway.
+- Keep the machine idle while it runs (no agents, no VS Code, no Metals).
+- **Backlog, service-engineer:** make the QuerySpec "504 TIMEOUT only when the request deadline is used up before the run is accepted" test robust to load, the same way m1 fixed `ShellSpec`, and capture its failure message in the next gate log.

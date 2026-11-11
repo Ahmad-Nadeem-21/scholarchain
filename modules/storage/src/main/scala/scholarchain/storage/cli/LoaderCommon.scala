@@ -46,7 +46,9 @@ import scholarchain.storage.vectors.{VectorIndexAdmin, VectorWritePort, WriterVe
   *     or written. Not reachable in this build (the production adapters link
   *     [[scholarchain.storage.tables.ParquetGraphRowSource]]); the code stays defined so that the
   *     table does not renumber and a [[LoaderAdapters]] without a reader still maps to it
-  *   - 9 `Unexpected`: an unexpected exception (its class name is printed, never its message)
+  *   - 9 `Unexpected`: an unexpected exception or `LinkageError` such as a native library that
+  *     cannot load (its class name is printed, never its message). A `VirtualMachineError` is not
+  *     mapped
   *   - 10 `LedgerFailed`: the load itself SUCCEEDED but its RunLedger record could not be written;
   *     a rerun is safe and writes the record
   */
@@ -291,10 +293,19 @@ trait LoaderAdapters:
 private[cli] final case class Fail(code: Int, text: String)
 
 private[cli] object LoaderRunner:
-  /** Runs `body`; an unexpected exception becomes `Unexpected` with the class name only. */
+  /** Runs `body`; an unexpected exception becomes `Unexpected` with the class name only.
+    * `LinkageError` (`UnsatisfiedLinkError`, `NoClassDefFoundError`: a native library or class that
+    * cannot be loaded, an environment fault) is `NonFatal`'s blind spot and is mapped too, so the
+    * JVM does not die with status 1. A `VirtualMachineError` (out of memory, stack overflow) is NOT
+    * caught: the JVM flags decide its exit. `finally` blocks in the entry points still release the
+    * adapters before this handler runs.
+    */
   def guarded(name: String, out: LoaderOut)(body: => Int): Int =
     try body
     catch
+      case e: LinkageError =>
+        out.error(name, s"unexpected failure (${e.getClass.getSimpleName})")
+        LoaderExit.Unexpected
       case NonFatal(e) =>
         out.error(name, s"unexpected failure (${e.getClass.getSimpleName})")
         LoaderExit.Unexpected
