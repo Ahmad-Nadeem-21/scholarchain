@@ -556,3 +556,95 @@ Cost: the stack is at about USD 0.5-0.6 per hour. **Decision needed:** fix tonig
   - Both are **FAIL**: `api-ecs-stable` waiter exit 255, `api-ecs-desired-running` desired=1 running=0, and the worker at 0 without `--allow-zero-tasks`.
   - The rest PASS: the image digest `ba811864…`, the task-definition image tag equal to the plan commit, and no alarm in ALARM.
   - **These are the D-17 failure evidence.** They belong in the next commit; `reports/deployments/**` is deploy-engineer's tree, written by the script.
+
+**Decision (human, 2026-11-11, verbatim in substance): a plan change for cost.**
+- **Tonight:** run the S11 session cleanup, then the D-17 gate unattended overnight (`tee .ops/gate.log`).
+- **Tomorrow:**
+  1. check the gate;
+  2. commit, including `reports/`;
+  3. package;
+  4. plan and apply the full stack;
+  5. reload with S9 (Neptune has no snapshot);
+  6. S7, S8, S10 twice, then S11.
+- During S11 the human stashed every uncommitted change as `stash@{0}` ("14-S4 + docs during S11"), because `cleanup.sh` refuses a dirty tree. The orchestrator held this entry until the pop.
+
+**Gate result (human, 2026-11-11):**
+- `sbt -batch check` **EXIT=0** in 21 m 33 s.
+- **Counts, 0 failed in each:** storage 1523; hadoop 154 (or entity resolution); rag 685; spark 106; crossModuleTests 1669; services 186 (including 14-S4).
+- **The orchestrator's `verify-tests-ran.sh --check`: FRESH.**
+- The stash was popped and committed as **`e33dcc9`**, which holds:
+  - 14-S4;
+  - 14-I9's bootstrap files;
+  - the reports 28, 29, R8 and R9;
+  - the incident close-out;
+  - `reports/deployments/`.
+  
+  The tree is clean.
+- **14-S4 is accepted** as COMPLETE.
+
+## D-18 (2026-11-11): S11 session cleanup PARTIAL; the cleanup-role fix
+
+**Evidence (human):** S11 session cleanup was **PARTIAL** (report `.ops/dev/cleanup-20261111T061320Z`, human-local).
+- **REMOVED: 131 resources.** The interface endpoints, the ALB, the ECS services and the Neptune instance are gone, so there is no more NCU or endpoint billing.
+- **Terraform failed:** tf-cleanup was denied `ecs:DeregisterTaskDefinition` on 5 task definitions, so their dependents were skipped. **These remain in state:**
+  - the Neptune cluster (available, no instance);
+  - its cluster parameter group and subnet group;
+  - the Neptune security group;
+  - the data subnets;
+  - the VPC.
+- **The report sections hosted-zones, log-groups and tagged-resources were UNKNOWN,** giving 266 UNVERIFIED. The data tier is kept on purpose.
+
+**Decision (human, verbatim in substance):** the bootstrap IAM fix for the cleanup role (`ecs:DeregisterTaskDefinition`, plus `DeleteTaskDefinitions` if the provider uses it, scoped to `scholarchain-<env>-*`) and the inventory reads. **Tomorrow:** apply the bootstrap, then either re-run the session cleanup or plan and apply the full stack, keeping the cluster.
+
+**Orchestrator notes (not human decisions):**
+- **14-I9 (infra-engineer)** is complete (`agent-report-29-infra-i9.md`):
+  - **root cause:** `ecs:DeregisterTaskDefinition` has **no resource type**, so the ARN-scoped grant never matched. It moves to its own statement, resource `*` with the Region bound;
+  - **the UNKNOWN sections:** `cleanup.sh apply` runs its report as **tf-cleanup**, so a new read-only cleanup `inventory` policy carries the ops-read inventory reads plus ECR describe and list. ops-read is unchanged;
+  - **destroy-path audit:** nothing else is missing;
+  - bootstrap tests 36/0, dev 70/0, checkov 912/0;
+  - **expected bootstrap delta:** 2 add, 1 change, 0 destroy.
+- **14-R9 (code-reviewer)** returned **APPROVE** with 2 minors and 2 nits to the backlog (`review-report-09-r9.md`). It confirmed the identity (`cleanup.sh:254,631,671,678`) and that the remaining state is covered.
+  - **Watch item:** the Neptune audit log group `/aws/neptune/…` shows as UNEXPECTED, because no cleanup Allow covers it. It needs `--accept-remaining` or a human deletion.
+- **The 14-I9 files are committed in `e33dcc9`.** Tomorrow's first step is the bootstrap plan and apply.
+
+## D-19 (2026-11-11): smoke deploy completed (S7 to S11)
+
+**Evidence (human), all from commit `e33dcc9`:**
+- **S7 PASS:** plan `e33dcc9…T230438Z`, with `min_capacity` going from 0 to 1.
+- **S8 `deploy.sh verify`:** api task definition `:6`, desired=1 running=1, rollout COMPLETED. Every ECS and image check PASS; image `sha256:40bb531f…`.
+  - **Only FAIL: `cloudwatch-alarms`,** because `scholarchain-dev-bounded-neptune-capacity` is in ALARM. Serverless NCU spikes to the maximum of 4 after the instance starts and the loaders run; yesterday's hourly average was about 1.6.
+  - **Accepted by the human for the smoke test** as a cost and capacity alarm. It is on the backlog.
+  - Record: `reports/deployments/dev-e33dcc9d7520-20261111T232957Z.md`.
+- **S9 (redeploy):** all three loaders exit 0. The graph is still 31 nodes and 50 edges, pointer `AlreadyCurrent`: the Neptune cluster storage survived the first session cleanup.
+- **S10 PASS on the deterministic path** (the D-07 contingency).
+  - The runs used `--local-port 18080`, because a local Apache server owns port 8080.
+  - **INVALID evidence** (every response was a 404 from the local Apache server): `.ops/dev/smoke-e33dcc9d7520-20261111T233539Z.txt` and `…T234246Z.txt`.
+  - **VALID evidence:** `.ops/dev/smoke-e33dcc9d7520-20261111T234703Z.txt` (window 2020-2021) and `…T235001Z.txt` (window 2022-2023).
+  - **PASS in both windows:**
+    - `healthz` 200, `readyz` 200, `auth-required` 401, `metrics-not-routed` 404;
+    - `idempotent-replay` 200 (`Idempotent-Replay: true`), better than the runbook expected;
+    - `idempotency-conflict` 409, `missing-idempotency-key` 400;
+    - `graph-node` 200;
+    - **`graph-neighbors`, count 3 in each window, matching the fixture:** 2020-2021 has Boris `1be54885`, Dario `7aed47d2` and Cleo `93b499e2`; 2022-2023 has Farid `5c2725f2`, D. Testfixture `64cb3a4f` and Elin `ce5a3438`.
+  - **FAIL, known D-07 and expected:** `query-answered` ABSTAINED, and `claim-evidence` (no usable evidence ID).
+- **S11 COMPLETE** (session directory `.ops/dev/cleanup-20261111T235909Z`).
+  - **Cleanup apply OK, 144 destroyed:** the Neptune cluster and instance, the parameter and subnet groups, the VPC, the Cloud Map namespace, the private DNS zone, the state machine, the endpoints, the ALB and ECS.
+  - **The 14-I9 fix worked:** the task definitions were deregistered.
+  - **Report:** REMOVED=204, REMAINS=135 (the data tier, by design), UNEXPECTED=101.
+    - All 101 are stale Resource Groups Tagging API listings. The human verified them directly: demo instance `i-0087d43ef7ba50b94` is gone, `sgr-007f04013622686a1` is NotFound, and there are 0 VPCs, 0 endpoints and 0 ALBs.
+- **Evidence archive:** `.ops/evidence/e33dcc9d7520-20261111T235150Z`.
+- **The stashes are popped.**
+
+**Backlog (human):**
+- **`smoke-test.sh`** should check that the local port is free before opening the tunnel. It reported "port forward is up" while Apache owned 8080.
+- **The `neptune-capacity` alarm:** its threshold or evaluation window. Consider a dev maximum of 2 NCU (see the 2026-11-11 cost note).
+- **`deploy.sh` writes `outputs.json` minified,** but `sc_json_get` expects it indented. The human re-indented it by hand after each apply.
+- **`package.sh` tags the image with HEAD,** while the task definitions use the plan's commit, so any commit in between breaks the pull.
+- **Windows:** the ECR login fails with the wincred helper. The workaround is `DOCKER_CONFIG=~/.docker-ecr` with a placeholder auth entry.
+- **The cleanup report** should confirm "tagged" leftovers with the service API, or retry after a delay, before calling them UNEXPECTED.
+- **ops-read** still lacks `logs:DescribeLogGroups`: log-groups was UNKNOWN in the inventory.
+  - **Orchestrator note:** 14-I9 reported that ops-read already holds this action in source (`bootstrap/main.tf`, `ops_inventory_statements`). If the human's inventory ran as ops-read, **live IAM may differ from the source**. Check with a bootstrap plan, which would show drift, then route to infra-engineer.
+
+**Orchestrator routing:**
+- **S10b:** deploy-engineer drafts the Phase 14 deployment report from the evidence archive and the two valid smoke files, with no AWS access (D-03 item 4).
+- Then the orchestrator prepares `human-gate-draft.md` and `git-add-list.md` for the Phase 14 close.
