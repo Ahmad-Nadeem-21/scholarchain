@@ -42,8 +42,8 @@ This supplements the ratified prep gate (`human-gate.md`, 2026-11-09). It covers
 ## Accepted residuals
 - **Cost.**
   - Neptune Serverless sat at the 4-NCU maximum for long periods: the alarm was in ALARM before any load. Proposal: a dev maximum of 2 NCU and a longer alarm window.
-  - The orchestrator's estimate of the Neptune exposure is roughly USD 15-21. That **likely exceeds the USD 10 per-run placeholder threshold** (escalation rule 6).
-  - **Realised cost (Cost Explorer):** _(human: fill in)_. The budget thresholds are still placeholders and must be replaced with real numbers (agents.md, human-approved decision 1).
+  - The orchestrator's estimate of the Neptune exposure is roughly USD 15-21. The realised figure (below) came in lower, at the threshold (escalation rule 6).
+  - **Realised cost (Cost Explorer):** USD 10.04 gross usage, fully offset by AWS credits; see the Cost section below. The budget thresholds are still placeholders and must be replaced with real numbers (agents.md, human-approved decision 1).
 - The Neptune audit log group `/aws/neptune/…` is outside the cleanup role's scope. Its final state is not recorded.
 - **Gaps recorded in the deployment report:**
   - the full apply-5 checksum appears only in the archive;
