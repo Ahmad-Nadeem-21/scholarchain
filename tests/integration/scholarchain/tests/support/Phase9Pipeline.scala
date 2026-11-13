@@ -256,14 +256,17 @@ object ClaimScript:
       view.graph.find(l => Descriptors.matches(want, Descriptors.ofLine(l))).map(_.id)
         .getOrElse(throw new AssertionError(s"no graph line for $token"))
 
-  private def window(w: String): ujson.Value =
-    val Array(a, b) = w.split("-")
-    ujson.Obj("startYear" -> a.toInt, "endYear" -> b.toInt)
+  private def window(w: String): ujson.Value = ujson.Str(w)
 
-  val SchemaVersion: String = "answer-synthesis-output-v2"
+  val SchemaVersion: String = "answer-synthesis-output-v3"
 
-  /** One typed v2 claim record with every field of the schema (decision D-05: there is no text
-    * field). Nothing here is derived from the verifier; a test passes exactly the slots it wants.
+  /** One claim DSL record with every slot a claim of any kind can use (decision D-05: there is no
+    * text field). It is the test-side description of ONE claim, not the wire shape: since
+    * answer-synthesis-output-v3 (phase-15 D-07) the wire has one array per claim kind and each kind
+    * only its own slots, so [[reply]] turns the records into the v3 arrays ([[toV3]]). Nothing here
+    * is derived from the verifier; a test passes exactly the slots it wants. A slot a kind does not
+    * have is dropped by [[toV3]] (it is not expressible in v3); a slot a kind requires and the
+    * record leaves null is sent as null, so the closed schema refuses the reply (never coerced).
     */
   def record(
       claimType: String,
@@ -302,6 +305,165 @@ object ClaimScript:
       "limitationCode" -> str(limitationCode),
       "identityStance" -> str(identityStance)
     )
+
+  /** The 16 v3 arrays, one per claim type, in the order SynthesisOutput.decode hands the claims on
+    * (rag-r2: there is no `claimType` field on the wire any more; the array says the type).
+    */
+  val ArrayOrder: Vector[String] = Vector(
+    "identityClaims",
+    "metricClaims",
+    "teamSizeClaims",
+    "componentClaims",
+    "communityClaims",
+    "bridgeClaims",
+    "kcoreClaims",
+    "rankingClaims",
+    "temporalClaims",
+    "coauthorClaims",
+    "pathClaims",
+    "noPathWithinBoundsClaims",
+    "noPathExistsClaims",
+    "contextClaims",
+    "windowCoverageClaims",
+    "limitationClaims"
+  )
+
+  /** The array of a DSL record: by claim type, and for LIMITATION by its code (WINDOW_COVERAGE has
+    * its own array). An unknown type has no array; [[toV3]] puts it in metricClaims with a smuggled
+    * `claimType` key so that the closed schema refuses it.
+    */
+  def arrayOf(claimType: String, limitationCode: Option[String] = None): String = claimType match
+    case "IDENTITY" => "identityClaims"
+    case "METRIC" => "metricClaims"
+    case "TEAM_SIZE" => "teamSizeClaims"
+    case "COMPONENT" => "componentClaims"
+    case "COMMUNITY" => "communityClaims"
+    case "BRIDGE" => "bridgeClaims"
+    case "KCORE" => "kcoreClaims"
+    case "RANKING" => "rankingClaims"
+    case "TEMPORAL" => "temporalClaims"
+    case "COAUTHOR" => "coauthorClaims"
+    case "PATH" => "pathClaims"
+    case "NO_PATH_WITHIN_BOUNDS" => "noPathWithinBoundsClaims"
+    case "NO_PATH_EXISTS" => "noPathExistsClaims"
+    case "CONTEXT" => "contextClaims"
+    case "LIMITATION" =>
+      if limitationCode.contains("WINDOW_COVERAGE") then "windowCoverageClaims"
+      else "limitationClaims"
+    case _ => "metricClaims"
+
+  /** The array of a DSL record object. */
+  def arrayOfRecord(r: ujson.Obj): String =
+    arrayOf(
+      r.value("claimType").str,
+      r.value.get("limitationCode").collect { case ujson.Str(x) => x }
+    )
+
+  private val KnownTypes: Set[String] = Set(
+    "IDENTITY",
+    "METRIC",
+    "TEAM_SIZE",
+    "COMPONENT",
+    "COMMUNITY",
+    "BRIDGE",
+    "KCORE",
+    "RANKING",
+    "TEMPORAL",
+    "COAUTHOR",
+    "PATH",
+    "NO_PATH_WITHIN_BOUNDS",
+    "NO_PATH_EXISTS",
+    "CONTEXT",
+    "LIMITATION"
+  )
+
+  private val DslKeys: Set[String] = Set(
+    "claimType",
+    "evidenceIds",
+    "metric",
+    "metricVersion",
+    "value",
+    "window",
+    "baseWindow",
+    "researcherIds",
+    "pathNodes",
+    "rankPositions",
+    "hopCount",
+    "jointCount",
+    "shortest",
+    "limitationCode",
+    "identityStance"
+  )
+
+  /** One DSL record as the v3 claim object of its array (required slots always present, possibly
+    * null; optional slots only when set). Keys outside the DSL are copied through so a test can
+    * smuggle one and see the closed schema refuse it.
+    */
+  def toV3(rec: ujson.Obj): ujson.Obj =
+    val r = rec.value
+    val tpe = r("claimType").str
+    val array = arrayOfRecord(rec)
+    def get(k: String): ujson.Value = r.getOrElse(k, ujson.Null)
+    def has(k: String): Boolean = r.get(k).exists {
+      case ujson.Null => false
+      case ujson.Arr(a) => a.nonEmpty
+      case _ => true
+    }
+    val ids = r("researcherIds") match
+      case ujson.Arr(a) => a
+      case _ => ujson.Arr().value
+    val out = ujson.Obj()
+    def req(k: String): Unit = out(k) = get(k)
+    def opt(k: String): Unit = if has(k) then out(k) = get(k)
+    def one(): Unit = if ids.size == 1 then out("researcherId") = ids.head
+    def implied(): Unit =
+      req("evidenceIds"); one(); req("value"); req("window"); opt("metricVersion")
+    array match
+      case "identityClaims" =>
+        req("evidenceIds"); one(); req("identityStance")
+      case "metricClaims" | "teamSizeClaims" =>
+        req("evidenceIds"); one(); req("metric"); req("value"); req("window"); opt("metricVersion")
+        if !KnownTypes.contains(tpe) then out("claimType") = tpe // an unknown type: refused
+      case "componentClaims" | "communityClaims" | "bridgeClaims" | "kcoreClaims" =>
+        implied() // the metric is implied by the array: a metric in the DSL record is dropped
+      case "rankingClaims" =>
+        req("evidenceIds"); req("metric"); req("window")
+        out("researcherIds") = get("researcherIds")
+        req("rankPositions"); req("value"); opt("metricVersion")
+      case "temporalClaims" =>
+        req("evidenceIds"); one(); req("metric"); req("window"); req("baseWindow"); req("value")
+        // temporalClaims has no metricVersion (rag-r2 M2): a DSL metricVersion is sent as is, so
+        // the closed schema refuses the reply
+        opt("metricVersion")
+      case "coauthorClaims" =>
+        req("evidenceIds"); out("researcherIds") = get("researcherIds"); req("window")
+        req("jointCount")
+      case "pathClaims" =>
+        req("evidenceIds"); req("pathNodes"); req("hopCount"); req("window"); req("shortest")
+      case "noPathWithinBoundsClaims" | "noPathExistsClaims" =>
+        req("evidenceIds"); req("pathNodes"); req("window")
+      case "contextClaims" =>
+        req("evidenceIds")
+      case "windowCoverageClaims" =>
+        req("window"); opt("evidenceIds")
+      case _ => // limitationClaims
+        req("limitationCode"); opt("evidenceIds")
+        // a window on limitationClaims is refused by the schema: sent as is
+        opt("window")
+    r.foreach((k, v) => if !DslKeys.contains(k) then out(k) = v)
+    out
+
+  /** The v3 reply object for DSL records: one array per kind that has a claim, claims of a kind in
+    * the order given. (The decoder hands the arrays on in [[ArrayOrder]], not in the order of
+    * `claims`.)
+    */
+  def replyObject(claims: Vector[ujson.Obj]): ujson.Obj =
+    val body = ujson.Obj("schemaVersion" -> SchemaVersion)
+    ArrayOrder.foreach { a =>
+      val mine = claims.filter(c => arrayOfRecord(c) == a)
+      if mine.nonEmpty then body(a) = ujson.Arr.from(mine.map(toV3))
+    }
+    body
 
   /** One claim as the model would write it, from a benchmark spec (see benchmark-part2.json). The
     * spec has no `text`: a v2 claim has no words. Keys: type, cite, metric, metricVersion, value,
@@ -365,13 +527,7 @@ object ClaimScript:
       obj.get("identityStance").map(_.str)
     )
 
-  def reply(claims: Vector[ujson.Obj]): String =
-    ujson.write(
-      ujson.Obj(
-        "schemaVersion" -> SchemaVersion,
-        "claims" -> ujson.Arr.from(claims)
-      )
-    )
+  def reply(claims: Vector[ujson.Obj]): String = ujson.write(replyObject(claims))
 end ClaimScript
 
 /** What to run: one question through the whole pipeline, with the planner reply and the synthesis

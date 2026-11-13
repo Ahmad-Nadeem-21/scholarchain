@@ -24,7 +24,7 @@ class QueryPlannerFixtureSpec extends AnyFunSuite:
     assert(
       fixtures.promptVersion == prompt.version && fixtures.promptSha256 == prompt.promptSha256,
       "the planner prompt or schema changed: review prompts/runtime and the scripted replies in " +
-        "query-planner-v3.fixtures.json, bump the prompt version if the text changed, then re-pin"
+        "query-planner-v4.fixtures.json, bump the prompt version if the text changed, then re-pin"
     )
   }
 
@@ -129,7 +129,7 @@ class QueryPlannerFixtureSpec extends AnyFunSuite:
       assert(p.limits.graphLimit == 100 && p.limits.vectorLimit == 10 && p.limits.maxPathDepth == 4)
       val pr = p.provenance
       assert(pr.runId == Run.runId && pr.snapshot == Run.snapshot && pr.sourceRecordId == p.queryId)
-      assert(pr.promptVersion == Some("query-planner-v3") && pr.modelVersion == Some("v1"))
+      assert(pr.promptVersion == Some("query-planner-v4") && pr.modelVersion == Some("v1"))
       assert(pr.schemaVersion == "query-plan-v2")
     }
   }

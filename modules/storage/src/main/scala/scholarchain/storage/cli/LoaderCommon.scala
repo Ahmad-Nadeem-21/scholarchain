@@ -21,6 +21,7 @@ import scholarchain.storage.aws.BulkStaging
 import scholarchain.storage.dynamodb.{DynamoStore, LedgerOutcome}
 import scholarchain.storage.neptune.{
   CredentialRef,
+  GraphLoadKeys,
   GraphRowSource,
   GraphTarget,
   WriterGraphConnection
@@ -94,17 +95,37 @@ object LoaderExit:
   * The output root is Spark's run directory (the `outputRoot` of its load manifests). Nothing else
   * is an input: all other values come from the core configuration.
   */
-final case class LoaderArgs(outputRoot: String, withSummaryTexts: Boolean)
+final case class LoaderArgs(
+    outputRoot: String,
+    withSummaryTexts: Boolean,
+    tuningOverrides: Map[String, String] = Map.empty
+)
 
 object LoaderArgs:
   val OutputRootFlag = "--output-root"
   val SummaryTextsFlag = "--with-summary-texts"
   val MaxArgChars = 1024
 
-  /** The messages name flags only; they never repeat an argument. */
-  def parse(args: Seq[String], allowSummaryTexts: Boolean): Either[String, LoaderArgs] =
+  /** The messages name flags only; they never repeat an argument. With `allowGraphTuning` (the
+    * graph loader only) the flags of [[GraphLoadKeys.Flags]] are accepted, each once, as
+    * `--flag value` or `--flag=value`; they become `tuningOverrides` keyed by configuration key,
+    * and win over the configuration. Their values are validated later, with the tuning.
+    */
+  def parse(
+      args: Seq[String],
+      allowSummaryTexts: Boolean,
+      allowGraphTuning: Boolean = false
+  ): Either[String, LoaderArgs] =
+    def tuningFlag(a: String): Option[String] =
+      if !allowGraphTuning then None
+      else GraphLoadKeys.Flags.keys.find(f => a == f || a.startsWith(f + "="))
     @annotation.tailrec
-    def loop(rest: List[String], root: Option[String], texts: Boolean): Either[String, LoaderArgs] =
+    def loop(
+        rest: List[String],
+        root: Option[String],
+        texts: Boolean,
+        ov: Map[String, String]
+    ): Either[String, LoaderArgs] =
       rest match
         case Nil =>
           root match
@@ -112,22 +133,37 @@ object LoaderArgs:
             case Some(uri) =>
               if uri.isEmpty || uri.length > MaxArgChars || S3Location.parse(uri).isLeft then
                 Left(s"$OutputRootFlag must be an s3://bucket/prefix location")
-              else Right(LoaderArgs(uri, texts))
+              else Right(LoaderArgs(uri, texts, ov))
         case OutputRootFlag :: value :: tail if root.isEmpty && !value.startsWith("--") =>
-          loop(tail, Some(value), texts)
+          loop(tail, Some(value), texts, ov)
         case a :: tail if a.startsWith(OutputRootFlag + "=") && root.isEmpty =>
-          loop(tail, Some(a.substring(OutputRootFlag.length + 1)), texts)
+          loop(tail, Some(a.substring(OutputRootFlag.length + 1)), texts, ov)
         case OutputRootFlag :: _ =>
           Left(s"$OutputRootFlag needs exactly one value and may be given once")
-        case SummaryTextsFlag :: tail if allowSummaryTexts && !texts => loop(tail, root, true)
+        case SummaryTextsFlag :: tail if allowSummaryTexts && !texts =>
+          loop(tail, root, true, ov)
         case a :: _ if a.startsWith(OutputRootFlag + "=") =>
           Left(s"$OutputRootFlag may be given once")
+        case a :: tail if tuningFlag(a).isDefined =>
+          val flag = tuningFlag(a).get
+          val key = GraphLoadKeys.Flags(flag)
+          if ov.contains(key) then Left(s"$flag may be given once")
+          else if a.startsWith(flag + "=") then
+            loop(tail, root, texts, ov.updated(key, a.substring(flag.length + 1)))
+          else
+            tail match
+              case value :: more if !value.startsWith("--") && value.length <= 64 =>
+                loop(more, root, texts, ov.updated(key, value))
+              case _ => Left(s"$flag needs exactly one value")
         case _ =>
           Left(
             s"unknown or repeated argument; the arguments are $OutputRootFlag <uri>" +
-              (if allowSummaryTexts then s" [$SummaryTextsFlag]" else "")
+              (if allowSummaryTexts then s" [$SummaryTextsFlag]" else "") +
+              (if allowGraphTuning then
+                 s" [${GraphLoadKeys.Flags.keys.toVector.sorted.mkString("] [")}]"
+               else "")
           )
-    loop(args.toList, None, false)
+    loop(args.toList, None, false, Map.empty)
 
 /** Where a loader writes its lines. Lines carry the loader name, identifiers and counts. They never
   * carry a secret, a record text or a configuration value.
@@ -167,7 +203,8 @@ final case class GraphLoaderSettings(
     common: CommonLoaderSettings,
     neptuneEndpoint: String,
     writerRoleArn: String,
-    bulkLoadRoleArn: String
+    bulkLoadRoleArn: String,
+    tuningValues: ConfigValues = ConfigValues(Map.empty)
 )
 
 final case class VectorLoaderSettings(
@@ -230,7 +267,8 @@ object LoaderConfig:
           c.toOption.get,
           endpoint.toOption.get,
           writer.toOption.get,
-          bulk.toOption.get
+          bulk.toOption.get,
+          v
         )
       )
 
@@ -319,10 +357,11 @@ private[cli] object LoaderRunner:
       args: Seq[String],
       allowSummaryTexts: Boolean,
       config: Either[Vector[ConfigError], ConfigValues],
-      view: ConfigValues => Either[Vector[ConfigError], S]
+      view: ConfigValues => Either[Vector[ConfigError], S],
+      allowGraphTuning: Boolean = false
   )(body: (LoaderArgs, S) => Int): Int =
     guarded(name, out) {
-      LoaderArgs.parse(args, allowSummaryTexts) match
+      LoaderArgs.parse(args, allowSummaryTexts, allowGraphTuning) match
         case Left(message) =>
           out.error(name, message)
           LoaderExit.Usage

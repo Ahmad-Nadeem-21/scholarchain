@@ -397,7 +397,10 @@ final class ClaimVerifier(
           CM.TotalCoauthorOccurrences,
           CM.AverageCoauthorsPerPaper,
           CM.MaximumCoauthorsOnOnePaper,
-          CM.WeightedDegree
+          CM.WeightedDegree,
+          // stored per researcher and window in the Structure group (decision D-02)
+          CM.Bridge,
+          CM.KCore
         ).contains(m)
       then add("DECLARATION_INCONSISTENT", s"TEMPORAL with ${m.wire}", None)
       else

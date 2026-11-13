@@ -85,7 +85,7 @@ while [[ $# -gt 0 ]]; do
     --max-redirs) maxredirs="$2"; shift ;;
     --config) if [[ "$2" == "-" ]]; then cfg=1; fi; shift ;;
     --output) out="$2"; shift ;;
-    --proto|--proto-redir|--max-time|--retry|--range) shift ;;
+    --proto|--proto-redir|--max-time|--retry|--range|--continue-at) shift ;;
     --) url="$2"; shift ;;
   esac
   shift
@@ -100,6 +100,15 @@ if [[ "$host" == "redirect.invalid" ]]; then
   printf 'host=%s headers=%s\n' "other.invalid" "$headers" >>"$log"
 fi
 n="${SELFTEST_CURL_BYTES:-1052672}"
+if [[ "$url" == *.md5 ]]; then
+  # publisher md5 of the gzip payload the stub serves for *.xml.gz when SELFTEST_CURL_GZ is set
+  if [[ -n "${SELFTEST_MD5_BAD:-}" ]]; then m="00000000000000000000000000000000"; else m="$(printf 'selftest
+' | gzip -n -c | md5sum | awk '{print $1}')"; fi
+  printf '%s  %s
+' "$m" "${url##*/}" >"$out"; exit 0
+fi
+if [[ -n "${SELFTEST_CURL_GZ:-}" && "$url" == *.xml.gz && -n "$out" ]]; then printf 'selftest
+' | gzip -n -c >"$out"; exit 0; fi
 if [[ -n "$out" ]]; then head -c "$n" /dev/zero >"$out"; exit 0; fi
 head -c "$n" /dev/zero || exit 23
 STUB
@@ -183,6 +192,96 @@ expect_rc "fetch(stub): without an auth header, redirects are still followed" 0 
   env PATH="$stub_path" SELFTEST_CURL_LOG="$tmpd/curl.log" SELFTEST_CURL_BYTES=2000 \
     bash "$S/fetch-sample.sh" --dataset crossref --url https://redirect.invalid/r.gz --max-bytes 1000 --out-dir "$tmpd/stubwork"
 if grep -q '^host=other.invalid' "$tmpd/curl.log"; then ok "fetch(stub): unauthenticated redirect reached other.invalid"; else bad "fetch(stub): unauthenticated redirect not followed"; fi
+
+# 2c. DBLP DROPS snapshot download (Phase 15, change set 1): --snapshot builds the DROPS URL,
+# --full gets a long default timeout and a resumable .part file, the published .md5 and gzip -t
+# must pass, --with-dtd fetches the DTD. FIXTURE: offline curl stub only, no network.
+expect_rc "fetch: --snapshot dry-run builds the DROPS URL and the .md5 check" 0 'dblp-2026-11-01.xml.gz.*|md5 check: .*dblp-2026-11-01.xml.gz.md5' -- \
+  bash "$S/fetch-sample.sh" --dataset dblp --snapshot 2026-11-01 --full --dry-run --out-dir "$tmpd/work"
+expect_rc "fetch: --snapshot URL is under drops.dagstuhl.de/storage/artifacts/dblp/xml/2026/" 0 'source_url: +https://drops\.dagstuhl\.de/storage/artifacts/dblp/xml/2026/dblp-2026-11-01\.xml\.gz$' -- \
+  bash "$S/fetch-sample.sh" --dataset dblp --snapshot 2026-11-01 --full --dry-run --out-dir "$tmpd/work"
+expect_rc "fetch: --full defaults to a 7200 s timeout" 0 'timeout: +7200s' -- \
+  bash "$S/fetch-sample.sh" --dataset dblp --snapshot 2026-11-01 --full --dry-run --out-dir "$tmpd/work"
+expect_rc "fetch: a bounded run keeps the 300 s timeout" 0 'timeout: +300s' -- \
+  bash "$S/fetch-sample.sh" --dataset dblp --dry-run --out-dir "$tmpd/work"
+expect_rc "fetch: an explicit --timeout wins over the --full default" 0 'timeout: +99s' -- \
+  bash "$S/fetch-sample.sh" --dataset dblp --full --timeout 99 --dry-run --out-dir "$tmpd/work"
+expect_rc "fetch: malformed --snapshot is refused" 1 'must look like' -- \
+  bash "$S/fetch-sample.sh" --dataset dblp --snapshot 2026-1-1 --dry-run
+expect_rc "fetch: --snapshot with --url is refused" 1 'mutually exclusive' -- \
+  bash "$S/fetch-sample.sh" --dataset dblp --snapshot 2026-11-01 --url https://example.invalid/x --dry-run
+expect_rc "fetch: --snapshot on another dataset is refused" 1 'dblp only' -- \
+  bash "$S/fetch-sample.sh" --dataset crossref --snapshot 2026-11-01 --dry-run
+expect_rc "fetch: a snapshot without --full is still bounded to 1 MiB" 0 'bound: +first 1048576 bytes' -- \
+  bash "$S/fetch-sample.sh" --dataset dblp --snapshot 2026-11-01 --dry-run --out-dir "$tmpd/work"
+
+: >"$tmpd/curl.log"
+expect_rc "fetch(stub): --snapshot --full --with-dtd downloads, verifies md5 + gzip -t, fetches the DTD" 0 'md5: .* matches the published value' -- \
+  env PATH="$stub_path" SELFTEST_CURL_LOG="$tmpd/curl.log" SELFTEST_CURL_GZ=1 \
+    bash "$S/fetch-sample.sh" --dataset dblp --snapshot 2026-11-01 --full --with-dtd --out-dir "$tmpd/drops"
+snap_file="$tmpd/drops/dblp/dblp-2026-11-01.xml.gz"
+if [[ -f "$snap_file" && -f "$snap_file.sha256" && -f "$snap_file.provenance.json" && -f "$tmpd/drops/dblp/dblp.dtd" && ! -e "$snap_file.part" ]]; then
+  ok "fetch(stub): snapshot file, sidecars and dblp.dtd exist; no .part left"
+else
+  bad "fetch(stub): snapshot outputs missing or .part left behind"
+fi
+"$py" - "$snap_file.provenance.json" "$(sha256_of "$snap_file")" <<'PY' && ok "fetch(stub): provenance records snapshot_date, upstream_md5, md5_verified, sha256" || bad "fetch(stub): snapshot provenance wrong"
+import json, sys
+p = json.load(open(sys.argv[1], encoding="utf-8"))
+assert p["snapshot_date"] == "2026-11-01" and p["md5_verified"] is True and len(p["upstream_md5"]) == 32, p
+assert p["sha256"] == sys.argv[2] and p["bounded"] is False and p["max_bytes"] is None, p
+assert p["source_url"].endswith("/2026/dblp-2026-11-01.xml.gz"), p
+PY
+if grep -q 'dblp-2026-11-01.xml.gz.md5' "$tmpd/curl.log" || grep -q '^host=drops.dagstuhl.de' "$tmpd/curl.log"; then
+  ok "fetch(stub): the DROPS host was the one contacted for the snapshot"
+else
+  bad "fetch(stub): DROPS host not contacted"
+fi
+expect_rc "fetch(stub): rerun is a no-op (idempotent)" 0 'up to date' -- \
+  env PATH="$stub_path" SELFTEST_CURL_LOG="$tmpd/curl.log" SELFTEST_CURL_GZ=1 \
+    bash "$S/fetch-sample.sh" --dataset dblp --snapshot 2026-11-01 --full --out-dir "$tmpd/drops"
+expect_rc "fetch(stub): an md5 mismatch is fatal and removes the file" 1 'md5 mismatch' -- \
+  env PATH="$stub_path" SELFTEST_CURL_LOG="$tmpd/curl.log" SELFTEST_CURL_GZ=1 SELFTEST_MD5_BAD=1 \
+    bash "$S/fetch-sample.sh" --dataset dblp --snapshot 2026-12-01 --full --out-dir "$tmpd/drops-bad"
+if [[ ! -e "$tmpd/drops-bad/dblp/dblp-2026-12-01.xml.gz" && ! -e "$tmpd/drops-bad/dblp/dblp-2026-12-01.xml.gz.part" ]]; then
+  ok "fetch(stub): nothing is kept after an md5 mismatch"
+else
+  bad "fetch(stub): file kept after an md5 mismatch"
+fi
+expect_rc "fetch(stub): a --full .gz that is not valid gzip is fatal" 1 'gzip -t failed' -- \
+  env PATH="$stub_path" SELFTEST_CURL_LOG="$tmpd/curl.log" SELFTEST_CURL_BYTES=64 \
+    bash "$S/fetch-sample.sh" --dataset dblp --url https://bounded.invalid/not-gzip.xml.gz --full --out-dir "$tmpd/drops-bad"
+# An interrupted --full transfer keeps <file>.part (no PID in the name) so a rerun can resume it.
+: >"$tmpd/curl.log"
+mkdir -p "$tmpd/drops-resume/crossref"
+printf 'partial' >"$tmpd/drops-resume/crossref/big.bin.part"
+expect_rc "fetch(stub): --full reuses an existing .part (curl --continue-at -) and removes it on success" 0 'wrote ' -- \
+  env PATH="$stub_path" SELFTEST_CURL_LOG="$tmpd/curl.log" SELFTEST_CURL_BYTES=100 \
+    bash "$S/fetch-sample.sh" --dataset crossref --url https://bounded.invalid/big.bin --full --out-dir "$tmpd/drops-resume"
+[[ ! -e "$tmpd/drops-resume/crossref/big.bin.part" && -f "$tmpd/drops-resume/crossref/big.bin" ]] && ok "fetch(stub): .part moved to the final name" || bad "fetch(stub): .part not moved"
+
+# 2d. subset-dblp.sh and fetch-enrichment.sh (Phase 15, change set 1): FIXTURE only.
+expect_rc "subset: wrapper refuses a missing --label" 1 'label must be' -- \
+  bash "$S/subset-dblp.sh" count --in "$DATASETS_SAMPLES_DIR/dblp/sample.xml"
+expect_rc "subset: count on the synthetic sample with the shipped candidate slices" 0 'label: FIXTURE' -- \
+  bash "$S/subset-dblp.sh" count --in "$DATASETS_SAMPLES_DIR/dblp/sample.xml" --label FIXTURE --out "$tmpd/sc/slice-counts.json"
+expect_rc "subset: output under datasets/samples is refused" 1 'samples are synthetic only' -- \
+  bash "$S/subset-dblp.sh" count --in "$DATASETS_SAMPLES_DIR/dblp/sample.xml" --label FIXTURE --out "$DATASETS_SAMPLES_DIR/x.json"
+mkdir -p "$tmpd/dl"
+printf '0000-0000-0000-0001\n' >"$tmpd/dl/orcids.txt"
+expect_rc "fetch-enrichment: dry-run needs no network and writes nothing" 0 'dry run' -- \
+  bash "$S/fetch-enrichment.sh" orcid --subset-dir "$tmpd/dl" --label FIXTURE --dry-run --out-dir "$tmpd/enr"
+expect_rc "fetch-enrichment: unknown source is refused" 1 'SOURCE must be' -- \
+  bash "$S/fetch-enrichment.sh" semantic_scholar --label FIXTURE
+if "$py" -m py_compile "$S/lib/subset_dblp.py" "$S/lib/fetch_enrichment.py" "$S/lib/selftest_subset.py" "$S/lib/selftest_fetchers.py" "$S/lib/extract_sample.py" "$S/lib/validate_datasets.py"; then
+  ok "python syntax: all datasets/scripts/lib/*.py compile"
+else
+  bad "python syntax: compile failed"
+fi
+sub_out="$("$py" "$S/lib/selftest_subset.py" 2>&1)" && sub_rc=0 || sub_rc=$?
+if [[ $sub_rc -eq 0 ]]; then ok "subset tool self-test ($(grep -c '^PASS' <<<"$sub_out") checks, FIXTURE)"; else bad "subset tool self-test"; printf '%s\n' "$sub_out" | grep -v '^PASS' | sed 's/^/    | /'; fi
+fet_out="$("$py" "$S/lib/selftest_fetchers.py" 2>&1)" && fet_rc=0 || fet_rc=$?
+if [[ $fet_rc -eq 0 ]]; then ok "API fetchers self-test ($(grep -c '^PASS' <<<"$fet_out") checks, loopback server, FIXTURE)"; else bad "API fetchers self-test"; printf '%s\n' "$fet_out" | grep -v '^PASS' | sed 's/^/    | /'; fi
 
 # 3. make-sample.sh: complete records, truncation tolerance, idempotency, bounds.
 expect_rc "make: dblp 3 records" 0 'records=3 ' -- \
@@ -329,7 +428,7 @@ assert m["datasets"]["dblp"]["subset_rule"]["version"] == "dblp-subset-v1"
 PY
 m8root="$tmpd/m8repo"
 mkdir -p "$m8root/datasets"
-cp -R "$DATASETS_DIR/schemas" "$DATASETS_DIR/samples" "$DATASETS_DIR/scripts" "$m8root/datasets/"
+cp -R "$DATASETS_DIR/schemas" "$DATASETS_DIR/samples" "$DATASETS_DIR/scripts" "$DATASETS_DIR/subsets" "$m8root/datasets/"
 # m8_write PYTHON-MUTATION: write a scratch manifest copy with dblp.subset_rule (variable
 # sr) mutated. m8_case NAME PATTERN PYTHON-MUTATION: expect the validator to fail with PATTERN.
 m8_write() {
@@ -356,6 +455,40 @@ m8_case "unknown match op fails" "FAIL M8 .*match\.op: 'regex'" 'sr["exclusions"
 m8_case "unknown scope fails" 'FAIL M8 .*applies_to: must be a list' 'sr["exclusions"][0]["applies_to"] = ["full"]'
 m8_case "flagged-but-included disposition fails" "FAIL M8 .*disposition: must be 'excluded'" 'sr["exclusions"][0]["disposition"] = "flagged"'
 m8_case "duplicate id fails" 'FAIL M8 .*duplicate id' 'sr["exclusions"].append(dict(sr["exclusions"][0]))'
+
+# 4c. M9 (Phase 15): the manifest carries the journals/corr exclusion, and the candidate slice
+# files are checked against it. Scratch copy with one slice file or one manifest entry broken.
+"$py" - "$DATASETS_DIR/dataset-manifest.yaml" <<'PY' && ok "manifest: dblp excludes journals/corr/ keys; frozen parameters are PENDING; Semantic Scholar not selected" || bad "manifest: corr exclusion / PENDING frozen parameters / S2 not selected"
+import sys, yaml
+m = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+sr = m["datasets"]["dblp"]["subset_rule"]
+corr = [e for e in sr["exclusions"] if e["match"] == {"field": "key", "op": "prefix", "value": "journals/corr/"}]
+assert len(corr) == 1 and sorted(corr[0]["applies_to"]) == ["integrated_run", "smoke"], corr
+assert str(sr["frozen_parameters"]["chosen_slice"]).startswith("PENDING:"), sr["frozen_parameters"]
+assert len(sr["candidate_slices"]) >= 3
+s2 = m["datasets"]["semantic_scholar"]
+assert s2["required"] is False and s2["selection_status"] == "not-selected"
+for d in ("openalex", "orcid", "crossref"):
+    assert m["datasets"][d]["access_method"] == "api" and m["datasets"][d]["license"]["verified"] is True, d
+assert [t["id"] for t in m["terms_decisions"]][:2] == ["T1", "T2"]
+PY
+cp "$m8root/datasets/subsets/ds-db-net-core-2015-2023.yaml" "$tmpd/core.yaml.orig"
+sed -i '/^  - journals\/corr$/d' "$m8root/datasets/subsets/ds-db-net-core-2015-2023.yaml"
+expect_rc "validate: M9 a slice file without the journals/corr exclusion fails" 1 "FAIL M9 .*must contain 'journals/corr'" -- \
+  "$py" "$S/lib/validate_datasets.py" --datasets-dir "$m8root/datasets"
+cp "$tmpd/core.yaml.orig" "$m8root/datasets/subsets/ds-db-net-core-2015-2023.yaml"
+sed -i 's/^record_limit: 130000$/record_limit: null/' "$m8root/datasets/subsets/db-data-ds-2015-2023.yaml"
+expect_rc "validate: M9 a slice file without a record_limit fails" 1 'FAIL M9 .*record_limit must be a positive integer' -- \
+  "$py" "$S/lib/validate_datasets.py" --datasets-dir "$m8root/datasets"
+cp "$DATASETS_DIR/subsets/db-data-ds-2015-2023.yaml" "$m8root/datasets/subsets/db-data-ds-2015-2023.yaml"
+cp "$DATASETS_DIR/subsets/all-venues-2022-2023.yaml" "$m8root/datasets/subsets/extra-unlisted.yaml"
+sed -i 's/^rule_id: all-venues-2022-2023$/rule_id: extra-unlisted/' "$m8root/datasets/subsets/extra-unlisted.yaml"
+expect_rc "validate: M9 a slice file not listed in the manifest fails" 1 'FAIL M9 .*not listed in dblp.subset_rule.candidate_slices' -- \
+  "$py" "$S/lib/validate_datasets.py" --datasets-dir "$m8root/datasets"
+rm -f "$m8root/datasets/subsets/extra-unlisted.yaml"
+m8_write 'pass'
+expect_rc "validate: M9 restored scratch copy passes again (control)" 0 '^RESULT: PASS' -- \
+  "$py" "$S/lib/validate_datasets.py" --datasets-dir "$m8root/datasets"
 
 printf '\nselftest: %d passed, %d failed\n' "$pass" "$failed"
 [[ $failed -eq 0 ]]

@@ -171,6 +171,12 @@ if sc_tree_is_dirty; then
     sc_die "$SC_E_REFUSED" "the working tree is dirty. Commit first, or pass --allow-dirty for an authoring-only plan."
   fi
 fi
+# Package/plan coupling (Phase 15 backlog 8b): package.sh records the commit it packaged; a plan
+# made from a different HEAD would pair the stack with jars and an image of another commit.
+PKG_MANIFEST="$(sc_ops_dir)/$SC_ENV/package-${COMMIT:0:12}/package-manifest.env"
+if [ ! -f "$PKG_MANIFEST" ] && ls "$(sc_ops_dir)/$SC_ENV"/package-*/package-manifest.env >/dev/null 2>&1; then
+  sc_die "$SC_E_REFUSED" "HEAD ($COMMIT) is not the commit that scripts/package.sh packaged (no $PKG_MANIFEST). Run package.sh for HEAD, or check out the packaged commit. Never commit between package.sh and plan.sh."
+fi
 IMAGE_TAG="${EXPLICIT_TAG:-$COMMIT}"
 sc_info "commit=$COMMIT image_tag=$IMAGE_TAG dirty=$DIRTY explicit_image_tag=$([ -n "$EXPLICIT_TAG" ] && echo true || echo false)"
 

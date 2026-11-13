@@ -395,7 +395,8 @@ do_apply() {
   if [ "$SC_DRY_RUN" = 1 ]; then
     sc_info "dry-run: would write $PLAN_DIR/contract-outputs.json and $OPS/$SC_ENV/outputs.json"
   else
-    printf '%s\n' "$out_json" >"$PLAN_DIR/contract-outputs.json"
+    # Pretty-printed (two-space indent) so that every reader works; sc_json_get also accepts compact JSON.
+    printf '%s\n' "$out_json" | sc_json_pretty >"$PLAN_DIR/contract-outputs.json"
     cp "$PLAN_DIR/contract-outputs.json" "$OPS/$SC_ENV/outputs.json"
     sc_info "wrote $PLAN_DIR/contract-outputs.json and $OPS/$SC_ENV/outputs.json"
   fi

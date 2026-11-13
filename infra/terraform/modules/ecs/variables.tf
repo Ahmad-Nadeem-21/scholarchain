@@ -224,9 +224,9 @@ variable "loader_cpu" {
 }
 
 variable "loader_memory" {
-  description = "Loader task memory (MiB)."
+  description = "Loader task memory (MiB). Phase 15: 2048 (was 1024) for the streamed graph loader at ~100k works; with 75 percent heap that is 1536 MiB. Fargate allows 2048 MiB with 512 CPU units."
   type        = number
-  default     = 1024
+  default     = 2048
 }
 
 variable "worker_backlog_target" {

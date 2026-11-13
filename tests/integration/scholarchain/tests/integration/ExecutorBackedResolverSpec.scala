@@ -16,7 +16,7 @@ import scholarchain.rag.resolve.{
   ResearcherResolverAgent
 }
 import scholarchain.tests.support.{Phase9Graph, Phase9Support}
-import scholarchain.tests.support.Phase9Support.{reply, script, target}
+import scholarchain.tests.support.Phase9Support.{reply, script}
 
 /** Phase 9 step 9a, test-engineer part T1: the researcher resolver over the REAL storage read port.
   *
@@ -333,7 +333,6 @@ class ExecutorBackedResolverSpec extends AnyFunSuite:
       q,
       reply(
         Seq("MAXIMUM_TEAM_SIZE"),
-        Seq(target("MAXIMUM_TEAM_SIZE", Seq("Sam Lee"))),
         Seq("Sam Lee")
       )
     )
@@ -359,7 +358,6 @@ class ExecutorBackedResolverSpec extends AnyFunSuite:
       q,
       reply(
         Seq("MAXIMUM_TEAM_SIZE"),
-        Seq(target("MAXIMUM_TEAM_SIZE", Seq("Alice Arden"))),
         Seq("Alice Arden")
       )
     ) match
@@ -382,7 +380,6 @@ class ExecutorBackedResolverSpec extends AnyFunSuite:
       ujson.write(
         reply(
           Seq("SHORTEST_PATH"),
-          Seq(target("SHORTEST_PATH", Seq("Alice Arden", "alice arden"))),
           Seq("Alice Arden", "alice arden")
         )
       )
@@ -404,7 +401,6 @@ class ExecutorBackedResolverSpec extends AnyFunSuite:
       q,
       reply(
         Seq("DIRECT_COAUTHORS"),
-        Seq(target("DIRECT_COAUTHORS", Seq("Sam Lee"))),
         Seq("Sam Lee"),
         Seq((2020, 2021))
       )

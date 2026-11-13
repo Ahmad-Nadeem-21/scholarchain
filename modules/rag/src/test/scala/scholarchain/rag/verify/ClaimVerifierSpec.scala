@@ -452,6 +452,26 @@ class ClaimVerifierSpec extends AnyFunSuite:
     assert(verify(tmp, ok.copy(baseWindow = None)).codes.contains("MISSING_DECLARATION"))
   }
 
+  test(
+    "rag-r2 M2: a temporal claim with a metricVersion is refused by slot, one without it stands"
+  ) {
+    val ids = Vector(collab(tmp, Alda, W1.key), collab(tmp, Alda, W2.key))
+    val without = claim(
+      CT.Temporal,
+      ids,
+      Some(CM.PublicationCount),
+      Some("3"),
+      Some(W2),
+      Vector(Alda),
+      baseWindow = Some(W1)
+    )
+    assert(verify(tmp, without).status == VS.Verified)
+    val withVersion = verify(tmp, without.copy(metricVersion = Some("metrics-test-v1")))
+    assert(
+      withVersion.status == VS.Unsupported && withVersion.codes.contains("DECLARATION_INCONSISTENT")
+    )
+  }
+
   // ---------------------------------------------------------------- low confidence (Q-R1)
 
   test(

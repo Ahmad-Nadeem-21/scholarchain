@@ -1,7 +1,9 @@
 # Bounded pipeline state machine (Step Functions, STANDARD):
 #
-#   CreateCluster (EMR, transient) -> HadoopStep -> SparkStep -> TerminateCluster
-#     -> GraphLoad -> RunLoad -> VectorLoad -> Succeeded
+#   CreateCluster (EMR, transient)
+#     -> RunSizes (Map over $.sizes, one at a time, SAME cluster: HadoopStep -> ErStep -> SparkStep)
+#     -> TerminateCluster -> GraphLoad -> RunLoad -> VectorLoad -> Succeeded
+#   The loaders run once, for the one size the approved input names (cost bound, Phase 15 D-01 M1).
 #
 # Any failure after the cluster exists goes through TerminateClusterAfterFailure and then Fails,
 # so a failed run never leaves a billed cluster behind (the cluster also has an idle-timeout
@@ -12,9 +14,13 @@
 # approved scripts/run-bounded-pipeline.sh, 12c) supplies:
 #   {
 #     "runId": "...",
-#     "hadoop": { "args": [ "hadoop-jar", "s3://.../job.jar", ... ] },
-#     "spark":  { "args": [ "spark-submit", "--deploy-mode", "cluster", ... ] },
-#     "loaders": { "graph": { "command": [...] }, "run": { "command": [...] }, "vector": { "command": [...] } }
+#     "sizes": [ { "label": "10k",
+#                  "hadoop": { "jar": "s3://.../job.jar", "mainClass": "...", "args": [ ... ] },
+#                  "er":     { "args": [ "bash", "-c", "...", "_", ... ] },
+#                  "spark":  { "args": [ "spark-submit", "--deploy-mode", "cluster", ... ] } }, ... ],
+#     "graphRun": { "bucket": "<curated bucket>", "pointerKey": "graph/env=<env>/scope=<scope>/size=<loader size>/_pointers/scope=<scope>/snapshot=<snapshot>/attempt=<n>.json" },
+#     "loaders": { "graph": { "environment": [ {"Name": "SCHOLARCHAIN_STORAGE_GRAPH_LOAD_...", "Value": "..."} ] } }
+#   The loader commands are built by the state machine from the outputDir in the Spark run pointer.
 #   }
 # The cluster is created, scaled (managed scaling, at most var.emr.max_total_instances in total),
 # tagged and terminated entirely by this definition. No EventBridge rule is created by Terraform:
@@ -48,10 +54,23 @@ locals {
     }
   ]
 
+  # EMR8-SPECIFIC: emr-spark-8.x takes Applications=[Spark] only; MapReduce (hadoop-mapred 3.4.x) comes
+  # from the image. UNVERIFIED until the canary: that the Hadoop custom-JAR step runs without a
+  # separate Hadoop application. 7.x keeps [Hadoop, Spark].
+  is_emr8      = startswith(var.emr.release_label, "emr-spark-8.")
+  applications = local.is_emr8 ? [{ Name = "Spark" }] : [{ Name = "Hadoop" }, { Name = "Spark" }]
+
   # Core and task nodes together are capped at (total ceiling - 1 primary).
   max_scalable_units = var.emr.max_total_instances - 1
 
   loader_names = ["graph", "run", "vector"]
+
+  # Intrinsic that builds each loader's container command from the discovered run directory.
+  loader_commands = {
+    graph  = "States.Array('--output-root', $.graphRunRoot.root)"
+    run    = "States.Array('--output-root', $.graphRunRoot.root, '--with-summary-texts')"
+    vector = "States.Array('--output-root', $.graphRunRoot.root)"
+  }
 
   loader_state = { for n in local.loader_names : n => {
     Type           = "Task"
@@ -69,10 +88,16 @@ locals {
         }
       }
       Overrides = {
-        ContainerOverrides = [{
+        # The run location is NOT an input: ReadRunPointer below reads the pointer that Spark wrote
+        # for the loader size (the Spark run id depends on input content digests, so it is unknown
+        # before the run) and BuildGraphRunRoot takes its outputDir as
+        # $.graphRunRoot.root. Tuning goes in as environment variables (SCHOLARCHAIN_STORAGE_GRAPH_
+        # LOAD_*, read by ConfigLoader), so the command stays a fixed-length array (ASL cannot
+        # concatenate arrays).
+        ContainerOverrides = [merge({
           Name        = var.loader_container_names[n]
-          "Command.$" = "$.loaders.${n}.command"
-        }]
+          "Command.$" = local.loader_commands[n]
+        }, n == "graph" ? { "Environment.$" = "$.loaders.graph.environment" } : {})]
       }
     }
     ResultPath = "$.${n}LoaderResult"
@@ -91,7 +116,7 @@ locals {
           Parameters = {
             Name         = "${var.name_prefix}-pipeline"
             ReleaseLabel = var.emr.release_label
-            Applications = [{ Name = "Hadoop" }, { Name = "Spark" }]
+            Applications = local.applications
             ServiceRole  = var.emr.service_role_name
             JobFlowRole  = var.emr.instance_profile_name
             LogUri       = var.emr.log_uri
@@ -145,45 +170,91 @@ locals {
           }
           ResultPath = "$.cluster"
           Catch      = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "FailPipeline" }]
-          Next       = "HadoopStep"
+          Next       = "RunSizes"
         }
 
-        HadoopStep = {
-          Type           = "Task"
-          Resource       = "arn:${local.partition}:states:::elasticmapreduce:addStep.sync"
-          TimeoutSeconds = var.step_timeout_seconds
-          Parameters = {
+        # One iteration per dataset size (M1), strictly in order (MaxConcurrency 1), all on the SAME
+        # cluster: Hadoop -> entity resolution -> Spark. Any failure inside leaves the Map state and
+        # is caught here, so the cluster is terminated. Each item of $.sizes is
+        #   { "label": "10k", "hadoop": {jar, mainClass, args}, "er": {args}, "spark": {args} }.
+        RunSizes = {
+          Type           = "Map"
+          MaxConcurrency = 1
+          ItemsPath      = "$.sizes"
+          TimeoutSeconds = var.sizes_timeout_seconds
+          ItemSelector = {
             "ClusterId.$" = "$.cluster.ClusterId"
-            Step = {
-              Name            = "hadoop"
-              ActionOnFailure = "CONTINUE"
-              HadoopJarStep = {
-                Jar      = "command-runner.jar"
-                "Args.$" = "$.hadoop.args"
+            "size.$"      = "$$.Map.Item.Value"
+          }
+          ItemProcessor = {
+            ProcessorConfig = { Mode = "INLINE" }
+            StartAt         = "HadoopStep"
+            States = {
+              # Custom-JAR step (Jar = the hadoop jar S3 URI, MainClass, Args). Valid on every EMR
+              # release; EMR8-SPECIFIC in motive only: emr-spark-8.x ships hadoop-mapred in the image but
+              # not the `hadoop-jar` command-runner form used on 7.x.
+              HadoopStep = {
+                Type           = "Task"
+                Resource       = "arn:${local.partition}:states:::elasticmapreduce:addStep.sync"
+                TimeoutSeconds = var.step_timeout_seconds
+                Parameters = {
+                  "ClusterId.$" = "$.ClusterId"
+                  Step = {
+                    "Name.$"        = "States.Format('hadoop-{}', $.size.label)"
+                    ActionOnFailure = "CONTINUE"
+                    HadoopJarStep = {
+                      "Jar.$"       = "$.size.hadoop.jar"
+                      "MainClass.$" = "$.size.hadoop.mainClass"
+                      "Args.$"      = "$.size.hadoop.args"
+                    }
+                  }
+                }
+                ResultPath = "$.hadoopResult"
+                Next       = "ErStep"
+              }
+
+              # Entity resolution on the primary node: command-runner.jar with the fixed wrapper
+              # script (modules/emr/files/er-step.sh); the arguments come from the approved input.
+              ErStep = {
+                Type           = "Task"
+                Resource       = "arn:${local.partition}:states:::elasticmapreduce:addStep.sync"
+                TimeoutSeconds = var.step_timeout_seconds
+                Parameters = {
+                  "ClusterId.$" = "$.ClusterId"
+                  Step = {
+                    "Name.$"        = "States.Format('er-{}', $.size.label)"
+                    ActionOnFailure = "CONTINUE"
+                    HadoopJarStep = {
+                      Jar      = "command-runner.jar"
+                      "Args.$" = "$.size.er.args"
+                    }
+                  }
+                }
+                ResultPath = "$.erResult"
+                Next       = "SparkStep"
+              }
+
+              SparkStep = {
+                Type           = "Task"
+                Resource       = "arn:${local.partition}:states:::elasticmapreduce:addStep.sync"
+                TimeoutSeconds = var.step_timeout_seconds
+                Parameters = {
+                  "ClusterId.$" = "$.ClusterId"
+                  Step = {
+                    "Name.$"        = "States.Format('spark-{}', $.size.label)"
+                    ActionOnFailure = "CONTINUE"
+                    HadoopJarStep = {
+                      Jar      = "command-runner.jar"
+                      "Args.$" = "$.size.spark.args"
+                    }
+                  }
+                }
+                ResultPath = "$.sparkResult"
+                End        = true
               }
             }
           }
-          ResultPath = "$.hadoopResult"
-          Catch      = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "TerminateClusterAfterFailure" }]
-          Next       = "SparkStep"
-        }
-
-        SparkStep = {
-          Type           = "Task"
-          Resource       = "arn:${local.partition}:states:::elasticmapreduce:addStep.sync"
-          TimeoutSeconds = var.step_timeout_seconds
-          Parameters = {
-            "ClusterId.$" = "$.cluster.ClusterId"
-            Step = {
-              Name            = "spark"
-              ActionOnFailure = "CONTINUE"
-              HadoopJarStep = {
-                Jar      = "command-runner.jar"
-                "Args.$" = "$.spark.args"
-              }
-            }
-          }
-          ResultPath = "$.sparkResult"
+          ResultPath = "$.sizeResults"
           Catch      = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "TerminateClusterAfterFailure" }]
           Next       = "TerminateCluster"
         }
@@ -195,7 +266,68 @@ locals {
           Parameters     = { "ClusterId.$" = "$.cluster.ClusterId" }
           ResultPath     = "$.terminateResult"
           Catch          = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "FailPipeline" }]
-          Next           = "GraphLoad"
+          Next           = "ReadRunPointer"
+        }
+
+        # Read the run pointer that the Spark job of the loader size wrote (writeRunPointer, spark-run-pointer-v1)
+        # at a path fixed by the rendered settings: <outputRoot>/_pointers/scope=<scope>/snapshot=<snapshot>/
+        # attempt=<attempt>.json. The Spark run id is a hash of the input contents, so the run directory is
+        # only known from this pointer. One S3 GetObject (Step Functions AWS SDK integration; the body comes
+        # back as a string), then a JSON parse; no compute. A missing pointer fails the pipeline after the
+        # cluster was terminated. A rerun with the same snapshot and scope needs a new attempt.
+        ReadRunPointer = {
+          Type     = "Task"
+          Resource = "arn:${local.partition}:states:::aws-sdk:s3:getObject"
+          Parameters = {
+            "Bucket.$" = "$.graphRun.bucket"
+            "Key.$"    = "$.graphRun.pointerKey"
+          }
+          ResultPath = "$.graphRunPointerRaw"
+          Catch      = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "FailNoRunPointer" }]
+          Next       = "ParseRunPointer"
+        }
+
+        ParseRunPointer = {
+          Type       = "Pass"
+          Parameters = { "pointer.$" = "States.StringToJson($.graphRunPointerRaw.Body)" }
+          ResultPath = "$.graphRunPointer"
+          Next       = "RunPointerComplete"
+        }
+
+        RunPointerComplete = {
+          Type = "Choice"
+          Choices = [{
+            And = [
+              { Variable = "$.graphRunPointer.pointer.pointerVersion", StringEquals = "spark-run-pointer-v1" },
+              {
+                Or = [
+                  { Variable = "$.graphRunPointer.pointer.status", StringEquals = "COMPLETE" },
+                  { Variable = "$.graphRunPointer.pointer.status", StringEquals = "ALREADY_COMPLETE" },
+                ]
+              },
+            ]
+            Next = "BuildGraphRunRoot"
+          }]
+          Default = "FailRunNotComplete"
+        }
+
+        BuildGraphRunRoot = {
+          Type       = "Pass"
+          Parameters = { "root.$" = "$.graphRunPointer.pointer.outputDir" }
+          ResultPath = "$.graphRunRoot"
+          Next       = "GraphLoad"
+        }
+
+        FailNoRunPointer = {
+          Type  = "Fail"
+          Error = "NoRunPointer"
+          Cause = "The Spark run pointer of the loader size could not be read (missing object, or no read access). The cluster was already terminated. See the Spark step log; a rerun of the same snapshot and scope needs a new attempt."
+        }
+
+        FailRunNotComplete = {
+          Type  = "Fail"
+          Error = "RunNotComplete"
+          Cause = "The Spark run pointer is not a spark-run-pointer-v1 document with status COMPLETE or ALREADY_COMPLETE. The loaders were not started."
         }
 
         TerminateClusterAfterFailure = {
@@ -286,6 +418,25 @@ data "aws_iam_policy_document" "run" {
     }
   }
 
+  # Tag-on-create: RunJobFlow carries the cluster tags and the scaling and auto-termination
+  # policies, so the cluster does not carry its Environment tag yet when these are authorised.
+  # Same environment condition, on the request tag instead of the resource tag.
+  statement {
+    sid    = "TagAndPolicyEmrClusterOnCreate"
+    effect = "Allow"
+    actions = [
+      "elasticmapreduce:AddTags",
+      "elasticmapreduce:PutManagedScalingPolicy",
+      "elasticmapreduce:PutAutoTerminationPolicy",
+    ]
+    resources = ["arn:${local.partition}:elasticmapreduce:${var.region}:${local.account_id}:cluster/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Environment"
+      values   = [var.environment]
+    }
+  }
+
   statement {
     sid       = "PassEmrRoles"
     effect    = "Allow"
@@ -295,6 +446,28 @@ data "aws_iam_policy_document" "run" {
       test     = "StringEquals"
       variable = "iam:PassedToService"
       values   = ["elasticmapreduce.amazonaws.com", "ec2.amazonaws.com"]
+    }
+  }
+
+  # ReadRunPointer reads ONE kind of object: the Spark run pointers under
+  # graph/env=<env>/<scope>/size=<label>/_pointers/. The objects are SSE-KMS with the environment key.
+  statement {
+    sid       = "ReadSparkRunPointers"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["${var.curated_bucket_arn}/graph/env=${var.environment}/*/_pointers/*"]
+  }
+
+  statement {
+    sid       = "DecryptSparkRunPointers"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [var.kms_key_arn]
+    # Only through S3 (the GetObject of ReadRunPointer), never a direct Decrypt call.
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${var.region}.amazonaws.com"]
     }
   }
 

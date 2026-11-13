@@ -12,7 +12,7 @@ import scholarchain.rag.prompt.PromptLibrary
   */
 object Phase9Support:
 
-  val PlannerOutputVersion = "query-planner-output-v1"
+  val PlannerOutputVersion = "query-planner-output-v2"
 
   lazy val library: PromptLibrary =
     PromptLibrary.load(MrFixture.repoRoot.resolve("prompts").resolve("runtime")).fold(
@@ -57,38 +57,28 @@ object Phase9Support:
 
   // ---------------------------------------------------------------- planner reply builders
 
+  /** A flat query-planner-output-v2 reply (phase-15 D-07): no `targets`; `rankingMetric` and
+    * `resultLimit` are top-level (null when absent); a window is the string "YYYY-YYYY".
+    */
   def reply(
       operations: Seq[String],
-      targets: Seq[ujson.Value] = Seq.empty,
       names: Seq[String] = Seq.empty,
       windows: Seq[(Int, Int)] = Seq.empty,
       topics: Seq[String] = Seq.empty,
       institutions: Seq[String] = Seq.empty,
-      venues: Seq[String] = Seq.empty
+      venues: Seq[String] = Seq.empty,
+      rankingMetric: Option[String] = None,
+      resultLimit: Option[Int] = None
   ): ujson.Obj =
     ujson.Obj(
       "schemaVersion" -> PlannerOutputVersion,
       "operations" -> ujson.Arr.from(operations.map(ujson.Str(_))),
-      "targets" -> ujson.Arr.from(targets),
       "researcherNames" -> ujson.Arr.from(names.map(ujson.Str(_))),
-      "windows" -> ujson.Arr.from(windows.map((s, e) =>
-        ujson.Obj("startYear" -> ujson.Num(s.toDouble), "endYear" -> ujson.Num(e.toDouble))
-      )),
+      "rankingMetric" -> rankingMetric.fold[ujson.Value](ujson.Null)(ujson.Str(_)),
+      "resultLimit" -> resultLimit.fold[ujson.Value](ujson.Null)(n => ujson.Num(n.toDouble)),
+      "windows" -> ujson.Arr.from(windows.map((s, e) => ujson.Str(s"$s-$e"))),
       "topics" -> ujson.Arr.from(topics.map(ujson.Str(_))),
       "institutions" -> ujson.Arr.from(institutions.map(ujson.Str(_))),
       "venues" -> ujson.Arr.from(venues.map(ujson.Str(_)))
-    )
-
-  def target(
-      op: String,
-      names: Seq[String] = Seq.empty,
-      metric: Option[String] = None,
-      limit: Option[Int] = None
-  ): ujson.Obj =
-    ujson.Obj(
-      "operation" -> op,
-      "researcherNames" -> ujson.Arr.from(names.map(ujson.Str(_))),
-      "rankingMetric" -> metric.fold[ujson.Value](ujson.Null)(ujson.Str(_)),
-      "resultLimit" -> limit.fold[ujson.Value](ujson.Null)(n => ujson.Num(n.toDouble))
     )
 end Phase9Support

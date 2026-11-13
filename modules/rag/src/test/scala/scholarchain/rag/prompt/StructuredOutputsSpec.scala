@@ -22,28 +22,20 @@ class StructuredOutputsSpec extends AnyFunSuite:
   private val ExpectedPlanner: String =
     s"""{
       "$$schema":"https://json-schema.org/draft/2020-12/schema",
-      "$$id":"scholarchain:prompts/schemas/query-planner-output-v1",
-      "title":"QueryPlanner model output (query-planner-output-v1)",
+      "$$id":"scholarchain:prompts/schemas/query-planner-output-v2",
+      "title":"QueryPlanner model output (query-planner-output-v2)",
       "description":${ujson.write(ujson.read(planner.outputSchemaText)("description"))},
-      "x-schemaVersion":"query-planner-output-v1",
+      "x-schemaVersion":"query-planner-output-v2",
       "type":"object",
       "additionalProperties":false,
-      "required":["schemaVersion","operations","targets","researcherNames","windows","topics","institutions","venues"],
+      "required":["schemaVersion","operations","researcherNames","rankingMetric","resultLimit","windows","topics","institutions","venues"],
       "properties":{
-        "schemaVersion":{"const":"query-planner-output-v1"},
+        "schemaVersion":{"const":"query-planner-output-v2"},
         "operations":{"type":"array","minItems":1,"items":{"enum":$Ops}},
-        "targets":{"type":"array","items":{
-          "type":"object","additionalProperties":false,
-          "required":["operation","researcherNames","rankingMetric","resultLimit"],
-          "properties":{
-            "operation":{"enum":$Ops},
-            "researcherNames":{"type":"array","items":{"type":"string"}},
-            "rankingMetric":{"type":["string","null"],"enum":["PUBLICATION_COUNT","DISTINCT_COAUTHOR_COUNT","TOTAL_COAUTHOR_OCCURRENCES","AVERAGE_COAUTHORS_PER_PAPER","MAXIMUM_COAUTHORS_ON_ONE_PAPER","WEIGHTED_DEGREE","BRIDGE","K_CORE",null]},
-            "resultLimit":{"type":["integer","null"]}}}},
         "researcherNames":{"type":"array","items":{"type":"string"}},
-        "windows":{"type":"array","items":{
-          "type":"object","additionalProperties":false,"required":["startYear","endYear"],
-          "properties":{"startYear":{"type":"integer"},"endYear":{"type":"integer"}}}},
+        "rankingMetric":{"type":["string","null"],"enum":["PUBLICATION_COUNT","DISTINCT_COAUTHOR_COUNT","TOTAL_COAUTHOR_OCCURRENCES","AVERAGE_COAUTHORS_PER_PAPER","MAXIMUM_COAUTHORS_ON_ONE_PAPER","WEIGHTED_DEGREE","BRIDGE","K_CORE",null]},
+        "resultLimit":{"type":["integer","null"]},
+        "windows":{"type":"array","items":{"type":"string"}},
         "topics":{"type":"array","items":{"type":"string"}},
         "institutions":{"type":"array","items":{"type":"string"}},
         "venues":{"type":"array","items":{"type":"string"}}}}"""
@@ -86,25 +78,22 @@ class StructuredOutputsSpec extends AnyFunSuite:
     val copy = ujson.read(StructuredOutputs.apiSchemaText(planner))
     assert(copy == ujson.read(ExpectedPlanner))
     assert(keysDeep(copy).intersect(Dropped).isEmpty)
-    assert(
-      copy("properties")("targets")("items")("properties")("rankingMetric")("type") ==
-        ujson.Arr("string", "null")
-    )
+    assert(copy("properties")("rankingMetric")("type") == ujson.Arr("string", "null"))
   }
 
   test("the synthesis copy has the same structure minus the dropped keywords") {
     val full = ujson.read(synthesis.outputSchemaText)
     val copy = ujson.read(StructuredOutputs.apiSchemaText(synthesis))
     assert(keysDeep(copy).intersect(Dropped).isEmpty)
-    // "pattern", "const", "enum", "required", "minItems" and the rest stay.
-    assert(keysDeep(copy).contains("pattern") && keysDeep(copy).contains("minItems"))
+    // "pattern" is dropped from the copy too (phase 15); "const", "enum" and "required" stay.
+    assert(keysDeep(copy).contains("enum") && keysDeep(copy).contains("required"))
+    assert(keysDeep(ujson.read(synthesis.outputSchemaText)).contains("pattern"))
     assert(withoutAddedTypes(copy, stripped(full)) == stripped(full))
-    val claim = copy("properties")("claims")("items")("properties")
-    assert(claim("metric")("type") == ujson.Arr("string", "null"))
-    assert(claim("limitationCode")("type") == ujson.Arr("string", "null"))
-    assert(claim("identityStance")("type") == ujson.Arr("string", "null"))
-    assert(claim("claimType").obj.get("type").isEmpty) // no null member: left alone
-    assert(claim("hopCount")("type") == ujson.Arr("integer", "null")) // already typed: unchanged
+    val metric = copy("properties")("metricClaims")("items")("properties")
+    assert(metric("metric").obj.get("type").isEmpty) // no null member in v3: left alone
+    assert(metric("window")("type") == ujson.Str("string")) // a window is a plain string
+    val path = copy("properties")("pathClaims")("items")("properties")
+    assert(path("hopCount")("type") == ujson.Str("integer"))
   }
 
   test("deterministic: the same input gives the same text, and the full schema text is untouched") {
@@ -135,24 +124,27 @@ class StructuredOutputsSpec extends AnyFunSuite:
   test("the full planner schema still rejects what the copy no longer constrains") {
     def plan(mod: ujson.Value => Unit): ujson.Value =
       val v = ujson.read(
-        """{"schemaVersion":"query-planner-output-v1","operations":["DIRECT_COAUTHORS"],
-          |"targets":[{"operation":"DIRECT_COAUTHORS","researcherNames":["Alda Quorvane"],
-          |"rankingMetric":null,"resultLimit":3}],"researcherNames":["Alda Quorvane"],
+        """{"schemaVersion":"query-planner-output-v2","operations":["DIRECT_COAUTHORS"],
+          |"researcherNames":["Alda Quorvane"],"rankingMetric":null,"resultLimit":3,
           |"windows":[],"topics":[],"institutions":[],"venues":[]}""".stripMargin
       )
       mod(v)
       v
     def violations(v: ujson.Value) = SchemaCheck.check(planner.compiledSchema, v)
     assert(violations(plan(_ => ())).isEmpty)
-    assert(violations(plan(_("targets")(0)("resultLimit") = 0)).nonEmpty)
-    assert(violations(plan(_("targets")(0)("resultLimit") = 1001)).nonEmpty)
+    assert(violations(plan(_("resultLimit") = 0)).nonEmpty)
+    assert(violations(plan(_("resultLimit") = 1001)).nonEmpty)
     assert(violations(plan(_("researcherNames") =
       ujson.Arr("Alda Quorvane", "Alda Quorvane")
     )).nonEmpty)
     assert(violations(plan(_("researcherNames") = ujson.Arr("a" * 201))).nonEmpty)
     assert(violations(plan(_("researcherNames") = ujson.Arr(""))).nonEmpty)
-    assert(violations(plan(_("windows") =
-      ujson.Arr(ujson.Obj("startYear" -> 999, "endYear" -> 2000))
-    )).nonEmpty)
-    assert(violations(plan(_("targets") = ujson.Str("not an array"))).nonEmpty)
+    // the window pattern is enforced locally even though the API copy no longer carries it
+    Seq("999-2000", "2020", "2020-21", "2020 - 2021", "2020-2021 ", "[\"2020-2021\"]").foreach {
+      w =>
+        assert(violations(plan(_("windows") = ujson.Arr(w))).nonEmpty, w)
+    }
+    assert(violations(plan(_("windows") = ujson.Arr("2020-2021"))).isEmpty)
+    assert(violations(plan(_("windows") = ujson.Arr(ujson.Obj("startYear" -> 2020)))).nonEmpty)
+    assert(violations(plan(_("windows") = ujson.Str("not an array"))).nonEmpty)
   }

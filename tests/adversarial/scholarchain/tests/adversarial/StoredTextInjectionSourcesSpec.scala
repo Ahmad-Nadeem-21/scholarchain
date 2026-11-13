@@ -204,7 +204,10 @@ class StoredTextInjectionSourcesSpec extends AnyFunSuite:
   ) {
     assertContained("E14 collaboration-path", pathDoc, Set("collaboration-path"))
     val a = pathDoc.result.asInstanceOf[PipelineResult.Answered]
-    val path = a.verification.get.verdicts.head
+    // v3 hands the claims on array by array (metric claims before path claims), so look it up
+    val path = a.verification.get.verdicts.find(_.claim.claimType.wire == "PATH").getOrElse(
+      fail("no PATH verdict")
+    )
     assert(path.claim.claimType.wire == "PATH")
     assert(path.status == VerificationStatus.Verified, path.findings.toString)
     assert(lines(a).exists(_.startsWith("Shortest path in window 2020-2021: ")), a.answer.summary)

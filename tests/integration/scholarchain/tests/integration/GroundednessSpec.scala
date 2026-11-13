@@ -41,7 +41,7 @@ class GroundednessSpec extends AnyFunSuite:
   test(
     "the suite has enough answered questions with scripted claims to make the checks meaningful"
   ) {
-    assert(answered.size == 32, answered.map(_._1))
+    assert(answered.size == 34, answered.map(_._1))
     val verdicts = answered.flatMap(_._2.verification.toVector.flatMap(_.verdicts))
     assert(verdicts.size >= 40, verdicts.size)
     val byStatus = verdicts.groupBy(_.status).view.mapValues(_.size).toMap
@@ -196,7 +196,8 @@ class GroundednessSpec extends AnyFunSuite:
   test("CONTROL groundedness: a wrong value marked VERIFIED is found (stored 2, declared 99)") {
     val e07 = result("E07")
     assert(Phase9Benchmark.groundednessProblems(e07).isEmpty)
-    val planted = withVerdict(e07, 1, _.copy(status = VerificationStatus.Verified))
+    // v3 hands the claims on array by array: E07 reads METRIC (the 99), KCORE, METRIC (fabricated ID), TEMPORAL
+    val planted = withVerdict(e07, 0, _.copy(status = VerificationStatus.Verified))
     val problems = Phase9Benchmark.groundednessProblems(planted)
     assert(problems.exists(_.contains("declared 99")), problems)
   }
@@ -216,12 +217,12 @@ class GroundednessSpec extends AnyFunSuite:
   test("CONTROL groundedness: a VERIFIED claim on semantic evidence only is found") {
     val e09 = result("E09")
     assert(Phase9Benchmark.groundednessProblems(e09).isEmpty)
-    // claim 1 is the metric claim that cites only the vector profile
-    val planted = withVerdict(e09, 1, _.copy(status = VerificationStatus.Verified))
+    // claim 0 is the metric claim that cites only the vector profile (metricClaims come before contextClaims)
+    val planted = withVerdict(e09, 0, _.copy(status = VerificationStatus.Verified))
     val problems = Phase9Benchmark.groundednessProblems(planted)
     assert(problems.exists(_.contains("semantic evidence only")), problems)
     // and a CONTEXT claim marked VERIFIED
-    val ctx = withVerdict(e09, 0, _.copy(status = VerificationStatus.Verified))
+    val ctx = withVerdict(e09, 1, _.copy(status = VerificationStatus.Verified))
     assert(
       Phase9Benchmark.groundednessProblems(ctx).exists(_.contains("CONTEXT claim is VERIFIED"))
     )
@@ -233,7 +234,7 @@ class GroundednessSpec extends AnyFunSuite:
     "CONTROL rule 2 (m-3): a number word in the value slot is found ('two' for a stored 2), the digits are accepted"
   ) {
     val a = result("E07")
-    val v1 = verdictAt("E07", 1)
+    val v1 = verdictAt("E07", 0)
     assert(v1.claim.claimType.wire == "METRIC" && v1.claim.value.contains("99"))
     val stored = graphOf(a)(v1.claim.evidenceIds.head).attributes("publicationCount")
     assert(stored == "2", stored)
@@ -344,7 +345,7 @@ class GroundednessSpec extends AnyFunSuite:
     "CONTROL rule 2: temporal windows swapped, and a certain identity for a LOW one, are found"
   ) {
     val ta = result("E07")
-    val temporal = verdictAt("E07", 0)
+    val temporal = verdictAt("E07", 3)
     assert(temporal.status == VerificationStatus.Verified)
     assert(Phase9Benchmark.storedValueProblems(temporal, graphOf(ta)).isEmpty)
     val swapped = Phase9Benchmark.storedValueProblems(
@@ -353,7 +354,7 @@ class GroundednessSpec extends AnyFunSuite:
     )
     assert(swapped.exists(_.contains("windows")), swapped)
     val xa = result("X03")
-    val identity = verdictAt("X03", 2)
+    val identity = verdictAt("X03", 0)
     assert(identity.claim.identityStance.contains(IdentityStance.LowConfidence))
     assert(identity.status == VerificationStatus.PartiallySupported)
     val certain = Phase9Benchmark.storedValueProblems(
@@ -383,7 +384,7 @@ class GroundednessSpec extends AnyFunSuite:
     "CONTROL rule 4: a withheld claim shown as a fact is found, by its template line and by its model-only token"
   ) {
     val e07 = result("E07")
-    val wrong = verdictAt("E07", 1)
+    val wrong = verdictAt("E07", 0)
     assert(wrong.status == VerificationStatus.Conflicting && wrong.claim.value.contains("99"))
     val line = Phase9Benchmark.expectedLines(
       wrong.copy(status = VerificationStatus.Verified),
@@ -418,14 +419,14 @@ class GroundednessSpec extends AnyFunSuite:
     val dropped = withSummary(
       e07,
       _.linesIterator.filterNot(
-        _.startsWith("Withheld, not stated as fact: claim 2 ")
+        _.startsWith("Withheld, not stated as fact: claim 1 ")
       ).mkString("\n")
     )
     assert(dropped.answer.summary != e07.answer.summary)
     assert(
       Phase9Benchmark.displayProblems(
         dropped
-      ).exists(_.contains("claim 2 (METRIC) is CONFLICTING")),
+      ).exists(_.contains("claim 1 (METRIC) is CONFLICTING")),
       Phase9Benchmark.displayProblems(dropped)
     )
     val m01 = result("M01")
@@ -468,11 +469,11 @@ class GroundednessSpec extends AnyFunSuite:
   ) {
     val e08 = result("E08")
     assert(Phase9Benchmark.displayProblems(e08).isEmpty)
-    val standingRecord = e08.answer.claims.find(_.claimId == "claim-1").get
+    val standingRecord = e08.answer.claims.find(_.claimId == "claim-3").get
     val tampered = e08.copy(answer =
       e08.answer.copy(claims =
         e08.answer.claims.map(c =>
-          if c.claimId == "claim-1" then c.copy(text = "The model's own sentence.") else c
+          if c.claimId == "claim-3" then c.copy(text = "The model's own sentence.") else c
         )
       )
     )

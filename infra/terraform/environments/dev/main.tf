@@ -55,6 +55,8 @@ module "stack" {
   loader_commands               = var.loader_commands
   alarm_actions                 = var.alarm_actions
   alarm_emails                  = var.alarm_emails
+  emr_release_label             = var.emr_release_label       # EMR8-SPECIFIC switch
+  emr_core_instance_count       = var.emr_core_instance_count # Phase 15: 2 core nodes
   emr_max_total_instances       = var.emr_max_total_instances
   emr_max_vcpus                 = var.emr_max_vcpus
 

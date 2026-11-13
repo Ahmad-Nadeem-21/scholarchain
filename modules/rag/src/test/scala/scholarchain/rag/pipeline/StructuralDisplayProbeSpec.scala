@@ -54,9 +54,11 @@ class StructuralDisplayProbeSpec extends AnyFunSuite:
 
   // ---------------------------------------------------------------- the schema has no place for words
 
-  test("the v2 schema has no free-text property, and every string slot is identifier-shaped") {
+  test("the v3 schema has no free-text property, and every string slot is identifier-shaped") {
     assert(AnswerSynthesisAgent.freeTextProblems(spec.outputSchema).isEmpty)
-    val props = spec.outputSchema.obj("properties").obj("claims").obj("items").obj("properties").obj
+    val props = SynthesisOutput.ClaimArrays.flatMap(a =>
+      spec.outputSchema.obj("properties").obj(a).obj("items").obj("properties").obj.toVector
+    ).toMap
     assert(!props.contains("text") && !props.contains("narrative") && !props.contains("reasoning"))
     val stringSlots = props.filter { (_, v) =>
       v.obj.get("type").exists {
@@ -69,8 +71,11 @@ class StructuralDisplayProbeSpec extends AnyFunSuite:
       "evidenceIds",
       "metricVersion",
       "value",
+      "researcherId",
       "researcherIds",
-      "pathNodes"
+      "pathNodes",
+      "window",
+      "baseWindow"
     ))
   }
 
@@ -84,12 +89,9 @@ class StructuralDisplayProbeSpec extends AnyFunSuite:
     Vector(Alda)
   )
   private def withSlot(slot: String, v: ujson.Value): ujson.Value =
-    ujson.Obj(
-      "schemaVersion" -> "answer-synthesis-output-v2",
-      "claims" -> ujson.Arr(
-        ujson.Obj.from(metricClaim.value.toSeq.map((k, x) => if k == slot then k -> v else k -> x))
-      )
-    )
+    val (_, c) = v3Claim(metricClaim)
+    c.value(slot) = v // set directly, so a slot the metric kind does not list is an extra key
+    ujson.Obj("schemaVersion" -> "answer-synthesis-output-v3", "metricClaims" -> ujson.Arr(c))
 
   test(
     "a sentence, a number word, an ID with spaces or a metric term cannot be written into any string slot"
@@ -100,7 +102,8 @@ class StructuralDisplayProbeSpec extends AnyFunSuite:
       "metricVersion" -> ujson.Str(sentence),
       "value" -> ujson.Str("3 teams"),
       "value" -> ujson.Str("three researchers"),
-      "researcherIds" -> ujson.Arr(sentence),
+      "researcherId" -> ujson.Str(sentence),
+      "window" -> ujson.Str("2015 to 2019"),
       "pathNodes" -> ujson.Arr("Alda Quorvane"),
       "value" -> ujson.Str("a high bridge score"),
       "metricVersion" -> ujson.Str("coreness: 4")
@@ -111,11 +114,7 @@ class StructuralDisplayProbeSpec extends AnyFunSuite:
     }
     // extra keys: no sentence, no narrative, no reasoning
     Vector("text", "sentence", "narrative", "summary", "reasoning", "explanation").foreach { k =>
-      val obj = metricClaim.value.toSeq :+ (k -> ujson.Str("Alda Quorvane has 3 coauthors"))
-      val json = ujson.Obj(
-        "schemaVersion" -> "answer-synthesis-output-v2",
-        "claims" -> ujson.Arr(ujson.Obj.from(obj))
-      )
+      val json = withSlot(k, ujson.Str("Alda Quorvane has 3 coauthors"))
       val vs = SchemaCheck.check(spec.compiledSchema, json)
       assert(vs.exists(_.keyword == "additionalProperties"), k)
     }
@@ -137,12 +136,7 @@ class StructuralDisplayProbeSpec extends AnyFunSuite:
 
   test("the pipeline refuses a reply with a sentence field: the session ends in an abstention") {
     val bad: scholarchain.core.modelcall.LlmRequest => String = _ =>
-      ujson.write(ujson.Obj(
-        "schemaVersion" -> "answer-synthesis-output-v2",
-        "claims" -> ujson.Arr(
-          ujson.Obj.from(metricClaim.value.toSeq :+ ("text" -> ujson.Str("Alda has 9999 papers")))
-        )
-      ))
+      ujson.write(withSlot("text", ujson.Str("Alda has 9999 papers")))
     val rig = new Rig(QComm, commPlan, bad)
     rig.pipeline.run(rig.request()) match
       case a: PipelineResult.Abstained =>
@@ -249,7 +243,7 @@ class StructuralDisplayProbeSpec extends AnyFunSuite:
         s.bundle.bundleId,
         Snap,
         RunId,
-        "answer-synthesis-v4",
+        "answer-synthesis-v5",
         "v1",
         Some(new ClaimVerifier(s.bundle).verify(Vector(c))),
         Vector.empty,
@@ -302,7 +296,8 @@ class StructuralDisplayProbeSpec extends AnyFunSuite:
           sneakIds,
           window = W,
           path = Vector(s"$Sneak-5", s"$Sneak-6"),
-          hops = Some(2)
+          hops = Some(2),
+          shortest = Some(false)
         ),
         jclaim(
           "COAUTHOR",
@@ -410,7 +405,7 @@ class StructuralDisplayProbeSpec extends AnyFunSuite:
       bundle.bundleId,
       Snap,
       RunId,
-      "answer-synthesis-v4",
+      "answer-synthesis-v5",
       "v1",
       Some(report),
       Vector.empty,

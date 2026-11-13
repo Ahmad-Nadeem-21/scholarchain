@@ -77,7 +77,7 @@ object PlannerTestSupport:
 
   lazy val fixtures: FixtureFile =
     val in = getClass.getClassLoader
-      .getResourceAsStream("scholarchain/rag/planner/query-planner-v3.fixtures.json")
+      .getResourceAsStream("scholarchain/rag/planner/query-planner-v4.fixtures.json")
     val text = new String(in.readAllBytes(), UTF_8)
     in.close()
     val j = ujson.read(text)
@@ -102,7 +102,11 @@ object PlannerTestSupport:
   def scriptFirst(llm: DeterministicLlm, agent: QueryPlannerAgent, f: Fixture): Unit =
     llm.answer(agent.render(f.question, None).toOption.get._2, f.replies.head)
 
-  /** A reply in JSON text for a plan, from a compact builder. */
+  /** A flat query-planner-output-v2 reply for a plan, from a compact builder. `targets` is a
+    * convenience for the older tests: the ranking metric and the result limit of the targets are
+    * written to the flat top-level fields (the first one given wins); the target's operation and
+    * names are not part of the v2 reply (names come from `names`).
+    */
   def reply(
       operations: Seq[String],
       targets: Seq[ujson.Value] = Seq.empty,
@@ -112,14 +116,15 @@ object PlannerTestSupport:
       institutions: Seq[String] = Seq.empty,
       venues: Seq[String] = Seq.empty
   ): ujson.Obj =
+    def first(field: String): ujson.Value =
+      targets.map(_.obj(field)).find(_ != ujson.Null).getOrElse(ujson.Null)
     ujson.Obj(
-      "schemaVersion" -> "query-planner-output-v1",
+      "schemaVersion" -> "query-planner-output-v2",
       "operations" -> ujson.Arr.from(operations.map(ujson.Str(_))),
-      "targets" -> ujson.Arr.from(targets),
       "researcherNames" -> ujson.Arr.from(names.map(ujson.Str(_))),
-      "windows" -> ujson.Arr.from(windows.map((s, e) =>
-        ujson.Obj("startYear" -> ujson.Num(s.toDouble), "endYear" -> ujson.Num(e.toDouble))
-      )),
+      "rankingMetric" -> first("rankingMetric"),
+      "resultLimit" -> first("resultLimit"),
+      "windows" -> ujson.Arr.from(windows.map((s, e) => ujson.Str(s"$s-$e"))),
       "topics" -> ujson.Arr.from(topics.map(ujson.Str(_))),
       "institutions" -> ujson.Arr.from(institutions.map(ujson.Str(_))),
       "venues" -> ujson.Arr.from(venues.map(ujson.Str(_)))

@@ -272,6 +272,10 @@ add_find plan "$E" -mindepth 2 -maxdepth 2 -type f \( -name plan.sha256 -o -name
 add outputs "$E" "$E/outputs.json"
 add_find packages "$E" -mindepth 2 -maxdepth 3 -type f -path '*/package-*/*' \( -name '*.env' -o -name '*.txt' -o -name '*.sha256' \)
 add_find pipeline "$E" -mindepth 2 -maxdepth 2 -type f -path '*/pipeline-*/*' \( -name approved-bundle.txt -o -name pipeline-evidence.env -o -name input.json \)
+# Phase 15: the per-size Spark settings that were uploaded, and the run statistics and known-neighbour
+# lists collected by run-bounded-pipeline.sh start (run/run-stats.json, run/known-neighbours.json).
+add_find pipeline "$E" -mindepth 3 -maxdepth 3 -type f -path '*/pipeline-*/spark-settings/*.json'
+add_find pipeline "$E" -mindepth 4 -maxdepth 4 -type f -path '*/pipeline-*/run-files/run=*/*' \( -name run-stats.json -o -name known-neighbours.json \)
 add_find fixture-load "$E" -mindepth 2 -maxdepth 2 -type f -path '*/fixture-load-*/*' \( -name approved-bundle.txt -o -name fixture-files.sha256 -o -name fixture-load-evidence.env \)
 add_find experiments "$E/experiments" -mindepth 2 -maxdepth 2 -type f \( -name run-record.env -o -name manifest-copy.manifest -o -name 'step-*.log' \)
 add_find smoke "$E" -mindepth 1 -maxdepth 1 -type f -name 'smoke-*.txt'

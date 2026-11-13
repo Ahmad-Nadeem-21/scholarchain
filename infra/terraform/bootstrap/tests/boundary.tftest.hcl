@@ -925,8 +925,8 @@ run "ops_read_role_is_read_only_and_scoped" {
   }
 
   assert {
-    condition     = aws_iam_role.ops_read.name == "scholarchain-dev-ops-read" && toset(keys(aws_iam_policy.ops_read)) == toset(["verify", "inventory"])
-    error_message = "The read-only role is scholarchain-<env>-ops-read with the policy parts verify and inventory."
+    condition     = aws_iam_role.ops_read.name == "scholarchain-dev-ops-read" && toset(keys(aws_iam_policy.ops_read)) == toset(["verify", "inventory", "observe"])
+    error_message = "The read-only role is scholarchain-<env>-ops-read with the policy parts verify, inventory and observe."
   }
 
   assert {
@@ -945,7 +945,7 @@ run "ops_read_role_is_read_only_and_scoped" {
     condition = alltrue(flatten([
       for k, p in aws_iam_policy.ops_read : [
         for s in jsondecode(p.policy).Statement : [
-          for a in s.Action : !contains(["secretsmanager:GetSecretValue", "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "kms:Decrypt", "ssm:StartSession"], a) || (a == "s3:GetObject" && s.Sid == "ReadThisEnvironmentState")
+          for a in s.Action : !contains(["secretsmanager:GetSecretValue", "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "kms:Decrypt", "ssm:StartSession"], a) || (a == "s3:GetObject" && contains(["ReadThisEnvironmentState", "ReadEmrLogs"], s.Sid))
         ]
       ]
     ]))
@@ -968,7 +968,7 @@ run "ops_read_role_is_read_only_and_scoped" {
     condition = alltrue(flatten([
       for k, p in aws_iam_policy.ops_read : [
         for s in jsondecode(p.policy).Statement :
-        !contains(s.Resource, "*") || contains(["EcsListTasksOfThisEnvironmentClusters", "ReadWithoutResourceLevelSupport", "InventoryListingsWithoutResourceLevelSupport", "InventoryHostedZones"], s.Sid)
+        !contains(s.Resource, "*") || contains(["EcsListTasksOfThisEnvironmentClusters", "ReadWithoutResourceLevelSupport", "InventoryListingsWithoutResourceLevelSupport", "InventoryHostedZones", "ObserveWithoutResourceLevelSupport"], s.Sid)
       ]
     ]))
     error_message = "Only the documented ops-read statements may use Resource *."
@@ -1022,14 +1022,16 @@ run "dev_bootstrap_creates_the_project_budget" {
   }
 
   assert {
-    condition     = output.budget_name == "scholarchain-project-budget" && output.budget_limit_usd == 50
-    error_message = "The dev bootstrap must create the project budget scholarchain-project-budget with a USD 50 limit."
+    condition     = output.budget_name == "scholarchain-project-budget" && output.budget_limit_usd == 23.7
+    error_message = "The dev bootstrap must create the project budget scholarchain-project-budget with a USD 23.70 limit (Phase 15 D-01 M6)."
   }
 
   assert {
-    condition     = toset(output.budget_alert_thresholds) == toset([15, 30, 45])
-    error_message = "The project budget must alert at USD 15, 30 and 45."
+    condition     = toset(output.budget_alert_thresholds) == toset([50, 80, 100]) && toset(output.budget_forecast_alert_thresholds) == toset([100])
+    error_message = "The project budget must alert at 50, 80 and 100 percent of ACTUAL spend and at 100 percent of FORECASTED spend."
   }
+
+  # (MONTHLY, USD, include_credit = false and the notification set are pinned in modules/foundation/tests/budget.tftest.hcl.)
 }
 
 run "dev_bootstrap_refuses_a_budget_without_a_recipient" {
@@ -1151,5 +1153,117 @@ run "cleanup_ecs_task_definition_and_inventory_permissions_are_pinned" {
   assert {
     condition     = alltrue([for k, p in merge(aws_iam_policy.apply, aws_iam_policy.plan) : !strcontains(p.policy, "InventoryHostedZones")])
     error_message = "The inventory statements must not be added to apply or plan."
+  }
+}
+
+# Phase 15 D-01 item 12 (change set 1): IAM deltas. Every statement is pinned to its scope.
+run "phase15_iam_deltas_are_scoped" {
+  command = plan
+
+  variables {
+    environment = "dev"
+  }
+
+  # tf-apply: replacement and side-call deletes in their own part, Region or name scoped.
+  assert {
+    condition = alltrue([
+      for a in ["elasticmapreduce:DeleteSecurityConfiguration", "application-autoscaling:DeleteScalingPolicy", "application-autoscaling:DeregisterScalableTarget", "cloudwatch:DeleteAlarms", "states:UntagResource"] :
+      strcontains(aws_iam_policy.apply["lifecycle"].policy, a)
+      ]) && anytrue([
+      for s in jsondecode(aws_iam_policy.apply["lifecycle"].policy).Statement :
+      s.Sid == "AlarmReplacementOfThisEnvironment" && contains(s.Resource, "arn:aws:cloudwatch:us-east-1:123456789012:alarm:scholarchain-dev-*")
+      ]) && anytrue([
+      for s in jsondecode(aws_iam_policy.apply["lifecycle"].policy).Statement :
+      s.Sid == "StateMachineUntagOfThisEnvironment" && s.Resource == ["arn:aws:states:us-east-1:123456789012:stateMachine:scholarchain-dev-*"]
+    ])
+    error_message = "The apply lifecycle part must hold the five replacement/side-call deletes, alarms and state machines name-scoped to scholarchain-dev-."
+  }
+
+  # The apply lifecycle part holds no store, key, secret, IAM or EC2 action.
+  assert {
+    condition = alltrue(flatten([
+      for s in jsondecode(aws_iam_policy.apply["lifecycle"].policy).Statement : [
+        for a in s.Action : !can(regex("^(s3|dynamodb|rds|ecr|kms|secretsmanager|s3vectors|iam|ec2):", a))
+      ]
+    ]))
+    error_message = "The apply lifecycle part must not hold any store, key, secret, IAM or EC2 action."
+  }
+
+  # tf-cleanup additions.
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.cleanup["delete-network"].policy).Statement :
+      s.Sid == "Ec2DeleteTaggedResources" && contains(s.Action, "ec2:DeleteNetworkInterface") && s.Condition.StringEquals["aws:ResourceTag/Environment"] == "dev"
+      ]) && anytrue([
+      for s in jsondecode(aws_iam_policy.cleanup["delete-service"].policy).Statement :
+      s.Sid == "PipelineExecutionsOfThisEnvironment" && contains(s.Action, "states:StopExecution") && contains(s.Action, "states:ListExecutions") &&
+      alltrue([for r in s.Resource : strcontains(r, "scholarchain-dev-")])
+      ]) && anytrue([
+      for s in jsondecode(aws_iam_policy.cleanup["delete-service"].policy).Statement :
+      s.Sid == "UnprotectTaggedEmrClusters" && s.Action == ["elasticmapreduce:SetTerminationProtection"] && s.Condition.StringEquals["aws:ResourceTag/Environment"] == "dev"
+    ])
+    error_message = "Cleanup: DeleteNetworkInterface is tag-scoped, StopExecution/ListExecutions are name-scoped, SetTerminationProtection is tag-scoped."
+  }
+
+  # ops-read observe part: read-only EMR (tag-scoped), states (name-scoped), s3:GetObject on the EMR log prefix only.
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.ops_read["observe"].policy).Statement :
+      s.Sid == "EmrClustersOfThisEnvironment" && contains(s.Action, "elasticmapreduce:GetManagedScalingPolicy") && s.Condition.StringEquals["aws:ResourceTag/Environment"] == "dev"
+      ]) && anytrue([
+      for s in jsondecode(aws_iam_policy.ops_read["observe"].policy).Statement :
+      s.Sid == "ReadEmrLogs" && s.Action == ["s3:GetObject"] && s.Resource == ["arn:aws:s3:::scholarchain-dev-*/logs/env=dev/scope=*/emr/j-*"]
+      ]) && anytrue([
+      for s in jsondecode(aws_iam_policy.ops_read["observe"].policy).Statement :
+      s.Sid == "ExecutionDetailsOfThisEnvironment" && contains(s.Action, "states:GetExecutionHistory") && alltrue([for r in s.Resource : strcontains(r, "execution:scholarchain-dev-")])
+    ])
+    error_message = "ops-read observe: EMR reads tag-scoped, execution reads name-scoped, s3:GetObject only on the EMR cluster-log prefix logs/env=dev/scope=*/emr/j-*."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for s in jsondecode(aws_iam_policy.ops_read["observe"].policy).Statement : [
+        for a in s.Action : a != "kms:Decrypt" && (a != "s3:GetObject" || s.Sid == "ReadEmrLogs")
+      ]
+    ]))
+    error_message = "ops-read observe must hold no kms:Decrypt and no s3:GetObject outside ReadEmrLogs."
+  }
+
+  # Boundary: tag-on-create sibling statement on the request tag.
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.boundary.policy).Statement :
+      s.Sid == "EmrLaunch" && contains(s.Action, "elasticmapreduce:AddTags") && contains(s.Action, "elasticmapreduce:Put*Policy") && s.Condition.StringEquals["aws:RequestTag/Environment"] == "dev"
+    ])
+    error_message = "The boundary must allow EMR AddTags and Put*Policy for tag-on-create on the Environment request tag (merged into EmrLaunch)."
+  }
+
+  # Sizes (limit 6144 each, without whitespace).
+  assert {
+    condition     = output.permissions_boundary_policy_characters < 6144 && alltrue([for k, n in output.managed_policy_characters : n < 6144])
+    error_message = "Every policy must stay below 6144 characters after the Phase 15 deltas (boundary is ${output.permissions_boundary_policy_characters})."
+  }
+}
+
+# Phase 15 infra-i3 (review 01 minors 7 and 8): the autoscaling deletes of the apply role are scoped
+# to scalable targets of the account and Region, and the apply role description no longer says "no deletes".
+run "phase15_i3_apply_autoscaling_scope_and_role_description" {
+  command = plan
+
+  variables {
+    environment = "dev"
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.apply["lifecycle"].policy).Statement :
+      s.Sid == "AutoscalingReplacementOfThisAccountAndRegion" && s.Resource == ["arn:aws:application-autoscaling:us-east-1:123456789012:scalable-target/*"]
+    ])
+    error_message = "The apply lifecycle autoscaling deletes must name scalable targets of this account and Region, not Resource *."
+  }
+
+  assert {
+    condition     = !strcontains(aws_iam_role.apply.description, "no deletes") && strcontains(aws_iam_role.apply.description, "replacement deletes")
+    error_message = "The tf-apply description must describe the replacement deletes."
   }
 }

@@ -103,6 +103,15 @@ Amendment A-1 (review finding M2) made build-engineer the owner of the repositor
   - `scripts/deploy.sh apply` (deploys and rollback plans), `scripts/cleanup.sh apply`, and `scripts/cleanup.sh empty-buckets` are run only by the human, in the foreground, with human-held credentials. Their terminal check is a speed bump, not proof of a human.
   - deploy-engineer is narrowed to `deploy.sh verify`, `smoke-test.sh`, `rollback.sh list` and `plan`, `run-bounded-pipeline.sh`, and `cleanup.sh inventory`, `plan`, and `report`. incident-responder is narrowed to `rollback.sh list` and `plan`. Verification after a rollback apply is a deploy-engineer work order, because `deploy.sh verify` writes deploy-engineer's `reports/**` records.
   - `guard-dangerous.sh` (rule `human-only-step`) and `permissions.deny` refuse the human-only steps for every caller, however invoked. Both also refuse pseudo-terminal wrappers (rule `pseudo-terminal-wrapper`). The hook changes are mechanically live as soon as they are written (escalation rule 1).
+- **A-3 (proposed; the human decided the figures in Phase 15 decision D-01, BUDGET and item 15; pending ratification and restart): human-defined cost budget.** This replaces the Phase 1 placeholder thresholds (USD 10 per run, 50% of budget) with the human's figures. It widens no agent's tools, ownership, or autonomy, and it changes no hook, setting, or permission. Every approval gate in escalation rule 6 stays in place, and each money threshold is the same as before or lower.
+  - Project total: USD 25, counted on **gross** usage (before credits). This is a hard limit. Credits never count as headroom.
+  - Per-phase cap: the human sets it in each phase's decisions. Phase 15: USD 9.
+  - Per AWS session cap: USD 5. The session plan escalates to the human before the session's estimate exceeds it.
+  - Run cost guard: USD 5 in `scripts/run-bounded-pipeline.sh` (infra-engineer implements it). A `/run-pipeline` cost cap may not be above it.
+  - Session plans: every AWS session plan states the start time, the latest teardown start time, the wall-clock limit, and the estimated cost at that limit. Teardown happens the same day. The stack is never left up overnight.
+  - AWS Budgets alerts are required, in a persistent bootstrap-tier budget (not in a session stack).
+  - Unchanged: 100 concurrent clients and 5 EMR instances (`SCHOLARCHAIN_EMR_MAX_INSTANCES` in `guard-dangerous.sh`), and the 50% cumulative-spend gate, now measured against the USD 25 gross project total.
+  - Until A-3 is ratified and the session restarts, the Phase 1 text is the last ratified authority. Each Phase 1 money threshold is higher than its A-3 replacement, so an agent that follows the lower A-3 figures before ratification stays inside both. No agent treats A-3 as granting anything.
 
 ### Refinements to the spec matrix
 
@@ -179,7 +188,7 @@ That is 17 stages and 17 agents. The 18th agent, factory-engineer, owns the agen
 
 These were approved by the human during Phase 1 review. They gain authority with ratification of this file.
 
-1. Budget thresholds (USD 10 per run, 50% of budget, 100 concurrent clients, 5 EMR instances) are approved as placeholders. They must be replaced with real numbers before Phase 12.
+1. Budget thresholds: the Phase 1 placeholders (USD 10 per run, 50% of budget, 100 concurrent clients, 5 EMR instances) are replaced by the human-defined budget in amendment A-3 (Phase 15 decision D-01). The current figures are in escalation rule 6. The 100-concurrent-client and 5-EMR-instance thresholds are unchanged.
 2. Deployment and release records go to `reports/deployments/**` and `reports/releases/**` (deploy-engineer).
 3. test-engineer is confined to `tests/**`.
 4. `scripts/run-experiment.sh` is owned (authored) by infra-engineer. experiment-engineer runs it.
@@ -334,13 +343,25 @@ Each item below stops at a human gate. An agent that reaches one returns `BLOCKE
    - deploy-engineer acts only on an explicit human approval naming the commit SHA, plan checksum, and environment (`dev` or `staging`).
    - No other environment exists unless a human adds it to `CLAUDE.md`.
    - Deployment from a dirty tree is refused.
-6. **Expensive scale changes.** The spec requires a human-defined cost budget before deployment but gives no numbers. The thresholds below (USD 10 per run, 50% of budget, 100 concurrent clients, 5 EMR instances) are **approved by the human as placeholders**. They must be replaced with real numbers before Phase 12 starts. Each one needs human approval before it is executed:
+6. **Expensive scale changes.** The spec requires a human-defined cost budget before deployment. The human defined it in Phase 15 decision D-01 (amendment A-3):
+   - **Project total:** USD 25, counted on **gross** usage (before credits). This is a hard limit, and credits never count as headroom.
+   - **Per-phase cap:** the human sets it in that phase's decisions. Phase 15: USD 9.
+   - **Per AWS session cap:** USD 5.
+   - **Run cost guard:** USD 5, enforced in `scripts/run-bounded-pipeline.sh`.
+   - **Session plan:** every AWS session plan states the start time, the latest teardown start time, the wall-clock limit, and the estimated cost at that limit. Teardown happens the same day, and the stack is never left up overnight.
+   - **AWS Budgets alerts** are required, in a persistent bootstrap-tier budget, not in a session stack.
+
+   Each item below needs human approval before it is executed:
    - any increase to a declared maximum: EMR managed-scaling or fleet maximum, ECS service maximum task count, SQS-driven worker maximum, model-call concurrency, token budget, or DynamoDB provisioned capacity
    - any EMR cluster larger than the bounded default in the approved manifest, or any cluster left running after its job completes
    - enabling OpenSearch or any other always-on paid tier
    - any load test above 100 concurrent clients, the top level the spec gives as an example
-   - any single run or experiment estimated above USD 10, or any cumulative spend estimated above 50% of the human-defined budget
-   - any action when no human-defined budget exists yet. Deployment is blocked until one does.
+   - any single run or experiment estimated above USD 5 (the run cost guard), or a `/run-pipeline` cost cap above USD 5
+   - any AWS session whose estimate exceeds USD 5. The escalation happens before the estimate crosses the cap, and the session does not start or continue past it without approval.
+   - any action whose estimate would take cumulative gross spend above the current phase cap, or above 50% of the USD 25 project total
+   - any action that would take cumulative gross spend above USD 25. The project total is a hard limit: the action is not executed, and it is escalated to the human.
+   - any session plan that lacks a start time, a latest teardown start time, a wall-clock limit, or the cost at that limit, or that plans teardown after the same day or leaves the stack up overnight
+   - any deployment or AWS session started before the human confirms that the required AWS Budgets alerts are active
    - `guard-dangerous.sh` also enforces a hard ceiling of 5 instances on any inline EMR capacity command (`SCHOLARCHAIN_EMR_MAX_INSTANCES`, settable only by the human when launching the session).
 7. **Ambiguous ownership:**
    - If a path matches no row, or appears to match more than one, work stops and the agent returns `BLOCKED-ON factory-engineer`.

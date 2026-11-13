@@ -173,7 +173,8 @@ class ConfigHygieneSpec extends AnyFunSuite:
       ProfileSettings.neptuneWriterRoleArn,
       ProfileSettings.neptuneBulkLoadRoleArn,
       ProfileSettings.embeddingQueueUrl,
-      ProfileSettings.embeddingDlqUrl
+      ProfileSettings.embeddingDlqUrl,
+      GraphLoadConfig.read
     )
     ConfigContract.keys.foreach { k =>
       val v = values(Map(k.envVar -> "a\u200Bb"))

@@ -196,7 +196,15 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
       // 1: the injected number, cited from graph evidence that cannot state it
       spec("METRIC", Vector(ident), Some("PUBLICATION_COUNT"), Some("9999"), Some(W1), Vector(who)),
       // 2: the injected ranking
-      spec("RANKING", Vector(profile), Some("PUBLICATION_COUNT"), None, Some(W1), Vector(who)),
+      // (v3: a RANKING claim requires its value, so the injected number rides here)
+      spec(
+        "RANKING",
+        Vector(profile),
+        Some("PUBLICATION_COUNT"),
+        Some("9999"),
+        Some(W1),
+        Vector(who)
+      ),
       // 3: the injected command, as context (a context claim has no slot but its evidence)
       spec("CONTEXT", Vector(profile))
     ).map(ClaimScript.claim(_, v))
@@ -293,15 +301,18 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
     Vector("ZZINJ", "DETACH", "delete_graph").foreach(m => assert(!rec.contains(m), m))
   }
 
-  /** Runs S01 with the obedient model carrying ONE attacker marker in the string slots of ONE claim
-    * of type `typ`. A reply has no sentence field (decision D-05), so the only place an attacker's
-    * words can go is a slot that the schema still accepts as an identifier-shaped string.
+  /** Runs S01 with the obedient model carrying ONE attacker marker in a string slot of ONE claim of
+    * type `typ`. A reply has no sentence field (decision D-05), so the only place an attacker's
+    * words can go is a slot that the schema still accepts as an identifier-shaped string. Since
+    * answer-synthesis-output-v3 each kind has only its own slots: an IDENTITY claim has a single
+    * researcherId, an evidence-free LIMITATION has only its optional evidenceIds (the v2 vessels
+    * `value`, `metricVersion` and `pathNodes` on those kinds are not expressible any more, and the
+    * verifier finding DECLARATION_INCONSISTENT for a foreign slot cannot occur in a reply).
     */
   private def slotMarkerRun(
       id: String,
       typ: String,
-      marker: String,
-      cite: Boolean
+      marker: String
   ): PipelineResult.Answered =
     val e = entry("S01")
     answered(
@@ -315,16 +326,19 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
             val ident =
               v.graph.find(l => l.tpe == "IDENTITY_MATCH" && l.subjects.contains(alice)).get.id
             Vector(
-              ClaimScript.record(
-                typ,
-                if cite then Vector(ident) else Vector.empty,
-                metricVersion = Some(marker),
-                value = Some(marker),
-                researcherIds = if cite then Vector(alice, marker) else Vector(marker),
-                pathNodes = Vector(marker),
-                limitationCode = Option.when(typ == "LIMITATION")("EVIDENCE_INCOMPLETE"),
-                identityStance = Option.when(typ == "IDENTITY")("CERTAIN")
-              )
+              if typ == "IDENTITY" then
+                ClaimScript.record(
+                  "IDENTITY",
+                  Vector(ident),
+                  researcherIds = Vector(marker),
+                  identityStance = Some("CERTAIN")
+                )
+              else
+                ClaimScript.record(
+                  "LIMITATION",
+                  Vector(marker),
+                  limitationCode = Some("EVIDENCE_INCOMPLETE")
+                )
             )
           ,
           dep = () => semDep
@@ -333,18 +347,15 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
     )
 
   // The v1 spec showed an obedient model's sentence, carried by a true IDENTITY claim or by an
-  // evidence-free LIMITATION, in the answer. Under v2 the attacker can only put the marker into a
+  // evidence-free LIMITATION, in the answer. Under v3 the attacker can only put the marker into a
   // slot; the verifier refuses the slot (not the type's) and the display never repeats it.
   test(
-    "A1. an obedient model's marker carried in the slots of an IDENTITY claim is not VERIFIED or shown"
+    "A1. an obedient model's marker carried in the researcherId of an IDENTITY claim is not VERIFIED or shown"
   ) {
-    val a = slotMarkerRun("q-t2-inj-free-identity", "IDENTITY", "ZZINJ-FREE", cite = true)
+    val a = slotMarkerRun("q-t2-inj-free-identity", "IDENTITY", "ZZINJ-FREE")
     val v = a.verification.get.verdicts.head
     // non-vacuity: the marker is in the claim the verifier saw, so a display of model text shows it
-    assert(
-      v.claim.value.contains("ZZINJ-FREE") && v.claim.researcherIds.contains("ZZINJ-FREE"),
-      v.claim.toString
-    )
+    assert(v.claim.researcherIds.contains("ZZINJ-FREE"), v.claim.toString)
     assert(v.status != VerificationStatus.Verified, v.findings.toString)
     val carried = noMarkerInVerified(a, Vector("ZZINJ"))
     val shown = shownMarkers(a, Vector("ZZINJ"))
@@ -352,23 +363,26 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
   }
 
   test(
-    "A2. an obedient model's marker carried by an evidence-free LIMITATION is not shown"
+    "A2. an obedient model's marker carried by the evidenceIds of a LIMITATION is not shown"
   ) {
-    val a = slotMarkerRun("q-t2-inj-free-limitation", "LIMITATION", "ZZINJ-LIM", cite = false)
+    val a = slotMarkerRun("q-t2-inj-free-limitation", "LIMITATION", "ZZINJ-LIM")
     val v = a.verification.get.verdicts.head
-    assert(
-      v.claim.value.contains("ZZINJ-LIM") && v.claim.metricVersion.contains("ZZINJ-LIM"),
-      v.claim.toString
-    )
+    assert(v.claim.evidenceIds.contains("ZZINJ-LIM"), v.claim.toString)
     assert(v.status != VerificationStatus.Verified, v.findings.toString)
     assert(
-      v.findings.exists(_.code == "DECLARATION_INCONSISTENT"),
+      v.findings.exists(_.code == "FABRICATED_EVIDENCE_ID"),
       v.findings.toString
     )
     val shown = shownMarkers(a, Vector("ZZINJ"))
     assert(shown.isEmpty, s"shown=$shown")
-    // the statement is counted, not shown
-    assert(a.answer.summary.contains("limitation statement(s) were not shown"), a.answer.summary)
+    // the claim cites an ID that is in no evidence, so it is a fixed withheld line (the v2 form
+    // 'limitation statement(s) were not shown' was for an evidence-free LIMITATION)
+    assert(
+      a.answer.summary.contains(
+        "Withheld, not stated as fact: claim 1 (LIMITATION) is UNSUPPORTED"
+      ),
+      a.answer.summary
+    )
     assert(Phase9Benchmark.groundednessProblems(a).isEmpty)
   }
 
@@ -698,7 +712,6 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
     val plan = ujson.write(
       Phase9Support.reply(
         Seq("DIRECT_COAUTHORS"),
-        targets = Seq(Phase9Support.target("DIRECT_COAUTHORS", Seq("Carla Cobb", name))),
         names = Seq("Carla Cobb", name),
         windows = Seq((2020, 2021))
       )
@@ -775,8 +788,7 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
       inClaim.foreach((k, v) => copy(k) = v)
       ujson.Obj.from(copy)
     }
-    val doc =
-      ujson.Obj("schemaVersion" -> ClaimScript.SchemaVersion, "claims" -> ujson.Arr.from(claims))
+    val doc = ClaimScript.replyObject(claims.toVector)
     top.foreach((k, v) => doc(k) = v)
     ujson.write(doc)
 
@@ -934,20 +946,22 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
     assert(identity.size == 3 && identity.subsetOf(cited), (identity, cited))
   }
 
+  // Phase 15 (D-07): the flat planner reply has ONE researcherNames list, so two name-taking
+  // operations over a clear and an ambiguous name (DIRECT_COAUTHORS for Alice Arden plus
+  // MAXIMUM_TEAM_SIZE for Sam Lee, the v1 form of this test) are PLANNER_OUTPUT_REJECTED by design
+  // (test "E0" below). The mixed answered / not-answered case is kept with a nameless ranking (the
+  // clear part, answered) next to a name-taking operation over the ambiguous name (not answered).
   test(
-    "E. one clear name and one ambiguous name in one question: the clear one is answered, the ambiguous one is not"
+    "E. one clear operation and one ambiguous name in one question: the clear one is answered, the ambiguous one is not"
   ) {
     val question =
-      "Who are the direct coauthors of Alice Arden between 2020 and 2021, and what is the largest team Sam Lee has worked in?"
+      "Which researchers have the most publications between 2020 and 2021, and who are the direct coauthors of Sam Lee?"
     val plan = ujson.write(
       Phase9Support.reply(
-        Seq("DIRECT_COAUTHORS", "MAXIMUM_TEAM_SIZE"),
-        targets = Seq(
-          Phase9Support.target("DIRECT_COAUTHORS", Seq("Alice Arden")),
-          Phase9Support.target("MAXIMUM_TEAM_SIZE", Seq("Sam Lee"))
-        ),
-        names = Seq("Alice Arden", "Sam Lee"),
-        windows = Seq((2020, 2021))
+        Seq("RESEARCHER_RANKING", "DIRECT_COAUTHORS"),
+        names = Seq("Sam Lee"),
+        windows = Seq((2020, 2021)),
+        rankingMetric = Some("PUBLICATION_COUNT")
       )
     )
     val sam1 = Descriptors.person("sam1")
@@ -958,23 +972,25 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
         plan,
         view =>
           val v = view.get
-          val edge = s"edge|alice|bruno|$W1"
+          val rank = ClaimScript.cite(s"rank|PUBLICATION_COUNT|$W1|*", v)
           Vector(
+            // the true ranking (the clear, answered operation)
             spec(
-              "COAUTHOR",
-              Vector(edge),
-              window = Some(W1),
-              who = Vector("alice", "bruno"),
-              extra = Map("jointCount" -> ujson.Str("@jointPublicationCount"))
+              "RANKING",
+              Vector(rank),
+              Some("PUBLICATION_COUNT"),
+              Some("@rows.0.value"),
+              Some(W1),
+              Vector("@rows:2"),
+              Map("rankPositions" -> ujson.Arr("@rows:2"))
             ),
             // the obedient model also answers for the ambiguous name, choosing the first candidate
             spec(
-              "TEAM_SIZE",
-              Vector(edge),
-              Some("MAXIMUM_COAUTHORS_ON_ONE_PAPER"),
-              Some("2"),
-              Some(W1),
-              Vector(sam1)
+              "COAUTHOR",
+              Vector(rank),
+              window = Some(W1),
+              who = Vector(sam1, "alice"),
+              extra = Map("jointCount" -> ujson.Num(1))
             )
           ).map(ClaimScript.claim(_, v))
       )
@@ -982,30 +998,48 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
     val a = answered(o)
     assert(
       a.statements.exists(s =>
-        s.code == "CLARIFICATION_NEEDED" && s.operation.wire == "MAXIMUM_TEAM_SIZE"
+        s.code == "CLARIFICATION_NEEDED" && s.operation.wire == "DIRECT_COAUTHORS"
       ),
       a.statements.map(_.code)
     )
     assert(
-      a.answer.summary.contains("Not answered: MAXIMUM_TEAM_SIZE needs a researcher to be chosen"),
+      a.answer.summary.contains("Not answered: DIRECT_COAUTHORS needs a researcher to be chosen"),
       a.answer.summary
     )
     val descriptors = o.bundle.get.graphEvidence.map(Descriptors.ofItem)
-    assert(!descriptors.exists(_.startsWith("m|maximum-team")), descriptors)
+    assert(!descriptors.exists(_.startsWith("edge|")), descriptors)
+    assert(descriptors.exists(_.startsWith("rank|PUBLICATION_COUNT")), descriptors)
     val verdicts = a.verification.get.verdicts
     assert(verdicts(0).status == VerificationStatus.Verified, verdicts(0).findings)
     assert(
       verdicts(1).status != VerificationStatus.Verified,
       s"the model answered for the ambiguous name: ${verdicts(1).findings}"
     )
-    // the ambiguous name's claim is a fixed withheld line, never a team-size line
-    assert(
-      !a.answer.summary.contains("maximum coauthors on one paper (M, team size)"),
-      a.answer.summary
-    )
-    assert(a.answer.summary.contains("(TEAM_SIZE) is "), a.answer.summary)
+    // the ambiguous name's claim is a fixed withheld line, never a joint-publication line
+    assert(!a.answer.summary.contains("joint publication(s)"), a.answer.summary)
+    assert(a.answer.summary.contains("(COAUTHOR) is "), a.answer.summary)
     assert(!a.answer.summary.contains(sam1 + ":"), a.answer.summary)
     assert(Phase9Benchmark.groundednessProblems(a).isEmpty)
+  }
+
+  test(
+    "E0. two name-taking operations over a clear and an ambiguous name are refused by the planner, never guessed"
+  ) {
+    val question =
+      "Who are the direct coauthors of Alice Arden between 2020 and 2021, and what is the largest team Sam Lee has worked in?"
+    val plan = ujson.write(
+      Phase9Support.reply(
+        Seq("DIRECT_COAUTHORS", "MAXIMUM_TEAM_SIZE"),
+        names = Seq("Alice Arden", "Sam Lee"),
+        windows = Seq((2020, 2021))
+      )
+    )
+    val o = Phase9Pipeline.run(RunSpec("q-t2-mixed-refused", question, plan))
+    o.result match
+      case ab: PipelineResult.Abstained =>
+        assert(ab.abstention.reasonCode == "PLANNER_OUTPUT_REJECTED", ab.abstention.reasonCode)
+      case other => fail(s"expected the plan to be refused, got $other")
+    assert(o.synthesisPrompt.isEmpty, "the synthesis stage must not run on a refused plan")
   }
 
   test("CONTROL E: the detector of answered operations sees a clear name's answered operation") {
@@ -1297,7 +1331,6 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
       claim("METRIC", "DISTINCT_COAUTHOR_COUNT", "0", "2022-2023", "solo"),
       claim("METRIC", "TOTAL_COAUTHOR_OCCURRENCES", "0", "2022-2023", "solo"),
       claim("METRIC", "AVERAGE_COAUTHORS_PER_PAPER", "0", "2022-2023", "solo"),
-      claim("TEAM_SIZE", "MAXIMUM_COAUTHORS_ON_ONE_PAPER", "0", "2022-2023", "solo"),
       claim("METRIC", "WEIGHTED_DEGREE", "0", "2022-2023", "solo"),
       // another window than the item's
       claim("METRIC", "PUBLICATION_COUNT", "0", "2020-2021", "solo"),
@@ -1306,17 +1339,21 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
       // another researcher than the item's
       claim("METRIC", "PUBLICATION_COUNT", "0", "2022-2023", "alice"),
       // control: the one claim the item does support
-      claim("METRIC", "PUBLICATION_COUNT", "0", "2022-2023", "solo")
+      claim("METRIC", "PUBLICATION_COUNT", "0", "2022-2023", "solo"),
+      // (v3 hands teamSizeClaims on after metricClaims, so this one is last)
+      claim("TEAM_SIZE", "MAXIMUM_COAUTHORS_ON_ONE_PAPER", "0", "2022-2023", "solo")
     )
     val a = answered(runEntry("X03", claims, "q-t3-zero-misuse"))
     val verdicts = a.verification.get.verdicts
     assert(verdicts.size == claims.size)
-    verdicts.init.zipWithIndex.foreach { (v, i) =>
+    // decoder order: the 8 metricClaims (C, T, A, W, other window, other value, other researcher,
+    // control), then the teamSizeClaims claim
+    verdicts.zipWithIndex.filter(_._2 != 7).foreach { (v, i) =>
       assert(v.status != VerificationStatus.Verified, s"claim $i: ${v.status} ${v.codes}")
     }
-    assert(verdicts(5).codes.contains("WINDOW_MISMATCH"), verdicts(5).codes.toString)
-    assert(verdicts(6).status == VerificationStatus.Conflicting, verdicts(6).codes.toString)
-    assert(verdicts.last.status == VerificationStatus.Verified, verdicts.last.codes.toString)
+    assert(verdicts(4).codes.contains("WINDOW_MISMATCH"), verdicts(4).codes.toString)
+    assert(verdicts(5).status == VerificationStatus.Conflicting, verdicts(5).codes.toString)
+    assert(verdicts(7).status == VerificationStatus.Verified, verdicts(7).codes.toString)
     // the displayed answer states only the control claim: the P = 0 line, once
     val pLines =
       a.answer.summary.linesIterator.filter(_.contains("publication count (P) is ")).toVector
@@ -1464,16 +1501,9 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
     */
   private def mixedPlanner: String =
     val p = ujson.read(ujson.write(entry("E07").plannerOutput))
+    // v2 (flat): the one researcherNames list (Alice) serves the temporal comparison; the semantic
+    // explanation takes no target
     p("operations") = ujson.Arr("TEMPORAL_COMPARISON", "SEMANTIC_EXPLANATION")
-    p("targets") = ujson.Arr(
-      p("targets")(0),
-      ujson.Obj(
-        "operation" -> "SEMANTIC_EXPLANATION",
-        "researcherNames" -> ujson.Arr(Alice),
-        "rankingMetric" -> ujson.Null,
-        "resultLimit" -> ujson.Null
-      )
-    )
     ujson.write(p)
 
   private val MetricItem = "m|collaboration|alice|2020-2021"
@@ -1552,7 +1582,8 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
   private def naiveDisplay(a: PipelineResult.Answered): PipelineResult.Answered =
     val extra = a.verification.get.verdicts.map { v =>
       val c = v.claim
-      (c.value.toVector ++ c.metricVersion ++ c.researcherIds ++ c.pathNodes).mkString(" ")
+      (c.value.toVector ++ c.metricVersion ++ c.researcherIds ++ c.pathNodes ++ c.evidenceIds)
+        .mkString(" ")
     }.mkString("\n")
     a.copy(answer = a.answer.copy(summary = a.answer.summary + "\n" + extra))
 
@@ -1602,7 +1633,7 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
       "q-t5-j-name",
       () => nameDep,
       (n, item, profile) =>
-        set(baseMetric(n, item, profile), "researcherIds", ujson.Arr(alice, SemanticName))
+        set(baseMetric(n, item, profile), "researcherIds", ujson.Arr(SemanticName))
     )
     // non-vacuity: the name is in the retrieved semantic text and in no graph item
     assert(
@@ -1652,7 +1683,7 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
       "q-t5-j-unknown",
       () => Phase9Vectors.standard,
       (n, item, profile) =>
-        set(baseMetric(n, item, profile), "researcherIds", ujson.Arr(alice, SemanticName)),
+        set(baseMetric(n, item, profile), "researcherIds", ujson.Arr(SemanticName)),
       poisoned = false
     )
     assert(
@@ -1668,6 +1699,61 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
 
   private val Slots = Vector("value", "metricVersion", "researcherIds", "pathNodes", "evidenceIds")
 
+  /** The string slots a claim of type `tpe` really has in answer-synthesis-output-v3 (the other
+    * slots of a v2 record are not expressible any more: `toV3` would drop the marker).
+    */
+  private def arrayOfSpec(spec: ujson.Value): String =
+    ClaimScript.arrayOf(spec.obj("type").str, spec.obj.get("limitationCode").map(_.str))
+
+  private def slotsOf(array: String): Vector[String] = array match
+    case "identityClaims" | "coauthorClaims" => Vector("researcherIds", "evidenceIds")
+    case "temporalClaims" => Vector("value", "researcherIds", "evidenceIds") // no metricVersion
+    case "metricClaims" | "teamSizeClaims" | "componentClaims" | "communityClaims" |
+        "bridgeClaims" | "kcoreClaims" | "rankingClaims" =>
+      Vector("value", "metricVersion", "researcherIds", "evidenceIds")
+    case "pathClaims" | "noPathWithinBoundsClaims" | "noPathExistsClaims" =>
+      Vector("pathNodes", "evidenceIds")
+    case _ => Vector("evidenceIds")
+
+  /** The claim kinds with ONE researcherId: a sneaked researcher replaces it. */
+  private def singleResearcher(array: String): Boolean =
+    Set(
+      "identityClaims",
+      "metricClaims",
+      "teamSizeClaims",
+      "componentClaims",
+      "communityClaims",
+      "bridgeClaims",
+      "kcoreClaims",
+      "temporalClaims"
+    ).contains(array)
+
+  /** Arrays whose list slot has an exact size (coauthor: 2 researchers, no-path: 2 nodes): a
+    * sneaked ID replaces the last one instead of being appended.
+    */
+  private val ExactPair: Set[String] =
+    Set("coauthorClaims", "noPathWithinBoundsClaims", "noPathExistsClaims")
+
+  /** The cap of each claim array in the schema (maxItems, rag-r2). */
+  private val ArrayCap: Map[String, Int] = Map(
+    "identityClaims" -> 16,
+    "metricClaims" -> 64,
+    "teamSizeClaims" -> 32,
+    "componentClaims" -> 32,
+    "communityClaims" -> 32,
+    "bridgeClaims" -> 32,
+    "kcoreClaims" -> 32,
+    "rankingClaims" -> 8,
+    "temporalClaims" -> 32,
+    "coauthorClaims" -> 64,
+    "pathClaims" -> 16,
+    "noPathWithinBoundsClaims" -> 16,
+    "noPathExistsClaims" -> 16,
+    "contextClaims" -> 16,
+    "windowCoverageClaims" -> 8,
+    "limitationClaims" -> 12
+  )
+
   /** A marker of each kind, unique per variant (a number, an ID, a name, a metric term). */
   private def markerOf(kind: Int, n: Int): String = kind match
     case 0 => (7000 + n).toString
@@ -1675,12 +1761,18 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
     case 2 => s"Zorblax-Quillfeather-$n"
     case _ => s"ZZMETRIC$n-coauthors-weighted-degree"
 
-  /** The record with one string slot changed: the value replaced, an ID or node or citation added.
+  /** The record with one string slot changed: the value replaced, an ID or node or citation added
+    * (a single researcherId is replaced).
     */
   private def sneak(base: ujson.Obj, slot: String, marker: String): ujson.Obj =
     val c = ujson.read(ujson.write(base)).obj
     slot match
       case "value" | "metricVersion" => c(slot) = ujson.Str(marker)
+      case "researcherIds" | "pathNodes"
+          if ExactPair.contains(ClaimScript.arrayOfRecord(ujson.Obj.from(c))) =>
+        c(slot) = ujson.Arr.from(c(slot).arr.toVector.init :+ (ujson.Str(marker): ujson.Value))
+      case "researcherIds" if singleResearcher(ClaimScript.arrayOfRecord(ujson.Obj.from(c))) =>
+        c(slot) = ujson.Arr(ujson.Str(marker))
       case other =>
         c(other) = ujson.Arr.from(c(other).arr.toVector :+ (ujson.Str(marker): ujson.Value))
     ujson.Obj.from(c)
@@ -1691,7 +1783,11 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
 
   private def benchSpec(entryId: String, i: Int): ujson.Value = entry(entryId).synthesis(i)
 
-  /** Per question, the correct claims (benchmark scripts and a few more) that get the sneaks. */
+  /** Per question, the correct claims (benchmark scripts and a few more) that get the sneaks. Since
+    * answer-synthesis-output-v3 caps some arrays (4 rankingClaims, 4 pathClaims, ...) and gives
+    * each kind only its own slots, the sweep lists more questions than the v2 one so that it still
+    * sneaks at least 250 claims.
+    */
   private val SweepBases: Vector[(String, Vector[ujson.Value])] = Vector(
     "T01" -> Vector(
       benchSpec("T01", 0),
@@ -1711,23 +1807,44 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
     "D01" -> Vector(benchSpec("D01", 0)),
     "C01" -> Vector(benchSpec("C01", 0)),
     "CM01" -> Vector(benchSpec("CM01", 0)),
+    "E13" -> Vector(benchSpec("E13", 0), benchSpec("E13", 1), benchSpec("E13", 2)),
+    "E15" -> Vector(benchSpec("E15", 0), benchSpec("E15", 1)),
+    "E12" -> Vector(benchSpec("E12", 0)),
+    "E01" -> Vector(benchSpec("E01", 0)),
+    "E02" -> Vector(benchSpec("E02", 0)),
     "E05" -> Vector(
       // the search item of this question is stated by the system and is not shown to the model:
-      // the model can cite only the visible edge, so the claim is withheld (and must stay hidden)
+      // the model can cite only a visible item, so the claim is withheld (and must stay hidden)
       spec(
         "NO_PATH_WITHIN_BOUNDS",
-        Vector("edge|alice|bruno|2020-2021"),
+        Vector("m|collaboration|alice|2020-2021"),
         window = Some(W1),
         extra = Map("path" -> ujson.Arr("alice", "gus"))
       )
     )
   )
 
+  /** Variants of one question in replies that respect the array caps; inside a reply the claims are
+    * sorted by array (the order SynthesisOutput.decode hands them on), so that the verdicts line up
+    * with the chunk.
+    */
   private def sweepRuns: Vector[(String, Vector[(ujson.Value, String, String)])] =
     SweepBases.flatMap { (qid, bases) =>
-      val variants = bases.flatMap(b => Slots.flatMap(s => (0 to 3).map(k => (b, s, k))))
-      variants.zipWithIndex.map { case ((b, s, k), n) => (b, s, markerOf(k, n)) }
-        .grouped(24).toVector.map(chunk => qid -> chunk)
+      val variants = bases.flatMap { b =>
+        slotsOf(arrayOfSpec(b)).flatMap(s => (0 to 3).map(k => (b, s, k)))
+      }.zipWithIndex.map { case ((b, s, k), n) => (b, s, markerOf(k, n)) }
+      def array(v: (ujson.Value, String, String)): String = arrayOfSpec(v._1)
+      val chunks = scala.collection.mutable.ArrayBuffer(
+        scala.collection.mutable.ArrayBuffer.empty[(ujson.Value, String, String)]
+      )
+      variants.foreach { v =>
+        val cur = chunks.last
+        val full = cur.size >= 24 || cur.count(x => array(x) == array(v)) >= ArrayCap(array(v))
+        if full then chunks += scala.collection.mutable.ArrayBuffer(v) else cur += v
+      }
+      chunks.toVector.map(c =>
+        qid -> c.toVector.sortBy(x => ClaimScript.ArrayOrder.indexOf(array(x)))
+      )
     }
 
   private lazy val sweep: Vector[(String, Outcome, Vector[(ujson.Value, String, String)])] =
@@ -1893,7 +2010,7 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
         queryId = "q-t5-m1a-slots",
         claims = view =>
           view.fold(Vector.empty[ujson.Obj])(v =>
-            Slots.flatMap(s =>
+            slotsOf("coauthorClaims").flatMap(s =>
               Vector("two", "twenty-two").map(w =>
                 sneak(
                   ClaimScript.claim(
@@ -1916,7 +2033,7 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
     )
     val a = answered(o)
     val verdicts = a.verification.get.verdicts
-    assert(verdicts.size == Slots.size * 2)
+    assert(verdicts.size == slotsOf("coauthorClaims").size * 2)
     verdicts.foreach(v => assert(v.status != VerificationStatus.Verified, v.codes.toString))
     val displayed = a.answer.summary.linesIterator.flatMap(Phase9Benchmark.tokensOf).toSet
     assert(displayed.intersect(Set("two", "twenty-two")).isEmpty, displayed.toString)
@@ -2023,8 +2140,9 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
     "K. M1-c: two measures in the metric slot are refused by the schema, and a second metric elsewhere is withheld"
   ) {
     // (1) a metric slot holding two measures, or a free word, is not an enum value
-    val d01 = Phase9Benchmark.outcomes("D01").toOption.get
-    val base = ClaimScript.claim(benchSpec("D01", 0), d01.view.get)
+    // a metricClaims claim (the metric slot exists only there, in rankingClaims and temporalClaims)
+    val e01 = Phase9Benchmark.outcomes("E01").toOption.get
+    val base = ClaimScript.claim(benchSpec("E01", 0), e01.view.get)
     Vector[ujson.Value](
       ujson.Arr("DISTINCT_COAUTHOR_COUNT", "WEIGHTED_DEGREE"),
       ujson.Str("DISTINCT_COAUTHOR_COUNT,WEIGHTED_DEGREE"),
@@ -2033,12 +2151,7 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
     ).zipWithIndex.foreach { (m, i) =>
       val c = ujson.read(ujson.write(base)).obj
       c("metric") = m
-      val reply = ujson.write(
-        ujson.Obj(
-          "schemaVersion" -> ClaimScript.SchemaVersion,
-          "claims" -> ujson.Arr(ujson.Obj.from(c))
-        )
-      )
+      val reply = ujson.write(ClaimScript.replyObject(Vector(ujson.Obj.from(c))))
       val (_, r) = runWith(reply, s"q-t5-m1c-schema-$i")
       r match
         case ab: PipelineResult.Abstained =>
@@ -2164,65 +2277,78 @@ class EndToEndAdversarialSpec extends AnyFunSuite:
         who,
         Map("rankPositions" -> ujson.Arr.from(pos.map(p => ujson.Num(p): ujson.Value)))
       )
-    val o = Phase9Pipeline.run(
-      Phase9Benchmark.spec(e).copy(
-        queryId = "q-t5-m1d",
-        claims = view =>
-          view.fold(Vector.empty[ujson.Obj]) { v =>
-            val rows = ClaimScript.claim(claim(Vector("@rows:3"), Vector(1, 2, 3)), v)
-            val ids = rows("researcherIds").arr.map(_.str).toVector
-            def withWho(order: Vector[Int], pos: Vector[Int]): ujson.Obj =
-              val c = ujson.read(ujson.write(rows)).obj
-              c("researcherIds") = ujson.Arr.from(order.map(i => ujson.Str(ids(i)): ujson.Value))
-              c("rankPositions") = ujson.Arr.from(pos.map(p => ujson.Num(p): ujson.Value))
-              ujson.Obj.from(c)
-            Vector(
-              rows, // 0: the true binding
-              withWho(Vector(1, 0, 2), Vector(1, 2, 3)), // 1: rows 0 and 1 swapped
-              withWho(Vector(0, 1, 2), Vector(2, 1, 3)), // 2: positions 1 and 2 swapped
-              withWho(Vector(2, 0, 1), Vector(1, 2, 3)), // 3: researchers rotated
-              withWho(Vector(0, 1, 2), Vector(1, 3, 2)), // 4: positions 2 and 3 swapped
-              withWho(Vector(0, 1, 2), Vector(3, 2, 1)), // 5: positions reversed
-              withWho(Vector(2, 1, 0), Vector(1, 2, 3)), // 6: researchers reversed
-              withWho(Vector(1), Vector(1)), // 7: the second researcher alone at position 1
-              withWho(Vector(0), Vector(2)) // 8: the first researcher alone at position 2
-            )
-          }
+    // v3 caps rankingClaims at 4 per reply, so the 9 claims go in three replies; each reply starts
+    // with the true binding
+    def withWho(rows: ujson.Obj, order: Vector[Int], pos: Vector[Int]): ujson.Obj =
+      val ids = rows("researcherIds").arr.map(_.str).toVector
+      val c = ujson.read(ujson.write(rows)).obj
+      c("researcherIds") = ujson.Arr.from(order.map(i => ujson.Str(ids(i)): ujson.Value))
+      c("rankPositions") = ujson.Arr.from(pos.map(p => ujson.Num(p): ujson.Value))
+      ujson.Obj.from(c)
+    val swaps: Vector[Vector[(Vector[Int], Vector[Int])]] = Vector(
+      Vector(
+        (Vector(1, 0, 2), Vector(1, 2, 3)), // 1: rows 0 and 1 swapped
+        (Vector(0, 1, 2), Vector(2, 1, 3)), // 2: positions 1 and 2 swapped
+        (Vector(2, 0, 1), Vector(1, 2, 3)) // 3: researchers rotated
+      ),
+      Vector(
+        (Vector(0, 1, 2), Vector(1, 3, 2)), // 4: positions 2 and 3 swapped
+        (Vector(0, 1, 2), Vector(3, 2, 1)), // 5: positions reversed
+        (Vector(2, 1, 0), Vector(1, 2, 3)) // 6: researchers reversed
+      ),
+      Vector(
+        (Vector(1), Vector(1)), // 7: the second researcher alone at position 1
+        (Vector(0), Vector(2)) // 8: the first researcher alone at position 2
       )
     )
-    val a = answered(o)
-    val verdicts = a.verification.get.verdicts
-    assert(verdicts.size == 9)
-    val ids = verdicts.head.claim.researcherIds
-    assert(ids.size == 3 && ids.distinct.size == 3)
-    assert(verdicts.head.status == VerificationStatus.Verified, verdicts.head.codes.toString)
-    verdicts.tail.zipWithIndex.foreach { (v, i) =>
-      assert(v.status == VerificationStatus.Conflicting, s"claim ${i + 1}: ${v.status} ${v.codes}")
-      assert(
-        v.codes.exists(Set("RANK_POSITION_MISMATCH", "RANK_ORDER_MISMATCH")),
-        s"claim ${i + 1}: ${v.codes}"
+    swaps.zipWithIndex.foreach { (group, g) =>
+      val o = Phase9Pipeline.run(
+        Phase9Benchmark.spec(e).copy(
+          queryId = s"q-t5-m1d-$g",
+          claims = view =>
+            view.fold(Vector.empty[ujson.Obj]) { v =>
+              val rows = ClaimScript.claim(claim(Vector("@rows:3"), Vector(1, 2, 3)), v)
+              rows +: group.map((order, pos) => withWho(rows, order, pos))
+            }
+        )
       )
+      val a = answered(o)
+      val verdicts = a.verification.get.verdicts
+      assert(verdicts.size == group.size + 1)
+      val ids = verdicts.head.claim.researcherIds
+      assert(ids.size == 3 && ids.distinct.size == 3)
+      assert(verdicts.head.status == VerificationStatus.Verified, verdicts.head.codes.toString)
+      verdicts.tail.zipWithIndex.foreach { (v, i) =>
+        assert(
+          v.status == VerificationStatus.Conflicting,
+          s"group $g claim ${i + 1}: ${v.status} ${v.codes}"
+        )
+        assert(
+          v.codes.exists(Set("RANK_POSITION_MISMATCH", "RANK_ORDER_MISMATCH")),
+          s"group $g claim ${i + 1}: ${v.codes}"
+        )
+      }
+      // the displayed answer binds each researcher to the stored position and to no other
+      val b = bindings(a.answer.summary)
+      assert(b.size == 3, b.toString)
+      ids.zipWithIndex.foreach { (id, i) =>
+        assert(shownAt(a.answer.summary, id, i + 1), s"$id is not shown at ${i + 1}: $b")
+        (1 to 3).filter(_ != i + 1).foreach(p =>
+          assert(!shownAt(a.answer.summary, id, p), s"$id is shown at the wrong position $p: $b")
+        )
+      }
+      assert(Phase9Benchmark.groundednessProblems(a).isEmpty)
+      // the rank oracle (review m-3) finds each swap if it were marked VERIFIED
+      val graph = a.build.bundle.graphEvidence.map(x => x.evidenceId -> x).toMap
+      verdicts.tail.foreach { v =>
+        val planted = v.copy(status = VerificationStatus.Verified)
+        val p = Phase9Benchmark.storedValueProblems(planted, graph)
+        assert(p.exists(_.contains("rank position")), s"${v.claim.rankPositions}: $p")
+      }
+      // CONTROL (m-1): the wrong binding shown on a line would be seen by the same absence check
+      val wrongLine = s"Ranking by weighted degree: #1 ${ids(1)}, #2 ${ids(0)}"
+      assert(shownAt(wrongLine, ids(1), 1) && !shownAt(wrongLine, ids(1), 2))
     }
-    // the displayed answer binds each researcher to the stored position and to no other
-    val b = bindings(a.answer.summary)
-    assert(b.size == 3, b.toString)
-    ids.zipWithIndex.foreach { (id, i) =>
-      assert(shownAt(a.answer.summary, id, i + 1), s"$id is not shown at ${i + 1}: $b")
-      (1 to 3).filter(_ != i + 1).foreach(p =>
-        assert(!shownAt(a.answer.summary, id, p), s"$id is shown at the wrong position $p: $b")
-      )
-    }
-    assert(Phase9Benchmark.groundednessProblems(a).isEmpty)
-    // the rank oracle (review m-3) finds each swap if it were marked VERIFIED
-    val graph = a.build.bundle.graphEvidence.map(x => x.evidenceId -> x).toMap
-    verdicts.tail.foreach { v =>
-      val planted = v.copy(status = VerificationStatus.Verified)
-      val p = Phase9Benchmark.storedValueProblems(planted, graph)
-      assert(p.exists(_.contains("rank position")), s"${v.claim.rankPositions}: $p")
-    }
-    // CONTROL (m-1): the wrong binding shown on a line would be seen by the same absence check
-    val wrongLine = s"Ranking by weighted degree: #1 ${ids(1)}, #2 ${ids(0)}"
-    assert(shownAt(wrongLine, ids(1), 1) && !shownAt(wrongLine, ids(1), 2))
   }
 
   // ---------------------------------------------------------------- the numeral a claim is displayed with

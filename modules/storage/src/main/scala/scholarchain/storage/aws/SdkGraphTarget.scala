@@ -16,8 +16,20 @@ import scholarchain.storage.s3.{ObjectHash, ObjectStore, ObjectStoreRules, S3Loc
 /** Where the loader stages the openCypher CSV files of a bulk load: an object store (the S3
   * adapter, wrapped once with its retry layer) and an S3 prefix below which every batch gets its
   * own sub-prefix.
+  *
+  * @param tuning
+  *   the Phase 15 load tuning ([[GraphLoadTuning]]): file size, `parallelism`, the job timeout
+  *   scaled to the batch, and whether `upsert` verifies each batch by ID lookups. `None` keeps the
+  *   pre-tuning behaviour exactly (100,000 rows per file, MEDIUM, the fixed poll bound, verify on)
+  * @param observer
+  *   told about every bulk-load job when it ends, for the load metrics
   */
-final case class BulkStaging(store: ObjectStore, prefix: S3Location)
+final case class BulkStaging(
+    store: ObjectStore,
+    prefix: S3Location,
+    tuning: Option[GraphLoadTuning] = None,
+    observer: LoadJobObserver = LoadJobObserver.None
+)
 
 /** How long the loader waits for a bulk-load job: at most `maxPolls` status reads, `intervalMillis`
   * apart (law 7: bounded). A job that is still running afterwards is reported, not abandoned
@@ -80,7 +92,8 @@ final class SdkGraphTarget(
     poll: LoadPollPolicy = LoadPollPolicy.Default,
     pageSize: Int = 500,
     maxInventoryRows: Int = 200000,
-    onClose: () => Unit = () => ()
+    onClose: () => Unit = () => (),
+    nanoClock: () => Long = () => System.nanoTime()
 ) extends CredentialedGraphTarget:
 
   require(pageSize >= 1 && pageSize <= 1000, "pageSize must be in [1, 1000]")
@@ -93,6 +106,13 @@ final class SdkGraphTarget(
   private val StatusReadFailures = 3
 
   def close(): Unit = onClose()
+
+  private def tuning: Option[GraphLoadTuning] = staging.tuning
+
+  /** Per-batch ID lookups (clash and endpoint checks, and skipping records the graph already
+    * holds). Off only when a tuning says so; the bulk loader still merges rows by ID.
+    */
+  private def verify: Boolean = tuning.forall(_.verifyBatches)
 
   // ------------------------------------------------------------------ plumbing
 
@@ -373,10 +393,14 @@ final class SdkGraphTarget(
     for
       _ <- guarded(wanted)
       _ <- checkShape(batch)
-      heldNodes <- lookupNodes(batch.nodes.map(_.id))
-      heldEdges <- lookupEdges(batch.edges.map(_.id))
+      heldNodes <-
+        if verify then lookupNodes(batch.nodes.map(_.id))
+        else Right(Map.empty[String, InventoryNode])
+      heldEdges <-
+        if verify then lookupEdges(batch.edges.map(_.id))
+        else Right(Map.empty[String, InventoryEdge])
       _ <- checkClashes(batch, heldNodes, heldEdges)
-      _ <- checkEndpoints(batch)
+      _ <- if verify then checkEndpoints(batch) else Right(())
       changed = GraphWriteBatch(
         batch.nodes.filterNot(n => heldNodes.get(n.id).exists(_.covers(n))),
         batch.edges.filterNot(e => heldEdges.get(e.id).exists(_.covers(e)))
@@ -473,16 +497,42 @@ final class SdkGraphTarget(
       staging.prefix.bucket,
       if staging.prefix.prefix.isEmpty then id else s"${staging.prefix.prefix}/$id"
     )
-    for
-      plan <- BulkLoadPlan.of(id, location.uri + "/", changed)
-      _ <- sequence(plan.files.map(f =>
-        location.child(f.relativeKey).flatMap(ref =>
-          staging.store.putIfAbsent(ref, f.bytes, "text/csv", Map.empty).map(_ => ())
+    val started = nanoClock()
+    val polls = Array(0)
+    val loadIdSeen = new java.util.concurrent.atomic.AtomicReference[String]("")
+    // the wait bound grows with the job: base + seconds per 1,000 records (GraphLoadTuning)
+    val policy = tuning.fold(poll) { t =>
+      if poll.intervalMillis > 0 then poll.copy(maxPolls = t.maxPollsFor(changed.size)) else poll
+    }
+    val rowsPerFile = tuning.fold(BulkLoadPlan.DefaultRowsPerFile)(_.rowsPerFile)
+    val parallelism = tuning.fold(BulkLoadPlan.DefaultParallelism)(_.parallelism.wire)
+    val result =
+      for
+        plan <- BulkLoadPlan.of(id, location.uri + "/", changed, rowsPerFile, parallelism)
+        _ <- sequence(plan.files.map(f =>
+          location.child(f.relativeKey).flatMap(ref =>
+            staging.store.putIfAbsent(ref, f.bytes, "text/csv", Map.empty).map(_ => ())
+          )
+        ))
+        loadId <- startLoad(plan.request)
+        _ = loadIdSeen.set(loadId)
+        _ <- await(loadId, policy, polls)
+      yield ()
+    // told once per job, whatever the outcome; an observer fault never changes the load result
+    try
+      staging.observer.jobFinished(
+        LoadJobStat(
+          id,
+          loadIdSeen.get,
+          changed.nodes.groupBy(_.nodeType.wire).view.mapValues(_.size).toMap,
+          changed.edges.groupBy(_.edgeType.wire).view.mapValues(_.size).toMap,
+          polls(0),
+          (nanoClock() - started) / 1000000L,
+          result.fold(e => "failed: " + e.getClass.getSimpleName, _ => LoadJobStat.Completed)
         )
-      ))
-      loadId <- startLoad(plan.request)
-      _ <- await(loadId)
-    yield ()
+      )
+    catch case NonFatal(_) => ()
+    result
 
   private def startLoad(request: BulkLoadRequest): Either[StorageError, String] =
     try
@@ -502,9 +552,14 @@ final class SdkGraphTarget(
     catch case NonFatal(e) => Left(NeptuneFailures.failure("GetLoaderJobStatus", e))
 
   /** Polls until the job ends, at most `poll.maxPolls` reads. */
-  private def await(loadId: String): Either[StorageError, Unit] =
+  private def await(
+      loadId: String,
+      poll: LoadPollPolicy,
+      reads: Array[Int]
+  ): Either[StorageError, Unit] =
     @tailrec
     def go(n: Int, failures: Int): Either[StorageError, Unit] =
+      reads(0) = n
       status(loadId) match
         case Left(e) =>
           if e.transient && failures + 1 < StatusReadFailures && n < poll.maxPolls then

@@ -99,9 +99,14 @@ variable "loader_commands" {
 }
 
 variable "emr_release_label" {
-  description = "Pinned EMR 7.x release label."
+  description = "Pinned EMR release label: emr-7.x.y or emr-spark-8.x.y (EMR8-SPECIFIC; one variable switches every 8.x-specific piece, see modules/emr). dev sets emr-spark-8.0.0."
   type        = string
   default     = "emr-7.10.0"
+
+  validation {
+    condition     = can(regex("^(emr-7\\.[0-9]+\\.[0-9]+|emr-spark-8\\.[0-9]+\\.[0-9]+)$", var.emr_release_label))
+    error_message = "emr_release_label must be emr-7.x.y or emr-spark-8.x.y."
+  }
 }
 
 variable "emr_instance_type" {

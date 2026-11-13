@@ -64,7 +64,11 @@ final case class NeptuneLoadReport(
     pointer: RunPointer,
     previousPointer: Option[RunPointer],
     pointerStep: PointerStep,
-    ledger: LedgerOutcome = LedgerOutcome.NotConfigured
+    ledger: LedgerOutcome = LedgerOutcome.NotConfigured,
+    loadScope: LoadScope = LoadScope.Full,
+    mode: LoadMode = LoadMode.InMemory,
+    deletionPlanComputed: Boolean = true,
+    loadMetrics: Option[LoadMetrics] = None
 )
 
 /** A load result together with what happened to its RunLedger record (D-33 item 1). On a failed
@@ -170,8 +174,11 @@ final case class NeptuneLoadAttempt(
   * ledger is a required constructor parameter with no default; tests that do not care pass
   * [[GraphLoadLedger.NoLedgerForTests]].
   *
-  * Memory: a run is decoded in memory. That is right for bounded runs; a full run needs a streaming
-  * decoder (open issue in the S3a report).
+  * Memory (Phase 15): a run of at most `tuning.inMemoryRowLimit` rows is decoded in memory as
+  * described above (full inventory, deletion plan). A larger run, or `inventory=lazy`, takes the
+  * streamed path ([[StreamedRun]]): two passes over the Parquet part files (validate, then write),
+  * compact ID indexes only, batches of `recordsPerJob`, no inventory read and no deletion plan.
+  * Both paths apply the same `LoadScope` (full, or the reduced scope of decision 8) and report it.
   */
 final class NeptuneRunLoader(
     source: ObjectStore,
@@ -181,7 +188,10 @@ final class NeptuneRunLoader(
     ledger: GraphLoadLedger,
     retry: RetryPolicy = RetryPolicy.Default,
     clock: () => Instant = () => Instant.now(),
-    loadTokens: () => String = () => RunPointer.freshToken()
+    loadTokens: () => String = () => RunPointer.freshToken(),
+    tuning: GraphLoadTuning = GraphLoadTuning.Default,
+    jobMetrics: GraphLoadMetrics = new GraphLoadMetrics,
+    nanoClock: () => Long = () => System.nanoTime()
 ):
   private val scope = GraphScope(layout.environment, layout.runScope)
 
@@ -300,13 +310,78 @@ final class NeptuneRunLoader(
       progress: LoadProgress
   ): Either[StorageError, NeptuneLoadReport] =
     val guarded = new RetryingGraphTarget(target, retry)
+    val started = nanoClock()
     for
       root <- S3Location.parse(outputRoot)
       manifest <- readManifest(root)
       _ <- LoadGate.checkLocation(root, manifest.header)
       _ <- LoadGate.admit(manifest.header, layout, source)
       snapshot <- checkRunFiles(root, manifest)
-      graph <- new GraphRunDecoder(manifest.header.runId, snapshot).decode(manifest, root, rows)
+      totalRows = manifest.loadedTables.map(_.table.rowCount).sum
+      _ <- checkTuning(totalRows)
+      streamed <- chooseStreamed(totalRows)
+      report <-
+        if streamed then loadStreamed(guarded, progress, root, manifest, snapshot, started)
+        else loadInMemory(guarded, progress, root, manifest, snapshot, started)
+    yield report
+
+  /** The tuning must be valid and the run must fit Neptune's job bookkeeping. Nothing is read from
+    * the graph or written before this check.
+    */
+  private def checkTuning(totalRows: Long): Either[StorageError, Unit] =
+    val own = GraphLoadTuning.problems(tuning)
+    val problems = if own.nonEmpty then own else GraphLoadTuning.runProblems(tuning, totalRows)
+    if problems.isEmpty then Right(())
+    else Left(StorageError.InvalidArgument(problems.mkString("; ")))
+
+  /** Small runs are decoded in memory, with the full inventory and a deletion plan (unchanged
+    * behaviour). A run over `inMemoryRowLimit` rows, or any run when the inventory mode is `lazy`,
+    * is read as a stream. `inventory=full` cannot be honoured for a streamed run and is refused.
+    */
+  private def chooseStreamed(totalRows: Long): Either[StorageError, Boolean] =
+    val big = totalRows > tuning.inMemoryRowLimit
+    (tuning.inventory, big) match
+      case (InventoryMode.Lazy, _) => Right(true)
+      case (InventoryMode.Full, true) =>
+        Left(
+          StorageError.InvalidArgument(
+            s"inventory=full needs the in-memory path, but the run has $totalRows rows, over the " +
+              s"in-memory limit ${tuning.inMemoryRowLimit}; use inventory=auto or lazy"
+          )
+        )
+      case (_, true) => Right(true)
+      case (_, false) => Right(false)
+
+  private def millis(from: Long): Long = (nanoClock() - from) / 1000000L
+
+  private def labelCounts(
+      kind: String,
+      inRun: Map[String, Long],
+      sent: Map[String, Long],
+      skipped: Map[String, Long]
+  ): Vector[LabelCount] =
+    inRun.toVector.sortBy(_._1).map((l, n) =>
+      LabelCount(kind, l, n, sent.getOrElse(l, 0L), skipped.getOrElse(l, 0L))
+    )
+
+  private def perLabel[A](xs: Vector[A], f: A => String): Map[String, Long] =
+    xs.groupBy(f).view.mapValues(_.size.toLong).toMap
+
+  private def loadInMemory(
+      guarded: RetryingGraphTarget,
+      progress: LoadProgress,
+      root: S3Location,
+      manifest: NeptuneLoadManifest,
+      snapshot: String,
+      started: Long
+  ): Either[StorageError, NeptuneLoadReport] =
+    val v0 = nanoClock()
+    var validateMs = 0L
+    for
+      full <- new GraphRunDecoder(manifest.header.runId, snapshot).decode(manifest, root, rows)
+      scoped <- LoadScopeFilter(full, tuning.scope)
+      graph = scoped.graph
+      _ = validateMs = millis(v0)
       recorded <- recordedScopeMatches(guarded)
       // D-35 M1: the pointer is read BEFORE the inventory, so the pointer the compare-and-set
       // expects is never newer than the inventory the delta is built from. A load that completes
@@ -326,24 +401,170 @@ final class NeptuneRunLoader(
       bulk <- BulkLoadPlan.of(manifest.header.runId, staging, delta.batch)
       plan = GraphDeletionPlan.build(manifest.header.runId, scope, before, graph, delta.batch)
       claim <- claimIfNeeded(guarded, recorded)
+      w0 = nanoClock()
       written <- write(guarded, delta.batch, progress)
+      writeMs = millis(w0)
       step <- advance(guarded, previous, next, wrote = !delta.batch.isEmpty, progress)
-    yield NeptuneLoadReport(
-      manifest.header.runId,
-      claim,
-      delta.nodeCounts,
-      delta.edgeCounts,
-      written._2,
-      guarded.retries,
-      graph.windows,
-      graph.rowCounts,
-      manifest.notLoadedTables.map(t => t.spec.name -> NeptuneTables.NotLoadedReason),
-      bulk,
-      plan,
-      next,
-      previous,
-      step
+    yield
+      val metrics = LoadMetrics(
+        manifest.header.runId,
+        LoadMode.InMemory,
+        tuning.scope,
+        tuning.recordsPerJob,
+        tuning.parallelism.wire,
+        deletionPlanComputed = true,
+        graph.rowCounts,
+        labelCounts(
+          "node",
+          perLabel(full.nodes, _.nodeType.wire),
+          perLabel(delta.batch.nodes, _.nodeType.wire),
+          scoped.skippedNodes
+        ) ++ labelCounts(
+          "relationship",
+          perLabel(full.edges, _.edgeType.wire),
+          perLabel(delta.batch.edges, _.edgeType.wire),
+          scoped.skippedEdges
+        ),
+        jobMetrics.jobs,
+        written._2,
+        guarded.retries,
+        validateMs,
+        writeMs,
+        millis(started)
+      )
+      NeptuneLoadReport(
+        manifest.header.runId,
+        claim,
+        delta.nodeCounts,
+        delta.edgeCounts,
+        written._2,
+        guarded.retries,
+        graph.windows,
+        graph.rowCounts,
+        manifest.notLoadedTables.map(t => t.spec.name -> NeptuneTables.NotLoadedReason),
+        bulk,
+        plan,
+        next,
+        previous,
+        step,
+        loadScope = tuning.scope,
+        mode = LoadMode.InMemory,
+        deletionPlanComputed = true,
+        loadMetrics = Some(metrics)
+      )
+
+  /** The streamed load of a run too large to hold (Phase 15 task 2).
+    *
+    * Memory does not grow with the run: pass 1 reads every table part file by part file, runs every
+    * row and cross-table check, and keeps only compact ID indexes (8 bytes per ID plus a few
+    * columns per researcher and mention); pass 2 reads the tables again and writes records in
+    * batches of at most `recordsPerJob`. Nothing is written until pass 1 has passed. The inventory
+    * is never read: the target compares each batch with the graph by bounded ID lookups, and a
+    * record it already holds is not written again, so a rerun after a partial failure completes the
+    * missing records and creates no duplicate. The price is that no deletion plan is computed
+    * (`deletionPlanComputed = false`).
+    */
+  private def loadStreamed(
+      guarded: RetryingGraphTarget,
+      progress: LoadProgress,
+      root: S3Location,
+      manifest: NeptuneLoadManifest,
+      snapshot: String,
+      started: Long
+  ): Either[StorageError, NeptuneLoadReport] =
+    val runId = manifest.header.runId
+    val run =
+      new StreamedRun(new GraphRunDecoder(runId, snapshot), manifest, root, rows, tuning.scope)
+    val v0 = nanoClock()
+    var validateMs = 0L
+    val sink = new BatchSink(
+      math.min(tuning.recordsPerJob, target.limits.maxBatchRecords),
+      b => guarded.upsert(scope, b),
+      n => progress.step = Some(s"upsert-batch-$n")
     )
+    for
+      _ <- run.validate()
+      _ = validateMs = millis(v0)
+      chosen <- run.chosenWindow
+      recorded <- recordedScopeMatches(guarded)
+      previous <- guarded.currentPointer
+      _ = progress.runId = Some(runId)
+      _ = progress.previous = previous
+      windows = run.pointerWindows(chosen)
+      candidate <- RunPointer.next(previous, runId, windows, loadTokens())
+      staging <- stagingPrefix(runId)
+      bulk <- BulkLoadPlan.of(runId, staging, GraphWriteBatch(Vector.empty, Vector.empty))
+      claim <- claimIfNeeded(guarded, recorded)
+      w0 = nanoClock()
+      _ <- run.write(sink)
+      writeMs = millis(w0)
+      result = sink.result
+      changed = result.nodesCreated + result.nodesUpdated + result.edgesCreated +
+        result.edgesUpdated > 0
+      // nothing changed and the pointer already is this run and window set: the unchanged rerun
+      next = previous
+        .filter(p => !changed && p.runId == runId && p.windows == windows)
+        .getOrElse(candidate)
+      step <- advance(guarded, previous, next, wrote = changed, progress)
+    yield
+      val sentN = sink.sentNodes.values.sum
+      val sentE = sink.sentEdges.values.sum
+      val metrics = LoadMetrics(
+        runId,
+        LoadMode.Streamed,
+        tuning.scope,
+        tuning.recordsPerJob,
+        tuning.parallelism.wire,
+        deletionPlanComputed = false,
+        run.rowCounts,
+        labelCounts("node", run.nodeCounts, sink.sentNodes.toMap, run.skippedNodes.toMap) ++
+          labelCounts(
+            "relationship",
+            run.edgeCounts,
+            sink.sentEdges.toMap,
+            run.skippedEdges.toMap
+          ),
+        jobMetrics.jobs,
+        sink.batches,
+        guarded.retries,
+        validateMs,
+        writeMs,
+        millis(started)
+      )
+      NeptuneLoadReport(
+        runId,
+        claim,
+        ChangeCounts(
+          result.nodesCreated,
+          result.nodesUpdated,
+          math.max(0L, sentN - result.nodesCreated - result.nodesUpdated).toInt
+        ),
+        ChangeCounts(
+          result.edgesCreated,
+          result.edgesUpdated,
+          math.max(0L, sentE - result.edgesCreated - result.edgesUpdated).toInt
+        ),
+        sink.batches,
+        guarded.retries,
+        windows,
+        run.rowCounts,
+        manifest.notLoadedTables.map(t => t.spec.name -> NeptuneTables.NotLoadedReason),
+        bulk,
+        GraphDeletionPlan.build(
+          runId,
+          scope,
+          GraphInventory.Empty,
+          DecodedGraph(Vector.empty, Vector.empty, run.windows, run.rowCounts),
+          GraphWriteBatch(Vector.empty, Vector.empty)
+        ),
+        next,
+        previous,
+        step,
+        loadScope = tuning.scope,
+        mode = LoadMode.Streamed,
+        deletionPlanComputed = false,
+        loadMetrics = Some(metrics)
+      )
 
   /** The pointer this load will store. When the load writes anything (`wrote`) it is always a NEW
     * generation (one above what the load read) with this load's own fresh token, even for a rerun

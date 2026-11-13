@@ -1,109 +1,120 @@
 # Pipeline input template (`scripts/pipeline-input-template.json`)
 
-Owner: infra-engineer (phase-12 D-03 item 6). Read by `scripts/run-bounded-pipeline.sh prepare
---input-template scripts/pipeline-input-template.json`. The template only ASSEMBLES arguments that
-the stage owners' code defines. Each argument below names the file and line it was derived from, so
-each stage owner can check its part. Nothing here is a tuning decision: every decided value is a
-`--param`, supplied by the stage owner or the human, shown in the printed input and covered by the
-approved bundle checksum.
+Owner: infra-engineer. Read by `scripts/run-bounded-pipeline.sh prepare --input-template
+scripts/pipeline-input-template.json`. The template only ASSEMBLES arguments that the stage owners' code
+defines; every decided value is a `--param` (shown in the printed input and covered by the approved
+bundle checksum). FIXTURE: nothing here has run on AWS.
 
-`prepare` refuses to build the input while any `{{NAME}}` has no value. As committed, the template is
-therefore not runnable: the `--param` values (section "Parameters") and the loader commands (section
-"Loaders: BLOCKED-ON storage-engineer") are still open.
+`prepare` refuses to build the input while any `{{NAME}}` has no value, so the template is runnable only
+with the parameters below.
 
-Built-in placeholders (filled by the script): `ENV COMMIT SNAPSHOT SCOPE CONFIG_VERSION
-PIPELINE_RUN_ID APPROVED_INSTANCES JAR_PREFIX HADOOP_JAR ENTITY_RESOLUTION_JAR SPARK_JAR`, and from the
-deployed outputs file `RAW_BUCKET CURATED_BUCKET ARTIFACT_BUCKET`.
+## Execution input shape (Step Functions, `modules/pipeline`)
 
-## Execution input shape (Step Functions)
+```
+{ "runId", "loaderSize",
+  "sizes": [ { "label", "hadoop": {jar, mainClass, args}, "er": {args}, "spark": {args} }, ... ],
+  "graphRun": { "bucket", "pointerKey" },
+  "loaders": { "graph": { "environment": [ {Name, Value}, ... ] } } }
+```
 
-| Key | Used by | Source |
-|---|---|---|
-| `runId` | recorded only (the orchestration id, not the core run ID) | `infra/terraform/modules/pipeline/main.tf:13-18` |
-| `hadoop.args` | EMR step `HadoopStep`, Jar `command-runner.jar`, `Args.$ = $.hadoop.args` | `modules/pipeline/main.tf:160-162` |
-| `spark.args` | EMR step `SparkStep`, same form | `modules/pipeline/main.tf:180-182` |
-| `loaders.{graph,run,vector}.command` | ECS `runTask.sync` container override `Command.$ = $.loaders.<n>.command` | `modules/pipeline/main.tf:71-75` |
+- `sizes[]` is built by `prepare` from the lines between `{{#SIZES}}` and `{{/SIZES}}`, once per
+  `--size LABEL=RUN_ID` (1 to 5, run in the given order). The state machine runs them in a Map state
+  (`RunSizes`, MaxConcurrency 1): Hadoop, then entity resolution, then Spark, for each size, all on ONE
+  cluster. Any failure terminates the cluster.
+- The loaders run ONCE, for `--loader-size LABEL` (default: the last, the largest). They have no command in
+  the input: after the cluster is terminated the state machine reads the Spark RUN POINTER of that size
+  (`graphRun.pointerKey` = `graph/env=<env>/scope=<scope>/size=<loader size>/_pointers/scope=<scope>/
+  snapshot=<snapshot>/attempt=<n>.json` in the curated bucket; S3 GetObject through the Step Functions SDK
+  integration, then `States.StringToJson`), requires `pointerVersion` `spark-run-pointer-v1` and `status`
+  COMPLETE or ALREADY_COMPLETE (missing pointer: `NoRunPointer`; anything else: `RunNotComplete`; nothing is
+  loaded), and passes the pointer's `outputDir` as `--output-root` (the run loader adds `--with-summary-texts`).
+  The Spark run id hashes the input contents, so it cannot be known at `prepare`; the pointer path is fixed by the
+  settings rendered here (`writeRunPointer` true, a per-size `outputRoot`, the snapshot and `SPARK_ATTEMPT`).
+  A rerun with the same snapshot and scope needs a new attempt (`--param SPARK_ATTEMPT=2`) so that both
+  pointers survive. UNVERIFIED: that the loaders accept `outputDir` without a trailing slash.
+- Graph loader tuning travels as container environment (`SCHOLARCHAIN_STORAGE_GRAPH_LOAD_*`, read by the
+  loader's `ConfigLoader`): `GRAPH_RECORDS_PER_JOB` (1000 to 1000000, default 100000), `GRAPH_ROWS_PER_FILE`
+  (1000 to 1000000), `GRAPH_LOADER_PARALLELISM` (LOW|MEDIUM|HIGH), `GRAPH_INVENTORY` (auto|full|lazy),
+  `GRAPH_VERIFY_BATCHES` (default true), `GRAPH_LOAD_SCOPE` (default full; `reduced` needs
+  `GRAPH_REDUCED_WINDOW=YYYY-YYYY`, first year not after the second). Bounds and words are those of
+  `GraphLoadContract` in core; a parameter without a default is left out and the loader's own default applies.
+- Cost guard: `--approved-cost-usd` at most 5.00; `--approved-instances` 1 to 5 and equal to the deployed maximum.
 
-## Hadoop (`hadoop.args`) - owner: hadoop-engineer
+## Hadoop (`sizes[].hadoop`) - owner: hadoop-engineer
 
-Form: `command-runner.jar hadoop-jar <jar> <main class> -D key=value ... [stage ...]`.
+A custom-JAR step: `Jar` = the SHA-versioned `scholarchain-hadoop-*.jar`, `MainClass`
+`scholarchain.hadoop.HadoopPipeline`, `Args` = `-D key=value ...` then the stage names
+`dblp-extract source-normalize identifier-keys blocking match-candidates team-pairs`
+(`HadoopPipeline.scala`: `Stages`, `ToolRunner`). The `-D` keys are `Settings.scala` / `modules/hadoop/README.md`:
+`run-id` (= the size's run id), `output-root` (`s3://<curated>/curated/env=<env>/scope=<scope>/`), `snapshot.<ds>`,
+`input.dblp-xml`, `dblp.dtd-path`, `input.openalex-works`, `input.openalex-authors`, `input.crossref-works`,
+`input.orcid-records`, `intermediate-codec`, `reducers.<job>`, `dblp.*`, `pairs.max-team-size`,
+`blocking.*`, `identifiers.max-group-size`. The `HADOOP_*` values are hadoop-engineer / human decisions
+(the test values in `PipelineFixture.scala` are not recommendations).
 
-| Argument | Derived from |
-|---|---|
-| `hadoop-jar`, `{{HADOOP_JAR}}`, `scholarchain.hadoop.HadoopPipeline` | `modules/hadoop/src/main/scala/scholarchain/hadoop/HadoopPipeline.scala:137` (`hadoop jar scholarchain-hadoop.jar scholarchain.hadoop.HadoopPipeline -D key=value ... [stage ...]`); the jar is the SHA-versioned `scholarchain-hadoop-*.jar` of `scripts/package.sh` (`package.sh:168-180`) |
-| `-D key=value` (generic options before the stage names) | `HadoopPipeline.scala:137-143` (`ToolRunner.run`, `HadoopPipelineTool`); `modules/hadoop/README.md:138` ("Settings", `-D`) |
-| `scholarchain.hadoop.run-id` = `{{HADOOP_RUN_ID}}` | `Settings.scala:17`, required by `CommonSettings.read` (`Settings.scala:117-122`), a core run ID (`SettingsReader.runId`, `Settings.scala:90-93`) |
-| `scholarchain.hadoop.output-root` = `s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/` | `Settings.scala:18`; layout `<output-root>/run=<id>/<job>` (`common/JobSupport.scala:69,79`); the prefix is the one the EMR instance role may write and delete: `infra/terraform/modules/emr/main.tf:216-246`; contract 3.3 (`docs/integration-contract.md:100`) |
-| `scholarchain.hadoop.snapshot.dblp` = `{{SNAPSHOT}}` | `Settings.scala:19` (`snapshot(ds)` with `SourceType.wire`, `core/model/Enums.scala:34` = `dblp`); only the datasets with an input need one (`README.md:142`) |
-| `scholarchain.hadoop.input.dblp-xml` = `{{HADOOP_DBLP_INPUT_URI}}` | `Settings.scala:21` (`input(kind)`), kinds in `README.md:145`. Only DBLP is wired (the bounded sample); the other source kinds are optional |
-| `scholarchain.hadoop.intermediate-codec` | `Settings.scala:22`, required (`Settings.scala:121`) |
-| `scholarchain.hadoop.reducers.<job>` for the six jobs | `Settings.scala:20`; job names `common/EntityReducer.scala:287-292`; `README.md:143` ("six jobs") |
-| `scholarchain.hadoop.dblp.record-elements`, `.selected-types`, `.max-record-bytes`, `.max-prologue-bytes` | `Settings.scala:23-26`; `README.md:148-151` |
-| `scholarchain.hadoop.pairs.max-team-size`, `blocking.max-block-size`, `blocking.key-families`, `identifiers.max-group-size` | `Settings.scala:28-31`; `README.md:153-156` |
-| stages `dblp-extract identifier-keys blocking match-candidates team-pairs` | `HadoopPipeline.scala:32-39` (stage names), `:137-138` (with no stage names all six run). `source-normalize` is left out: it needs at least one source input other than DBLP (`README.md:145`) |
+## Entity resolution (`sizes[].er`)
 
-Open (hadoop-engineer or the human): no value is defaulted in code (`Settings.scala:9-13`), so all of
-the `HADOOP_*` parameters below are decisions. The test values in
-`modules/hadoop/src/test/scala/scholarchain/hadoop/testkit/PipelineFixture.scala:45-76` are fixtures
-for the synthetic sample, not recommendations for a bounded AWS run.
+A `command-runner.jar` step: `bash -c 'd=$(mktemp -d) && aws s3 cp "$1" "$d/er-step.sh" && exec bash
+"$d/er-step.sh" "${@:2}"' _ <script uri> <9 arguments>`. The script (`modules/emr/files/er-step.sh`,
+uploaded by Terraform to `<emr_code_prefix_uri>step/er-step.sh`) validates its nine arguments, copies the Hadoop
+outputs of the run (`dblp-extract/works`, `source-normalize/works`, `source-normalize/profiles`,
+`match-candidates/match-candidates`), runs `scholarchain.er.cli.ResolveCli` (deterministic policy `ER_POLICY`,
+no model client) and writes `entity-resolution/{decisions,errors}.jsonl` and `summary.json` beside them.
+Parameters: `ER_DECIDED_AT` (`2026-11-14T00:00:00Z`), `ER_POLICY` (`er-policy-v2`).
 
-## Spark (`spark.args`) - owner: spark-engineer
+## Spark (`sizes[].spark`) - owner: spark-engineer
 
-| Argument | Derived from |
-|---|---|
-| `spark-submit --class scholarchain.spark.SparkAnalytics <jar> --settings <uri>` | `modules/spark/src/main/scala/scholarchain/spark/SparkAnalytics.scala:35-36`; `modules/spark/README.md:10-11`; the `--settings` pair is parsed at `SparkAnalytics.scala:53` |
-| `{{SPARK_JAR}}` | the SHA-versioned `scholarchain-spark*.jar` of `scripts/package.sh` |
-| `--deploy-mode cluster` | `modules/pipeline/main.tf:13-18` (input shape example: `"spark-submit", "--deploy-mode", "cluster", ...`) |
-| `--conf spark.yarn.appMasterEnv.SCHOLARCHAIN_RUN_SCOPE={{SCOPE}}` | core configuration comes from the driver's environment (`SparkAnalytics.scala:38-40`, `ConfigLoader.loadFromSystem()` at `:59`); `run.scope` is a core key (`README.md:20-25`); the environment name is `SCHOLARCHAIN_RUN_SCOPE` (`infra/terraform/modules/stack/main.tf:35`); in cluster mode the driver is the application master. The scope is also fixed to `bounded` by `prepare` |
-| `{{SPARK_SETTINGS_URI}}` | a `spark-job-settings-v2` JSON file (`config/SparkJobSettings.scala:111-134`, `Version` at `:137`); readable by the EMR role under `runs/env=<env>/scope=<scope>/` (`modules/emr/main.tf:223-231`) |
+`spark-submit --deploy-mode cluster --class scholarchain.spark.SparkAnalytics <jar> --settings
+<emr_code_prefix_uri>settings/<pipeline run id>/<label>.json`, with `SCHOLARCHAIN_RUN_SCOPE` in the
+application master environment.
 
-Open (spark-engineer, then the human):
-1. The settings FILE must exist in S3 before `start`. No script publishes it (`prepare` and `start`
-   make no S3 write by design). Its inputs, `outputRoot`, `checkpointDir` and every limit are
-   spark-engineer and human decisions. Constraints from the infrastructure, for the owner:
-   the EMR role may write `curated/env=<env>/*` and `graph/env=<env>/scope=<scope>/*`, may write
-   `runs/env=<env>/scope=<scope>/*` and `logs/env=<env>/scope=<scope>/emr/*`, and may delete only under
-   `curated/env=<env>/*`, `graph/env=<env>/scope=<scope>/*` and `logs/env=<env>/scope=<scope>/*`
-   (`modules/emr/main.tf:216-246`; the boundary matches, `bootstrap/main.tf` `S3DelOut`). The checkpoint
-   directory is deleted after a COMPLETE run (`SparkAnalytics.scala:199`), so a writable AND deletable
-   location is `s3://<artifact bucket>/logs/env=<env>/scope=<scope>/emr/checkpoints/`.
-2. `erDecisions` must be non-empty (`SparkJobSettings.scala:29-30`), and the entity-resolution
-   `decisions.jsonl` is produced by the ER command-line tools (`modules/entity-resolution/.../cli/ErCli.scala:25-31`,
-   local `java.nio.file` paths), which are NOT a step of the state machine. The bounded pipeline
-   therefore cannot run Spark end to end until someone supplies the ER output at an S3 path named in
-   the settings file. Decision needed: entity-resolution-engineer and the human.
-3. `ENTITY_RESOLUTION_JAR` is a built-in placeholder but no step uses it.
+The settings files are RENDERED by `prepare` from the committed `scripts/spark-settings-template.json`, one per
+size, into `<prepared dir>/spark-settings/<label>.json`, and bound into the approved bundle
+(`spark_settings=<label> <sha256>`). `start` copies them privately, re-hashes them against the bundle and
+uploads them with `s3api put-object --if-none-match '*'` to the URI above BEFORE `StartExecution`; an object
+that is already there with the same sha256 (a retried `start`) is accepted as uploaded, a different one is
+refused, nothing is overwritten. `erDecisions` = the size's `entity-resolution/decisions.jsonl`;
+`outputRoot` = `s3://<curated>/graph/env=<env>/scope=<scope>/size=<label>/`; `checkpointDir` under
+`logs/env=<env>/scope=<scope>/emr/checkpoints/<label>/` (the only deletable, writable log prefix).
+PROPOSED template literals for spark-engineer / the human to review: `shufflePartitions` 24, `metricVersion`
+metrics-v1, iteration limits, sampling, `pathQueries` empty, `venues`/`institutions`/`topics` empty (edit the
+committed file to include them). Optional fields are `--param`s with these defaults, the same for every size:
+`SPARK_CAP_PAPER` 4000, `SPARK_CAP_RESEARCHER_PROFILE` 3500, `SPARK_CAP_COMMUNITY` 1500, `SPARK_CAP_TOPIC` 1000,
+`SPARK_CAP_COLLABORATION_PATH` 1000, `SPARK_KNOWN_NEIGHBOURS` 10, `SPARK_EXPORT_MAX_RECORDS` 50000,
+`SPARK_PART_TARGET_BYTES` 16777216, `SPARK_PART_HARD_BYTES` 67108864; `emitRunStats` is true.
+`SparkJobSettings` has `allowUnknownKeys(false)`: build the jar (package.sh, same commit) from sources that know
+these keys before the files are used.
+After a successful run `start` copies `run/run-stats.json` and `run/known-neighbours.json` of each run
+directory found under the `--output-prefix` listing (give one prefix per size,
+`s3://<curated>/graph/env=<env>/scope=<scope>/size=<label>/`) to `<prepared dir>/run-files/run=<id>/`;
+`archive-evidence.sh` keeps them.
 
-## Loaders: BLOCKED-ON storage-engineer
+## Raw layout (`datasets/RUNBOOK-phase15.md` section 6; read here, not defined)
 
-| Argument | Derived from |
-|---|---|
-| `loaders.graph/run/vector.command` = `{{LOADER_*_COMMAND_JSON}}` | The task definitions take the container `command` from the execution input (`infra/terraform/modules/ecs/main.tf:323-326,373`). The image entrypoint is `java ... -jar /app/app.jar` (`docker/services/Dockerfile:26`), so the command is the arguments of the services jar. The only `main` in the services jar is the REST service (`modules/services/src/main/scala/scholarchain/services/Main.scala:17`), and `modules/storage/**` has no `def main` and no loader entry point. |
-
-No loader command line exists in the repository, so none can be derived. The three
-`LOADER_*_COMMAND_JSON` parameters are JSON arrays of strings (`--param
-'LOADER_GRAPH_COMMAND_JSON=["a","b"]'`) to be defined by storage-engineer once the loader entry
-points exist. The loader task also receives `SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN`
-(`infra/terraform/modules/stack/main.tf`, loader environment).
+The labels are the dataset size directories `n10000`, `n30000`, `n100000` (or `full`).
+- `RAW_SUBSET_PREFIX` = `s3://<raw>/subset/dblp/snapshot_date=<D>/subset_rule=dblp-subset-v1/`. The Hadoop input
+  is the single file `<RAW_SUBSET_PREFIX>size=<label>/dblp-subset.xml.gz`, not the `size=` prefix, which also holds
+  keys.txt, dois.txt, orcids.txt and counts.json (to be confirmed by dataset-engineer / hadoop-engineer).
+- `RAW_DBLP_PREFIX` = `s3://<raw>/raw/dblp/snapshot_date=<D>/` (holds `dblp.dtd`).
+- `ENRICH_OPENALEX_PREFIX`, `ENRICH_CROSSREF_PREFIX`, `ENRICH_ORCID_PREFIX` =
+  `s3://<raw>/subset/<ds>/snapshot_date=<E>/subset_rule=<ds>-subset-v1/` with `openalex-works.jsonl.gz`,
+  `openalex-authors.jsonl.gz`, `crossref-works.jsonl.gz`, `orcid-records.jsonl.gz`. Semantic Scholar is dropped.
+- `SNAPSHOT_OPENALEX`, `SNAPSHOT_CROSSREF`, `SNAPSHOT_ORCID` (the fetch dates).
 
 ## Parameters (`--param NAME=VALUE`)
 
+A value uses only `A-Z a-z 0-9 . _ : / = , + @ -`. The built-in placeholders (filled by the script) are
+`ENV COMMIT SNAPSHOT SCOPE CONFIG_VERSION PIPELINE_RUN_ID APPROVED_INSTANCES JAR_PREFIX HADOOP_JAR
+ENTITY_RESOLUTION_JAR SPARK_JAR REGION EMR_CODE_PREFIX_URI LOADER_SIZE SIZE SIZE_RUN_ID SIZE_RUN_SEGMENT SIZE_COMMA
+GRAPH_ENV_JSON` and, from the deployed outputs file, `RAW_BUCKET CURATED_BUCKET ARTIFACT_BUCKET`.
+
 | Name | Meaning | Decided by |
 |---|---|---|
-| `HADOOP_RUN_ID` | core run ID of the Hadoop run (`run:v1:...`) | dataset-engineer / human (run manifest of the inputs) |
-| `HADOOP_DBLP_INPUT_URI` | S3 URI of the DBLP XML input (raw bucket) | dataset-engineer / human |
-| `HADOOP_INTERMEDIATE_CODEC` | map-output compression codec class | hadoop-engineer |
-| `HADOOP_REDUCERS` | reducer count for all six jobs | hadoop-engineer (bounded by the approved cluster) |
-| `HADOOP_DBLP_RECORD_ELEMENTS` | comma list of record element names | hadoop-engineer |
-| `HADOOP_DBLP_SELECTED_TYPES` | comma list of record types | hadoop-engineer |
-| `HADOOP_DBLP_MAX_RECORD_BYTES`, `HADOOP_DBLP_MAX_PROLOGUE_BYTES` | reader bounds | hadoop-engineer |
-| `HADOOP_MAX_TEAM_SIZE`, `HADOOP_MAX_BLOCK_SIZE`, `HADOOP_MAX_IDENTIFIER_GROUP_SIZE` | oversize bounds | hadoop-engineer |
-| `HADOOP_BLOCKING_KEY_FAMILIES` | comma list of blocking families | hadoop-engineer |
-| `SPARK_SETTINGS_URI` | S3 URI of the `spark-job-settings-v2` file | spark-engineer / human |
-| `LOADER_GRAPH_COMMAND_JSON`, `LOADER_RUN_COMMAND_JSON`, `LOADER_VECTOR_COMMAND_JSON` | loader container commands | storage-engineer |
+| `RAW_SUBSET_PREFIX`, `RAW_DBLP_PREFIX`, `ENRICH_*_PREFIX`, `SNAPSHOT_OPENALEX/CROSSREF/ORCID` | raw layout above | dataset-engineer / human |
+| `HADOOP_INTERMEDIATE_CODEC`, `HADOOP_REDUCERS`, `HADOOP_DBLP_RECORD_ELEMENTS`, `HADOOP_DBLP_SELECTED_TYPES`, `HADOOP_DBLP_MAX_RECORD_BYTES`, `HADOOP_DBLP_MAX_PROLOGUE_BYTES`, `HADOOP_MAX_TEAM_SIZE`, `HADOOP_MAX_BLOCK_SIZE`, `HADOOP_MAX_IDENTIFIER_GROUP_SIZE`, `HADOOP_BLOCKING_KEY_FAMILIES` | Hadoop job settings | hadoop-engineer |
+| `ER_DECIDED_AT`, `ER_POLICY` | entity-resolution run stamp and policy | entity-resolution-engineer / human |
+| `SPARK_*` (above, incl. `SPARK_ATTEMPT`, default 1), `GRAPH_*` (above) | optional Spark fields, Spark attempt, graph loader tuning | spark-engineer, storage-engineer / human |
+| `--size LABEL=RUN_ID`, `--loader-size LABEL` | datasets to run, the one to load | human |
 
-A value uses only `A-Z a-z 0-9 . _ : / = , + @ -` (no quote, brace, space, backslash). The cluster
-size is not a parameter: it comes from Terraform (`emr_max_total_instances`, default 5 with
-`emr_max_vcpus` 20, under the approved 64 vCPU quota; the fallback for a 16 vCPU quota is 4 instances
-and 16 vCPUs, by variables only), and `prepare` and `start` require `--approved-instances` to equal the
-deployed value.
+The cluster size is not a parameter: it comes from Terraform (`emr_max_total_instances`, default 5 with
+`emr_max_vcpus` 20), and `prepare` and `start` require `--approved-instances` to equal the deployed value.

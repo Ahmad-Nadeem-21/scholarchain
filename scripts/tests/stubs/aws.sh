@@ -202,7 +202,23 @@ case "$svc $op" in
   "ecr list-images") echo 3 ;;
   "rds describe-db-clusters") if [ -n "${STUB_NEPTUNE:-}" ]; then printf '%b\n' "$STUB_NEPTUNE"; fi ;;
   "rds describe-db-cluster-snapshots") if [ -n "${STUB_SNAPSHOTS:-}" ]; then printf '%b\n' "$STUB_SNAPSHOTS"; fi ;;
-  "emr list-clusters") if [ -n "${STUB_EMR:-}" ]; then printf '%b\n' "$STUB_EMR"; fi ;;
+  "emr describe-cluster") printf '%s\n' "${STUB_EMR_STATE:-TERMINATED}" ;;
+  "stepfunctions list-executions")
+    if [ "${STUB_SFN_GONE:-0}" = 1 ]; then echo "An error occurred (StateMachineDoesNotExist) when calling the ListExecutions operation" >&2; exit 254; fi
+    if [ "${STUB_SFN_LIST_FAIL:-0}" = 1 ]; then echo "An error occurred (AccessDeniedException) when calling the ListExecutions operation" >&2; exit 254; fi
+    if [ -n "${STUB_SFN_RUNNING:-}" ]; then printf '%s\n' "$STUB_SFN_RUNNING"; fi
+    ;;
+  "stepfunctions describe-state-machine")
+    if [ "${STUB_SFN_GONE:-0}" = 1 ]; then echo "StateMachineDoesNotExist" >&2; exit 254; fi
+    echo "arn:aws:states:us-east-1:111122223333:stateMachine:scholarchain-dev-bounded-pipeline"
+    ;;
+  "emr list-clusters")
+    # The running-work gate asks for [Id,Status.State]; the inventory for [Id,Name,Status.State].
+    case "$*" in
+      *"[Id,Status.State]"*) if [ -n "${STUB_EMR_GATE:-}" ]; then printf '%b\n' "$STUB_EMR_GATE"; fi ;;
+      *) if [ -n "${STUB_EMR:-}" ]; then printf '%b\n' "$STUB_EMR"; fi ;;
+    esac
+    ;;
   "secretsmanager list-secrets") if [ -n "${STUB_SECRETS:-}" ]; then printf '%b\n' "$STUB_SECRETS"; fi ;;
   "s3api list-object-versions")
     bucket=""

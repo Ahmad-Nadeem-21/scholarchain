@@ -236,7 +236,7 @@ class BenchmarkPart1Spec extends AnyFunSuite:
     assert(p("outputSchemaVersion").str == spec.outputSchemaVersion)
     assert(p("promptSha256").str == spec.promptSha256)
     assert(
-      spec.promptSha256 == "sha256:b4c7b6e4c124b97ab7f85a87109aa2dd0b31a3d1c42ab3cbf8ec046d93d3e1c0"
+      spec.promptSha256 == "sha256:a9ad2cd3bd5caeccbef850a5403daad99515c422852c7abd770a5064afecc592"
     )
   }
 
@@ -260,7 +260,9 @@ class BenchmarkPart1Spec extends AnyFunSuite:
     assert(doc("scoring")("retrieval.semantic").str.startsWith("TODO-T2"))
   }
 
-  test("data: every question that expects a plan scripts a reply that is valid JSON of schema v1") {
+  test(
+    "data: every question that expects a plan scripts a reply that is valid JSON of schema v2 (query-planner-output-v2)"
+  ) {
     questions.foreach { q =>
       val out = q("plannerOutput")
       assert(out("schemaVersion").str == Phase9Support.PlannerOutputVersion, q("id").str)

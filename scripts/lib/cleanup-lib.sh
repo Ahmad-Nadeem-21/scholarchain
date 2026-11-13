@@ -110,6 +110,13 @@ cl_inventory() {
         b="$(printf '%s\n' "$out" | sed -n -E 's/^[[:space:]]*Total Size:[[:space:]]*([0-9]+).*$/\1/p' | head -n 1)"
         cl_add bucket "$name" "objects=${a:-unknown} bytes=${b:-unknown}"
         ;;
+      arn:aws:elasticmapreduce:*:cluster/*)
+        # Phase 15 backlog 8d: a terminated cluster stays in the tagging listing for weeks, so the
+        # listing proves nothing. The state comes from describe-cluster (TERMINATED = expected).
+        key="${line##*/}"
+        cl_try emr-describe out aws emr describe-cluster --cluster-id "$key" --query 'Cluster.Status.State' --output text
+        cl_add emrcluster "$key" "state=$(cl_words "$out" | head -n 1 | sed 's/^$/unknown/')"
+        ;;
       arn:aws:kms:*:key/*)
         key="${line##*/}"
         cl_try kms-keys out aws kms describe-key --key-id "$key" --query 'KeyMetadata.[KeyState,DeletionDate]' --output text
@@ -194,6 +201,7 @@ cl_kind_sections() {
     tagged) printf '%s' "tagged-resources" ;;
     bucket) printf '%s' "tagged-resources bucket-stats" ;;
     kms) printf '%s' "tagged-resources kms-keys" ;;
+    emrcluster) printf '%s' "tagged-resources emr-describe" ;;
     vpc) printf '%s' "env-vpcs" ;;
     zone) printf '%s' "hosted-zones zone-vpcs" ;;
     loggroup) printf '%s' "log-groups" ;;
@@ -275,6 +283,16 @@ cl_classify() {
           CL_CLASS=EXPECTED CL_REASON="bootstrap-owned project budget"
           return 0
           ;;
+        arn:aws:elasticmapreduce:*:cluster/*)
+          d="${CL_AFTER["emrcluster|${id##*/}"]:-}"
+          case "$d" in "state=TERMINATED" | "state=TERMINATED_WITH_ERRORS")
+            CL_CLASS=EXPECTED CL_REASON="EMR cluster confirmed ${d#state=} by describe-cluster (tagging keeps terminated clusters listed)"
+            return 0
+            ;;
+          esac
+          CL_REASON="EMR cluster state is ${d:-unread}, not TERMINATED: stop or terminate it first"
+          return 0
+          ;;
         arn:aws:kms:*:key/*)
           d="${CL_AFTER["kms|${id##*/}"]:-}"
           case "$d" in *"state=PendingDeletion"*)
@@ -350,6 +368,12 @@ cl_classify() {
           fi
           ;;
         *) CL_CLASS=EXPECTED CL_REASON="secret scheduled for deletion (${detail#*deleted=})" ;;
+      esac
+      ;;
+    emrcluster)
+      case "$detail" in
+        "state=TERMINATED" | "state=TERMINATED_WITH_ERRORS") CL_CLASS=EXPECTED CL_REASON="EMR cluster confirmed ${detail#state=} by describe-cluster" ;;
+        *) CL_REASON="EMR cluster is not terminated ($detail)" ;;
       esac
       ;;
     neptune | snapshot | emr | vpc) CL_REASON="a billing or network resource ($kind) is still present" ;;

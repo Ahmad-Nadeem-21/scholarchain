@@ -1,2 +1,4 @@
 # Untracked work area for bounded fetches and real extracts (datasets/scripts/*).
 .work/
+# Python bytecode from datasets/scripts/lib
+__pycache__/

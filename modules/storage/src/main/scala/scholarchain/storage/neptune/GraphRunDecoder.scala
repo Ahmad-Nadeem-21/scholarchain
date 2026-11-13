@@ -72,7 +72,7 @@ object GraphDecodeLimits:
   /** Longest string property the loader accepts. */
   val MaxTextChars: Int = 8192
 
-private final class Problems(max: Int):
+private[neptune] final class Problems(max: Int):
   private val buf = ArrayBuffer.empty[String]
   private var dropped = 0L
   def add(p: String): Unit = if buf.size < max then buf += p else dropped += 1
@@ -304,11 +304,17 @@ final class GraphRunDecoder(runId: String, snapshot: String):
     * passes the column gate first: a row the gate refuses is not decoded, so its problems are only
     * the contract ones.
     */
-  private def decodeAll[A](spec: NeptuneTableSpec, rows: Vector[ujson.Obj], p: Problems)(
+  private[neptune] def decodeAll[A](
+      spec: NeptuneTableSpec,
+      rows: Vector[ujson.Obj],
+      p: Problems,
+      offset: Long = 0L
+  )(
       one: (ujson.Obj, String, Problems) => Option[A]
   ): Vector[A] =
     val table = GraphColumnContract.of(spec)
-    rows.zipWithIndex.flatMap { (row, i) =>
+    rows.zipWithIndex.flatMap { (row, i0) =>
+      val i = offset + i0
       val local = new Problems(MaxProblems)
       val path = s"${spec.name}[$i]"
       GraphColumnContract.gate(table, row, path) match
@@ -416,9 +422,12 @@ final class GraphRunDecoder(runId: String, snapshot: String):
   // ------------------------------------------------------------------ nodes
 
   /** A researcher node and the `mentionIds` column, which is read and checked but not stored. */
-  private final case class DecodedResearcher(node: GraphNodeRecord, mentionIds: Vector[String])
+  private[neptune] final case class DecodedResearcher(
+      node: GraphNodeRecord,
+      mentionIds: Vector[String]
+  )
 
-  private def researcherNode(
+  private[neptune] def researcherNode(
       row: ujson.Obj,
       path: String,
       q: Problems
@@ -475,7 +484,11 @@ final class GraphRunDecoder(runId: String, snapshot: String):
       )
     }
 
-  private def workNode(row: ujson.Obj, path: String, q: Problems): Option[GraphNodeRecord] =
+  private[neptune] def workNode(
+      row: ujson.Obj,
+      path: String,
+      q: Problems
+  ): Option[GraphNodeRecord] =
     val f = new JsonFields(row, path)
     val id = f.str("canonicalWorkId")
     val title = f.str("title")
@@ -528,7 +541,7 @@ final class GraphRunDecoder(runId: String, snapshot: String):
   /** The mention columns that are read but not stored (the contract marks them Ignore). They are
     * kept for the cross-checks (C1, C2, C4, C5, C6), then dropped.
     */
-  private final case class MentionFacts(
+  private[neptune] final case class MentionFacts(
       mentionId: String,
       researcherId: String,
       clusterSize: Long,
@@ -537,9 +550,13 @@ final class GraphRunDecoder(runId: String, snapshot: String):
       confidence: Double
   )
 
-  private final case class DecodedMention(node: GraphNodeRecord, facts: MentionFacts)
+  private[neptune] final case class DecodedMention(node: GraphNodeRecord, facts: MentionFacts)
 
-  private def mentionNode(row: ujson.Obj, path: String, q: Problems): Option[DecodedMention] =
+  private[neptune] def mentionNode(
+      row: ujson.Obj,
+      path: String,
+      q: Problems
+  ): Option[DecodedMention] =
     val f = new JsonFields(row, path)
     val id = f.str("mentionId")
     val workId = f.str("workId")
@@ -605,7 +622,11 @@ final class GraphRunDecoder(runId: String, snapshot: String):
         )
       )
 
-  private def venueNode(row: ujson.Obj, path: String, q: Problems): Option[GraphNodeRecord] =
+  private[neptune] def venueNode(
+      row: ujson.Obj,
+      path: String,
+      q: Problems
+  ): Option[GraphNodeRecord] =
     core[Venue](row, path, q, GraphColumnContract.Venues).flatMap { v =>
       props(
         Vector[(String, PropValue)]("name" -> Text(v.name)) ++
@@ -615,7 +636,11 @@ final class GraphRunDecoder(runId: String, snapshot: String):
       ).map(GraphNodeRecord(NodeType.Venue, v.venueId, _))
     }
 
-  private def institutionNode(row: ujson.Obj, path: String, q: Problems): Option[GraphNodeRecord] =
+  private[neptune] def institutionNode(
+      row: ujson.Obj,
+      path: String,
+      q: Problems
+  ): Option[GraphNodeRecord] =
     core[Institution](row, path, q, GraphColumnContract.Institutions).flatMap { i =>
       props(
         Vector[(String, PropValue)]("name" -> Text(i.name)) ++ i.rorId.map("rorId" -> Text(_)) ++
@@ -625,7 +650,11 @@ final class GraphRunDecoder(runId: String, snapshot: String):
       ).map(GraphNodeRecord(NodeType.Institution, i.institutionId, _))
     }
 
-  private def topicNode(row: ujson.Obj, path: String, q: Problems): Option[GraphNodeRecord] =
+  private[neptune] def topicNode(
+      row: ujson.Obj,
+      path: String,
+      q: Problems
+  ): Option[GraphNodeRecord] =
     core[Topic](row, path, q, GraphColumnContract.Topics).flatMap { t =>
       props(
         Vector[(String, PropValue)]("name" -> Text(t.name)) ++ provProps(t.provenance),
@@ -636,7 +665,7 @@ final class GraphRunDecoder(runId: String, snapshot: String):
 
   // ------------------------------------------------------------------ relationships
 
-  private def relationship(type_ : EdgeType, tableUri: String)(
+  private[neptune] def relationship(type_ : EdgeType, tableUri: String)(
       row: ujson.Obj,
       path: String,
       q: Problems
@@ -703,7 +732,7 @@ final class GraphRunDecoder(runId: String, snapshot: String):
   /** COAUTHORED_WITH. The evidence pointer is the Spark support table (`evidenceTable`, key =
     * `evidenceKey` = the edge ID, partition `windowKey`) plus the representative work IDs inline.
     */
-  private def coauthorEdge(supportUri: String)(
+  private[neptune] def coauthorEdge(supportUri: String)(
       row: ujson.Obj,
       path: String,
       q: Problems
@@ -746,7 +775,7 @@ final class GraphRunDecoder(runId: String, snapshot: String):
 
   // ------------------------------------------------------------------ researcher metrics
 
-  private final case class MetricsRow(
+  private[neptune] final case class MetricsRow(
       researcherId: String,
       window: String,
       props: Vector[(String, PropValue)],
@@ -764,7 +793,7 @@ final class GraphRunDecoder(runId: String, snapshot: String):
     * The works behind M are stored as a JSON array of at most [[GraphDecodeLimits.MaxTextChars]]
     * characters; that each is a loaded Work node is checked across tables.
     */
-  private def metricsRow(row: ujson.Obj, path: String, q: Problems): Option[MetricsRow] =
+  private[neptune] def metricsRow(row: ujson.Obj, path: String, q: Problems): Option[MetricsRow] =
     val windowKey = row.value.get("windowKey") match
       case Some(ujson.Str(s)) if s.trim.nonEmpty => Some(s)
       case _ => q.add(s"$path.windowKey: is missing or not a string"); None

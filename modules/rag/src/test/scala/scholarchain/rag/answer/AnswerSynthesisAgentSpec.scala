@@ -57,13 +57,13 @@ class AnswerSynthesisAgentSpec extends AnyFunSuite:
 
   test("the prompt and its schema are versioned and pinned to the manifest hash") {
     val a = agent(newLlm())
-    assert(a.promptVersion == "answer-synthesis-v4")
-    assert(a.outputSchemaVersion == "answer-synthesis-output-v2")
+    assert(a.promptVersion == "answer-synthesis-v5")
+    assert(a.outputSchemaVersion == "answer-synthesis-output-v3")
     val spec = PlannerTestSupport.library.get("answer-synthesis").get
     // a changed prompt or schema without a new version and manifest changes this hash
     assert(
       spec.promptSha256 ==
-        "sha256:35465fcc18f4cabb54e28dc1bb3e9b7d541737aa0d94b13db25edbb02e4c6b13",
+        "sha256:66279951d8f51cfd7bdb5697527724307c49dd9942be4a6594abde93e82e9b16",
       spec.promptSha256
     )
     assert(spec.placeholders == Set(
@@ -74,16 +74,51 @@ class AnswerSynthesisAgentSpec extends AnyFunSuite:
       "SEMANTIC_CONTEXT"
     ))
     assert(!spec.system.contains("{{"), "the system text has no placeholder")
-    assert(spec.outputSchema.obj("properties").obj.keySet == Set("schemaVersion", "claims"))
+    assert(
+      spec.outputSchema.obj("properties").obj.keySet ==
+        Set("schemaVersion") ++ SynthesisOutput.ClaimArrays
+    )
+    assert(spec.outputSchema.obj("required").arr.map(_.str).toSet == Set("schemaVersion"))
   }
 
-  test("the schema has no reasoning field and is closed") {
-    val claim = PlannerTestSupport.library.get("answer-synthesis").get.outputSchema
-      .obj("properties").obj("claims").obj("items").obj
-    assert(claim("additionalProperties") == ujson.False)
-    assert(!claim("properties").obj.keys.exists(k =>
-      k.toLowerCase.contains("reason") || k.toLowerCase.contains("thought")
+  test("the schema has no reasoning field and every claim kind is closed") {
+    val schema = PlannerTestSupport.library.get("answer-synthesis").get.outputSchema
+    assert(!schema.obj("properties").obj.keys.exists(_.toLowerCase.contains("reason")))
+    SynthesisOutput.ClaimArrays.foreach { array =>
+      val claim = schema.obj("properties").obj(array).obj("items").obj
+      assert(claim("additionalProperties") == ujson.False, array)
+      assert(!claim("properties").obj.keys.exists(k =>
+        k.toLowerCase.contains("reason") || k.toLowerCase.contains("thought")
+      ))
+    }
+  }
+
+  test("the schema is flat and each claim kind requires only the fields it uses") {
+    val props = PlannerTestSupport.library.get("answer-synthesis").get.outputSchema
+      .obj("properties").obj
+    def required(array: String): Set[String] =
+      props(array).obj("items").obj("required").arr.map(_.str).toSet
+    assert(required("contextClaims") == Set("evidenceIds"))
+    assert(required("limitationClaims") == Set("limitationCode"))
+    assert(required("coauthorClaims") == Set(
+      "evidenceIds",
+      "researcherIds",
+      "window",
+      "jointCount"
     ))
+    assert(
+      required("pathClaims") == Set("evidenceIds", "pathNodes", "hopCount", "window", "shortest")
+    )
+    // no claim kind needs a field it does not use, so there is no nullable required field at all
+    SynthesisOutput.ClaimArrays.foreach { array =>
+      val item = props(array).obj("items").obj
+      item("properties").obj.values.foreach { p =>
+        val t = p.obj.get("type")
+        assert(!t.exists(_.isInstanceOf[ujson.Arr]), s"$array has a union-typed property")
+        assert(!p.obj.get("enum").exists(_.arr.contains(ujson.Null)), s"$array has a nullable enum")
+        assert(!p.obj.contains("properties"), s"$array has a nested object")
+      }
+    }
   }
 
   // ---------------------------------------------------------------- rendering
@@ -239,8 +274,8 @@ class AnswerSynthesisAgentSpec extends AnyFunSuite:
     val au = r.audit
     assert(au.stage == QueryStage.Synthesize && au.retryCount == 0)
     assert(au.modelId.contains("test-synth") && au.modelVersion.contains("v1"))
-    assert(au.promptVersion.contains("answer-synthesis-v4"))
-    assert(au.outputSchemaVersion.contains("answer-synthesis-output-v2"))
+    assert(au.promptVersion.contains("answer-synthesis-v5"))
+    assert(au.outputSchemaVersion.contains("answer-synthesis-output-v3"))
     val usage = r.attempts.head.usage.get
     assert(
       au.inputTokens.contains(usage.inputTokens) && au.outputTokens.contains(usage.outputTokens)
@@ -270,34 +305,38 @@ class AnswerSynthesisAgentSpec extends AnyFunSuite:
     ("code fence", "```json\n" + reply(good) + "\n```", RejectionCode.NotJson),
     (
       "duplicate key",
-      """{"schemaVersion":"answer-synthesis-output-v2","schemaVersion":"answer-synthesis-output-v2","claims":[]}""",
+      """{"schemaVersion":"answer-synthesis-output-v3","schemaVersion":"answer-synthesis-output-v3","metricClaims":[]}""",
       RejectionCode.DuplicateKey
     ),
     (
       "hidden reasoning key at the root",
-      ujson.write(ujson.Obj(
-        "schemaVersion" -> "answer-synthesis-output-v2",
-        "claims" -> ujson.Arr(good),
-        "reasoning" -> "first I..."
-      )),
+      ujson.write({
+        val root = ujson.read(reply(good))
+        root("reasoning") = ujson.Str("first I...")
+        root
+      }),
       RejectionCode.UnknownProperty
     ),
     (
       "hidden reasoning key in a claim",
+      reply(ujson.Obj.from(good.value.toSeq :+ ("chainOfThought" -> ujson.Str("step 1")))),
+      RejectionCode.UnknownProperty
+    ),
+    (
+      "the v2 claims array",
       ujson.write(ujson.Obj(
-        "schemaVersion" -> "answer-synthesis-output-v2",
-        "claims" -> ujson.Arr(
-          ujson.Obj.from(good.value.toSeq :+ ("chainOfThought" -> ujson.Str("step 1")))
-        )
+        "schemaVersion" -> "answer-synthesis-output-v3",
+        "claims" -> ujson.Arr(good)
       )),
       RejectionCode.UnknownProperty
     ),
     (
       "wrong schema version",
-      ujson.write(ujson.Obj(
-        "schemaVersion" -> "answer-synthesis-output-v1",
-        "claims" -> ujson.Arr(good)
-      )),
+      ujson.write({
+        val root = ujson.read(reply(good))
+        root("schemaVersion") = ujson.Str("answer-synthesis-output-v2")
+        root
+      }),
       RejectionCode.SchemaViolation
     ),
     (
@@ -305,7 +344,7 @@ class AnswerSynthesisAgentSpec extends AnyFunSuite:
       reply(ujson.Obj.from(good.value.toSeq.map((k, v) =>
         if k == "claimType" then k -> ujson.Str("PROPHECY") else k -> v
       ))),
-      RejectionCode.SchemaViolation
+      RejectionCode.UnknownProperty
     ),
     ("no claims", reply(), RejectionCode.SchemaViolation),
     (
@@ -428,11 +467,11 @@ class AnswerSynthesisAgentSpec extends AnyFunSuite:
 
   test("graph evidence that cannot fit is a typed refusal with no model call") {
     val llm = newLlm()
-    val a = agent(llm, Map("SCHOLARCHAIN_RUNTIME_SYNTHESIS_PROMPT_BUDGET_CHARS" -> "6500"))
+    val a = agent(llm, Map("SCHOLARCHAIN_RUNTIME_SYNTHESIS_PROMPT_BUDGET_CHARS" -> "8000"))
     val r = a.synthesize(input)
     r.outcome match
       case Left(SynthesisFailure.OverBudget(chars, budget)) =>
-        assert(budget == 6500 && chars > budget)
+        assert(budget == 8000 && chars > budget)
       case other => fail(other.toString)
     assert(llm.calls == 0 && r.attempts.isEmpty)
     assert(r.audit.modelId.isEmpty && r.audit.inputTokens.isEmpty)
@@ -454,11 +493,11 @@ class AnswerSynthesisAgentSpec extends AnyFunSuite:
       llm,
       Map(
         "SCHOLARCHAIN_RUNTIME_PROMPT_BUDGET_CHARS" -> "400000",
-        "SCHOLARCHAIN_RUNTIME_SYNTHESIS_PROMPT_BUDGET_CHARS" -> "6500"
+        "SCHOLARCHAIN_RUNTIME_SYNTHESIS_PROMPT_BUDGET_CHARS" -> "8000"
       )
     )
     a.synthesize(input).outcome match
-      case Left(SynthesisFailure.OverBudget(_, budget)) => assert(budget == 6500)
+      case Left(SynthesisFailure.OverBudget(_, budget)) => assert(budget == 8000)
       case other => fail(other.toString)
     assert(llm.calls == 0)
   }

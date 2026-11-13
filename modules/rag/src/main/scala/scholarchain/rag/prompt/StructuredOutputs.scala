@@ -22,7 +22,7 @@ object StructuredOutputs:
     * local check on the reply still enforces them.
     */
   val DroppedKeywords: Set[String] =
-    Set("minimum", "maximum", "minLength", "maxLength", "maxItems", "uniqueItems")
+    Set("minimum", "maximum", "minLength", "maxLength", "maxItems", "uniqueItems", "pattern")
 
   /** The schema text sent to the API, derived from the full schema text. Two changes only: an
     * `enum` that contains `null` and has no `type` gets `type: [<non-null member types>, "null"]`,

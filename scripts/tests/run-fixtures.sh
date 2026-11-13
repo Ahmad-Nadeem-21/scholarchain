@@ -11,7 +11,7 @@
 # 12c-2 sections I (rollback.sh), J (run-bounded-pipeline.sh) and K (cleanup.sh and its library)
 # prove: every dry-run makes zero cloud calls; every gate refuses before any mutating call (wrong
 # checksum, wrong or missing typed token, staging, dirty tree, changed commit, changed lock file,
-# changed inventory, no terminal, no archived evidence, scale above 5 instances, cost above USD 10);
+# changed inventory, no terminal, no archived evidence, scale above 5 instances, cost above USD 5);
 # the only AWS write of the pipeline is one start-execution; a session destroy plan that reaches the
 # data tier is refused; the diff flags an unexpected leftover (exit 5) and explains each remaining
 # item. The real apply and the bucket-emptying CLI step need a terminal and are NOT run here; the
@@ -99,6 +99,8 @@ for s in plan.sh deploy.sh package.sh smoke-test.sh rollback.sh run-bounded-pipe
   cp "$SCRIPTS/$s" "$R/scripts/$s"
 done
 cp "$SCRIPTS/pipeline-input-template.json" "$R/scripts/pipeline-input-template.json"
+cp "$SCRIPTS/spark-settings-template.json" "$R/scripts/spark-settings-template.json"
+cp "$SCRIPTS/../infra/terraform/modules/emr/files/er-step.sh" "$R/er-step.sh"
 cp "$SCRIPTS/lib/common.sh" "$R/scripts/lib/common.sh"
 cp "$SCRIPTS/lib/cleanup-lib.sh" "$R/scripts/lib/cleanup-lib.sh"
 cp "$SCRIPTS/lib/fixture-load-lib.sh" "$R/scripts/lib/fixture-load-lib.sh"
@@ -138,7 +140,7 @@ reset_state() {
   unset STUB_GIT_DIRTY STUB_PLAN_VARIANT STUB_IAM_MISSING STUB_ALARMS STUB_DESIRED STUB_TD_WRONG_IMAGE \
     STUB_ECR_EXISTS STUB_S3_EXISTS_SHA STUB_CHECK_RC STUB_ABSTAIN STUB_APPLY_FAIL STUB_GIT_SHA_OVERRIDE \
     STUB_FAIL STUB_PKG_MANIFEST STUB_STATE_SESSION_AFTER STUB_STATE_EMPTY STUB_DESTROY_VARIANT STUB_ZONES STUB_VPCS_NONE \
-    STUB_KMS_STATE STUB_KMS_DELETION STUB_LOGGROUPS STUB_NEPTUNE STUB_SNAPSHOTS STUB_EMR STUB_SECRETS STUB_BUCKETS_EMPTY \
+    STUB_KMS_STATE STUB_KMS_DELETION STUB_LOGGROUPS STUB_NEPTUNE STUB_SNAPSHOTS STUB_EMR STUB_SECRETS STUB_BUCKETS_EMPTY STUB_EMR_STATE STUB_EMR_GATE STUB_SFN_RUNNING STUB_SFN_LIST_FAIL STUB_SFN_GONE \
     STUB_DELETE_ERRORS STUB_SFN_STATUS STUB_START_FAIL STUB_ECR_REPO STUB_GIT_HOOK STUB_LOADER_RUNNING STUB_RUNTASK_FAIL STUB_LOADER_STATUS STUB_EXIT_RUN STUB_EXIT_GRAPH STUB_EXIT_VECTOR STUB_LISTED_KEYS STUB_GIT_UNTRACKED STUB_GIT_MODIFIED STUB_GIT_UNTRACKED_MATCH STUB_GIT_MODIFIED_MATCH STUB_AWS_HOOK STUB_GIT_IGNORED STUB_GRAPH_NODE STUB_GRAPH_NEIGHBORS STUB_GRAPH_NEIGHBORS_STATUS STUB_GRAPH_PAGED STUB_GRAPH_ENDLESS SCHOLARCHAIN_SMOKE_NODE_ID SCHOLARCHAIN_SMOKE_WINDOW SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS || true
   export STUB_GIT_SHA="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
@@ -537,7 +539,7 @@ has "smoke-graph-node-pass" '::check:: graph-node PASS'
 has "smoke-graph-neighbors-pass" '::check:: graph-neighbors PASS status=200 window=2020-2021 count=3'
 has "smoke-graph-neighbor-ids-recorded" 'neighborIds=scr:v2:0{31}1,scr:v2:0{31}2,scr:v2:0{31}3$'
 hasnt "smoke-graph-neighbor-names-not-printed" 'Name [0-9]|Alma'
-has "smoke-graph-path-encoded" 'curl .*--url http://127.0.0.1:8080/v1/graph/nodes/scr%3Av2%3Ab6536582f8c652cbe9010d0c377fbdc6$' "$STUB_LOG"
+has "smoke-graph-path-encoded" 'curl .*--url http://127.0.0.1:18080/v1/graph/nodes/scr%3Av2%3Ab6536582f8c652cbe9010d0c377fbdc6$' "$STUB_LOG"
 has "smoke-graph-neighbors-window-in-url" 'neighbors\?window=2020-2021' "$STUB_LOG"
 hasnt "smoke-graph-token-not-in-output" "$STUB_TOKEN"
 hasnt "smoke-graph-token-not-in-argv" "$STUB_TOKEN|smokekey01|Bearer" "$STUB_LOG"
@@ -603,7 +605,7 @@ run smoke-graph-missing-window-refused 3 env SCHOLARCHAIN_SMOKE_KEY_SECRET_ID="$
 has "smoke-graph-missing-window-message" 'SCHOLARCHAIN_SMOKE_WINDOW is required'
 reset_state
 run smoke-graph-dry-run 0 env SCHOLARCHAIN_SMOKE_NODE_ID="$GNODE" SCHOLARCHAIN_SMOKE_WINDOW=2020-2021 SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS=3 bash scripts/smoke-test.sh --dry-run
-has "smoke-graph-dry-run-node-call" '\[graph-node\] curl .*--url http://127.0.0.1:8080/v1/graph/nodes/scr%3Av2%3Ab6536582f8c652cbe9010d0c377fbdc6 '
+has "smoke-graph-dry-run-node-call" '\[graph-node\] curl .*--url http://127.0.0.1:18080/v1/graph/nodes/scr%3Av2%3Ab6536582f8c652cbe9010d0c377fbdc6 '
 has "smoke-graph-dry-run-neighbors-call" '\[graph-neighbors\] curl .*neighbors\\?[?]window=2020-2021'
 has "smoke-graph-dry-run-redacted" 'graph-node.*Bearer <redacted>'
 no_tool_calls "smoke-graph-dry-run-no-calls"
@@ -721,15 +723,16 @@ reset_state
 run pipeline-package-setup 0 bash scripts/package.sh
 PKG_MANIFEST="$R/.ops/dev/package-aaaaaaaaaaaa/package-manifest.env"
 cat >"$R/tpl.json" <<'EOF'
-{"runId":"{{PIPELINE_RUN_ID}}","hadoop":{"args":["hadoop-jar","{{HADOOP_JAR}}","--snapshot","{{SNAPSHOT}}"]},
- "spark":{"args":["spark-submit","{{SPARK_JAR}}","--scope","{{SCOPE}}","--config","{{CONFIG_VERSION}}"]},
+{"runId":"{{PIPELINE_RUN_ID}}","sizes":[{"hadoop":{"args":["hadoop-jar","{{HADOOP_JAR}}","--snapshot","{{SNAPSHOT}}"]},
+ "spark":{"args":["spark-submit","{{SPARK_JAR}}","--scope","{{SCOPE}}","--config","{{CONFIG_VERSION}}"]}}],
  "loaders":{"graph":{"command":["load","--instances","{{APPROVED_INSTANCES}}"]},"run":{"command":["r"]},"vector":{"command":["v"]}}}
 EOF
 sed 's/"r"/"AKIAIOSFODNN7EXAMPLE"/' "$R/tpl.json" >"$R/tpl-secret.json"
 sed 's/{{SCOPE}}/{{NOT_A_PLACEHOLDER}}/' "$R/tpl.json" >"$R/tpl-unknown.json"
-sed 's/"spark"/"sparkx"/' "$R/tpl.json" >"$R/tpl-nospark.json"
+sed 's/"sizes"/"sizesx"/' "$R/tpl.json" >"$R/tpl-nospark.json"
 P_COMMON=(--env dev --snapshot dblp-2026-10 --config-version cfg-v1 --input-template tpl.json --approved-instances 5
   --approved-cost-usd 4.50 --approval-ref phase-12/human-gate.md#pipeline
+  --size 10k=run:v1:aaaaaaaa --size 30k=run:v1:bbbbbbbb
   --output-prefix s3://scholarchain-dev-bounded-curated-111122223333/graph/)
 pipeline_args() { # pipeline_args <replace-flag> <new-value>: P_COMMON with one value replaced
   local out=() i=0
@@ -766,7 +769,7 @@ for case_name in INST6 INST0 COST11 COST0 SECRET UNKNOWN NOSPARK; do
   unset -n arr
 done
 has "pipeline-prepare-refuses-instances-message" 'ceiling' "$OUT/pipeline-prepare-refuses-INST6.log"
-has "pipeline-prepare-refuses-cost-message" 'outside 0 to 10.00' "$OUT/pipeline-prepare-refuses-COST11.log"
+has "pipeline-prepare-refuses-cost-message" 'outside 0 to 5.00' "$OUT/pipeline-prepare-refuses-COST11.log"
 has "pipeline-prepare-refuses-unknown-placeholder-message" 'unknown placeholder' "$OUT/pipeline-prepare-refuses-UNKNOWN.log"
 has "pipeline-prepare-refuses-secret-message" 'credential' "$OUT/pipeline-prepare-refuses-SECRET.log"
 reset_state
@@ -883,8 +886,8 @@ has "pipeline-evidence-approval-ref" '^approval_ref=phase-12/human-gate\.md#pipe
 has "pipeline-evidence-jar-recorded" '^jar=[0-9a-f]{64} s3://' "$EV"
 has "pipeline-evidence-run-dir" '^run_dir=s3://scholarchain-dev-bounded-curated-111122223333/graph/run=run_v1_abc/$' "$EV"
 [ "$(grep -c '^aws stepfunctions start-execution' "$STUB_LOG")" -eq 1 ] && ok "pipeline-start-one-start-call" || bad "pipeline-start-one-start-call"
-if grep -E '^aws ' "$STUB_LOG" | grep -Evq '^aws (sts get-caller-identity|stepfunctions (start-execution|describe-execution)|s3 ls)'; then
-  bad "pipeline-start-no-other-aws-call" "$(grep -E '^aws ' "$STUB_LOG" | grep -Ev '^aws (sts|stepfunctions|s3 ls)' | head -n 3)"
+if grep -E '^aws ' "$STUB_LOG" | grep -Evq '^aws (sts get-caller-identity|stepfunctions (start-execution|describe-execution)|s3 ls|s3 cp|s3api put-object|s3api head-object)'; then
+  bad "pipeline-start-no-other-aws-call" "$(grep -E '^aws ' "$STUB_LOG" | grep -Ev '^aws (sts|stepfunctions|s3 ls|s3 cp|s3api put-object|s3api head-object)' | head -n 3)"
 else
   ok "pipeline-start-no-other-aws-call"
 fi
@@ -907,8 +910,8 @@ unset SCHOLARCHAIN_POLL_INTERVAL_S
 echo "== J2. run-bounded-pipeline.sh: --param, deployed maximum, committed template, Windows input path (phase-12 D-03)"
 sleep 1
 cat >"$R/tpl-param.json" <<'EOF'
-{"runId":"{{PIPELINE_RUN_ID}}","hadoop":{"args":["x","{{HADOOP_REDUCERS}}","s3://{{CURATED_BUCKET}}/{{RAW_BUCKET}}/{{ARTIFACT_BUCKET}}"]},
- "spark":{"args":["{{SPARK_SETTINGS_URI}}"]},
+{"runId":"{{PIPELINE_RUN_ID}}","sizes":[{"hadoop":{"args":["x","{{HADOOP_REDUCERS}}","s3://{{CURATED_BUCKET}}/{{RAW_BUCKET}}/{{ARTIFACT_BUCKET}}"]},
+ "spark":{"args":["{{SPARK_SETTINGS_URI}}"]}}],
  "loaders":{"graph":{"command":{{LOADER_GRAPH_COMMAND_JSON}}},"run":{"command":["r"]},"vector":{"command":["v"]}}}
 EOF
 mapfile -t A_PARAMTPL < <(pipeline_args --input-template tpl-param.json)
@@ -973,27 +976,83 @@ cp "$T/outputs.bak" "$R/.ops/dev/outputs.json"
 # The committed template: refused while parameters are open, valid JSON when all are given.
 reset_state
 STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-committed-template-needs-params 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}"
-has "pipeline-committed-template-names-hadoop-run-id" 'HADOOP_RUN_ID'
-has "pipeline-committed-template-names-loader-commands" 'LOADER_VECTOR_COMMAND_JSON'
+has "pipeline-committed-template-names-raw-subset-prefix" 'RAW_SUBSET_PREFIX'
+hasnt "pipeline-committed-template-needs-no-loader-commands" 'LOADER_(GRAPH|RUN|VECTOR)_COMMAND_JSON|GRAPH_OUTPUT_ROOT'
+RAWB=s3://scholarchain-dev-raw-111122223333
 TPL_PARAMS=()
-for kv in HADOOP_RUN_ID=run:v1:abc123 HADOOP_DBLP_INPUT_URI=s3://scholarchain-dev-raw-111122223333/raw/dblp/dblp.xml HADOOP_INTERMEDIATE_CODEC=org.apache.hadoop.io.compress.DefaultCodec \
+for kv in "RAW_SUBSET_PREFIX=$RAWB/subset/dblp/snapshot_date=2026-11-01/subset_rule=dblp-subset-v1/" "RAW_DBLP_PREFIX=$RAWB/raw/dblp/snapshot_date=2026-11-01/" \
+  SNAPSHOT_OPENALEX=2026-11-12 SNAPSHOT_CROSSREF=2026-11-12 SNAPSHOT_ORCID=2026-11-12 \
+  "ENRICH_OPENALEX_PREFIX=$RAWB/subset/openalex/snapshot_date=2026-11-12/subset_rule=openalex-subset-v1/" \
+  "ENRICH_CROSSREF_PREFIX=$RAWB/subset/crossref/snapshot_date=2026-11-12/subset_rule=crossref-subset-v1/" \
+  "ENRICH_ORCID_PREFIX=$RAWB/subset/orcid/snapshot_date=2026-11-12/subset_rule=orcid-subset-v1/" \
+  HADOOP_INTERMEDIATE_CODEC=org.apache.hadoop.io.compress.DefaultCodec \
   HADOOP_REDUCERS=2 HADOOP_DBLP_RECORD_ELEMENTS=article,inproceedings HADOOP_DBLP_SELECTED_TYPES=article,inproceedings HADOOP_DBLP_MAX_RECORD_BYTES=65536 \
   HADOOP_DBLP_MAX_PROLOGUE_BYTES=65536 HADOOP_MAX_TEAM_SIZE=50 HADOOP_MAX_BLOCK_SIZE=50 HADOOP_MAX_IDENTIFIER_GROUP_SIZE=50 \
-  HADOOP_BLOCKING_KEY_FAMILIES=mention-normalized-name,work-doi SPARK_SETTINGS_URI=s3://scholarchain-dev-bounded-artifact-111122223333/runs/env=dev/scope=bounded/settings/s.json \
-  'LOADER_GRAPH_COMMAND_JSON=["g"]' 'LOADER_RUN_COMMAND_JSON=["r"]' 'LOADER_VECTOR_COMMAND_JSON=["v"]'; do TPL_PARAMS+=(--param "$kv"); done
+  HADOOP_BLOCKING_KEY_FAMILIES=mention-normalized-name,work-doi ER_DECIDED_AT=2026-11-14T00:00:00Z ER_POLICY=er-policy-v2; do TPL_PARAMS+=(--param "$kv"); done
 reset_state
 STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-committed-template-prepare-real 0 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}"
 CT_DIR="$(ls -d "$R"/.ops/dev/pipeline-dev-* | tail -n 1)"
-has "pipeline-committed-template-hadoop-class" '"scholarchain\.hadoop\.HadoopPipeline"' "$CT_DIR/input.json"
-has "pipeline-committed-template-output-root" 'scholarchain\.hadoop\.output-root=s3://scholarchain-dev-bounded-curated-111122223333/curated/env=dev/scope=bounded/' "$CT_DIR/input.json"
-has "pipeline-committed-template-snapshot" 'scholarchain\.hadoop\.snapshot\.dblp=dblp-2026-10' "$CT_DIR/input.json"
-has "pipeline-committed-template-spark-class" '"scholarchain\.spark\.SparkAnalytics"' "$CT_DIR/input.json"
-has "pipeline-committed-template-spark-scope-env" 'appMasterEnv\.SCHOLARCHAIN_RUN_SCOPE=bounded' "$CT_DIR/input.json"
 tr -d '[:space:]' <"$CT_DIR/input.json" >"$T/ct-flat.json"
-has "pipeline-committed-template-stages" '"dblp-extract","identifier-keys","blocking","match-candidates","team-pairs"\]' "$T/ct-flat.json"
-has "pipeline-committed-template-hadoop-jar-step" '"hadoop-jar","s3://[^"]*/scholarchain-hadoop-[^"]*\.jar","scholarchain\.hadoop\.HadoopPipeline","-D"' "$T/ct-flat.json"
+has "pipeline-committed-template-hadoop-class" '"mainClass":"scholarchain\.hadoop\.HadoopPipeline"' "$T/ct-flat.json"
+has "pipeline-committed-template-hadoop-custom-jar" '"jar":"s3://[^"]*/scholarchain-hadoop-[^"]*\.jar"' "$T/ct-flat.json"
+has "pipeline-sizes-expanded-two-entries" '"label":"10k".*"label":"30k"' "$T/ct-flat.json"
+[ "$(grep -o '"label"' "$T/ct-flat.json" | wc -l | tr -d '[:space:]')" = 2 ] && ok "pipeline-sizes-exactly-two-entries" || bad "pipeline-sizes-exactly-two-entries"
+has "pipeline-sizes-comma-between-entries-only" '\}\},\{"label":"30k".*\}\}\],"graphRun"' "$T/ct-flat.json"
+has "pipeline-size-run-ids-distinct" 'run-id=run:v1:aaaaaaaa.*run-id=run:v1:bbbbbbbb' "$T/ct-flat.json"
+has "pipeline-size-input-layout-size-prefix" 'input\.dblp-xml=s3://scholarchain-dev-raw-111122223333/subset/dblp/snapshot_date=2026-11-01/subset_rule=dblp-subset-v1/size=10k/dblp-subset\.xml\.gz' "$T/ct-flat.json"
+has "pipeline-size-dtd-path-raw-dblp" 'dblp\.dtd-path=s3://scholarchain-dev-raw-111122223333/raw/dblp/snapshot_date=2026-11-01/dblp\.dtd' "$T/ct-flat.json"
+has "pipeline-enrichment-file-names" 'openalex-works=[^"]*openalex-works\.jsonl\.gz.*orcid-records=[^"]*orcid-records\.jsonl\.gz' "$T/ct-flat.json"
+has "pipeline-stage-list-has-source-normalize" '"dblp-extract","source-normalize","identifier-keys","blocking","match-candidates","team-pairs"\]' "$T/ct-flat.json"
+has "pipeline-er-step-uses-mktemp" 'd=\$\(mktemp-d\)&&awss3cp' "$T/ct-flat.json"
+hasnt "pipeline-er-step-no-fixed-tmp-path" '/tmp/er-step\.sh' "$T/ct-flat.json"
+has "pipeline-er-step-script-uri" 'emr-code/env=dev/scope=bounded/step/er-step\.sh' "$T/ct-flat.json"
+has "pipeline-er-step-output-run-segment" 'curated/env=dev/scope=bounded/run=run_v1_aaaaaaaa/entity-resolution/' "$T/ct-flat.json"
+has "pipeline-spark-settings-uri-per-size" 'settings/pipeline-dev-[^/]*/10k\.json' "$T/ct-flat.json"
+has "pipeline-loader-size-default-is-last" '"loaderSize":"30k"' "$T/ct-flat.json"
+has "pipeline-graph-env-defaults" '"graph":\{"environment":\[\{"Name":"SCHOLARCHAIN_STORAGE_GRAPH_LOAD_RECORDS_PER_JOB","Value":"100000"\},\{"Name":"SCHOLARCHAIN_STORAGE_GRAPH_LOAD_VERIFY_BATCHES","Value":"true"\},\{"Name":"SCHOLARCHAIN_STORAGE_GRAPH_LOAD_SCOPE","Value":"full"\}\]\}' "$T/ct-flat.json"
+has "pipeline-graph-run-pointer-input" '"graphRun":\{"bucket":"scholarchain-dev-bounded-curated-111122223333","pointerKey":"graph/env=dev/scope=bounded/size=30k/_pointers/scope=bounded/snapshot=dblp-2026-10/attempt=1\.json"\}' "$T/ct-flat.json"
+hasnt "pipeline-no-graph-output-root-in-input" '"--output-root"' "$T/ct-flat.json"
+hasnt "pipeline-no-loader-command-in-input" '"command"' "$T/ct-flat.json"
+has "pipeline-spark-class" '"scholarchain\.spark\.SparkAnalytics"' "$T/ct-flat.json"
 hasnt "pipeline-committed-template-no-placeholder-left" '\{\{' "$CT_DIR/input.json"
+has "pipeline-bundle-records-sizes" '^size=10k run:v1:aaaaaaaa$' "$CT_DIR/approved-bundle.txt"
+has "pipeline-bundle-records-loader-size" '^loader_size=30k$' "$CT_DIR/approved-bundle.txt"
+has "pipeline-bundle-binds-spark-settings" '^spark_settings=30k [0-9a-f]{64}$' "$CT_DIR/approved-bundle.txt"
+SS="$CT_DIR/spark-settings/10k.json"
+tr -d '[:space:]' <"$SS" >"$T/ss-flat.json"
+has "spark-settings-rendered-per-size" '"settingsVersion":"spark-job-settings-v2"' "$T/ss-flat.json"
+has "spark-settings-er-decisions-point-at-er-output" '"erDecisions":\["s3://scholarchain-dev-bounded-curated-111122223333/curated/env=dev/scope=bounded/run=run_v1_aaaaaaaa/entity-resolution/decisions\.jsonl"\]' "$T/ss-flat.json"
+has "spark-settings-checkpoint-per-size" 'checkpoints/10k/' "$T/ss-flat.json"
+has "spark-settings-output-root-per-size" '"outputRoot":"s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/size=10k/"' "$T/ss-flat.json"
+has "spark-settings-write-run-pointer" '"writeRunPointer":true' "$T/ss-flat.json"
+has "spark-settings-attempt-default-1" '"attempt":1,' "$T/ss-flat.json"
+has "pipeline-bundle-records-spark-attempt" '^param=SPARK_ATTEMPT=1$' "$CT_DIR/approved-bundle.txt"
+has "spark-settings-optional-fields-defaults" '"maxSummariesPerType":\{"paper":4000,"researcher-profile":3500,"community":1500,"topic":1000,"collaboration-path":1000\},"knownNeighbourCount":10,"emitRunStats":true,"exportMaxRecordsPerFile":50000,"exportPartTargetBytes":16777216,"exportPartHardBytes":67108864' "$T/ss-flat.json"
+hasnt "spark-settings-no-placeholder-left" '\{\{' "$SS"
 rm -rf "$CT_DIR"
+# Graph loader flags are validated against GraphLoadTuning (flag names, enums, bounds).
+for badg in GRAPH_ROWS_PER_FILE=999 GRAPH_ROWS_PER_FILE=1000001 GRAPH_ROWS_PER_FILE=abc GRAPH_RECORDS_PER_JOB=999 GRAPH_RECORDS_PER_JOB=1000001 GRAPH_LOADER_PARALLELISM=EXTREME GRAPH_INVENTORY=sometimes GRAPH_VERIFY_BATCHES=yes GRAPH_LOAD_SCOPE=partial GRAPH_LOAD_SCOPE=reduced; do
+  reset_state
+  run "pipeline-graph-flag-bad-${badg//[^A-Za-z0-9]/_}" 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --param "$badg" --dry-run
+done
+reset_state
+run pipeline-graph-flags-reduced-ok 0 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --param GRAPH_LOAD_SCOPE=reduced --param GRAPH_REDUCED_WINDOW=2020-2023 --param GRAPH_LOADER_PARALLELISM=LOW --dry-run
+# A new Spark attempt moves the pointer and the settings together; a bad attempt is refused.
+reset_state
+run pipeline-spark-attempt-bad 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --param SPARK_ATTEMPT=0 --dry-run
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-spark-attempt-2-prepare 0 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --param SPARK_ATTEMPT=2
+A2_DIR="$(ls -d "$R"/.ops/dev/pipeline-dev-* | tail -n 1)"
+tr -d '[:space:]' <"$A2_DIR/input.json" >"$T/a2-flat.json"
+has "pipeline-attempt-2-pointer-key" 'snapshot=dblp-2026-10/attempt=2\.json' "$T/a2-flat.json"
+has "pipeline-attempt-2-settings" '"attempt":2,' <(tr -d '[:space:]' <"$A2_DIR/spark-settings/10k.json")
+rm -rf "$A2_DIR"
+# Size handling: bad label, bad run id, duplicate label, unknown loader size.
+reset_state
+run pipeline-size-bad-label 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --size BAD=run:v1:cccccccc --dry-run
+run pipeline-size-bad-run-id 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --size n1=notarunid --dry-run
+run pipeline-size-duplicate-label 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --size 10k=run:v1:dddddddd --dry-run
+run pipeline-loader-size-unknown 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --loader-size 999k --dry-run
 
 # Windows (MSYS / Git Bash): the native aws.exe cannot open /tmp/..., so the input path is converted
 # with cygpath -w; any problem stops before start-execution (phase-12 D-03 item 9).
@@ -1030,7 +1089,7 @@ cl_new_session() { # cl_new_session <test-name>: a fresh session from a real inv
   run "$1" 0 bash scripts/cleanup.sh inventory
   SESS="$(cd "$R" && ls -d .ops/dev/cleanup-* | head -n 1)"
 }
-CL_AWS_READ='^aws (sts get-caller-identity|resourcegroupstaggingapi get-resources|s3 ls|kms describe-key|ec2 describe-vpcs|route53 (list-hosted-zones|get-hosted-zone)|logs describe-log-groups|ecr (describe-repositories|list-images)|rds describe-db-cluster|emr list-clusters|secretsmanager list-secrets)'
+CL_AWS_READ='^aws (sts get-caller-identity|resourcegroupstaggingapi get-resources|s3 ls|kms describe-key|ec2 describe-vpcs|route53 (list-hosted-zones|get-hosted-zone)|logs describe-log-groups|ecr (describe-repositories|list-images)|rds describe-db-cluster|emr list-clusters|stepfunctions list-executions|secretsmanager list-secrets)'
 reset_state
 run cleanup-no-subcommand 2 bash scripts/cleanup.sh
 run cleanup-unknown-subcommand 2 bash scripts/cleanup.sh destroy
@@ -1117,7 +1176,10 @@ reset_state
 STUB_DESTROY_VARIANT=outside run cleanup-plan-outside-stack-refused 3 bash scripts/cleanup.sh plan --mode full --session-dir "$SESS"
 has "cleanup-plan-outside-stack-message" 'outside module\.stack'
 reset_state
-run cleanup-plan-session-real 0 bash scripts/cleanup.sh plan --mode session --session-dir "$SESS"
+# review 01 M1: tf-plan holds no states:ListExecutions. The plan must not need it (stepfunctions answers AccessDenied here).
+STUB_FAIL=stepfunctions run cleanup-plan-session-real 0 bash scripts/cleanup.sh plan --mode session --session-dir "$SESS"
+hasnt "cleanup-plan-makes-no-stepfunctions-call" '^aws stepfunctions' "$STUB_LOG"
+has "cleanup-plan-prints-running-work-reminder" 'reminder: a session teardown needs no EMR cluster'
 PS="$R/$SESS/plan-session"
 has "cleanup-plan-session-manifest-mode" '^mode=session$' "$PS/plan-manifest.env"
 has "cleanup-plan-session-manifest-destroy" '^destroy=4$' "$PS/plan-manifest.env"
@@ -1153,6 +1215,12 @@ has "cleanup-apply-dry-run-token-gate" '::check:: confirmation-token PASS'
 has "cleanup-apply-dry-run-bucket-gate" '::dry-run:: aws s3api list-object-versions --bucket scholarchain-dev-raw-111122223333'
 has "cleanup-apply-dry-run-after-inventory" '::dry-run:: aws resourcegroupstaggingapi get-resources'
 no_tool_calls "cleanup-apply-dry-run-no-calls"
+# Review 01 M1: the running-work gate belongs to apply (the cleanup role holds states:ListExecutions) in session mode.
+reset_state
+run cleanup-apply-session-dry-run 0 bash scripts/cleanup.sh apply --mode session --session-dir "$SESS" --approved-checksum "$SESSION_SHA" --approved-manifest-sha256 "$SESSION_MS" --confirm "DESTROY-SESSION-dev-111122223333" --dry-run
+has "cleanup-apply-session-dry-run-gate-lists-executions" '::dry-run:: aws stepfunctions list-executions'
+has "cleanup-apply-session-dry-run-gate-lists-clusters" '::dry-run:: aws emr list-clusters --active'
+no_tool_calls "cleanup-apply-session-dry-run-no-calls"
 reset_state
 run cleanup-apply-token-wrong-account 4 bash scripts/cleanup.sh apply --mode full --session-dir "$SESS" --approved-checksum "$FULL_SHA" --approved-manifest-sha256 "$FULL_MS" --confirm DESTROY-FULL-dev-999999999999 --dry-run
 has "cleanup-apply-token-wrong-message" 'confirmation token'
@@ -1595,7 +1663,7 @@ scope=bounded
 dataset_snapshot=dblp-2026-10
 config_version=cfg-v1
 approval_ref=docs/agent-runs/phase-15/human-gate.md#exp-one
-estimated_cost_usd=6.00
+estimated_cost_usd=5.00
 max_emr_instances=5
 max_concurrent_clients=10
 metric_location=s3://scholarchain-dev-bounded-artifact-111122223333/experiments/exp-one/
@@ -1611,7 +1679,7 @@ EXP_Q="Who are the frequent coauthors of Ada Example?"
 reset_state
 SCHOLARCHAIN_SMOKE_QUESTION="$EXP_Q" run experiment-dry-run-prints-checksum 0 bash scripts/run-experiment.sh --manifest "$EXPM" --dry-run
 has "experiment-dry-run-checksum" "manifest_sha256=$EXP_SHA"
-has "experiment-dry-run-bounds" '::check:: bounds-within-escalation-rule-6 PASS cost_usd=6.00 emr_instances=5 clients=10 steps=1'
+has "experiment-dry-run-bounds" '::check:: bounds-within-escalation-rule-6 PASS cost_usd=5.00 emr_instances=5 clients=10 steps=1'
 has "experiment-dry-run-step-gets-dry-run" '::dry-run:: aws secretsmanager get-secret-value|::exec:: bash scripts/smoke-test.sh --env dev --poll-attempts 5 --dry-run'
 no_tool_calls "experiment-dry-run-no-calls"
 [ ! -e "$R/.ops/dev/experiments" ] && ok "experiment-dry-run-writes-nothing" || bad "experiment-dry-run-writes-nothing"
@@ -1636,14 +1704,15 @@ mk_variant() { # mk_variant <name> <sed expression> <message regex>: a bad manif
   has "experiment-bad-$1-message" "$3"
   if grep -Eq '^(aws (stepfunctions|s3api|ecs|secretsmanager)|terraform)' "$STUB_LOG"; then bad "experiment-bad-$1-runs-nothing"; else ok "experiment-bad-$1-runs-nothing"; fi
 }
-mk_variant cost-above-10 's/^estimated_cost_usd=.*/estimated_cost_usd=10.01/' 'outside 0 to 10.00'
+mk_variant cost-above-5 's/^estimated_cost_usd=.*/estimated_cost_usd=5.01/' 'outside 0 to 5.00'
+mk_variant cost-old-ceiling-10 's/^estimated_cost_usd=.*/estimated_cost_usd=10.00/' 'outside 0 to 5.00'
 mk_variant emr-above-5 's/^max_emr_instances=.*/max_emr_instances=6/' 'above the ceiling of 5'
 mk_variant clients-above-100 's/^max_concurrent_clients=.*/max_concurrent_clients=101/' 'above 100'
 mk_variant unknown-step-kind 's/^step=smoke.*/step=terraform apply/' 'unknown step kind'
 mk_variant step-token-injection 's/^step=smoke.*/step=smoke --poll-attempts 5;rm/' 'outside the allowed set'
 mk_variant step-apply-token 's/^step=smoke.*/step=verify apply/' 'is not allowed'
 TPLSHA="$(sha256sum "$R/tpl.json" | awk '{print $1}')"
-P_BASE="--snapshot dblp-2026-10 --config-version cfg-v1 --input-template tpl.json --approved-instances 5 --approved-cost-usd 4.50 --approval-ref docs/agent-runs/phase-15/human-gate.md#exp-one"
+P_BASE="--snapshot dblp-2026-10 --config-version cfg-v1 --input-template tpl.json --approved-instances 5 --approved-cost-usd 4.50 --size n1=run:v1:aaaaaaaa --approval-ref docs/agent-runs/phase-15/human-gate.md#exp-one"
 P_STEP="step=pipeline template_sha256=$TPLSHA $P_BASE"
 mk_variant step-dry-run-token 's/^step=smoke.*/step=smoke --dry-run/' 'the only argument allowed'
 mk_variant step-env-override 's/^step=smoke.*/step=smoke --env staging/' 'the only argument allowed'
@@ -1668,7 +1737,7 @@ mk_variant pipeline-approval-ref-differs "s|^step=smoke.*|step=pipeline template
 mk_variant pipeline-snapshot-differs "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/--snapshot dblp-2026-10/--snapshot other-snap}|" 'is not the manifest dataset_snapshot'
 mk_variant pipeline-config-version-differs "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/--config-version cfg-v1/--config-version cfg-v2}|" 'is not the manifest config_version'
 mk_variant pipeline-instances-above-manifest "s|^step=smoke.*|$P_STEP|;s/^max_emr_instances=.*/max_emr_instances=3/" 'exceeds max_emr_instances'
-mk_variant pipeline-cost-above-estimate "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/4.50/6.01}|" 'above estimated_cost_usd'
+mk_variant pipeline-cost-above-estimate "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/4.50/5.01}|" 'above estimated_cost_usd'
 mk_variant pipeline-missing-cost "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/--approved-cost-usd 4.50/}|" 'needs --approved-cost-usd'
 # The template is approved content: ignored or untracked, modified, or a different checksum is refused.
 write_manifest "$R/$EXPM" "s|^step=smoke.*|$P_STEP|"
@@ -1701,7 +1770,7 @@ EXPREC="$(ls -d "$R"/.ops/dev/experiments/exp-one-aaaaaaaaaaaa-* | head -n 1)"
 has "experiment-record-status" '^status=SUCCEEDED$' "$EXPREC/run-record.env"
 has "experiment-record-commit" "^commit=$SHA\$" "$EXPREC/run-record.env"
 has "experiment-record-region" '^region=us-east-1$' "$EXPREC/run-record.env"
-has "experiment-record-limits" '^limit_estimated_cost_usd=6.00$' "$EXPREC/run-record.env"
+has "experiment-record-limits" '^limit_estimated_cost_usd=5.00$' "$EXPREC/run-record.env"
 has "experiment-record-emr-limit" '^limit_emr_instances=5$' "$EXPREC/run-record.env"
 has "experiment-record-clients-limit" '^limit_concurrent_clients=10$' "$EXPREC/run-record.env"
 has "experiment-record-start-utc" '^start_utc=20[0-9]{2}-[0-9]{2}-[0-9]{2}T' "$EXPREC/run-record.env"
@@ -1939,13 +2008,125 @@ has "check-selftest-timeout-reported" '::check:: guard-selftest FAIL \(timed out
 has "check-selftest-timeout-final-result" '::result:: FAIL script=check.sh code=5'
 rm -f "$R/.claude/hooks/guard-selftest.sh"
 
+# infra-i3: settings retry (review 01 minor 4), ER step with valid arguments and a double slash in the
+# output URI (minor 14), reduced-window order (minor 3).
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-one-size-prepare-for-retry 0 bash scripts/run-bounded-pipeline.sh prepare --env dev --snapshot dblp-2026-10 --config-version cfg-v1 --input-template scripts/pipeline-input-template.json --approved-instances 5 --approved-cost-usd 4.50 --approval-ref phase-12/human-gate.md#pipeline --size n1=run:v1:eeeeeeee "${TPL_PARAMS[@]}"
+RT_DIR="$(ls -d "$R"/.ops/dev/pipeline-dev-* | tail -n 1)"
+RT_REL="${RT_DIR#"$R"/}"
+RT_BUNDLE="$(sha256sum "$RT_DIR/approved-bundle.txt" | awk '{print $1}')"
+RT_SHA="$(sha256sum "$RT_DIR/spark-settings/n1.json" | awk '{print $1}')"
+reset_state
+STUB_S3_EXISTS_SHA="$RT_SHA" run pipeline-start-retry-with-identical-settings-already-there 0 bash scripts/run-bounded-pipeline.sh start --prepared-dir "$RT_REL" --approved-bundle-sha256 "$RT_BUNDLE"
+has "pipeline-start-retry-says-already-uploaded" '::check:: spark-settings-already-uploaded n1'
+hasnt "pipeline-start-retry-does-not-put-again" '^aws s3api put-object' "$STUB_LOG"
+has "pipeline-start-retry-still-starts-the-execution" '^aws stepfunctions start-execution' "$STUB_LOG"
+reset_state
+STUB_S3_EXISTS_SHA="$(printf '0%.0s' $(seq 1 64))" run pipeline-start-existing-different-settings-refused 3 bash scripts/run-bounded-pipeline.sh start --prepared-dir "$RT_REL" --approved-bundle-sha256 "$RT_BUNDLE"
+has "pipeline-start-different-settings-message" 'already exist with a different sha256'
+hasnt "pipeline-start-different-settings-no-put" '^aws s3api put-object' "$STUB_LOG"
+hasnt "pipeline-start-different-settings-no-execution" 'start-execution' "$STUB_LOG"
+reset_state
+run pipeline-start-fresh-settings-are-put-once 0 bash scripts/run-bounded-pipeline.sh start --prepared-dir "$RT_REL" --approved-bundle-sha256 "$RT_BUNDLE"
+[ "$(grep -c '^aws s3api put-object' "$STUB_LOG")" = 1 ] && ok "pipeline-start-fresh-one-put-per-size" || bad "pipeline-start-fresh-one-put-per-size"
+has "pipeline-start-put-is-conditional" 'put-object .*--if-none-match' "$STUB_LOG"
+rm -rf "$RT_DIR"
+reset_state
+run pipeline-graph-reduced-window-out-of-order-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --param GRAPH_LOAD_SCOPE=reduced --param GRAPH_REDUCED_WINDOW=2023-2020 --dry-run
+reset_state
+ER_OK=(us-east-1 s3://bkt/curated/env=dev/scope=bounded/run=run_v1_a/ s3://bkt/emr-code/jars/sha/scholarchain-entity-resolution-0.1.0.jar snap sha 2026-11-14T00:00:00Z er-policy-v2)
+run er-step-valid-arguments-pass-validation-then-stop-at-missing-works 4 bash er-step.sh "${ER_OK[@]}" s3://bkt/curated/env=dev/scope=bounded/run=run_v1_a/entity-resolution/ 1
+has "er-step-valid-arguments-reach-the-copy" 'ER-STEP: start'
+has "er-step-stops-with-a-clear-message" 'no works files'
+run er-step-output-uri-double-slash 2 bash er-step.sh "${ER_OK[@]}" 's3://bkt/o//x/' 1
+has "er-step-double-slash-message" 'output uri may not contain'
+run er-step-output-uri-dotdot 2 bash er-step.sh "${ER_OK[@]}" 's3://bkt/o/../x/' 1
+echo "== M. Phase 15 change set 1 / infra-i2 (FIXTURE: stubs only): json readers, ER step arguments, cleanup EMR checks and gate"
+reset_state
+# 8a: sc_json_get reads pretty-printed and compact outputs; sc_json_pretty makes two-space JSON.
+printf '{"emr_max_total_instances":5,"ecs_cluster_name":"c1","emr_code_prefix_uri":"s3://b/emr-code/env=dev/scope=bounded/","nothing":null}\n' >"$R/compact.json"
+JG_SRC='source scripts/lib/common.sh; f=compact.json;'
+run json-get-compact-number 0 bash -c "$JG_SRC [ \"\$(sc_json_get \$f emr_max_total_instances)\" = 5 ]"
+run json-get-compact-string 0 bash -c "$JG_SRC [ \"\$(sc_json_get \$f ecs_cluster_name)\" = c1 ]"
+run json-get-compact-s3-uri 0 bash -c "$JG_SRC [ \"\$(sc_json_get \$f emr_code_prefix_uri)\" = 's3://b/emr-code/env=dev/scope=bounded/' ]"
+run json-get-compact-null-is-empty 0 bash -c "$JG_SRC [ -z \"\$(sc_json_get \$f nothing)\" ]"
+run json-get-pretty-output-still-works 0 bash -c "$JG_SRC sc_json_pretty <\$f >pretty.json; sc_json_get pretty.json ecs_cluster_name | grep -qx c1"
+run json-pretty-two-space-indent 0 bash -c "$JG_SRC sc_json_pretty <\$f | grep -Eq '^  \"ecs_cluster_name\":' || ! command -v python3 >/dev/null"
+# ER wrapper step: arguments are validated before any AWS call.
+reset_state
+run er-step-wrong-argument-count 2 bash er-step.sh a b
+run er-step-bad-region 2 bash er-step.sh 'us east' s3://b/k/ s3://b/k.jar snap sha 2026-11-14T00:00:00Z er-policy-v2 s3://b/o/ 1
+run er-step-run-uri-shell-metachar 2 bash er-step.sh us-east-1 's3://b/k;rm -rf x/' s3://b/k.jar snap sha 2026-11-14T00:00:00Z er-policy-v2 s3://b/o/ 1
+run er-step-run-uri-dotdot 2 bash er-step.sh us-east-1 's3://b/k/../x/' s3://b/k.jar snap sha 2026-11-14T00:00:00Z er-policy-v2 s3://b/o/ 1
+run er-step-jar-not-a-jar 2 bash er-step.sh us-east-1 s3://b/k/ s3://b/k.txt snap sha 2026-11-14T00:00:00Z er-policy-v2 s3://b/o/ 1
+run er-step-bad-decided-at 2 bash er-step.sh us-east-1 s3://b/k/ s3://b/k.jar snap sha 'yesterday' er-policy-v2 s3://b/o/ 1
+run er-step-bad-policy 2 bash er-step.sh us-east-1 s3://b/k/ s3://b/k.jar snap sha 2026-11-14T00:00:00Z 'p;x' s3://b/o/ 1
+run er-step-bad-attempt 2 bash er-step.sh us-east-1 s3://b/k/ s3://b/k.jar snap sha 2026-11-14T00:00:00Z er-policy-v2 s3://b/o/ 0
+run er-step-bad-snapshot 2 bash er-step.sh us-east-1 s3://b/k/ s3://b/k.jar '$(id)' sha 2026-11-14T00:00:00Z er-policy-v2 s3://b/o/ 1
+no_tool_calls "er-step-validation-makes-no-aws-call"
+# 8d: a terminated EMR cluster is confirmed by describe-cluster; a running one is UNEXPECTED.
+CL_PRE='SC_ENV=dev; source scripts/lib/common.sh; source scripts/lib/cleanup-lib.sh; ARN=arn:aws:elasticmapreduce:us-east-1:111122223333:cluster/j-ABC;'
+run cleanup-emr-terminated-is-expected 0 bash -c "$CL_PRE CL_AFTER[\"emrcluster|j-ABC\"]=state=TERMINATED; cl_classify session tagged \$ARN ''; [ \"\$CL_CLASS\" = EXPECTED ]"
+run cleanup-emr-terminated-with-errors-is-expected 0 bash -c "$CL_PRE CL_AFTER[\"emrcluster|j-ABC\"]=state=TERMINATED_WITH_ERRORS; cl_classify session tagged \$ARN ''; [ \"\$CL_CLASS\" = EXPECTED ]"
+run cleanup-emr-running-is-unexpected 0 bash -c "$CL_PRE CL_AFTER[\"emrcluster|j-ABC\"]=state=RUNNING; cl_classify session tagged \$ARN ''; [ \"\$CL_CLASS\" = UNEXPECTED ]"
+run cleanup-emr-unread-state-is-unexpected 0 bash -c "$CL_PRE cl_classify session tagged \$ARN ''; [ \"\$CL_CLASS\" = UNEXPECTED ]"
+run cleanup-emr-kind-waiting-is-unexpected 0 bash -c "$CL_PRE cl_classify session emrcluster j-ABC state=WAITING; [ \"\$CL_CLASS\" = UNEXPECTED ]"
+run cleanup-emr-kind-terminated-is-expected 0 bash -c "$CL_PRE cl_classify session emrcluster j-ABC state=TERMINATED; [ \"\$CL_CLASS\" = EXPECTED ]"
+# 8e: the running-work gate (the function is taken from cleanup.sh and run against the stub).
+sed -n '/^gate_no_running_work() {/,/^}/p' "$R/scripts/cleanup.sh" >"$R/gate-fn.sh"
+GATE_PRE='sc_step() { :; }; sc_warn() { echo "WARN $*" >&2; }; sc_info() { echo "$*"; }; sc_die() { echo "DIE $2" >&2; exit "$1"; }; sc_dry_print() { echo "DRY $*"; }; sc_timeout() { shift; "$@"; }; SC_E_REFUSED=3; SC_AWS_TIMEOUT_S=5; SC_DRY_RUN=0; MODE=session; SC_ENV=dev; SC_REGION=us-east-1; SC_ACCOUNT=111122223333; source gate-fn.sh;'
+reset_state
+run cleanup-gate-clean-passes 0 bash -c "$GATE_PRE gate_no_running_work"
+has "cleanup-gate-clean-says-pass" 'no-running-emr-cluster-or-pipeline-execution PASS'
+reset_state
+STUB_EMR_GATE=$'j-RUN1	RUNNING' run cleanup-gate-running-cluster-refused 3 bash -c "$GATE_PRE gate_no_running_work"
+has "cleanup-gate-names-the-cluster" 'j-RUN1'
+has "cleanup-gate-says-what-to-stop" 'terminate-clusters'
+reset_state
+STUB_SFN_RUNNING='dev-aaaa-20261114' run cleanup-gate-running-execution-refused 3 bash -c "$GATE_PRE gate_no_running_work"
+has "cleanup-gate-names-the-execution" 'dev-aaaa-20261114'
+# Fail closed (review 01 minor 1): only an explicit StateMachineDoesNotExist counts as destroyed.
+reset_state
+STUB_SFN_LIST_FAIL=1 run cleanup-gate-listing-access-denied-refused 3 bash -c "$GATE_PRE gate_no_running_work"
+has "cleanup-gate-access-denied-message" 'could not list the pipeline executions'
+reset_state
+STUB_SFN_GONE=1 run cleanup-gate-explicit-state-machine-gone-passes 0 bash -c "$GATE_PRE gate_no_running_work"
+has "cleanup-gate-explicit-not-found-says-so" 'does not exist: no pipeline execution can be running'
+reset_state
+STUB_FAIL=emr run cleanup-gate-emr-listing-denied-refused 3 bash -c "$GATE_PRE gate_no_running_work"
+has "cleanup-gate-emr-denied-message" 'could not list the EMR clusters'
+reset_state
+run cleanup-gate-full-mode-skipped 0 bash -c "$GATE_PRE MODE=full; gate_no_running_work"
+# The gate runs where the caller can read it: inventory (ops-read) and apply (tf-cleanup), not plan.
+reset_state
+STUB_EMR_GATE=$'j-RUN1	RUNNING' run cleanup-inventory-before-refused-while-a-cluster-runs 3 bash scripts/cleanup.sh inventory
+has "cleanup-inventory-refusal-names-the-cluster" 'j-RUN1'
+reset_state
+STUB_SFN_RUNNING='dev-bbbb-1' run cleanup-inventory-before-refused-while-an-execution-runs 3 bash scripts/cleanup.sh inventory
+reset_state
+STUB_EMR_GATE=$'j-RUN1	RUNNING' run cleanup-inventory-after-label-not-gated 0 bash scripts/cleanup.sh inventory --label after
+has "cleanup-apply-calls-the-gate" 'gate_no_running_work$' "$R/scripts/cleanup.sh"
+# Apply-time refusal (review 01 M1): in do_apply the gate runs after the cleanup-role check (the
+# identity that holds states:ListExecutions) and before terraform init; do_plan never calls it.
+APPLY_ORDER="$(sed -n '/^do_apply() {/,/^}/p' "$R/scripts/cleanup.sh" | grep -n -E 'require_cleanup_role$|gate_no_running_work$|terraform -chdir="\$ENV_DIR" init' | cut -d: -f1 | tr '\n' ' ')"
+sed -n '/^do_apply() {/,/^}/p' "$R/scripts/cleanup.sh" | grep -Eq 'require_cleanup_role$' && [ "$(printf '%s' "$APPLY_ORDER" | wc -w | tr -d '[:space:]')" = 3 ] &&
+  [ "$(printf '%s' "$APPLY_ORDER" | awk '{ print ($1 < $2 && $2 < $3) ? "ordered" : "wrong" }')" = ordered ] && ok "cleanup-apply-gate-after-role-check-before-init" || bad "cleanup-apply-gate-after-role-check-before-init" "order: $APPLY_ORDER"
+hasnt "cleanup-plan-never-calls-the-gate" 'gate_no_running_work' <(sed -n '/^do_plan() {/,/^}/p' "$R/scripts/cleanup.sh")
+hasnt "cleanup-gate-never-applies" '^terraform .*(apply|destroy|import|taint)( |$)' "$STUB_LOG"
+# 8c: smoke-test.sh defaults to port 18080 and prints the closed-enum abstention reason code.
+has "smoke-default-local-port-18080" '^LOCAL_PORT="18080"' "$R/scripts/smoke-test.sh"
+has "smoke-prints-abstention-reason-code" 'ABSTAINED reasonCode=' "$R/scripts/smoke-test.sh"
+has "smoke-readiness-loop-uses-curl-f" 'curl -fsS --connect-timeout 2' "$R/scripts/smoke-test.sh"
+# 8b: plan.sh refuses a HEAD that is not the packaged commit.
+has "plan-checks-the-packaged-commit" 'is not the commit that scripts/package.sh packaged' "$R/scripts/plan.sh"
+
 echo "== H. shellcheck"
 SC_BIN="${SHELLCHECK_BIN:-shellcheck}"
 if command -v "$SC_BIN" >/dev/null 2>&1; then
   # Warnings and errors fail the suite. The info and style classes (SC2015 for the idiomatic
   # `[ test ] && ok || bad`, SC2012 for ls on known names, SC2016) are reported by
   # a manual run with -S style, and are not enforced here.
-  if "$SC_BIN" -x -S warning -P "$SCRIPTS" "$SCRIPTS/lib/common.sh" "$SCRIPTS/lib/cleanup-lib.sh" "$SCRIPTS/lib/fixture-load-lib.sh" "$SCRIPTS/run-experiment.sh" "$SCRIPTS/archive-evidence.sh" "$SCRIPTS/check.sh" "$SCRIPTS/plan.sh" "$SCRIPTS/deploy.sh" "$SCRIPTS/package.sh" "$SCRIPTS/smoke-test.sh" "$SCRIPTS/rollback.sh" "$SCRIPTS/run-bounded-pipeline.sh" "$SCRIPTS/cleanup.sh" "$HERE/run-fixtures.sh" "$HERE"/stubs/*; then
+  if "$SC_BIN" -x -S warning -P "$SCRIPTS" "$SCRIPTS/lib/common.sh" "$SCRIPTS/lib/cleanup-lib.sh" "$SCRIPTS/lib/fixture-load-lib.sh" "$SCRIPTS/run-experiment.sh" "$SCRIPTS/archive-evidence.sh" "$SCRIPTS/check.sh" "$SCRIPTS/plan.sh" "$SCRIPTS/deploy.sh" "$SCRIPTS/package.sh" "$SCRIPTS/smoke-test.sh" "$SCRIPTS/rollback.sh" "$SCRIPTS/run-bounded-pipeline.sh" "$SCRIPTS/cleanup.sh" "$SCRIPTS/../infra/terraform/modules/emr/files/er-step.sh" "$HERE/run-fixtures.sh" "$HERE"/stubs/*; then
     ok "shellcheck clean"
   else
     bad "shellcheck" "findings above"

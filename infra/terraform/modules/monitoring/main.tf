@@ -187,12 +187,13 @@ resource "aws_cloudwatch_metric_alarm" "neptune_cpu" {
 
 resource "aws_cloudwatch_metric_alarm" "neptune_capacity" {
   alarm_name          = "${var.name_prefix}-neptune-capacity"
-  alarm_description   = "Neptune serverless capacity is at 90 percent of the declared maximum NCU"
+  alarm_description   = "Neptune serverless capacity averaged 90 percent of the declared maximum NCU for 60 minutes (Average over 4 x 15 minutes; Phase 15 D-01 item 1 replaced the 5-minute Maximum, which fired on short load spikes)"
   namespace           = "AWS/Neptune"
   metric_name         = "ServerlessDatabaseCapacity"
-  statistic           = "Maximum"
-  period              = 300
-  evaluation_periods  = 3
+  statistic           = "Average"
+  period              = 900
+  evaluation_periods  = 4
+  datapoints_to_alarm = 4
   threshold           = var.neptune_max_ncu * 0.9
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"

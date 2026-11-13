@@ -43,8 +43,16 @@ final case class TableEntry(
   * FileSystem API (local, HDFS, or S3 alike). Tables are never overwritten: a run directory is
   * written once (`errorifexists`); see SparkAnalytics for the run-level guard.
   */
-final class Exporter(spark: SparkSession, val outputDir: String):
+final class Exporter(
+    spark: SparkSession,
+    val outputDir: String,
+    maxRecordsPerFile: Int = 0,
+    measureParts: Boolean = false
+):
   val tables: mutable.ArrayBuffer[TableEntry] = mutable.ArrayBuffer.empty
+
+  /** Part-file sizes of every table written while `measureParts` is true (Phase 15). */
+  val partStats: mutable.ArrayBuffer[PartStat] = mutable.ArrayBuffer.empty
 
   /** `gk` (the internal window key) is exported as `windowKey`. */
   def write(
@@ -66,8 +74,15 @@ final class Exporter(spark: SparkSession, val outputDir: String):
     // manifest lists no partition column for it.
     val n = out.count()
     val partitioned = windowed && n > 0
-    val writer = (if n == 0 then out.coalesce(1) else out).write.mode("errorifexists")
+    val base = (if n == 0 then out.coalesce(1) else out).write.mode("errorifexists")
+    // Phase 15: at most `maxRecordsPerFile` rows per part file (0 = Spark's default, unlimited).
+    // The loaders decode a part file whole, so the settings bound part size through this count.
+    val writer =
+      if maxRecordsPerFile > 0 then base.option("maxRecordsPerFile", maxRecordsPerFile.toLong)
+      else base
     if partitioned then writer.partitionBy("windowKey").parquet(path) else writer.parquet(path)
+    if measureParts then
+      partStats += Exporter.measure(spark.sparkContext.hadoopConfiguration, path, name)
     val e = TableEntry(
       name,
       name,
@@ -96,6 +111,13 @@ object Exporter:
     try out.write(text.getBytes(UTF_8))
     finally out.close()
 
+  /** Writes `text`, replacing an existing file (run pointers only; run files never overwrite). */
+  def overwriteText(conf: Configuration, uri: String, text: String): Unit =
+    val p = new Path(uri)
+    val out = p.getFileSystem(conf).create(p, true)
+    try out.write(text.getBytes(UTF_8))
+    finally out.close()
+
   def readText(conf: Configuration, uri: String): String =
     val p = new Path(uri)
     val fs = p.getFileSystem(conf)
@@ -108,6 +130,38 @@ object Exporter:
     p.getFileSystem(conf).exists(p)
 
   def fs(conf: Configuration, uri: String): FileSystem = new Path(uri).getFileSystem(conf)
+
+  /** Part-file count and sizes (compressed Parquet bytes) of one written table. This lists file
+    * metadata only (one status per part file), never data; the number of files is the table's row
+    * count over `exportMaxRecordsPerFile` plus the writer tasks, so it is small.
+    */
+  def measure(conf: Configuration, uri: String, name: String): PartStat =
+    val p = new Path(uri)
+    val it = p.getFileSystem(conf).listFiles(p, true)
+    var (parts, largest, total) = (0, 0L, 0L)
+    while it.hasNext do
+      val s = it.next()
+      if s.getPath.getName.endsWith(".parquet") then
+        parts += 1
+        largest = math.max(largest, s.getLen)
+        total += s.getLen
+    PartStat(name, parts, largest, total)
+
+/** Size of the Parquet part files of one table (compressed bytes). */
+final case class PartStat(table: String, parts: Int, maxPartBytes: Long, totalBytes: Long)
+
+/** Checks measured part sizes against the configured target and hard ceiling (Phase 15, storage
+  * request: the Neptune loader decodes a part file whole). `exportPartTargetBytes` (0 = unchecked)
+  * is advisory: tables whose largest part exceeds it are counted in `export.parts_over_target`.
+  * `exportPartHardBytes` (0 = unchecked) is a gate: tables over it are the invariant
+  * `export_part_over_hard_ceiling`, so the run is not loadable.
+  */
+object ExportParts:
+  def check(ctx: RunContext, stats: Seq[PartStat], target: Long, hard: Long): Unit =
+    if target > 0 then
+      ctx.count("export.parts_over_target", stats.count(_.maxPartBytes > target).toLong)
+    if hard > 0 then
+      ctx.invariant("export_part_over_hard_ceiling", stats.count(_.maxPartBytes > hard).toLong)
 
 /** Load manifests: what each store loader (storage-engineer, `modules/storage`) should load from
   * this run. They are manifests only; this module contains no store client.

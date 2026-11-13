@@ -92,6 +92,42 @@ class GraphLoaderMainSpec extends AnyFunSuite:
     assert(ad.graphTarget.currentPointer.toOption.flatten.exists(_.runId == second.run.runId))
   }
 
+  test(
+    "--load-scope reduced selects the reduced scope, reaches the adapters and the evidence (FIXTURE)"
+  ) {
+    val nr = NeptuneFixtures.neptuneRun()
+    val ad = adapters(nr)
+    val cap = new Capture
+    val args =
+      Seq("--output-root", nr.run.outputRoot, "--load-scope", "reduced", "--records-per-job=2000")
+    assert(run(nr, ad, cap, args = Some(args)) == LoaderExit.Ok, cap.all)
+    assert(ad.staging.exists(_.tuning.exists(t => t.scope.isReduced && t.recordsPerJob == 2000)))
+    assert(cap.stdout.contains("loadScope=reduced(window=latest)"), cap.stdout)
+    assert(cap.stdout.contains("\"event\":\"graph-load-metrics\""), cap.stdout)
+    assert(cap.stdout.contains("\"scopeReduced\":true"), cap.stdout)
+    val reports =
+      ad.objectStore.keys("sc-test-curated").filter(_.contains("/staging/load-reports/"))
+    assert(reports.size == 1 && reports.head.contains(nr.run.runId), reports.toString)
+  }
+
+  test("a default load is FULL and a bad tuning flag exits 2 naming the key, building nothing") {
+    val nr = NeptuneFixtures.neptuneRun()
+    val ok = adapters(nr)
+    val cap = new Capture
+    assert(run(nr, ok, cap) == LoaderExit.Ok, cap.all)
+    assert(ok.staging.exists(_.tuning.exists(!_.scope.isReduced)))
+    assert(cap.stdout.contains("loadScope=full"), cap.stdout)
+    val ad = adapters(nr)
+    val bad = new Capture
+    val args = Seq("--output-root", nr.run.outputRoot, "--records-per-job", "50")
+    assert(run(nr, ad, bad, args = Some(args)) == LoaderExit.Config, bad.all)
+    assert(bad.stderr.contains("storage.graph_load_records_per_job"), bad.stderr)
+    assert(ad.built == 0 && ad.graphTarget.writeCalls == 0)
+    val twice =
+      Seq("--output-root", nr.run.outputRoot, "--load-scope", "full", "--load-scope", "reduced")
+    assert(run(nr, adapters(nr), new Capture, args = Some(twice)) == LoaderExit.Usage)
+  }
+
   test("a usage error exits 3 before any adapter is built") {
     val nr = NeptuneFixtures.neptuneRun()
     val ad = adapters(nr)

@@ -54,8 +54,13 @@ output "budget_limit_usd" {
 }
 
 output "budget_alert_thresholds" {
-  description = "Absolute USD alert thresholds of the project budget (null when not created here)."
+  description = "Percent-of-budget thresholds of the ACTUAL-spend alerts of the project budget (null when not created here)."
   value       = module.foundation.budget_alert_thresholds
+}
+
+output "budget_forecast_alert_thresholds" {
+  description = "Percent-of-budget thresholds of the FORECASTED-spend alerts (null when not created here)."
+  value       = module.foundation.budget_forecast_alert_thresholds
 }
 
 output "permissions_boundary_policy_characters" {

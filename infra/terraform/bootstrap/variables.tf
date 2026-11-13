@@ -70,13 +70,13 @@ variable "state_bucket_name" {
 }
 
 variable "create_budget" {
-  description = "Create the account-level project budget (USD 50; alerts at 15, 30, 45) in THIS bootstrap state (phase-12 D-02 item 4). Null means true for dev and false for staging, so the account has exactly one. The budget is outside every stack state, so a stack cleanup never removes it."
+  description = "Create the account-level project budget (USD 23.70 per month on gross usage; ACTUAL alerts at 50, 80, 100 percent and a FORECASTED alert at 100 percent, Phase 15 D-01 M6) in THIS bootstrap state (phase-12 D-02 item 4). Null means true for dev and false for staging, so the account has exactly one. The budget is outside every stack state, so a stack cleanup never removes it."
   type        = bool
   default     = null
 }
 
 variable "budget_alert_emails" {
-  description = "Budget alert recipients. Supplied by the human outside source control (-var or an untracked tfvars file). At least one address is required when the budget is created."
+  description = "Budget alert recipients. Supplied by the human outside source control: an untracked tfvars file (for example bootstrap/local.auto.tfvars, git-ignored by the human) or the environment variable TF_VAR_budget_alert_emails='[\"you@example.com\"]'. NEVER committed. At least one address is required when the budget is created."
   type        = list(string)
   default     = []
 

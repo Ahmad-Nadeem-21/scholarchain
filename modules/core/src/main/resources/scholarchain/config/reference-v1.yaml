@@ -31,6 +31,20 @@ storage:
   # advance the shared current-run pointer. Integer in [0, 100] (storage retains at most 100 decode
   # rejects). 0 = fail closed. The real threshold is a human decision in Phase 14.
   vector_max_rejects: 0               # SCHOLARCHAIN_VECTOR_MAX_REJECTS
+  # Phase 15 Neptune graph-load tuning (storage S1). Safe operational limits, not thresholds of
+  # meaning; the storage loader re-validates the same bounds. Command-line flags of the graph
+  # loader win over these. Values are written as shown (ASCII digits, exact words).
+  graph_load_records_per_job: 100000                        # SCHOLARCHAIN_STORAGE_GRAPH_LOAD_RECORDS_PER_JOB, [1000, 1000000]
+  graph_load_rows_per_file: 100000                          # SCHOLARCHAIN_STORAGE_GRAPH_LOAD_ROWS_PER_FILE, [1000, 1000000]
+  graph_load_parallelism: MEDIUM                            # SCHOLARCHAIN_STORAGE_GRAPH_LOAD_PARALLELISM (LOW, MEDIUM, HIGH)
+  graph_load_job_timeout_base_seconds: 600                  # SCHOLARCHAIN_STORAGE_GRAPH_LOAD_JOB_TIMEOUT_BASE_SECONDS, [60, 7200]
+  graph_load_job_timeout_seconds_per_thousand_records: 6    # SCHOLARCHAIN_STORAGE_GRAPH_LOAD_JOB_TIMEOUT_SECONDS_PER_THOUSAND_RECORDS, [0, 600]
+  graph_load_poll_interval_millis: 5000                     # SCHOLARCHAIN_STORAGE_GRAPH_LOAD_POLL_INTERVAL_MILLIS, [1000, 60000]
+  graph_load_inventory: auto                                # SCHOLARCHAIN_STORAGE_GRAPH_LOAD_INVENTORY (auto, full, lazy)
+  graph_load_verify_batches: true                           # SCHOLARCHAIN_STORAGE_GRAPH_LOAD_VERIFY_BATCHES (true, false)
+  graph_load_scope: full                                    # SCHOLARCHAIN_STORAGE_GRAPH_LOAD_SCOPE (full, reduced)
+  graph_load_reduced_window: null                           # SCHOLARCHAIN_STORAGE_GRAPH_LOAD_REDUCED_WINDOW (YYYY-YYYY; only with scope reduced; null = latest window)
+  graph_load_inmemory_row_limit: 200000                     # SCHOLARCHAIN_STORAGE_GRAPH_LOAD_INMEMORY_ROW_LIMIT, [0, 100000000]
 
 stores:
   neptune_endpoint: null              # SCHOLARCHAIN_NEPTUNE_ENDPOINT

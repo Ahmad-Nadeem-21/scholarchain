@@ -97,7 +97,7 @@ class QueryPipelineSpec extends AnyFunSuite:
     assert(a.answer.verificationStatus == VS.Verified, a.verification.toString)
     assert(a.answer.claims.size == 5 && a.answer.claims.forall(_.verificationStatus == VS.Verified))
     assert(a.answer.claims.forall(_.evidenceIds.nonEmpty))
-    assert(a.answer.provenance.promptVersion.contains("answer-synthesis-v4"))
+    assert(a.answer.provenance.promptVersion.contains("answer-synthesis-v5"))
     assert(a.answer.provenance.modelVersion.contains("v1"))
     assert(a.answer.summary.contains(
       "distinct coauthor count (C, collaboration breadth) is 3 in window 2015-2019"
@@ -155,12 +155,12 @@ class QueryPipelineSpec extends AnyFunSuite:
       au.stages.map(_.stage) == Vector(QS.Resolve, QS.Plan, QS.Retrieve, QS.Synthesize, QS.Verify)
     )
     val byStage = au.stages.map(s => s.stage -> s).toMap
-    assert(byStage(QS.Plan).promptVersion.contains("query-planner-v3"))
+    assert(byStage(QS.Plan).promptVersion.contains("query-planner-v4"))
     assert(
       byStage(QS.Plan).inputTokens.isDefined && byStage(QS.Plan).modelId.contains("test-planner")
     )
-    assert(byStage(QS.Synthesize).promptVersion.contains("answer-synthesis-v4"))
-    assert(byStage(QS.Synthesize).outputSchemaVersion.contains("answer-synthesis-output-v2"))
+    assert(byStage(QS.Synthesize).promptVersion.contains("answer-synthesis-v5"))
+    assert(byStage(QS.Synthesize).outputSchemaVersion.contains("answer-synthesis-output-v3"))
     assert(byStage(QS.Synthesize).modelId.contains("test-synth") && byStage(
       QS.Synthesize
     ).outputTokens.isDefined)
@@ -171,7 +171,7 @@ class QueryPipelineSpec extends AnyFunSuite:
     assert(au.answerHash.contains(QuerySessions.answerHash(a.answer)))
     assert(au.abstentionReason.isEmpty)
     assert(au.provenance.promptVersion.contains(
-      "answer-synthesis-v4"
+      "answer-synthesis-v5"
     ) && au.provenance.modelVersion.contains("v1"))
   }
 
@@ -216,7 +216,7 @@ class QueryPipelineSpec extends AnyFunSuite:
           Vector(Sered)
         ),
         jclaim("METRIC", Vector(aldaC, "ev:v1:" + "f" * 32), Some(C), Some("3"), W, Vector(Alda)),
-        jclaim("METRIC", Vector(aldaC))
+        jclaim("METRIC", Vector("ev:v1:" + "e" * 32), Some(C), Some("3"), W, Vector(Alda))
       )
     val rig = new Rig(
       hostileQuestion,
@@ -308,49 +308,23 @@ class QueryPipelineSpec extends AnyFunSuite:
     assert(audit.evidenceBundleId == ab.abstention.evidenceBundleId)
   }
 
-  test("a mixed query answers the operation it can and labels the one it cannot") {
+  test("a mixed query over different name sets is refused by the flat plan (phase 15 D-07 rule)") {
+    // query-planner-output-v2 has one name list: two name-taking operations over two names would
+    // need different name sets, so the plan is PLAN_INVALID and the model is never called. The
+    // mixed answer/abstain behaviour per operation stays covered at the evidence level
+    // (AbstentionsSpec, AnswerSynthesisAgentSpec "operations that abstain are named as ABSTAINED").
     val q =
       "What is the largest team of Alda Quorvane, and which component is Sered Vask in, between 2015 and 2019?"
-    val names = EvidenceFx.names
-    names.candidatesByKey += ("sered vask" -> Vector(
-      FakeGraph.candidate(2, "Sered Vask"),
-      FakeGraph.candidate(7, "Sered Vask")
-    ))
     val plan = planReply(
       Seq("MAXIMUM_TEAM_SIZE", "COMPONENT_LOOKUP"),
-      Seq(
-        planTarget("MAXIMUM_TEAM_SIZE", Seq("Alda Quorvane")),
-        planTarget("COMPONENT_LOOKUP", Seq("Sered Vask"))
-      ),
+      Seq.empty,
       Both,
       windows = Seq((2015, 2019))
     )
-    val reply: scholarchain.core.modelcall.LlmRequest => String = req =>
-      val l = graphLines(req.prompt)
-      assert(req.prompt.contains("\"operation\":\"COMPONENT_LOOKUP\",\"status\":\"ABSTAINED\""))
-      jreply(
-        jclaim(
-          "TEAM_SIZE",
-          Vector(metricId(l, "maximum-team", Alda, 2015)),
-          Some("MAXIMUM_COAUTHORS_ON_ONE_PAPER"),
-          Some("4"),
-          W,
-          Vector(Alda)
-        )
-      )
-    val rig = new Rig(q, plan, reply, names = names)
-    val a = answered(rig.pipeline.run(rig.request()))
-    assert(a.answer.verificationStatus == VS.Verified)
-    assert(
-      a.answer.summary.contains("Not answered: COMPONENT_LOOKUP needs a researcher to be chosen")
-    )
-    val system = a.answer.claims.filter(_.claimId.startsWith("system-"))
-    assert(
-      system.size == 1 && system.head.verificationStatus == VS.Verified && system.head.evidenceIds.size == 2
-    )
-    assert(a.audit.abstentionReason.exists(_.contains("COMPONENT_LOOKUP:CLARIFICATION_NEEDED")))
-    assert(a.audit.researcherIds == Vector(Alda), "only the resolved researcher")
-    assert(rig.storedAudit(a.sessionId).contains(a.audit))
+    val rig = new Rig(q, plan, _ => "unused")
+    val ab = abstained(rig.pipeline.run(rig.request()))
+    assert(ab.abstention.reasonCode == "PLANNER_OUTPUT_REJECTED")
+    assert(rig.synthLlm.calls == 0)
   }
 
   test(
@@ -380,7 +354,7 @@ class QueryPipelineSpec extends AnyFunSuite:
     assert(!a.answer.summary.contains("No path exists"))
     assert(a.answer.claims.size == 1 && a.answer.claims.head.evidenceIds.size == 1)
     assert(
-      a.answer.provenance.promptVersion.contains("query-planner-v3"),
+      a.answer.provenance.promptVersion.contains("query-planner-v4"),
       "no synthesis ran: the planner's versions"
     )
     assert(a.audit.stages.map(_.stage) == Vector(QS.Resolve, QS.Plan, QS.Retrieve))
@@ -420,7 +394,7 @@ class QueryPipelineSpec extends AnyFunSuite:
     val synth = audit.stages.find(_.stage == QS.Synthesize).get
     assert(synth.retryCount == rig.lim.runtime.structuredOutputMaxAttempts - 1)
     assert(
-      synth.modelId.contains("test-synth") && synth.promptVersion.contains("answer-synthesis-v4")
+      synth.modelId.contains("test-synth") && synth.promptVersion.contains("answer-synthesis-v5")
     )
     assert(audit.answerHash.isEmpty && audit.abstentionReason.exists(
       _.startsWith("SYNTHESIS_OUTPUT_REJECTED")
@@ -430,7 +404,7 @@ class QueryPipelineSpec extends AnyFunSuite:
 
   test("a reply with a hidden-reasoning key is refused, never used") {
     val reply: scholarchain.core.modelcall.LlmRequest => String = _ =>
-      """{"schemaVersion":"answer-synthesis-output-v2","claims":[],"reasoning":"I first..."}"""
+      """{"schemaVersion":"answer-synthesis-output-v3","metricClaims":[],"reasoning":"I first..."}"""
     val rig = new Rig(QComm, commPlan, reply)
     val ab = abstained(rig.pipeline.run(rig.request()))
     assert(ab.abstention.reasonCode == "SYNTHESIS_OUTPUT_REJECTED")

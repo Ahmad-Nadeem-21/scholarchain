@@ -118,6 +118,8 @@ module "network" {
   alb_listener_port        = local.alb_listener_port
   endpoint_az_count        = var.endpoint_az_count
   enable_demo_access       = var.enable_demo_access
+
+  emr8_service_endpoint = startswith(var.emr_release_label, "emr-spark-8.") # EMR8-SPECIFIC
 }
 
 module "data_lake" {
@@ -343,6 +345,8 @@ module "pipeline" {
     bootstrap_script_uri        = module.emr.bootstrap_script_uri
     log_uri                     = module.emr.log_uri
   }
+  curated_bucket_arn            = module.data_lake.curated_bucket_arn
+  kms_key_arn                   = module.kms.key_arn
   emr_subnet_id                 = module.network.app_subnet_ids[0]
   emr_master_security_group_id  = module.network.sg_emr_master_id
   emr_core_security_group_id    = module.network.sg_emr_core_id

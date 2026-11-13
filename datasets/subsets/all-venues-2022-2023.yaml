@@ -1,0 +1,26 @@
+kind: candidate-slice
+rule_id: all-venues-2022-2023
+status: candidate
+description: >-
+  Fallback. Every venue, 2022-2023, articles and inproceedings, journals/corr and reference/
+  excluded. It spans only two years, so the temporal windows and the "since 2015" query are
+  weak. The slice is far larger than the target, so record_limit selects the lowest-hash 130000
+  works (hash of the DBLP key with the seed, not file order), a representative sample of every
+  venue and both years. NOT frozen: the human chooses the slice (D-01 decision 3).
+years:
+  from: 2022
+  to: 2023
+types: [article, inproceedings]
+include_key_prefixes: []
+exclude_key_prefixes:
+  - journals/corr
+  - reference
+record_limit: 130000
+seed: scholarchain-dblp-subset-v1
+prefix_verification:
+  status: >-
+    Not applicable: no include prefixes. reference/ keys were observed in a real 1 MiB prefix
+    (datasets/schemas/dblp-xml.md S7) and are excluded by the human decision of 2026-10-03.
+    journals/corr is excluded by D-01 decision 3 (docs/agent-runs/phase-15/decisions.md); its
+    key shape is UNVERIFIED against real data in this repository.
+  confirmed_prefixes: []

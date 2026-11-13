@@ -6,8 +6,13 @@
 # Owner: infra-engineer (scripts/**). Operator: deploy-engineer (/run-pipeline), after the human
 # approved scale and cost. Stage failures route to the stage owners.
 #
-# AWS WRITES. The pipeline subcommands (prepare, start) make ONE AWS write: `states:StartExecution`
-# (in `start`). The fixture-load subcommands (load-fixture-prepare, load-fixture-start, below) make
+# AWS WRITES. The pipeline subcommands (prepare, start) make two kinds of AWS write, both in `start`:
+# conditional (If-None-Match) `s3:PutObject` of the per-size Spark settings that `prepare` rendered and
+# hashed into the approved bundle (under <emr_code_prefix_uri>settings/<pipeline run id>/; an object
+# already there with the same sha256 metadata, from an earlier `start` of the same directory, counts as
+# uploaded, a different one is refused, nothing is overwritten), then ONE `states:StartExecution`.
+# `prepare` also accepts --size LABEL=RUN_ID (1 to 5; the pipeline runs Hadoop -> ER -> Spark per size
+# on one cluster) and --loader-size LABEL (default: the last). The fixture-load subcommands (load-fixture-prepare, load-fixture-start, below) make
 # exactly two kinds of write: conditional `s3:PutObject` of the committed smoke fixture, and
 # `ecs:RunTask` of the three loader one-off tasks. The script never stops an execution or a task,
 # never deletes anything, never touches EMR or any other service. Everything else is read-only.
@@ -34,8 +39,9 @@
 #   --config-version V      configuration version (same character set).
 #   --scope bounded         the only scope provisioned in dev (contract C-2). Another value: exit 3.
 #   --input-template FILE   JSON text of the execution input shape documented in
-#                           infra/terraform/modules/pipeline/main.tf: runId, hadoop.args,
-#                           spark.args, loaders.{graph,run,vector}.command. Placeholders replaced
+#                           infra/terraform/modules/pipeline/main.tf: runId, sizes[] (the lines between
+#                           {{#SIZES}} and {{/SIZES}}, once per --size), graphRun, loaders.graph.environment
+#                           (see scripts/pipeline-input-template.md). Placeholders replaced
 #                           by this script: {{ENV}} {{COMMIT}} {{SNAPSHOT}} {{SCOPE}}
 #                           {{CONFIG_VERSION}} {{PIPELINE_RUN_ID}} {{APPROVED_INSTANCES}}
 #                           {{JAR_PREFIX}} {{HADOOP_JAR}} {{ENTITY_RESOLUTION_JAR}} {{SPARK_JAR}}
@@ -63,8 +69,8 @@
 #                           maximum whatever was approved, so a different number is refused (exit 3)
 #                           in prepare and again in start, and an outputs file without the key is
 #                           refused (re-apply). Change the Terraform value, or the approval.
-#   --approved-cost-usd X   the approved cost of this run, at most 10.00 (docs/agents.md escalation
-#                           rule 6 placeholder). Above it: exit 3, a threshold crossing needs a
+#   --approved-cost-usd X   the approved cost of this run, at most 5.00 (Phase 15 D-01 run cost guard,
+#                           check_limits below). Above it: exit 3, a threshold crossing needs a
 #                           human decision and a different approved threshold, not a flag.
 #   --approval-ref REF      where the human's written approval is recorded (a path or id).
 #   --output-prefix URI     s3://bucket/prefix/ where the jobs write run=<id>/ directories (repeatable);
@@ -202,6 +208,8 @@ APPROVAL_REF=""
 OUTPUT_PREFIXES=()
 OUTPUTS_FILE_ARG=""
 PARAMS=()
+SIZE_ARGS=()
+LOADER_SIZE_ARG=""
 PREPARED_ARG=""
 APPROVED_BUNDLE=""
 TIMEOUT_S="${SCHOLARCHAIN_PIPELINE_TIMEOUT_S:-10800}"
@@ -232,9 +240,11 @@ while [ $# -gt 0 ]; do
       SC_DRY_RUN=1
       shift
       ;;
-    --env | --scope | --snapshot | --config-version | --input-template | --approved-instances | --approved-cost-usd | --approval-ref | --output-prefix | --param | --outputs-file | --prepared-dir | --approved-bundle-sha256 | --timeout-s | --fixture-dir | --loader-timeout-s)
+    --env | --scope | --snapshot | --config-version | --input-template | --approved-instances | --approved-cost-usd | --approval-ref | --output-prefix | --param | --outputs-file | --prepared-dir | --approved-bundle-sha256 | --timeout-s | --fixture-dir | --loader-timeout-s | --size | --loader-size)
       [ $# -ge 2 ] || sc_usage_error "$1 needs a value"
       case "$1" in
+        --size) SIZE_ARGS+=("$2") ;;
+        --loader-size) LOADER_SIZE_ARG="$2" ;;
         --fixture-dir) FIXTURE_DIR_ARG="$2" ;;
         --loader-timeout-s) LOADER_TIMEOUT_S="$2" ;;
         --env) SC_ENV="$2" ;;
@@ -281,7 +291,7 @@ check_limits() {
   fi
   [ "$n" -le "$ceil" ] || sc_die "$SC_E_REFUSED" "$n EMR instances is above the ceiling of $ceil (escalation rule 6: a larger cluster needs a human decision; this script has no override)"
   printf '%s' "$c" | grep -Eq '^[0-9]{1,4}(\.[0-9]{1,2})?$' || sc_die "$SC_E_REFUSED" "approved cost must be a decimal amount in USD (got '$c')"
-  awk -v c="$c" 'BEGIN { exit !(c > 0 && c <= 10.00) }' || sc_die "$SC_E_REFUSED" "approved cost USD $c is outside 0 to 10.00 (escalation rule 6 placeholder threshold: a higher cost needs a human decision, not a flag)"
+  awk -v c="$c" 'BEGIN { exit !(c > 0 && c <= 5.00) }' || sc_die "$SC_E_REFUSED" "approved cost USD $c is outside 0 to 5.00 (Phase 15 D-01 run cost guard: a higher cost needs a human decision, not a flag)"
 }
 
 # check_deployed_max <instances> <outputs-file>: the approved scale equals the deployed maximum
@@ -304,7 +314,122 @@ check_deployed_max() {
 }
 
 # Placeholders this script fills itself; a --param may not shadow one.
-BUILTIN_PLACEHOLDERS=" ENV COMMIT SNAPSHOT SCOPE CONFIG_VERSION PIPELINE_RUN_ID APPROVED_INSTANCES JAR_PREFIX HADOOP_JAR ENTITY_RESOLUTION_JAR SPARK_JAR RAW_BUCKET CURATED_BUCKET ARTIFACT_BUCKET "
+BUILTIN_PLACEHOLDERS=" ENV COMMIT SNAPSHOT SCOPE CONFIG_VERSION PIPELINE_RUN_ID APPROVED_INSTANCES JAR_PREFIX HADOOP_JAR ENTITY_RESOLUTION_JAR SPARK_JAR RAW_BUCKET CURATED_BUCKET ARTIFACT_BUCKET GRAPH_ENV_JSON REGION EMR_CODE_PREFIX_URI LOADER_SIZE SIZE SIZE_RUN_ID SIZE_RUN_SEGMENT SIZE_COMMA "
+SIZE_LABELS=()
+SIZE_RUNIDS=()
+SETTINGS_LABELS=()
+SETTINGS_TEXTS=()
+GRAPH_ENV_JSON=""
+
+# param_value <NAME>: the value of --param NAME, or empty.
+param_value() {
+  local i
+  for i in "${!PARAM_NAMES[@]}"; do
+    [ "${PARAM_NAMES[$i]}" = "$1" ] && { printf '%s' "${PARAM_VALUES[$i]}"; return 0; }
+  done
+  return 0
+}
+
+# build_graph_env: the graph loader tuning, chosen after the canary without a code change. It travels
+# as ECS container environment overrides (SCHOLARCHAIN_STORAGE_GRAPH_LOAD_*, the environment form of
+# the loader flags: GraphLoadKeys.Flags / GraphLoadConfig.envOf), because the state machine builds the
+# command (--output-root from the discovered run directory) and ASL cannot concatenate arrays.
+# --param GRAPH_RECORDS_PER_JOB (default 100000), GRAPH_ROWS_PER_FILE (both 1000 to 1000000, the
+# core IntBounds), GRAPH_LOADER_PARALLELISM (LOW|MEDIUM|HIGH), GRAPH_INVENTORY (auto|full|lazy),
+# GRAPH_VERIFY_BATCHES (true|false, default true), GRAPH_LOAD_SCOPE (full|reduced, default full),
+# GRAPH_REDUCED_WINDOW (YYYY-YYYY, years in order, needed with reduced and refused without it, as
+# GraphLoadTuning.problems does; all bounds re-checked against GraphLoadTuning.scala). Parameters not given and
+# without a default are left out (the loader's own default applies). Every value is validated here.
+build_graph_env() {
+  local v out="" n lo hi
+  add_env() { out+="${out:+,}{\"Name\":\"SCHOLARCHAIN_STORAGE_GRAPH_LOAD_$1\",\"Value\":\"$2\"}"; }
+  ranged() { # ranged <PARAM> <default or empty> <ENV SUFFIX>
+    v="$(param_value "$1")"
+    v="${v:-$2}"
+    [ -n "$v" ] || return 0
+    [[ "$v" =~ ^[1-9][0-9]{3,6}$ ]] && [ "$v" -ge 1000 ] && [ "$v" -le 1000000 ] ||
+      sc_usage_error "$1 must be a whole number from 1000 to 1000000 (core GraphLoadContract.IntBounds)"
+    add_env "$3" "$v"
+  }
+  ranged GRAPH_RECORDS_PER_JOB 100000 RECORDS_PER_JOB
+  ranged GRAPH_ROWS_PER_FILE "" ROWS_PER_FILE
+  v="$(param_value GRAPH_LOADER_PARALLELISM)"
+  if [ -n "$v" ]; then
+    [[ "$v" =~ ^(LOW|MEDIUM|HIGH)$ ]] || sc_usage_error "GRAPH_LOADER_PARALLELISM must be LOW, MEDIUM or HIGH"
+    add_env PARALLELISM "$v"
+  fi
+  v="$(param_value GRAPH_INVENTORY)"
+  if [ -n "$v" ]; then
+    [[ "$v" =~ ^(auto|full|lazy)$ ]] || sc_usage_error "GRAPH_INVENTORY must be auto, full or lazy"
+    add_env INVENTORY "$v"
+  fi
+  v="$(param_value GRAPH_VERIFY_BATCHES)"
+  v="${v:-true}"
+  [[ "$v" =~ ^(true|false)$ ]] || sc_usage_error "GRAPH_VERIFY_BATCHES must be true or false"
+  add_env VERIFY_BATCHES "$v"
+  v="$(param_value GRAPH_LOAD_SCOPE)"
+  v="${v:-full}"
+  [[ "$v" =~ ^(full|reduced)$ ]] || sc_usage_error "GRAPH_LOAD_SCOPE must be full or reduced"
+  add_env SCOPE "$v"
+  if [ "$v" = reduced ]; then
+    v="$(param_value GRAPH_REDUCED_WINDOW)"
+    [[ "$v" =~ ^([0-9]{4})-([0-9]{4})$ ]] || sc_usage_error "GRAPH_LOAD_SCOPE=reduced needs GRAPH_REDUCED_WINDOW=YYYY-YYYY"
+    lo="${BASH_REMATCH[1]}"
+    hi="${BASH_REMATCH[2]}"
+    n=$((10#$lo <= 10#$hi))
+    [ "$n" = 1 ] || sc_usage_error "GRAPH_REDUCED_WINDOW years must be in order (YYYY-YYYY with the first year not after the second)"
+    add_env REDUCED_WINDOW "$v"
+  else
+    # GraphLoadTuning.problems: the reduced window is only valid with scope=reduced (the loader refuses it).
+    [ -z "$(param_value GRAPH_REDUCED_WINDOW)" ] || sc_usage_error "GRAPH_REDUCED_WINDOW is only valid with GRAPH_LOAD_SCOPE=reduced"
+  fi
+  GRAPH_ENV_JSON="$out"
+}
+
+# parse_sizes: --size LABEL=RUN_ID (repeatable, 1 to 5, in the order they run). LABEL [a-z0-9]{1,12};
+# RUN_ID a core run id (run:v1:<hex>), distinct per size. --loader-size picks the ONE size the loaders
+# run for (default: the last, the largest) to bound cost.
+parse_sizes() {
+  local s label rid seen=" "
+  [ "${#SIZE_ARGS[@]}" -ge 1 ] && [ "${#SIZE_ARGS[@]}" -le 5 ] || sc_usage_error "prepare needs 1 to 5 --size LABEL=RUN_ID"
+  for s in "${SIZE_ARGS[@]}"; do
+    [[ "$s" == *=* ]] || sc_usage_error "--size needs LABEL=RUN_ID"
+    label="${s%%=*}"
+    rid="${s#*=}"
+    [[ "$label" =~ ^[a-z0-9]{1,12}$ ]] || sc_usage_error "--size label must match [a-z0-9]{1,12}"
+    [[ "$rid" =~ ^run:v1:[0-9a-f]{8,64}$ ]] || sc_usage_error "--size run id must look like run:v1:<hex>"
+    case "$seen" in *" $label "* | *" $rid "*) sc_usage_error "--size label and run id must be unique" ;; esac
+    seen+="$label $rid "
+    SIZE_LABELS+=("$label")
+    SIZE_RUNIDS+=("$rid")
+  done
+  LOADER_SIZE="${LOADER_SIZE_ARG:-${SIZE_LABELS[$((${#SIZE_LABELS[@]} - 1))]}}"
+  case " ${SIZE_LABELS[*]} " in *" $LOADER_SIZE "*) ;; *) sc_usage_error "--loader-size must be one of the --size labels" ;; esac
+  sc_info "sizes=${SIZE_LABELS[*]} loader_size=$LOADER_SIZE (loaders run once, for that size only)"
+}
+
+# expand_sizes <template file>: repeats the lines between {{#SIZES}} and {{/SIZES}} once per size,
+# substituting {{SIZE}}, {{SIZE_RUN_ID}}, {{SIZE_RUN_SEGMENT}} (run id with ':' turned into '_',
+# prefixed run=, the Hadoop directory name) and {{SIZE_COMMA}} (a comma except after the last).
+expand_sizes() {
+  local tpl="$1" i n="${#SIZE_LABELS[@]}" comma block
+  # A template without the markers (a test or hand-made template) is used as it is.
+  if ! grep -q '{{#SIZES}}' "$tpl"; then
+    cat "$tpl"
+    return 0
+  fi
+  block="$(sed -n '/{{#SIZES}}/,/{{\/SIZES}}/p' "$tpl" | sed '1d;$d')"
+  {
+    sed -n '1,/{{#SIZES}}/p' "$tpl" | sed '$d'
+    for i in "${!SIZE_LABELS[@]}"; do
+      comma=","
+      [ "$i" -lt $((n - 1)) ] || comma=""
+      printf '%s\n' "$block" | sed -e "s|{{SIZE_COMMA}}|$comma|g" -e "s|{{SIZE_RUN_ID}}|${SIZE_RUNIDS[$i]}|g" \
+        -e "s|{{SIZE_RUN_SEGMENT}}|run=${SIZE_RUNIDS[$i]//:/_}|g" -e "s|{{SIZE}}|${SIZE_LABELS[$i]}|g"
+    done
+    sed -n '/{{\/SIZES}}/,$p' "$tpl" | sed '1d'
+  }
+}
 PARAM_NAMES=()
 PARAM_VALUES=()
 
@@ -384,6 +509,16 @@ do_prepare() {
   [ "$SCOPE" = bounded ] || sc_die "$SC_E_REFUSED" "scope '$SCOPE' is refused: only 'bounded' is provisioned in dev (contract C-2); 'full' needs a human cost approval first"
   check_limits "$INSTANCES" "$COST"
   validate_params
+  parse_sizes
+  # The Spark attempt number (spark-job-settings attempt, part of the run pointer path). A rerun with the
+  # same snapshot and scope needs a new attempt so that both pointers survive. Default 1; recorded in the
+  # bundle as a param.
+  if [ -z "$(param_value SPARK_ATTEMPT)" ]; then
+    PARAM_NAMES+=(SPARK_ATTEMPT)
+    PARAM_VALUES+=(1)
+  fi
+  [[ "$(param_value SPARK_ATTEMPT)" =~ ^[1-9][0-9]{0,2}$ ]] || sc_usage_error "SPARK_ATTEMPT must be a whole number from 1 to 999"
+  build_graph_env
   local prefix
   for prefix in ${OUTPUT_PREFIXES[@]+"${OUTPUT_PREFIXES[@]}"}; do
     printf '%s' "$prefix" | grep -Eq '^s3://[a-z0-9][a-z0-9.-]{2,62}/[A-Za-z0-9._=/-]*/$' || sc_usage_error "--output-prefix must look like s3://bucket/prefix/ (got '$prefix')"
@@ -412,7 +547,7 @@ do_prepare() {
     sc_die "$SC_E_REFUSED" "the input template looks like it holds a credential: secrets are referenced by ARN, never written here"
   fi
   local k
-  for k in runId hadoop spark loaders; do
+  for k in runId sizes loaders; do
     grep -q "\"$k\"" "$tpl" || sc_die "$SC_E_REFUSED" "the input template lacks the key \"$k\" (shape: infra/terraform/modules/pipeline/main.tf)"
   done
   local template_sha
@@ -422,7 +557,10 @@ do_prepare() {
   local outputs="${OUTPUTS_FILE_ARG:-$OPS/$SC_ENV/outputs.json}"
   local sm_arn="arn:aws:states:${SC_REGION}:<account-id>:stateMachine:scholarchain-${SC_ENV}-bounded-pipeline"
   local raw_bucket="<raw-bucket>" curated_bucket="<curated-bucket>" artifact_bucket="<artifact-bucket>"
+  local emr_code_prefix="s3://<artifact-bucket>/emr-code/env=${SC_ENV}/scope=${SCOPE}/"
   if [ -f "$outputs" ]; then
+    emr_code_prefix="$(sc_json_get "$outputs" emr_code_prefix_uri)"
+    case "$emr_code_prefix" in s3://*/) ;; *) sc_die "$SC_E_REFUSED" "the outputs file $outputs lacks a valid emr_code_prefix_uri" ;; esac
     sm_arn="$(sc_json_get "$outputs" pipeline_state_machine_arn)"
     raw_bucket="$(sc_json_get "$outputs" raw_bucket_name)"
     curated_bucket="$(sc_json_get "$outputs" curated_bucket_name)"
@@ -487,12 +625,13 @@ do_prepare() {
   name="${SC_ENV}-${sha12}-${stamp}"
   run_id="pipeline-${SC_ENV}-${SNAPSHOT}-${sha12}-${stamp}"
   local input_text
-  input_text="$(sed \
+  input_text="$(expand_sizes "$tpl" | sed \
+    -e "s|{{GRAPH_ENV_JSON}}|$GRAPH_ENV_JSON|g" -e "s|{{REGION}}|$SC_REGION|g" -e "s|{{EMR_CODE_PREFIX_URI}}|$emr_code_prefix|g" -e "s|{{LOADER_SIZE}}|$LOADER_SIZE|g" \
     -e "s|{{ENV}}|$SC_ENV|g" -e "s|{{COMMIT}}|$commit|g" -e "s|{{SNAPSHOT}}|$SNAPSHOT|g" \
     -e "s|{{SCOPE}}|$SCOPE|g" -e "s|{{CONFIG_VERSION}}|$CONFIG_VERSION|g" -e "s|{{PIPELINE_RUN_ID}}|$run_id|g" \
     -e "s|{{APPROVED_INSTANCES}}|$INSTANCES|g" -e "s|{{JAR_PREFIX}}|$jar_prefix|g" \
     -e "s|{{HADOOP_JAR}}|$hadoop_jar|g" -e "s|{{ENTITY_RESOLUTION_JAR}}|$er_jar|g" -e "s|{{SPARK_JAR}}|$spark_jar|g" \
-    -e "s|{{RAW_BUCKET}}|$raw_bucket|g" -e "s|{{CURATED_BUCKET}}|$curated_bucket|g" -e "s|{{ARTIFACT_BUCKET}}|$artifact_bucket|g" "$tpl")"
+    -e "s|{{RAW_BUCKET}}|$raw_bucket|g" -e "s|{{CURATED_BUCKET}}|$curated_bucket|g" -e "s|{{ARTIFACT_BUCKET}}|$artifact_bucket|g")"
   local pi
   for pi in "${!PARAM_NAMES[@]}"; do
     input_text="$(printf '%s\n' "$input_text" | sed -e "s|{{${PARAM_NAMES[$pi]}}}|${PARAM_VALUES[$pi]}|g")"
@@ -501,6 +640,37 @@ do_prepare() {
     sc_die "$SC_E_REFUSED" "the input still holds an unknown placeholder, or one with no value, after substitution (give each one with --param NAME=VALUE; list: scripts/pipeline-input-template.md): $(printf '%s' "$input_text" | grep -o '{{[^}]*}}' | sort -u | tr '\n' ' ')"
   fi
   json_valid_or_die "$input_text"
+  # Spark settings, one file per size, rendered from the committed template (Phase 15 infra-i2 item 2).
+  # Rendered text is kept in memory here and written below; its sha256 goes into the approved bundle.
+  local settings_tpl="$SC_ROOT/scripts/spark-settings-template.json" si settings_text
+  [ -f "$settings_tpl" ] || sc_die "$SC_E_REFUSED" "missing $settings_tpl"
+  SETTINGS_LABELS=()
+  SETTINGS_TEXTS=()
+  # Optional Spark settings (spark-engineer K1): --param overrides, narrow whole numbers, same values
+  # for every size. SparkJobSettings has allowUnknownKeys(false): the jar must be rebuilt from the
+  # same commit (package.sh) before these keys are used.
+  local sp_name sp_def sp_val sp_sed=()
+  for sp_def in SPARK_ATTEMPT=1 SPARK_CAP_PAPER=4000 SPARK_CAP_RESEARCHER_PROFILE=3500 SPARK_CAP_COMMUNITY=1500 SPARK_CAP_TOPIC=1000 \
+    SPARK_CAP_COLLABORATION_PATH=1000 SPARK_KNOWN_NEIGHBOURS=10 SPARK_EXPORT_MAX_RECORDS=50000 \
+    SPARK_PART_TARGET_BYTES=16777216 SPARK_PART_HARD_BYTES=67108864; do
+    sp_name="${sp_def%%=*}"
+    sp_val="$(param_value "$sp_name")"
+    sp_val="${sp_val:-${sp_def#*=}}"
+    [[ "$sp_val" =~ ^[0-9]{1,10}$ ]] || sc_usage_error "$sp_name must be a whole number"
+    sp_sed+=(-e "s|{{$sp_name}}|$sp_val|g")
+  done
+  for si in "${!SIZE_LABELS[@]}"; do
+    settings_text="$(sed "${sp_sed[@]}" \
+      -e "s|{{COMMIT}}|$commit|g" -e "s|{{SNAPSHOT}}|$SNAPSHOT|g" -e "s|{{ENV}}|$SC_ENV|g" -e "s|{{SCOPE}}|$SCOPE|g" \
+      -e "s|{{CURATED_BUCKET}}|$curated_bucket|g" -e "s|{{ARTIFACT_BUCKET}}|$artifact_bucket|g" \
+      -e "s|{{SIZE_RUN_SEGMENT}}|run=${SIZE_RUNIDS[$si]//:/_}|g" -e "s|{{SIZE}}|${SIZE_LABELS[$si]}|g" "$settings_tpl")"
+    if printf '%s' "$settings_text" | grep -q '{{'; then
+      sc_die "$SC_E_REFUSED" "spark-settings-template.json holds an unknown placeholder: $(printf '%s' "$settings_text" | grep -o '{{[^}]*}}' | sort -u | tr '\n' ' ')"
+    fi
+    json_valid_or_die "$settings_text"
+    SETTINGS_LABELS+=("${SIZE_LABELS[$si]}")
+    SETTINGS_TEXTS+=("$settings_text")
+  done
   local dir="$OPS/$SC_ENV/pipeline-$name"
   if [ "$SC_DRY_RUN" = 1 ]; then
     sc_info "dry-run: would write input.json and approved-bundle.txt under $dir"
@@ -512,6 +682,10 @@ do_prepare() {
   printf '%s\n' "$input_text" >"$dir/input.json"
   local input_sha
   input_sha="$(sc_sha256 "$dir/input.json")"
+  mkdir -p "$dir/spark-settings"
+  for si in "${!SETTINGS_LABELS[@]}"; do
+    printf '%s\n' "${SETTINGS_TEXTS[$si]}" >"$dir/spark-settings/${SETTINGS_LABELS[$si]}.json"
+  done
   # Everything start decides on or records is INSIDE the approved bundle (review 02, m2): the
   # provenance fields (snapshot, scope, config version, approval reference, output prefixes) and the
   # jar locations with their sha256, not in a second unhashed file.
@@ -522,6 +696,12 @@ do_prepare() {
     printf 'dataset_snapshot=%s\nscope=%s\nconfig_version=%s\napproval_ref=%s\n' "$SNAPSHOT" "$SCOPE" "$CONFIG_VERSION" "$APPROVAL_REF"
     printf 'template_sha256=%s\ninput_sha256=%s\n' "$template_sha" "$input_sha"
     printf 'approved_instances=%s\napproved_cost_usd=%s\ncreated_utc=%s\n' "$INSTANCES" "$COST" "$(sc_utc_iso)"
+    for pi in "${!SIZE_LABELS[@]}"; do printf 'size=%s %s\n' "${SIZE_LABELS[$pi]}" "${SIZE_RUNIDS[$pi]}"; done
+    printf 'loader_size=%s\n' "$LOADER_SIZE"
+    printf 'emr_code_prefix=%s\n' "$emr_code_prefix"
+    for si in "${!SETTINGS_LABELS[@]}"; do
+      printf 'spark_settings=%s %s\n' "${SETTINGS_LABELS[$si]}" "$(sc_sha256 "$dir/spark-settings/${SETTINGS_LABELS[$si]}.json")"
+    done
     for prefix in ${OUTPUT_PREFIXES[@]+"${OUTPUT_PREFIXES[@]}"}; do printf 'output_prefix=%s\n' "$prefix"; done
     for pi in "${!PARAM_NAMES[@]}"; do printf 'param=%s=%s\n' "${PARAM_NAMES[$pi]}" "${PARAM_VALUES[$pi]}"; done
     while read -r sha uri; do [ -z "$uri" ] || printf 'jar=%s %s\n' "$sha" "$uri"; done <<<"$jar_lines"
@@ -601,6 +781,50 @@ do_start() {
     *"tf-apply/"* | *"tf-cleanup/"*) sc_warn "run the pipeline with the application deploy role, not an apply or cleanup role" ;;
   esac
 
+  # Spark settings: the files hashed into the approved bundle are copied to the private directory,
+  # re-hashed, and put under <emr_code_prefix>settings/<pipeline run id>/ (the one prefix the app
+  # deploy role may write and the EMR instance role may read), never overwriting (If-None-Match).
+  sc_step upload-spark-settings
+  local pr_id ec_prefix sbucket skeybase sline slabel ssha sfile
+  pr_id="$(sc_kv_get "$b" pipeline_run_id)"
+  ec_prefix="$(sc_kv_get "$b" emr_code_prefix)"
+  case "$ec_prefix" in s3://*/) ;; *) sc_die "$SC_E_REFUSED" "the bundle has no valid emr_code_prefix" ;; esac
+  sbucket="${ec_prefix#s3://}"
+  sbucket="${sbucket%%/*}"
+  skeybase="${ec_prefix#s3://"$sbucket"/}settings/${pr_id}"
+  mkdir -p "$snap/spark-settings"
+  while read -r sline; do
+    [ -n "$sline" ] || continue
+    slabel="${sline%% *}"
+    ssha="${sline#* }"
+    [[ "$slabel" =~ ^[a-z0-9]{1,12}$ ]] || sc_die "$SC_E_REFUSED" "bad settings label in the bundle"
+    sc_require_hex "$ssha" "spark_settings sha256" 64 64
+    sfile="$snap/spark-settings/$slabel.json"
+    sc_snapshot_file "$dir/spark-settings/$slabel.json" "$sfile"
+    [ "$(sc_sha256 "$sfile")" = "$ssha" ] || sc_die "$SC_E_APPROVAL" "spark settings $slabel changed after prepare"
+    if [ "$SC_DRY_RUN" = 1 ]; then
+      sc_dry_print aws s3api put-object --bucket "$sbucket" --key "$skeybase/$slabel.json" --body "<$slabel.json>" --metadata "sha256=$ssha" --checksum-algorithm SHA256 --if-none-match '*'
+    else
+      # A retried start (after a transient StartExecution failure) finds its own settings already
+      # there: an existing object whose sha256 metadata equals the bundle is "already uploaded"; any
+      # other content is refused, never overwritten.
+      local remote_sha=""
+      remote_sha="$(sc_timeout "$SC_AWS_TIMEOUT_S" aws s3api head-object --bucket "$sbucket" --key "$skeybase/$slabel.json" \
+        --query 'Metadata.sha256' --output text </dev/null 2>/dev/null)" || remote_sha=""
+      if [ -n "$remote_sha" ] && [ "$remote_sha" != None ]; then
+        [ "$remote_sha" = "$ssha" ] ||
+          sc_die "$SC_E_REFUSED" "spark settings $skeybase/$slabel.json already exist with a different sha256: prepare a new run (nothing is overwritten)"
+        printf '::check:: spark-settings-already-uploaded %s\n' "$slabel"
+        continue
+      fi
+      sc_timeout "$SC_AWS_TIMEOUT_S" aws s3api put-object --bucket "$sbucket" --key "$skeybase/$slabel.json" \
+        --body "$(sc_native_path "$sfile")" --metadata "sha256=$ssha" --checksum-algorithm SHA256 --if-none-match '*' \
+        --query ETag --output text >/dev/null </dev/null ||
+        sc_die "$SC_E_FAIL" "put-object failed for spark settings $slabel (If-None-Match refuses an object created meanwhile)"
+    fi
+    printf '::check:: spark-settings-uploaded %s\n' "$slabel"
+  done < <(sed -n -E 's/^spark_settings=(.*)$/\1/p' "$b")
+
   sc_step start-execution
   local exec_arn="arn:aws:states:${SC_REGION}:<account-id>:execution:<state-machine>:${name}"
   local input_now
@@ -655,6 +879,23 @@ do_start() {
         run_dirs+="run_dir_unlisted=${prefix}"$'\n'
       fi
     done < <(sed -n -E 's/^output_prefix=(.*)$/\1/p' "$b")
+    # Run collection (Phase 15 spark-engineer routing): the per-run statistics and the known-neighbour
+    # list under <outputRoot>/run=<runId>/run/ are copied next to the evidence, so archive-evidence.sh
+    # keeps them. Read-only S3 GETs; a file that is absent (the optional settings were off) or
+    # unreadable is a warning, never a failure.
+    local rd rname
+    while read -r rd; do
+      [ -n "$rd" ] || continue
+      rname="${rd%/}"
+      rname="${rname##*/}"
+      [[ "$rname" =~ ^run=[A-Za-z0-9_]+$ ]] || continue
+      mkdir -p "$dir/run-files/$rname"
+      local rf
+      for rf in run-stats.json known-neighbours.json; do
+        sc_timeout "$SC_AWS_TIMEOUT_S" aws s3 cp --only-show-errors "${rd}run/$rf" "$dir/run-files/$rname/$rf" </dev/null >/dev/null 2>&1 ||
+          sc_warn "could not copy ${rd}run/$rf (absent or unreadable)"
+      done
+    done < <(printf '%s' "$run_dirs" | sed -n -E 's/^run_dir=(.*)$/\1/p')
   fi
 
   sc_step evidence

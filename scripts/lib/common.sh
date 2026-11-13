@@ -496,8 +496,10 @@ sc_kv_get() {
   sed -n -E "s/^${key}=(.*)$/\\1/p" "$file" | head -n 1
 }
 
-# sc_json_get <file> <key>: a top-level scalar of a pretty-printed `terraform output -json` object
-# (two-space indent). Prints nothing when absent or null. No jq is needed.
+# sc_json_get <file> <key>: a top-level scalar of a `terraform output -json` object. Prints nothing
+# when absent or null. No jq is needed. Tolerant of both layouts (Phase 15 backlog 8a): the
+# pretty-printed object (two-space indent, one key per line) and a compact single-line object
+# (the keys of contract_outputs are unique and flat, so the first match is the top-level one).
 sc_json_get() {
   local file="$1" key="$2"
   case "$key" in
@@ -505,8 +507,30 @@ sc_json_get() {
   esac
   local line
   line="$(grep -E "^  \"${key}\":" "$file" | head -n 1 || true)"
+  if [ -n "$line" ]; then
+    printf '%s\n' "$line" | sed -E 's/^  "[a-z0-9_]+":[[:space:]]*//; s/,[[:space:]]*$//; s/^"//; s/"$//; s/^null$//'
+    return 0
+  fi
+  # Compact or differently indented JSON: take the first "key": scalar anywhere in the file.
+  line="$(grep -oE "\"${key}\"[[:space:]]*:[[:space:]]*(\"[^\"]*\"|[^,}[:space:]]+)" "$file" | head -n 1 || true)"
   [ -n "$line" ] || return 0
-  printf '%s\n' "$line" | sed -E 's/^  "[a-z0-9_]+":[[:space:]]*//; s/,[[:space:]]*$//; s/^"//; s/"$//; s/^null$//'
+  printf '%s\n' "$line" | sed -E 's/^"[a-z0-9_]+"[[:space:]]*:[[:space:]]*//; s/^"//; s/"$//; s/^null$//'
+}
+
+# sc_json_pretty: stdin to stdout as two-space-indented JSON with jq, python3, python or node; when
+# none is installed the input is copied unchanged (sc_json_get reads compact JSON too).
+sc_json_pretty() {
+  local text tool
+  text="$(cat)"
+  for tool in jq python3 python node; do
+    command -v "$tool" >/dev/null 2>&1 || continue
+    case "$tool" in
+      jq) printf '%s' "$text" | jq --indent 2 . 2>/dev/null && return 0 ;;
+      python3 | python) printf '%s' "$text" | "$tool" -c 'import json,sys; print(json.dumps(json.load(sys.stdin), indent=2))' 2>/dev/null && return 0 ;;
+      node) printf '%s' "$text" | node -e 'process.stdout.write(JSON.stringify(JSON.parse(require("fs").readFileSync(0,"utf8")),null,2)+"\n")' 2>/dev/null && return 0 ;;
+    esac
+  done
+  printf '%s\n' "$text"
 }
 
 # sc_backend_args: sets the array SC_BACKEND_ARGS for `terraform init`. Empty by default (then the

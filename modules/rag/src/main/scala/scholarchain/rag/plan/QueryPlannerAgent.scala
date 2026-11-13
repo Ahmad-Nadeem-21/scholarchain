@@ -367,18 +367,12 @@ object QueryPlannerAgent:
             if ops != QueryOperation.values.map(_.wire).toSet then
               problems += "the schema's operations enum differs from QueryOperation"
           case None => problems += "the schema has no operations enum"
-        schemaEnum(
-          spec.outputSchema,
-          Vector("properties", "targets", "items", "properties", "operation")
-        ) match
-          case Some(ops) =>
-            if ops != QueryOperation.values.map(_.wire).toSet then
-              problems += "the schema's target operation enum differs from QueryOperation"
-          case None => problems += "the schema has no target operation enum"
-        schemaEnum(
-          spec.outputSchema,
-          Vector("properties", "targets", "items", "properties", "rankingMetric")
-        ) match
+        // the reply is flat (query-planner-output-v2): no `targets`, and an old schema that still
+        // has one is refused
+        if spec.outputSchema.objOpt.flatMap(_.get("properties")).flatMap(_.objOpt)
+            .exists(_.contains("targets"))
+        then problems += "the schema must be flat: it has a targets property"
+        schemaEnum(spec.outputSchema, Vector("properties", "rankingMetric")) match
           case Some(ms) =>
             val allowed =
               CollaborationMetric.values.filterNot(

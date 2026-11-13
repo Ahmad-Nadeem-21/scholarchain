@@ -17,7 +17,7 @@ import scholarchain.tests.support.{
 
 /** Benchmark-query suite, part 2 (test-engineer, Phase 9 T2).
   *
-  * Each of the 28 questions of part 1 (and the T2-only questions E01 to E12) runs end to end
+  * Each of the 28 questions of part 1 (and the T2-only questions E01 to E20) runs end to end
   * through `QueryPipeline` over the real storage path: the real Neptune loader and read port, the
   * real vector loader and query port (both fed by ONE real Spark run), in-memory DynamoDB and
   * ordinary S3, and `DeterministicLlm` scripted for synthesis (the planner repeats the scripted
@@ -47,17 +47,17 @@ class BenchmarkPart2Spec extends AnyFunSuite:
     }
     assert(
       Phase9Support.library.get("answer-synthesis").get.promptSha256 ==
-        "sha256:35465fcc18f4cabb54e28dc1bb3e9b7d541737aa0d94b13db25edbb02e4c6b13"
+        "sha256:66279951d8f51cfd7bdb5697527724307c49dd9942be4a6594abde93e82e9b16"
     )
   }
 
-  test("data: every question of part 1 is run, once, and the T2-only questions are E01 to E15") {
+  test("data: every question of part 1 is run, once, and the T2-only questions are E01 to E20") {
     val part1 = Phase9Benchmark.part1("questions").arr.map(_("id").str).toVector
     val ids = entries.map(_.id)
     assert(ids.distinct == ids)
     assert(part1.size == 28 && part1.forall(ids.contains), part1.filterNot(ids.contains))
-    assert(ids.filter(_.startsWith("E")) == (1 to 15).map(i => f"E$i%02d").toVector)
-    assert(entries.size == 43)
+    assert(ids.filter(_.startsWith("E")) == (1 to 20).map(i => f"E$i%02d").toVector)
+    assert(entries.size == 48)
   }
 
   test("data: the benchmark covers answers, abstentions and every kind of bad claim") {
@@ -69,7 +69,9 @@ class BenchmarkPart2Spec extends AnyFunSuite:
     ).toSet
     Vector(
       "VALUE_MISMATCH", // a wrong value
-      "MISSING_DECLARATION", // a measure claim with no value (the typed form of an undeclared number)
+      // MISSING_DECLARATION (a measure claim with no value) is no longer reachable through a model
+      // reply: answer-synthesis-output-v3 requires `value`, so such a reply is refused as a whole
+      // (E18 expects SYNTHESIS_OUTPUT_REJECTED); the rule stays in the verifier (rag unit tests)
       "EVIDENCE_TYPE_MISFIT", // COMMUNITY evidence for a k-core claim
       "SEMANTIC_ONLY_SUPPORT", // vector-only support for a metric
       "FABRICATED_EVIDENCE_ID", // a fabricated evidence ID
@@ -80,6 +82,13 @@ class BenchmarkPart2Spec extends AnyFunSuite:
       "HOP_COUNT_MISMATCH", // a wrong hop count
       "JOINT_COUNT_MISMATCH" // a wrong joint publication count
     ).foreach(c => assert(codes.contains(c), s"no benchmark claim expects $c"))
+    // the v3 form of the missing-value claim: the whole reply is refused by the closed schema
+    assert(
+      entries.find(_.id == "E18").exists(e =>
+        e.kind == "ABSTAINED" && e.expect("reason").str == "SYNTHESIS_OUTPUT_REJECTED"
+      ),
+      "E18 must expect SYNTHESIS_OUTPUT_REJECTED"
+    )
   }
 
   test("data: the semantic selectors each match rows of the real Spark run") {
@@ -293,7 +302,6 @@ class BenchmarkPart2Spec extends AnyFunSuite:
     val plan = ujson.write(
       Phase9Support.reply(
         Seq("MAXIMUM_TEAM_SIZE"),
-        targets = Seq(Phase9Support.target("MAXIMUM_TEAM_SIZE", Seq("Gus Gale"))),
         names = Seq("Gus Gale"),
         windows = Seq((2020, 2021))
       )

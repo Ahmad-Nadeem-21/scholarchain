@@ -37,7 +37,7 @@ class ClaimDisplaySpec extends AnyFunSuite:
       s.bundle.bundleId,
       Snap,
       RunId,
-      "answer-synthesis-v4",
+      "answer-synthesis-v5",
       "v1",
       Some(report),
       Vector.empty,

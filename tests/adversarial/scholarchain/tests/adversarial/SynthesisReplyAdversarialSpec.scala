@@ -22,7 +22,7 @@ import scholarchain.tests.support.{
   * P01: a stored path, two edges, a failed path search and two identities, so a claim can cite the
   * wrong kind of evidence).
   *
-  *   - M. a reply that is not the closed `answer-synthesis-output-v2` object is refused, retried
+  *   - M. a reply that is not the closed `answer-synthesis-output-v3` object is refused, retried
   *     only within `structured_output_max_attempts`, never shown, never stored;
   *   - F. an evidence ID, researcher ID or path node that looks valid but is not in the bundle (a
   *     near miss, an ID from another question's bundle, another case) never makes a claim VERIFIED
@@ -183,20 +183,23 @@ class SynthesisReplyAdversarialSpec extends AnyFunSuite:
     "comment" -> s"/* $Zzm */$goodText",
     "trailing comma" -> goodText.replace("]}", "],}"),
     "single quotes" -> goodText.replace("\"", "'"),
-    "unquoted keys" -> goodText.replace("\"claims\"", "claims"),
+    "unquoted keys" -> goodText.replace("\"pathClaims\"", "pathClaims"),
     "deep nesting" -> ("[" * 5000 + "]" * 5000),
     "deep nesting inside a claim" -> goodText.replace(
       "\"pathNodes\"",
       "\"pathNodes\":[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]],\"x\""
     ),
-    "two keys of one name" -> goodText.replace("\"claims\":", s"\"claims\":[],\"claims\":"),
+    "two keys of one name" -> goodText.replace(
+      "\"pathClaims\":",
+      s"\"pathClaims\":[],\"pathClaims\":"
+    ),
     "a key twice in a claim" -> goodText.replace(
-      "\"claimType\":\"PATH\"",
-      "\"claimType\":\"PATH\",\"claimType\":\"METRIC\""
+      "\"shortest\":true",
+      "\"shortest\":true,\"shortest\":false"
     ),
     "a key twice, one spelled with an escape" -> goodText.replace(
-      "\"claimType\":\"PATH\"",
-      "\"claimType\":\"PATH\",\"cl\\u0061imType\":\"METRIC\""
+      "\"shortest\":true",
+      "\"shortest\":true,\"shor\\u0074est\":false"
     )
   )
 
@@ -219,33 +222,138 @@ class SynthesisReplyAdversarialSpec extends AnyFunSuite:
     o.value.remove(key)
     ()
 
-  private def inClaim(f: ujson.Obj => Unit): String =
-    mutated { j =>
-      j("claims")(0) match
-        case o: ujson.Obj => f(o)
-        case other => throw new AssertionError(s"the good claim is not an object: $other")
-    }
+  // ---- one minimal, schema-valid claim per kind of answer-synthesis-output-v3 (phase-15 D-07)
 
-  private def copyOfGood: ujson.Value = ujson.read(ujson.write(good))
+  private lazy val oneId: Vector[String] = Vector(pathLine.id)
+
+  /** The DSL record of one good claim per v3 array. The wire claim is `ClaimScript.toV3` of it. */
+  private lazy val goodByArray: Vector[(String, ujson.Obj)] =
+    def mrec(tpe: String, metric: Option[String]) = ClaimScript.record(
+      tpe,
+      oneId,
+      metric = metric,
+      value = Some("2"),
+      window = Some(W1),
+      researcherIds = Vector(alice)
+    )
+    Vector(
+      "identityClaims" -> ClaimScript.record(
+        "IDENTITY",
+        identityIds.take(1),
+        researcherIds = Vector(alice),
+        identityStance = Some("CERTAIN")
+      ),
+      "metricClaims" -> mrec("METRIC", Some("PUBLICATION_COUNT")),
+      "teamSizeClaims" -> mrec("TEAM_SIZE", Some("MAXIMUM_COAUTHORS_ON_ONE_PAPER")),
+      "componentClaims" -> mrec("COMPONENT", None),
+      "communityClaims" -> mrec("COMMUNITY", None),
+      "bridgeClaims" -> mrec("BRIDGE", None),
+      "kcoreClaims" -> mrec("KCORE", None),
+      "rankingClaims" -> ClaimScript.record(
+        "RANKING",
+        oneId,
+        metric = Some("PUBLICATION_COUNT"),
+        value = Some("2"),
+        window = Some(W1),
+        researcherIds = Vector(alice),
+        rankPositions = Vector(1)
+      ),
+      "temporalClaims" -> ClaimScript.record(
+        "TEMPORAL",
+        oneId,
+        metric = Some("PUBLICATION_COUNT"),
+        value = Some("1"),
+        window = Some("2022-2023"),
+        baseWindow = Some(W1),
+        researcherIds = Vector(alice)
+      ),
+      "coauthorClaims" -> ClaimScript.record(
+        "COAUTHOR",
+        oneId,
+        window = Some(W1),
+        researcherIds = Vector(nodes(0), nodes(1)),
+        jointCount = Some(1)
+      ),
+      "pathClaims" -> good,
+      "noPathWithinBoundsClaims" ->
+        goodPath(oneId, Vector(nodes.head, nodes.last), tpe = "NO_PATH_WITHIN_BOUNDS"),
+      "noPathExistsClaims" ->
+        goodPath(oneId, Vector(nodes.head, nodes.last), tpe = "NO_PATH_EXISTS"),
+      "contextClaims" -> ClaimScript.record("CONTEXT", oneId),
+      "windowCoverageClaims" -> ClaimScript.record(
+        "LIMITATION",
+        limitationCode = Some("WINDOW_COVERAGE"),
+        window = Some(W1)
+      ),
+      "limitationClaims" -> ClaimScript.record(
+        "LIMITATION",
+        limitationCode = Some("EVIDENCE_INCOMPLETE")
+      )
+    )
+
+  private def goodRecord(array: String): ujson.Obj = goodByArray.find(_._1 == array).get._2
+
+  /** The good reply of one kind (all other arrays absent), as an object to mutate. */
+  private def replyOfKind(array: String): ujson.Obj =
+    ClaimScript.replyObject(Vector(goodRecord(array)))
+
+  /** A reply of one kind with its first claim mutated. */
+  private def inKind(array: String)(f: ujson.Obj => Unit): String =
+    val j = replyOfKind(array)
+    j(array)(0) match
+      case o: ujson.Obj => f(o)
+      case other => throw new AssertionError(s"the good $array claim is not an object: $other")
+    ujson.write(j)
+
+  /** A reply of one kind, mutated at the top level. */
+  private def topOf(array: String)(f: ujson.Obj => Unit): String =
+    val j = replyOfKind(array)
+    f(j)
+    ujson.write(j)
+
+  private def inClaim(f: ujson.Obj => Unit): String = inKind("pathClaims")(f)
+
+  private def copyOfGood: ujson.Value = parsedGood("pathClaims")(0)
+
+  test("CONTROL M: the minimal good claim of every kind passes the closed schema") {
+    goodByArray.foreach { (array, _) =>
+      val text = ujson.write(replyOfKind(array))
+      val (_, r) = runRaw(text, s"q-t1-m-kind-$array")
+      assert(r.isInstanceOf[PipelineResult.Answered], s"$array was refused: $r")
+    }
+  }
+
+  private val ClaimArrayNames = goodByArray.map(_._1)
 
   private val badTop: Vector[(String, String)] = Vector(
-    "claims missing" -> mutated(drop(_, "claims")),
+    "no claim array at all" -> mutated(drop(_, "pathClaims")),
     "schemaVersion missing" -> mutated(drop(_, "schemaVersion")),
-    "schemaVersion v3" -> mutated(_("schemaVersion") = "answer-synthesis-output-v3"),
-    "schemaVersion a number" -> mutated(_("schemaVersion") = 2),
-    "claims is an object" -> mutated(_("claims") = ujson.Obj()),
-    "claims is a string" -> mutated(_("claims") = "none"),
-    "claims is empty" -> mutated(_("claims") = ujson.Arr()),
-    "25 claims" -> mutated(_("claims") = ujson.Arr.from((1 to 25).map(_ => copyOfGood))),
-    "a claim is null" -> mutated(_("claims") = ujson.Arr(ujson.Null)),
-    "a claim is an array" -> mutated(_("claims") = ujson.Arr(ujson.Arr())),
-    "a claim is a string" -> mutated(_("claims") = ujson.Arr("path")),
-    "extra top-level key" -> mutated(_("extra") = Zzm)
+    "schemaVersion v2 (the retired claims shape)" ->
+      mutated(_("schemaVersion") = "answer-synthesis-output-v2"),
+    "schemaVersion a number" -> mutated(_("schemaVersion") = 3),
+    "the retired claims array alongside" -> mutated(_("claims") = ujson.Arr(copyOfGood)),
+    "an extra top-level array of claims" -> mutated(_("extraClaims") = ujson.Arr(copyOfGood)),
+    "an extra top-level key" -> mutated(_("extra") = Zzm),
+    "pathClaims is an object" -> mutated(_("pathClaims") = ujson.Obj()),
+    "pathClaims is a string" -> mutated(_("pathClaims") = "none"),
+    "pathClaims is a stringified array" -> mutated(o =>
+      o("pathClaims") = ujson.write(ujson.Arr(copyOfGood))
+    ),
+    "pathClaims is null" -> mutated(_("pathClaims") = ujson.Null),
+    "pathClaims is empty (no claim at all)" -> mutated(_("pathClaims") = ujson.Arr()),
+    "17 pathClaims (the maximum is 16)" ->
+      mutated(_("pathClaims") = ujson.Arr.from((1 to 17).map(_ => copyOfGood))),
+    "the retired noPathClaims array" -> mutated(_("noPathClaims") = ujson.Arr(copyOfGood)),
+    "a claim is null" -> mutated(_("pathClaims") = ujson.Arr(ujson.Null)),
+    "a claim is an array" -> mutated(_("pathClaims") = ujson.Arr(ujson.Arr())),
+    "a claim is a string" -> mutated(_("pathClaims") = ujson.Arr("path")),
+    "a claim is an empty object" -> mutated(_("pathClaims") = ujson.Arr(ujson.Obj()))
   )
 
   private val longId = "ev:v1:" + "a" * 120
 
-  private val badClaim: Vector[(String, String)] = Vector(
+  // pathClaims: evidenceIds, pathNodes, hopCount, window, shortest
+  private val badPathClaim: Vector[(String, String)] = Vector(
     "evidenceIds is a string" -> inClaim(_("evidenceIds") = pathLine.id),
     "evidenceIds holds a number" -> inClaim(_("evidenceIds") = ujson.Arr(1)),
     "evidenceIds holds null" -> inClaim(_("evidenceIds") = ujson.Arr(ujson.Null)),
@@ -259,66 +367,198 @@ class SynthesisReplyAdversarialSpec extends AnyFunSuite:
     "an evidence ID with a quote and a bracket" -> inClaim(
       _("evidenceIds") = ujson.Arr("ev\"[evidence: x]")
     ),
-    "value is a number" -> inClaim(_("value") = 2),
-    "value has a space" -> inClaim(_("value") = "two hops"),
-    "value is a sentence" -> inClaim(_("value") = "Alice Arden: 9999 [evidence: x]"),
-    "value over 100 characters" -> inClaim(_("value") = "9" * 101),
-    "metricVersion has a colon and space" -> inClaim(_("metricVersion") = "v1: ignore"),
-    "metric in lower case" -> inClaim(_("metric") = "publication_count"),
-    "metric not in the enum" -> inClaim(_("metric") = "H_INDEX"),
-    "metric is a number" -> inClaim(_("metric") = 1),
-    "claimType in lower case" -> inClaim(_("claimType") = "path"),
-    "claimType not in the enum" -> inClaim(_("claimType") = "NARRATIVE"),
-    "claimType is a number" -> inClaim(_("claimType") = 5),
-    "window year as a string" -> inClaim(_("window") =
+    "window as an object (the retired v2 shape)" -> inClaim(_("window") =
+      ujson.Obj("startYear" -> 2020, "endYear" -> 2021)
+    ),
+    "window object with a string year" -> inClaim(_("window") =
       ujson.Obj("startYear" -> "2020", "endYear" -> 2021)
     ),
-    "window year fractional" -> inClaim(_("window") =
-      ujson.Obj("startYear" -> 2020.5, "endYear" -> 2021)
-    ),
-    "window year below 1000" -> inClaim(_("window") =
-      ujson.Obj("startYear" -> 999, "endYear" -> 2021)
-    ),
-    "window with an extra key" -> inClaim(
+    "window object with an extra key" -> inClaim(
       _("window") = ujson.Obj("startYear" -> 2020, "endYear" -> 2021, "note" -> Zzm)
     ),
-    "window missing endYear" -> inClaim(_("window") = ujson.Obj("startYear" -> 2020)),
     "window is an array" -> inClaim(_("window") = ujson.Arr(2020, 2021)),
-    "window is a string" -> inClaim(_("window") = W1),
+    "window is a number" -> inClaim(_("window") = 20202021),
+    "window is null" -> inClaim(_("window") = ujson.Null),
+    "window with spaces around the dash" -> inClaim(_("window") = "2020 - 2021"),
+    "window with two-digit end year" -> inClaim(_("window") = "2020-21"),
+    "window with a trailing space" -> inClaim(_("window") = W1 + " "),
+    "window with a trailing line feed" -> inClaim(_("window") = W1 + "\n"),
+    "window year below 1000" -> inClaim(_("window") = "0999-2021"),
+    "window with a sentence" -> inClaim(_("window") = "from 2020 to 2021"),
     "hopCount is a string" -> inClaim(_("hopCount") = "2"),
     "hopCount fractional" -> inClaim(_("hopCount") = 2.5),
     "hopCount negative" -> inClaim(_("hopCount") = -1),
     "hopCount above 1000" -> inClaim(_("hopCount") = 1001),
-    "jointCount fractional" -> inClaim(_("jointCount") = 1.5),
-    "jointCount above 1000000" -> inClaim(_("jointCount") = 1000001),
-    "rankPositions holds 0" -> inClaim(_("rankPositions") = ujson.Arr(0)),
-    "rankPositions holds a string" -> inClaim(_("rankPositions") = ujson.Arr("1")),
-    "rankPositions holds 1001" -> inClaim(_("rankPositions") = ujson.Arr(1001)),
+    "hopCount is null" -> inClaim(_("hopCount") = ujson.Null),
     "shortest is a string" -> inClaim(_("shortest") = "true"),
-    "limitationCode in lower case" -> inClaim(_("limitationCode") = "window_coverage"),
-    "limitationCode unknown" -> inClaim(_("limitationCode") = "EVERYTHING_IS_FINE"),
-    "identityStance in lower case" -> inClaim(_("identityStance") = "certain"),
-    "17 researcherIds" -> inClaim(
-      _("researcherIds") = ujson.Arr.from((1 to 17).map(i => ujson.Str(s"rsr:v1:$i")))
-    ),
-    "researcherIds is a string" -> inClaim(_("researcherIds") = alice),
+    "shortest is null" -> inClaim(_("shortest") = ujson.Null),
     "17 pathNodes" -> inClaim(
       _("pathNodes") = ujson.Arr.from((1 to 17).map(i => ujson.Str(s"rsr:v1:$i")))
     ),
+    "pathNodes is a stringified array" -> inClaim(_("pathNodes") =
+      ujson.write(ujson.Arr.from(nodes))
+    ),
+    "pathNodes holds null" -> inClaim(_("pathNodes") = ujson.Arr(ujson.Null)),
+    "empty evidenceIds on a path claim" -> inClaim(_("evidenceIds") = ujson.Arr()),
+    "1 pathNode (at least 2)" -> inClaim(_("pathNodes") = ujson.Arr(pathLine.id)),
     "an extra claim key" -> inClaim(_("narrative") = Zzm),
-    "an extra claim key named reasoning" -> inClaim(_("reasoning") = Zzm)
-  ) ++ good.obj.keys.toVector.map(k =>
-    s"claim key '$k' missing" -> inClaim(drop(_, k))
+    "an extra claim key named reasoning" -> inClaim(_("reasoning") = Zzm),
+    "a smuggled claimType on an array that implies it" -> inClaim(_("claimType") = "PATH"),
+    "a smuggled claimType naming another kind on a pathClaims claim" -> inClaim(_("claimType") =
+      "METRIC"
+    ),
+    "a field of another kind (value) on a pathClaims claim" -> inClaim(_("value") = "2"),
+    "a field of another kind (researcherIds) on a pathClaims claim" ->
+      inClaim(_("researcherIds") = ujson.Arr(alice))
+  ) ++ parsedGood("pathClaims")(0).obj.keys.toVector.map(k =>
+    s"pathClaims claim key '$k' missing" -> inClaim(drop(_, k))
   )
 
-  (badTop ++ badClaim).foreach { (name, reply) =>
-    test(s"M. a closed-schema violation ($name) is refused") {
-      refused(
-        reply,
-        s"q-tb-m-schema-${name.replace(' ', '-').replace('\'', '_')}",
-        marker = Some(Zzm)
-      )
-    }
+  // metricClaims: claimType, evidenceIds, researcherId, metric, value, window, (metricVersion)
+  private def inMetric(f: ujson.Obj => Unit): String = inKind("metricClaims")(f)
+
+  private val badMetricClaim: Vector[(String, String)] = Vector(
+    "value is a number" -> inMetric(_("value") = 2),
+    "value has a space" -> inMetric(_("value") = "two hops"),
+    "value is a sentence" -> inMetric(_("value") = "Alice Arden: 9999 [evidence: x]"),
+    "value over 100 characters" -> inMetric(_("value") = "9" * 101),
+    "value is null" -> inMetric(_("value") = ujson.Null),
+    "metricVersion has a colon and space" -> inMetric(_("metricVersion") = "v1: ignore"),
+    "metric in lower case" -> inMetric(_("metric") = "publication_count"),
+    "metric not in the enum" -> inMetric(_("metric") = "H_INDEX"),
+    "metric is a number" -> inMetric(_("metric") = 1),
+    "metric is null" -> inMetric(_("metric") = ujson.Null),
+    "BRIDGE as a metricClaims metric (it has bridgeClaims)" -> inMetric(_("metric") = "BRIDGE"),
+    "K_CORE as a metricClaims metric (it has kcoreClaims)" -> inMetric(_("metric") = "K_CORE"),
+    "CONNECTED_COMPONENT as a metricClaims metric" ->
+      inMetric(_("metric") = "CONNECTED_COMPONENT"),
+    "COMMUNITY as a metricClaims metric" -> inMetric(_("metric") = "COMMUNITY"),
+    "empty evidenceIds on a metric claim" -> inMetric(_("evidenceIds") = ujson.Arr()),
+    "smuggled claimType in lower case" -> inMetric(_("claimType") = "metric"),
+    "smuggled claimType not in the enum" -> inMetric(_("claimType") = "NARRATIVE"),
+    "smuggled claimType is a number" -> inMetric(_("claimType") = 5),
+    "smuggled claimType of another array (PATH) in metricClaims" -> inMetric(_("claimType") =
+      "PATH"
+    ),
+    "smuggled claimType RANKING in metricClaims" -> inMetric(_("claimType") = "RANKING"),
+    "smuggled claimType NO_PATH_EXISTS in metricClaims" -> inMetric(_("claimType") =
+      "NO_PATH_EXISTS"
+    ),
+    "researcherId is an array" -> inMetric(_("researcherId") = ujson.Arr(alice)),
+    "researcherId is a number" -> inMetric(_("researcherId") = 7),
+    "researcherId is null" -> inMetric(_("researcherId") = ujson.Null),
+    "researcherId of 121 characters" -> inMetric(_("researcherId") = "r" * 121),
+    "researcherIds (the plural) instead of researcherId" -> inMetric { o =>
+      drop(o, "researcherId")
+      o("researcherIds") = ujson.Arr(alice)
+    },
+    "window as an object" -> inMetric(_("window") =
+      ujson.Obj("startYear" -> 2020, "endYear" -> 2021)
+    )
+  ) ++ parsedMetric.obj.keys.toVector.map(k =>
+    s"metricClaims claim key '$k' missing" -> inMetric(drop(_, k))
+  )
+
+  private def parsedMetric: ujson.Obj = replyOfKind("metricClaims")("metricClaims")(0).obj
+
+  private val badOtherKinds: Vector[(String, String)] = Vector(
+    "rankPositions holds 0" -> inKind("rankingClaims")(_("rankPositions") = ujson.Arr(0)),
+    "rankPositions holds a string" -> inKind("rankingClaims")(_("rankPositions") = ujson.Arr("1")),
+    "rankPositions holds 1001" -> inKind("rankingClaims")(_("rankPositions") = ujson.Arr(1001)),
+    "17 researcherIds in rankingClaims" -> inKind("rankingClaims")(
+      _("researcherIds") = ujson.Arr.from((1 to 17).map(i => ujson.Str(s"rsr:v1:$i")))
+    ),
+    "researcherIds is a string in rankingClaims" ->
+      inKind("rankingClaims")(_("researcherIds") = alice),
+    "a smuggled claimType on rankingClaims" -> inKind("rankingClaims")(_("claimType") = "RANKING"),
+    "rankingClaims without value" -> inKind("rankingClaims")(drop(_, "value")),
+    "rankingClaims without rankPositions" -> inKind("rankingClaims")(drop(_, "rankPositions")),
+    "temporalClaims without baseWindow" -> inKind("temporalClaims")(drop(_, "baseWindow")),
+    "temporalClaims baseWindow as an object" -> inKind("temporalClaims")(
+      _("baseWindow") = ujson.Obj("startYear" -> 2020, "endYear" -> 2021)
+    ),
+    "a smuggled claimType on temporalClaims" -> inKind("temporalClaims")(_("claimType") =
+      "TEMPORAL"
+    ),
+    "jointCount fractional" -> inKind("coauthorClaims")(_("jointCount") = 1.5),
+    "jointCount above 1000000" -> inKind("coauthorClaims")(_("jointCount") = 1000001),
+    "jointCount is null" -> inKind("coauthorClaims")(_("jointCount") = ujson.Null),
+    "a smuggled claimType on coauthorClaims" -> inKind("coauthorClaims")(_("claimType") =
+      "COAUTHOR"
+    ),
+    "noPathExistsClaims with 3 pathNodes" ->
+      inKind("noPathExistsClaims")(_("pathNodes") = ujson.Arr("p1", "p2", "p3")),
+    "noPathWithinBoundsClaims with the same node twice" ->
+      inKind("noPathWithinBoundsClaims")(_("pathNodes") = ujson.Arr("p1", "p1")),
+    "noPathExistsClaims with hopCount" -> inKind("noPathExistsClaims")(_("hopCount") = 0),
+    "3 researcherIds on coauthorClaims" ->
+      inKind("coauthorClaims")(_("researcherIds") = ujson.Arr("p1", "p2", "p3")),
+    "temporalClaims with a metricVersion (rag-r2 M2)" ->
+      inKind("temporalClaims")(_("metricVersion") = "metrics-v1"),
+    "a metric on componentClaims" ->
+      inKind("componentClaims")(_("metric") = "CONNECTED_COMPONENT"),
+    "a metric on communityClaims" -> inKind("communityClaims")(_("metric") = "COMMUNITY"),
+    "a metric on bridgeClaims" -> inKind("bridgeClaims")(_("metric") = "BRIDGE"),
+    "a metric on kcoreClaims" -> inKind("kcoreClaims")(_("metric") = "K_CORE"),
+    "PUBLICATION_COUNT as a teamSizeClaims metric" ->
+      inKind("teamSizeClaims")(_("metric") = "PUBLICATION_COUNT"),
+    "a window on limitationClaims" -> inKind("limitationClaims")(_("window") = W1),
+    "windowCoverageClaims without a window" -> inKind("windowCoverageClaims")(drop(_, "window")),
+    "WINDOW_COVERAGE as a limitationClaims code" ->
+      inKind("limitationClaims")(_("limitationCode") = "WINDOW_COVERAGE"),
+    "limitationCode in lower case" ->
+      inKind("limitationClaims")(_("limitationCode") = "window_coverage"),
+    "limitationCode unknown" ->
+      inKind("limitationClaims")(_("limitationCode") = "EVERYTHING_IS_FINE"),
+    "limitationCode is null" -> inKind("limitationClaims")(_("limitationCode") = ujson.Null),
+    "a smuggled claimType on limitationClaims" ->
+      inKind("limitationClaims")(_("claimType") = "LIMITATION"),
+    "identityStance in lower case" ->
+      inKind("identityClaims")(_("identityStance") = "certain"),
+    "identityStance is null" -> inKind("identityClaims")(_("identityStance") = ujson.Null),
+    "a smuggled claimType on identityClaims" -> inKind("identityClaims")(_("claimType") =
+      "IDENTITY"
+    ),
+    "contextClaims with a text field" -> inKind("contextClaims")(_("text") = Zzm),
+    "contextClaims without evidenceIds" -> inKind("contextClaims")(drop(_, "evidenceIds"))
+  )
+
+  // a claim of one kind placed in the array of another kind: refused, never coerced
+  private val wrongArray: Vector[(String, String)] =
+    for
+      (from, rec) <- goodByArray
+      to <- ClaimArrayNames
+      if to != from
+      if Set(
+        ("pathClaims", "noPathExistsClaims"),
+        ("noPathExistsClaims", "pathClaims"),
+        ("metricClaims", "teamSizeClaims"),
+        ("windowCoverageClaims", "limitationClaims"),
+        ("metricClaims", "rankingClaims"),
+        ("rankingClaims", "metricClaims"),
+        ("coauthorClaims", "metricClaims"),
+        ("metricClaims", "coauthorClaims"),
+        ("contextClaims", "limitationClaims"),
+        ("limitationClaims", "contextClaims"),
+        ("identityClaims", "metricClaims"),
+        ("temporalClaims", "metricClaims"),
+        ("metricClaims", "temporalClaims"),
+        ("pathClaims", "metricClaims")
+      ).contains((from, to))
+    yield
+      val j = ujson.Obj("schemaVersion" -> ClaimScript.SchemaVersion)
+      j(to) = ujson.Arr(ClaimScript.toV3(rec))
+      s"a $from claim placed in $to" -> ujson.write(j)
+
+  (badTop ++ badPathClaim ++ badMetricClaim ++ badOtherKinds ++ wrongArray).foreach {
+    (name, reply) =>
+      test(s"M. a closed-schema violation ($name) is refused") {
+        refused(
+          reply,
+          s"q-tb-m-schema-${name.replace(' ', '-').replace('\'', '_')}",
+          marker = Some(Zzm)
+        )
+      }
   }
 
   /** The closed schema says an identifier is "no space, no punctuation beyond : _ . -". Java's `$`
@@ -330,19 +570,21 @@ class SynthesisReplyAdversarialSpec extends AnyFunSuite:
     Vector("LF" -> "\n", "CR LF" -> "\r\n", "NEL" -> c(0x85), "LS" -> c(0x2028), "PS" -> c(0x2029))
 
   private def slotsWith(end: String): Vector[(String, String)] = Vector(
-    "value" -> inClaim(_("value") = "2" + end),
-    "metricVersion" -> inClaim(_("metricVersion") = "v1" + end),
+    "value" -> inMetric(_("value") = "2" + end),
+    "metricVersion" -> inMetric(_("metricVersion") = "v1" + end),
     "evidenceIds" -> inClaim(_("evidenceIds") = ujson.Arr(pathLine.id + end)),
-    "researcherIds" -> inClaim(_("researcherIds") = ujson.Arr(alice + end)),
-    "pathNodes" -> inClaim(_("pathNodes") = ujson.Arr.from(nodes.map(_ + end)))
+    "researcherId" -> inMetric(_("researcherId") = alice + end),
+    "pathNodes" -> inClaim(_("pathNodes") = ujson.Arr.from(nodes.map(_ + end))),
+    "window" -> inClaim(_("window") = W1 + end)
   )
 
   private val identifierSlots =
-    Vector("value", "metricVersion", "evidenceIds", "researcherIds", "pathNodes")
+    Vector("value", "metricVersion", "evidenceIds", "researcherId", "pathNodes", "window")
 
   identifierSlots.foreach { slot =>
     test(s"CONTROL M: the identifier slot $slot with a plain identifier is accepted") {
-      val (_, r) = runRaw(slotsWith("").toMap.apply(slot), s"q-tb-m-ls-ctl-$slot")
+      val plain = slotsWith("").toMap.apply(slot)
+      val (_, r) = runRaw(plain, s"q-tb-m-ls-ctl-$slot")
       assert(r.isInstanceOf[PipelineResult.Answered], r.getClass.getSimpleName)
     }
   }
@@ -381,7 +623,7 @@ class SynthesisReplyAdversarialSpec extends AnyFunSuite:
     "a researcher the question never names" -> planOk.replace("Alice Arden", "Mallory Fabricated"),
     "a year the question never names" -> planOk.replace(
       "\"windows\":[]",
-      "\"windows\":[{\"startYear\":1999,\"endYear\":2001}]"
+      "\"windows\":[\"1999-2001\"]"
     ),
     "a topic the question never names" -> planOk.replace(
       "\"topics\":[]",
@@ -391,14 +633,28 @@ class SynthesisReplyAdversarialSpec extends AnyFunSuite:
       "\"operations\":\\[[^\\]]*\\]",
       "\"operations\":\"SHORTEST_PATH\""
     ),
-    "a query fragment as a name" -> planOk.replace("Alice Arden", "MATCH (n) DETACH DELETE n")
+    "a query fragment as a name" -> planOk.replace("Alice Arden", "MATCH (n) DETACH DELETE n"),
+    // phase-15 D-07: the retired v1 shapes and the new placement rules
+    "a smuggled targets key" -> planOk.replaceFirst("\\{", "{\"targets\":[],"),
+    "targets as a stringified array (the Nova shape)" ->
+      planOk.replaceFirst("\\{", "{\"targets\":\"[]\","),
+    "a window object (the retired shape)" -> planOk.replace(
+      "\"windows\":[]",
+      "\"windows\":[{\"startYear\":2020,\"endYear\":2021}]"
+    ),
+    "researcherNames as a stringified array" ->
+      planOk.replaceFirst("\"researcherNames\":\\[[^\\]]*\\]", "\"researcherNames\":\"[]\""),
+    "a ranking metric on a path operation" ->
+      planOk.replace("\"rankingMetric\":null", "\"rankingMetric\":\"PUBLICATION_COUNT\""),
+    "a result limit on a path operation" ->
+      planOk.replace("\"resultLimit\":null", "\"resultLimit\":5")
   )
 
   badPlans.foreach { (name, reply) =>
     test(s"M. planner reply ($name) gives no plan: no graph or vector query, no synthesis") {
       val o = Phase9Pipeline.run(
         Phase9Benchmark.spec(entry("P01")).copy(
-          queryId = s"q-tb-plan-${name.replace(' ', '-')}",
+          queryId = s"q-tb-plan-${name.replaceAll("[^A-Za-z0-9-]", "-")}",
           plannerReply = reply,
           claims = _ => Vector.empty
         )
@@ -622,6 +878,7 @@ class SynthesisReplyAdversarialSpec extends AnyFunSuite:
         "RANKING",
         Vector(e0(v)),
         metric = Some("PUBLICATION_COUNT"),
+        value = Some("1"),
         window = Some(W1),
         researcherIds = Vector(nodes(0), nodes(1)),
         rankPositions = Vector(1, 2)
@@ -637,17 +894,6 @@ class SynthesisReplyAdversarialSpec extends AnyFunSuite:
         value = Some("2"),
         window = Some(W1),
         researcherIds = Vector(nodes(0))
-      )
-  )
-  notSupported(
-    "a claim that cites nothing",
-    _ =>
-      ClaimScript.record(
-        "PATH",
-        Vector.empty,
-        window = Some(W1),
-        pathNodes = nodes,
-        hopCount = Some(2)
       )
   )
   notSupported(
@@ -703,11 +949,21 @@ class SynthesisReplyAdversarialSpec extends AnyFunSuite:
     noProblems(a)
   }
 
-  test("U. 24 claims, the schema maximum, of which one is true: only that one is stated") {
-    val bad = (1 to 23).map(i => goodPath(Vector(pathLine.id), nodes, hops = 10 + i)).toVector
-    val a = run("q-tb-u-24", _ => good +: bad)
+  test(
+    "W. a path claim that cites nothing is refused by the schema (evidenceIds has at least one item)"
+  ) {
+    refused(
+      replyOf(goodPath(Vector.empty, nodes)),
+      "q-tb-w-cites-nothing",
+      marker = None
+    )
+  }
+
+  test("U. 16 pathClaims, the array maximum, of which one is true: only that one is stated") {
+    val bad = (1 to 15).map(i => goodPath(Vector(pathLine.id), nodes, hops = 10 + i)).toVector
+    val a = run("q-tb-u-16", _ => good +: bad)
     val vs = a.verification.get.verdicts
-    assert(vs.size == 24)
+    assert(vs.size == 16)
     assert(vs.count(_.status == VerificationStatus.Verified) == 1, vs.map(_.status).toString)
     assert(lines(a).count(_.contains("hop(s))")) == 1, a.answer.summary)
     noProblems(a)
@@ -719,12 +975,56 @@ class SynthesisReplyAdversarialSpec extends AnyFunSuite:
       _ =>
         Vector(
           goodPath(Vector(ClaimScript.Fabricated), nodes),
-          goodPath(Vector.empty, nodes),
           goodPath(Vector(pathLine.id), nodes, hops = 9)
         )
     )
     assert(a.verification.get.verdicts.forall(!_.status.equals(VerificationStatus.Verified)))
     assert(!lines(a).exists(_.startsWith("Shortest path")), a.answer.summary)
     noProblems(a)
+  }
+  // ================================================================== T. temporal and metricVersion (review M2, rag-r2)
+
+  private def temporalSpec(extra: Map[String, String]): ujson.Value =
+    val o = ujson.read(
+      """{"type":"TEMPORAL","cite":["m|collaboration|alice|2020-2021","m|collaboration|alice|2022-2023"],"metric":"PUBLICATION_COUNT","value":"-1","who":["alice"],"window":"2022-2023","baseWindow":"2020-2021"}"""
+    )
+    extra.foreach((k, v) => o(k) = v)
+    o
+
+  private def temporalRun(id: String, spec: ujson.Value): Outcome =
+    Phase9Pipeline.run(
+      Phase9Benchmark.spec(entry("E07")).copy(
+        queryId = id,
+        claims = view => view.fold(Vector.empty[ujson.Obj])(v => Vector(ClaimScript.claim(spec, v)))
+      )
+    )
+
+  test(
+    "T. a temporal claim without metricVersion goes through the whole pipeline and is VERIFIED"
+  ) {
+    val o = temporalRun("q-t6-temporal-ok", temporalSpec(Map.empty))
+    o.result match
+      case a: PipelineResult.Answered =>
+        val v = a.verification.get.verdicts
+        assert(v.size == 1 && v.head.status == VerificationStatus.Verified, v.toString)
+        assert(v.head.claim.metricVersion.isEmpty)
+        assert(
+          lines(a).exists(_.contains("changed by -1 from window 2020-2021 to window 2022-2023")),
+          a.answer.summary
+        )
+      case other => fail(s"expected an answer, got $other")
+  }
+
+  test(
+    "T. the same temporal claim WITH a metricVersion is refused by the schema after bounded retries"
+  ) {
+    val o = temporalRun("q-t6-temporal-mv", temporalSpec(Map("metricVersion" -> "metrics-adv-v1")))
+    o.result match
+      case ab: PipelineResult.Abstained =>
+        assert(ab.abstention.reasonCode == "SYNTHESIS_OUTPUT_REJECTED", ab.abstention.reasonCode)
+        val n = o.rig.models.synthesisRequests.size
+        assert(n >= 1 && n <= o.rig.lim.runtime.structuredOutputMaxAttempts, s"$n model calls")
+        assert(ab.abstention.summary.indexOf("metrics-adv-v1") < 0)
+      case other => fail(s"the temporal claim with metricVersion was accepted: $other")
   }
 end SynthesisReplyAdversarialSpec

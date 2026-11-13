@@ -17,7 +17,7 @@
 #   --outputs-file F   outputs written by `deploy.sh apply` (default
 #                      $SCHOLARCHAIN_OPS_DIR/<env>/outputs.json): demo_access_instance_id,
 #                      alb_dns_name, alb_listener_port.
-#   --local-port N     local port of the SSM port forward (default 8080).
+#   --local-port N     local port of the SSM port forward (default 18080; refused when already in use).
 #   --base-url URL     skip the tunnel and use this base URL (for example from a runner inside the
 #                      VPC). Only http:// URLs without credentials are accepted.
 #   --poll-attempts N  attempts (3 seconds apart) to wait for a job result when the query answers
@@ -108,7 +108,7 @@ sc_refuse_xtrace
 
 SC_ENV="dev"
 OUTPUTS_FILE_ARG=""
-LOCAL_PORT="8080"
+LOCAL_PORT="18080"
 BASE_URL_ARG=""
 POLL_ATTEMPTS=20
 
@@ -276,6 +276,13 @@ fi
 SSM_PID=""
 if [ -z "$BASE_URL_ARG" ]; then
   sc_step tunnel
+  # Refuse when something already listens on the local port (a stale forward would answer the
+  # readiness probe and the checks would hit the wrong target). Probe: connect succeeds = in use.
+  # A listening port connects at once; a closed port on Windows can take about a minute to fail, so the
+  # probe is capped at 2 seconds and only an immediate successful connect counts as "in use".
+  if [ "$SC_DRY_RUN" != 1 ] && timeout 2 bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$1"' _ "$LOCAL_PORT" 2>/dev/null; then
+    sc_die "$SC_E_REFUSED" "local port ${LOCAL_PORT} is already in use: stop the other process or pass --local-port N"
+  fi
   PARAMS="{\"host\":[\"${ALB_DNS}\"],\"portNumber\":[\"${ALB_PORT}\"],\"localPortNumber\":[\"${LOCAL_PORT}\"]}"
   if [ "$SC_DRY_RUN" = 1 ]; then
     sc_dry_print aws ssm start-session --target "$SSM_TARGET" --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "$PARAMS"
@@ -291,7 +298,7 @@ if [ -z "$BASE_URL_ARG" ]; then
       if ! kill -0 "$SSM_PID" 2>/dev/null; then
         sc_die "$SC_E_FAIL" "the SSM session ended early: check the identity's ssm:StartSession permission on the demo-access instance and the session-manager-plugin"
       fi
-      if curl -sS --connect-timeout 2 --max-time 4 -o /dev/null "${BASE_URL}/healthz" 2>/dev/null; then
+      if curl -fsS --connect-timeout 2 --max-time 4 -o /dev/null "${BASE_URL}/healthz" 2>/dev/null; then
         up=1
         break
       fi
@@ -464,7 +471,10 @@ if [ "$HTTP_CODE" = 200 ] && grep -Eq '"status"[[:space:]]*:[[:space:]]*"ANSWERE
   QUERY_ID="$(json_string queryId "$ANSWER_FILE")"
   pass query-answered "status=200 queryId=${QUERY_ID:-unknown}"
 elif [ "$HTTP_CODE" = 200 ] && grep -Eq '"status"[[:space:]]*:[[:space:]]*"ABSTAINED"' "$ANSWER_FILE"; then
-  fail query-answered "ABSTAINED: the question needs an answer backed by evidence (data not loaded, name not resolved, or a pipeline problem)"
+  # abstention.reasonCode is a closed enum (upper-case words and underscores), safe to log; anything
+  # else is not printed.
+  ABSTAIN_CODE="$(grep -oE '"reasonCode"[[:space:]]*:[[:space:]]*"[A-Z][A-Z0-9_]{0,63}"' "$ANSWER_FILE" | head -n 1 | sed -E 's/.*:[[:space:]]*"//; s/"$//' || true)"
+  fail query-answered "ABSTAINED reasonCode=${ABSTAIN_CODE:-unknown}: the question needs an answer backed by evidence (data not loaded, name not resolved, or a pipeline problem)"
 else
   fail query-answered "status=$HTTP_CODE"
 fi

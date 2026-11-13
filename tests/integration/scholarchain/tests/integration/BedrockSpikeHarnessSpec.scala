@@ -682,12 +682,12 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
   }
 
   test(
-    "report: claims are built from typed fields (type, status, codes, filled slot names), and the synthesis prompt is v4 (schema v2)"
+    "report: claims are built from typed fields (type, status, codes, filled slot names), and the synthesis prompt is v5 (schema v3)"
   ) {
     val (r, _, _) = baseline
     val j = BedrockSpike.report(r)
-    assert(j("synthesisPrompt")("version").str == "answer-synthesis-v4")
-    assert(j("synthesisPrompt")("outputSchema").str == "answer-synthesis-output-v2")
+    assert(j("synthesisPrompt")("version").str == "answer-synthesis-v5")
+    assert(j("synthesisPrompt")("outputSchema").str == "answer-synthesis-output-v3")
     val claims = j("questions").arr.flatMap(_("claims").arr)
     assert(claims.nonEmpty)
     claims.foreach { c =>
@@ -734,7 +734,7 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
     )
   }
 
-  test("schema: the v2 synthesis schema accepts typed records and refuses a v1-shaped reply") {
+  test("schema: the v3 synthesis schema accepts typed records and refuses a v1-shaped reply") {
     val schema = Phase9Support.library.get("answer-synthesis").get.compiledSchema
     val typed = ClaimScript.reply(
       Vector(ClaimScript.record("LIMITATION", limitationCode = Some("EVIDENCE_INCOMPLETE")))
@@ -762,7 +762,7 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
     assert(!valid && codes.nonEmpty, codes)
     // a text field added to an otherwise typed record is refused as an unknown property
     val withText = ujson.read(typed)
-    withText("claims")(0)("text") = "Recorded."
+    withText("limitationClaims")(0)("text") = "Recorded."
     val (v2, c2) = BedrockSpike.Validity.check(schema, ujson.write(withText), false)
     assert(!v2 && c2.contains("UNKNOWN_PROPERTY"), c2)
   }
@@ -818,15 +818,15 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
     "diagnostics: a schema-invalid reply records path and keyword (enum, minimum, required) and nothing else"
   ) {
     val reply = plannerOutputOf("M01")
-    reply("targets")(0)("rankingMetric") = "NONE"
-    reply("targets")(0)("resultLimit") = 0
+    reply("rankingMetric") = "NONE"
+    reply("resultLimit") = 0
     reply.obj.remove("venues")
     val (r, j, _) = diagRun("M01", reply)
     val plan = planCalls(j)
     assert(plan.size == 3, plan.size)
     val expected = Set(
-      ("$.targets[0].rankingMetric", "enum"),
-      ("$.targets[0].resultLimit", "minimum"),
+      ("$.rankingMetric", "enum"),
+      ("$.resultLimit", "minimum"),
       ("$", "required")
     )
     plan.foreach { c =>
@@ -836,7 +836,7 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
       assert(c("plannerCodes").arr.map(_.str).toSet == Set("SCHEMA_VIOLATION"), c("plannerCodes"))
     }
     val d = j("questions")(0)("diagnostics")("PLAN")
-    assert(d("violationsByPathKeyword")("$.targets[0].rankingMetric:enum").num == 3.0)
+    assert(d("violationsByPathKeyword")("$.rankingMetric:enum").num == 3.0)
     assert(d("violationsByPathKeyword")("$:required").num == 3.0)
     assert(d("plannerCodes")("SCHEMA_VIOLATION").num == 3.0)
     assert(r.questions.head.state == "ABSTAINED")
@@ -861,15 +861,15 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
   ) {
     val reply = plannerOutputOf("M01")
     reply("secretKeyXyz") = "leakValue123"
-    reply("targets")(0)("nestedSecretKey") = "nestedLeak456"
+    // v2 is flat: a nested key can only be smuggled inside a `targets` array, itself undeclared now
+    reply("targets") = ujson.Arr(ujson.Obj("nestedSecretKey" -> "nestedLeak456"))
     reply("venues.deepLeakKey") = ujson.Arr("arrLeak789")
     val (_, j, _) = diagRun("M01", reply)
     // "venues.deepLeakKey" is an undeclared root key that contains a dot: SchemaCheck's path cannot
     // tell it from venues -> deepLeakKey, so it reads "$.venues.<undeclared>" (still no model text)
     val expected = Set(
       ("$.<undeclared>", "additionalProperties"),
-      ("$.venues.<undeclared>", "additionalProperties"),
-      ("$.targets[0].<undeclared>", "additionalProperties")
+      ("$.venues.<undeclared>", "additionalProperties")
     )
     planCalls(j).foreach { c =>
       assert(violationPairs(c).toSet == expected, violationPairs(c))
@@ -882,6 +882,7 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
       "leakValue123",
       "nestedSecretKey",
       "nestedLeak456",
+      "targets",
       "deepLeakKey",
       "arrLeak789"
     ).foreach(n => assert(!text.contains(n), s"$n reached the report"))
@@ -891,16 +892,15 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
     val schema = Phase9Support.library.get("query-planner").get.compiledSchema.schema
     import BedrockSpike.Violations.sanitizePath
     assert(sanitizePath(schema, "$") == "$")
-    assert(sanitizePath(
-      schema,
-      "$.targets[12].researcherNames[3]"
-    ) == "$.targets[12].researcherNames[3]")
+    assert(sanitizePath(schema, "$.researcherNames[3]") == "$.researcherNames[3]")
+    // `targets` is no longer a declared name (query-planner-output-v2 is flat)
+    assert(sanitizePath(schema, "$.targets[0].researcherNames") == "$.<undeclared>")
     assert(sanitizePath(schema, "$.windows[0].badKey") == "$.windows[0].<undeclared>")
     assert(sanitizePath(schema, "$.nope.targets[0]") == "$.<undeclared>")
     // a model key that begins like a declared name is not taken for it
     assert(sanitizePath(schema, "$.targetsEvil") == "$.<undeclared>")
     assert(sanitizePath(schema, "$.venues[0].x") == "$.venues[0].<undeclared>")
-    val long = "$" + (".targets[0]" * 40)
+    val long = "$" + (".windows[0]" * 40)
     assert(sanitizePath(schema, long).length <= BedrockSpike.MaxPathChars)
   }
 
@@ -919,7 +919,6 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
   ) {
     val reply = plannerOutputOf("D01")
     reply("researcherNames") = ujson.Arr("Zed Nobody")
-    reply("targets")(0)("researcherNames") = ujson.Arr("Zed Nobody")
     val (_, j, stub) = diagRun("D01", reply)
     val plan = planCalls(j)
     assert(plan.size == 3)
@@ -942,61 +941,51 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
   }
 
   test(
-    "diagnostics: a ranking metric on DIRECT_COAUTHORS records the core path and code Inconsistent"
+    "diagnostics: a ranking metric on DIRECT_COAUTHORS is PLAN_INVALID at decode, with no core plan error"
   ) {
+    // v2 (phase-15 D-07): rankingMetric is top level and decode refuses a metric that belongs to no
+    // ranking operation, before any core plan record exists; so there is no core path and code
     val reply = plannerOutputOf("D01")
-    reply("targets")(0)("rankingMetric") = "DISTINCT_COAUTHOR_COUNT"
+    reply("rankingMetric") = "DISTINCT_COAUTHOR_COUNT"
     val (_, j, _) = diagRun("D01", reply)
     val plan = planCalls(j)
     assert(plan.size == 3)
     plan.foreach { c =>
       assert(c("schemaValid").bool)
       assert(c("plannerCodes").arr.map(_.str) == Vector("PLAN_INVALID"), c("plannerCodes"))
-      assert(
-        c("planErrors").arr.map(e => (e("path").str, e("code").str)) ==
-          Vector(("$.targets[0].rankingMetric", "Inconsistent")),
-        c("planErrors")
-      )
-      assert(c("planErrors").arr.forall(_.obj.keySet == Set("path", "code")))
+      assert(c("planErrors").arr.isEmpty, c("planErrors"))
     }
     val d = j("questions")(0)("diagnostics")("PLAN")
-    assert(d("planInvalidByPathCode")("$.targets[0].rankingMetric / Inconsistent").num == 3.0)
-    assert(d("planInvalidByPathCode").obj.size == 1)
-    println("SAMPLE plan-invalid diagnostics: " + ujson.write(d))
+    assert(d("plannerCodes")("PLAN_INVALID").num == 3.0)
+    assert(d("planInvalidByPathCode").obj.isEmpty)
   }
 
   test(
-    "diagnostics: a target name missing from the plan's researcherNames records its path and code; the name is nowhere"
+    "diagnostics: two name-taking operations over two names are PLAN_INVALID; the names are nowhere in the report"
   ) {
+    // replaces the v1 case 'a target name missing from the plan researcherNames', which a flat
+    // reply cannot express (there is one name list)
     val reply = plannerOutputOf("D01")
-    reply("researcherNames") = ujson.Arr("Wanda Wrongname")
+    reply("operations") = ujson.Arr("DIRECT_COAUTHORS", "MAXIMUM_TEAM_SIZE")
+    reply("researcherNames") = ujson.Arr("Wanda Wrongname", "Carla Cobb")
     val (_, j, _) = diagRun("D01", reply)
     val plan = planCalls(j)
     assert(plan.size == 3)
     plan.foreach { c =>
-      assert(c("plannerCodes").arr.map(_.str).contains("PLAN_INVALID"), c("plannerCodes"))
-      assert(
-        c("planErrors").arr.map(e => (e("path").str, e("code").str)) ==
-          Vector(("$.targets[0].researcherNames", "Inconsistent")),
-        c("planErrors")
-      )
+      assert(c("plannerCodes").arr.map(_.str) == Vector("PLAN_INVALID"), c("plannerCodes"))
+      assert(c("planErrors").arr.isEmpty)
     }
-    val d = j("questions")(0)("diagnostics")("PLAN")
-    assert(d("planInvalidByPathCode")("$.targets[0].researcherNames / Inconsistent").num == 3.0)
     val text = ujson.write(j)
     assert(
       !text.contains("Wanda") && !text.contains("Wrongname"),
       "a model value reached the report"
     )
-    assert(!text.contains("Carla Cobb"), "a target name reached the report")
+    assert(!text.contains("Carla Cobb"), "a name reached the report")
   }
 
   test("diagnostics: two windows without TEMPORAL_COMPARISON record $.windows and Inconsistent") {
     val reply = plannerOutputOf("D01")
-    reply("windows") = ujson.Arr(
-      ujson.Obj("startYear" -> 2020, "endYear" -> 2021),
-      ujson.Obj("startYear" -> 2020, "endYear" -> 2020)
-    )
+    reply("windows") = ujson.Arr("2020-2021", "2020-2020")
     val (_, j, _) = diagRun("D01", reply)
     planCalls(j).foreach { c =>
       assert(c("schemaValid").bool)
@@ -1011,33 +1000,52 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
 
   test("diagnostics: a schema-invalid reply records no plan errors (the validator never runs)") {
     val reply = plannerOutputOf("M01")
-    reply("targets")(0)("rankingMetric") = "NONE"
+    reply("rankingMetric") = "NONE"
     val (_, j, _) = diagRun("M01", reply)
     planCalls(j).foreach(c => assert(c("planErrors").arr.isEmpty, c("planErrors")))
   }
 
-  test("diagnostics: targets returned as a string records the type string and not the content") {
+  test(
+    "diagnostics: researcherNames returned as a string records the type string, not the content"
+  ) {
+    val reply = plannerOutputOf("D01")
+    reply("researcherNames") = "LeakyNamesContent99"
+    val (_, j, _) = diagRun("D01", reply)
+    val plan = planCalls(j)
+    assert(plan.size == 3)
+    plan.foreach { c =>
+      assert(violationPairs(c) == Vector(("$.researcherNames", "type")), violationPairs(c))
+      assert(
+        c("typesReturned").arr.map(t => (t("path").str, t("type").str)) ==
+          Vector(("$.researcherNames", "string")),
+        c("typesReturned")
+      )
+      assert(c("planErrors").arr.isEmpty)
+    }
+    val d = j("questions")(0)("diagnostics")("PLAN")
+    assert(d("typeReturnedByPath")("$.researcherNames / string").num == 3.0)
+    assert(
+      !ujson.write(j).contains("LeakyNamesContent99"),
+      "the returned value reached the report"
+    )
+    println("SAMPLE type diagnostics: " + ujson.write(d))
+  }
+
+  test("diagnostics: the retired targets key (the Nova string shape) is only an undeclared key") {
     val reply = plannerOutputOf("D01")
     reply("targets") = "LeakyTargetsContent99"
     val (_, j, _) = diagRun("D01", reply)
     val plan = planCalls(j)
     assert(plan.size == 3)
     plan.foreach { c =>
-      assert(violationPairs(c) == Vector(("$.targets", "type")), violationPairs(c))
       assert(
-        c("typesReturned").arr.map(t => (t("path").str, t("type").str)) ==
-          Vector(("$.targets", "string")),
-        c("typesReturned")
+        violationPairs(c) == Vector(("$.<undeclared>", "additionalProperties")),
+        violationPairs(c)
       )
-      assert(c("planErrors").arr.isEmpty)
+      assert(c("plannerCodes").arr.map(_.str) == Vector("UNKNOWN_PROPERTY"))
+      assert(c("typesReturned").arr.isEmpty && c("planErrors").arr.isEmpty)
     }
-    val d = j("questions")(0)("diagnostics")("PLAN")
-    assert(d("typeReturnedByPath")("$.targets / string").num == 3.0)
-    assert(
-      !ujson.write(j).contains("LeakyTargetsContent99"),
-      "the returned value reached the report"
-    )
-    println("SAMPLE type diagnostics: " + ujson.write(d))
+    assert(!ujson.write(j).contains("LeakyTargetsContent99"), "the value reached the report")
   }
 
   test("diagnostics: the JSON type names of every kind, never a value") {
@@ -1060,7 +1068,7 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
 
   test("diagnostics: a type violation under an undeclared key is not located, so no type is kept") {
     val reply = plannerOutputOf("D01")
-    reply("targets")(0)("nestedSecretKey") = ujson.Obj("a" -> 1)
+    reply("targets") = ujson.Arr(ujson.Obj("nestedSecretKey" -> ujson.Obj("a" -> 1)))
     val (_, j, _) = diagRun("D01", reply)
     planCalls(j).foreach(c => assert(c("typesReturned").arr.isEmpty, c("typesReturned")))
   }
@@ -1104,7 +1112,7 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
 
   test("diagnostics: a year not in the question records YEAR_NOT_IN_QUESTION") {
     val reply = plannerOutputOf("D01")
-    reply("windows")(0)("startYear") = 1999
+    reply("windows")(0) = "1999-2021"
     val (_, j, stub) = diagRun("D01", reply)
     planCalls(j).foreach { c =>
       assert(c("schemaValid").bool && c("violations").arr.isEmpty)
@@ -1113,15 +1121,18 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
     assert(stub.requests(1).prompt.contains("YEAR_NOT_IN_QUESTION"))
   }
 
-  test("diagnostics: a missing target for an operation that needs one records TARGET_MISSING") {
+  test(
+    "diagnostics: an empty targets array is only an undeclared key; TARGET_MISSING cannot occur"
+  ) {
+    // v2 derives every target in code, so a flat reply cannot lack one: TARGET_MISSING is not
+    // expressible any more (it was: `targets = []` on a DIRECT_COAUTHORS plan in v1)
     val reply = plannerOutputOf("D01")
     reply("targets") = ujson.Arr()
     val (_, j, stub) = diagRun("D01", reply)
     planCalls(j).foreach { c =>
-      assert(c("schemaValid").bool)
-      assert(c("plannerCodes").arr.map(_.str) == Vector("TARGET_MISSING"), c("plannerCodes"))
+      assert(c("plannerCodes").arr.map(_.str) == Vector("UNKNOWN_PROPERTY"), c("plannerCodes"))
     }
-    assert(stub.requests(1).prompt.contains("TARGET_MISSING"))
+    assert(!stub.requests(1).prompt.contains("TARGET_MISSING"))
   }
 
   test("diagnostics: an accepted reply records no planner code, and not-JSON records NOT_JSON") {
@@ -1141,7 +1152,6 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
     val wires = scholarchain.rag.plan.RejectionCode.values.map(_.wire).toSet
     val reply = plannerOutputOf("D01")
     reply("researcherNames") = ujson.Arr("Zed Nobody")
-    reply("targets")(0)("researcherNames") = ujson.Arr("Zed Nobody")
     val (_, j, _) = diagRun("D01", reply)
     val codes = j("calls").arr.flatMap(_("plannerCodes").arr.map(_.str))
     assert(codes.nonEmpty && codes.forall(wires.contains), codes)

@@ -26,7 +26,8 @@
 #     tracked by Git and equal to HEAD. The commit SHA is recorded.
 #   - The manifest is copied ONCE into a private directory and the COPY is hashed, parsed and run.
 #   - Escalation rule 6 bounds, read from the manifest and enforced here: estimated_cost_usd at most
-#     10.00 (and the sum of the --approved-cost-usd of the steps at most the estimate); EMR instances
+#     5.00, the Phase 15 D-01 run cost guard (and the sum of the --approved-cost-usd of the steps at
+#     most the estimate); EMR instances
 #     at most 5 (and at most SCHOLARCHAIN_EMR_MAX_INSTANCES when set; every --approved-instances at
 #     most max_emr_instances); concurrent clients at most 100. A larger value is exit 3: it needs a
 #     human decision and a different approved threshold, not a flag.
@@ -44,7 +45,7 @@
 #   dataset_snapshot=<[A-Za-z0-9._-]{1,64}>
 #   config_version=<[A-Za-z0-9._-]{1,64}>
 #   approval_ref=<[A-Za-z0-9._/#:-]{3,200}>            where the human's approval is written down
-#   estimated_cost_usd=<0.01 to 10.00>                 the human's estimate for the whole run
+#   estimated_cost_usd=<0.01 to 5.00>                  the human's estimate for the whole run
 #   max_emr_instances=<0 to 5>                         primary included; 0 means no EMR
 #   max_concurrent_clients=<0 to 100>
 #   metric_location=<s3://bucket/prefix/ or experiments/<path>>      one or more; recorded, not read
@@ -54,7 +55,7 @@
 #   pipeline  scripts/run-bounded-pipeline.sh prepare then start. Allowed: --snapshot, --config-version
 #             (both must equal the manifest's dataset_snapshot and config_version), --input-template,
 #             --approved-instances, --approved-cost-usd, --approval-ref (all six required),
-#             --param NAME=VALUE and --output-prefix (repeatable), and the runner's token
+#             --param NAME=VALUE, --output-prefix and --size LABEL=RUN_ID (repeatable; 1 to 5 sizes), --loader-size LABEL, and the runner's token
 #             template_sha256=<64 hex> (required). --input-template must be a repository-relative path
 #             of a file that is tracked by Git and equal to HEAD, and the sha256 of that file must equal
 #             template_sha256 (the template feeds the EMR step arguments, so it is approved content);
@@ -77,11 +78,11 @@
 #   dataset_snapshot=dblp-2026-10
 #   config_version=cfg-v1
 #   approval_ref=docs/agent-runs/phase-15/human-gate.md#elasticity-bounded-1
-#   estimated_cost_usd=6.00
+#   estimated_cost_usd=5.00
 #   max_emr_instances=5
 #   max_concurrent_clients=0
 #   metric_location=s3://scholarchain-dev-bounded-artifact-ACCOUNT/experiments/elasticity-bounded-1/
-#   step=pipeline template_sha256=<64 hex> --snapshot dblp-2026-10 --config-version cfg-v1 --input-template scripts/pipeline-input-template.json --approved-instances 5 --approved-cost-usd 6.00 --approval-ref docs/agent-runs/phase-15/human-gate.md#elasticity-bounded-1
+#   step=pipeline template_sha256=<64 hex> --snapshot dblp-2026-10 --config-version cfg-v1 --input-template scripts/pipeline-input-template.json --approved-instances 5 --approved-cost-usd 5.00 --approval-ref docs/agent-runs/phase-15/human-gate.md#elasticity-bounded-1
 #   step=smoke --poll-attempts 30
 #
 # EVIDENCE (never committed): $SCHOLARCHAIN_OPS_DIR/<env>/experiments/<id>-<sha12>-<UTC>/
@@ -248,10 +249,10 @@ for loc in "${METRICS[@]}"; do
   case "$loc" in *..*) manifest_fail "metric_location may not contain '..'" ;; esac
 done
 
-# Escalation rule 6 bounds (docs/agents.md): USD 10 per run, 5 EMR instances, 100 concurrent clients.
+# Escalation rule 6 bounds (Phase 15 D-01 run cost guard): USD 5 per run, 5 EMR instances, 100 concurrent clients.
 sc_step bounds
-awk -v c="${M[estimated_cost_usd]}" 'BEGIN { exit !(c > 0 && c <= 10.00) }' ||
-  sc_die "$SC_E_REFUSED" "estimated_cost_usd ${M[estimated_cost_usd]} is outside 0 to 10.00 (escalation rule 6: a higher cost needs a human decision and a different approved threshold, not a flag)"
+awk -v c="${M[estimated_cost_usd]}" 'BEGIN { exit !(c > 0 && c <= 5.00) }' ||
+  sc_die "$SC_E_REFUSED" "estimated_cost_usd ${M[estimated_cost_usd]} is outside 0 to 5.00 (escalation rule 6, USD 5 run cost guard: a higher cost needs a human decision and a different approved threshold, not a flag)"
 EMR_CEIL=5
 if [[ "${SCHOLARCHAIN_EMR_MAX_INSTANCES:-}" =~ ^[1-9][0-9]*$ ]] && [ "$SCHOLARCHAIN_EMR_MAX_INSTANCES" -lt "$EMR_CEIL" ]; then
   EMR_CEIL="$SCHOLARCHAIN_EMR_MAX_INSTANCES"
@@ -316,14 +317,14 @@ for s in "${STEPS[@]}"; do
             i=$((i + 1))
             continue
             ;;
-          --snapshot | --config-version | --input-template | --approved-instances | --approved-cost-usd | --approval-ref | --param | --output-prefix) ;;
-          *) step_fail pipeline "'${t:0:40}' is not allowed (allowed: --snapshot --config-version --input-template --approved-instances --approved-cost-usd --approval-ref --param --output-prefix and template_sha256=; the runner owns the subcommand, the environment, the outputs file, the timeout and the approvals)" ;;
+          --snapshot | --config-version | --input-template | --approved-instances | --approved-cost-usd | --approval-ref | --param | --output-prefix | --size | --loader-size) ;;
+          *) step_fail pipeline "'${t:0:40}' is not allowed (allowed: --snapshot --config-version --input-template --approved-instances --approved-cost-usd --approval-ref --param --output-prefix --size --loader-size and template_sha256=; the runner owns the subcommand, the environment, the outputs file, the timeout and the approvals)" ;;
         esac
         [ $((i + 1)) -lt "${#args[@]}" ] || step_fail pipeline "$t needs a value"
         v="${args[$((i + 1))]}"
         case "$v" in -*) step_fail pipeline "$t needs a value (got '${v:0:40}')" ;; esac
         case "$t" in
-          --param | --output-prefix) ;;
+          --param | --output-prefix | --size) ;;
           *) [ -z "${seen[$t]+set}" ] || step_fail pipeline "$t is given twice" ;;
         esac
         seen[$t]=1

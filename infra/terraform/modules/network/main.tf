@@ -282,6 +282,10 @@ resource "aws_security_group" "emr_service" {
   description = "EMR service access (private subnet clusters)"
   vpc_id      = aws_vpc.this.id
 
+  # EMR adds its own rules to the managed groups at launch; revoke them on delete so the group can
+  # be destroyed after a cluster ran (a dependent rule otherwise blocks DeleteSecurityGroup).
+  revoke_rules_on_delete = true
+
   tags = merge(local.emr_tag, {
     Name = "${var.name_prefix}-emr-service"
   })
@@ -293,6 +297,8 @@ resource "aws_security_group" "emr_master" {
   description = "EMR primary node"
   vpc_id      = aws_vpc.this.id
 
+  revoke_rules_on_delete = true
+
   tags = merge(local.emr_tag, {
     Name = "${var.name_prefix}-emr-master"
   })
@@ -303,6 +309,8 @@ resource "aws_security_group" "emr_core" {
   name        = "${var.name_prefix}-emr-core"
   description = "EMR core and task nodes"
   vpc_id      = aws_vpc.this.id
+
+  revoke_rules_on_delete = true
 
   tags = merge(local.emr_tag, {
     Name = "${var.name_prefix}-emr-core"
@@ -628,7 +636,19 @@ data "aws_iam_policy_document" "s3_endpoint" {
     sid       = "AwsOwnedReadOnlyBuckets"
     effect    = "Allow"
     actions   = ["s3:GetObject"]
-    resources = var.s3_aws_read_arns
+    resources = concat(var.s3_aws_read_arns, var.emr8_service_endpoint ? var.s3_emr8_read_arns : []) # EMR8-SPECIFIC: the instance-data buckets
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+  }
+
+  # EMR cluster logging writes to the AWS system-logs bucket (put only, no read or delete).
+  statement {
+    sid       = "AwsOwnedEmrSystemLogsPut"
+    effect    = "Allow"
+    actions   = ["s3:PutObject"]
+    resources = var.s3_aws_write_arns
     principals {
       type        = "*"
       identifiers = ["*"]
@@ -703,4 +723,62 @@ resource "aws_vpc_endpoint" "interface" {
   tags = {
     Name = "${var.name_prefix}-${each.value}"
   }
+}
+
+# ---------------------------------------------------------------------------------------------
+# EMR8-SPECIFIC: EMR service endpoint for EMR 8.0.0+ / emr-spark-8.0.0+ private-subnet clusters.
+# The service access security group is attached to this endpoint and must allow HTTPS (443) from the
+# cluster instances (EMR management guide, "Amazon EMR-managed security group for service access
+# (private subnets)" and "Amazon VPC options when you launch a cluster"). The 7.x 8443/9443 rules
+# above stay (harmless on 8.x). The service name is aws.api.<region>.emr-service-cell01.
+# ---------------------------------------------------------------------------------------------
+
+resource "aws_vpc_endpoint" "emr_service" {
+  count = var.emr8_service_endpoint ? 1 : 0
+
+  vpc_id              = aws_vpc.this.id
+  service_name        = "aws.api.${var.region}.emr-service-cell01"
+  vpc_endpoint_type   = "Interface"
+  subnet_ids          = slice(aws_subnet.app[*].id, 0, var.endpoint_az_count)
+  security_group_ids  = [aws_security_group.emr_service.id]
+  private_dns_enabled = true
+  policy              = data.aws_iam_policy_document.interface_endpoint.json
+
+  tags = merge(local.emr_tag, {
+    Name = "${var.name_prefix}-emr-service-cell01"
+  })
+}
+
+# Least privilege (review 01 minor 6): the EMR management guide ("Amazon EMR-managed security group
+# for service access (private subnets)") says the 443 ingress is "from the cluster instances" and
+# lists the CIDR of the cluster's VPC as one way to write it. The only clients of this endpoint are
+# the cluster instances, so the rule names their two security groups instead of the whole CIDR
+# (same shape as the 7.x rules above). If the canary shows the cluster cannot reach the service,
+# the documented fallback is the CIDR form (cidr_ipv4 = var.vpc_cidr).
+resource "aws_vpc_security_group_ingress_rule" "emr_service_https_from_nodes" {
+  for_each = var.emr8_service_endpoint ? {
+    master = aws_security_group.emr_master.id
+    core   = aws_security_group.emr_core.id
+  } : {}
+
+  security_group_id            = aws_security_group.emr_service.id
+  referenced_security_group_id = each.value
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+  description                  = "EMR8: ${each.key} nodes to the EMR service endpoint"
+}
+
+resource "aws_vpc_security_group_egress_rule" "emr_nodes_to_service_https" {
+  for_each = var.emr8_service_endpoint ? {
+    master = aws_security_group.emr_master.id
+    core   = aws_security_group.emr_core.id
+  } : {}
+
+  security_group_id            = each.value
+  referenced_security_group_id = aws_security_group.emr_service.id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+  description                  = "EMR8: ${each.key} nodes to the EMR service endpoint"
 }

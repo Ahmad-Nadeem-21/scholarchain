@@ -6,7 +6,13 @@ import scala.util.control.NonFatal
 import scholarchain.core.config.AwsSettings
 import scholarchain.core.modelcall.{EmbeddingModelIdentity, TextEmbedder}
 import scholarchain.storage.StorageError
-import scholarchain.storage.aws.{BulkStaging, NeptuneAdapters, S3Adapters, VectorAdapters}
+import scholarchain.storage.aws.{
+  BulkStaging,
+  LoadPollPolicy,
+  NeptuneAdapters,
+  S3Adapters,
+  VectorAdapters
+}
 import scholarchain.storage.dynamodb.{DynamoAdapters, DynamoStore, RetryPolicy}
 import scholarchain.storage.manifest.ManifestTable
 import scholarchain.storage.tables.ParquetGraphRowSource
@@ -15,6 +21,7 @@ import scholarchain.storage.neptune.{
   CredentialRef,
   GraphRowSource,
   GraphTarget,
+  GraphTargetLimits,
   WriterGraphConnection
 }
 import scholarchain.storage.s3.{ObjectStore, S3Location}
@@ -62,8 +69,15 @@ final class AwsLoaderAdapters extends LoaderAdapters:
       bulkLoadRole: CredentialRef,
       callTimeoutMs: Int
   ): Either[Vector[String], GraphTarget] =
+    // the tuning (Phase 15) travels in `staging`: the batch bound, and the poll interval
+    val limits = staging.tuning.fold(GraphTargetLimits.Default)(t =>
+      GraphTargetLimits(t.recordsPerJob)
+    )
+    val poll = staging.tuning.fold(LoadPollPolicy.Default)(t =>
+      LoadPollPolicy(t.maxPollsFor(t.recordsPerJob), t.pollIntervalMillis, ms => Thread.sleep(ms))
+    )
     NeptuneAdapters
-      .loader(aws, connection, staging, bulkLoadRole, callTimeoutMs)
+      .loader(aws, connection, staging, bulkLoadRole, callTimeoutMs, limits, poll)
       .map(t => track(t)(_.close()))
 
   def vectors(
@@ -115,10 +129,18 @@ private[cli] final class DeferredRowSource(store: () => Option[ObjectStore]) ext
     }
   }
 
+  private val Unbuilt: StorageError =
+    StorageError.InvalidArgument("the table reader was used before the S3 client was built")
+
   def rows(root: S3Location, table: ManifestTable): Either[StorageError, Vector[ujson.Obj]] =
     source() match
       case Some(r) => r.rows(root, table)
-      case None =>
-        Left(
-          StorageError.InvalidArgument("the table reader was used before the S3 client was built")
-        )
+      case None => Left(Unbuilt)
+
+  /** Streams through the Parquet reader (one part file at a time). */
+  override def foreachChunk(root: S3Location, table: ManifestTable)(
+      f: Vector[ujson.Obj] => Either[StorageError, Unit]
+  ): Either[StorageError, Long] =
+    source() match
+      case Some(r) => r.foreachChunk(root, table)(f)
+      case None => Left(Unbuilt)

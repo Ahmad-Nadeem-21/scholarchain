@@ -19,6 +19,25 @@ import scholarchain.storage.s3.S3Location
 trait GraphRowSource:
   def rows(root: S3Location, table: ManifestTable): Either[StorageError, Vector[ujson.Obj]]
 
+  /** The same rows, handed to `f` chunk by chunk, so a reader that can stream never holds the
+    * table. Returns the number of rows delivered. `f` stops the read by returning `Left`. The
+    * default delivers [[rows]] in chunks of [[GraphRowSource.DefaultChunkRows]]; the production
+    * Parquet adapter overrides it to read one part file at a time (bounded memory, whatever the
+    * table size).
+    */
+  def foreachChunk(root: S3Location, table: ManifestTable)(
+      f: Vector[ujson.Obj] => Either[StorageError, Unit]
+  ): Either[StorageError, Long] =
+    rows(root, table).flatMap { all =>
+      all
+        .grouped(GraphRowSource.DefaultChunkRows)
+        .foldLeft[Either[StorageError, Unit]](Right(()))((acc, c) => acc.flatMap(_ => f(c)))
+        .map(_ => all.size.toLong)
+    }
+
+object GraphRowSource:
+  val DefaultChunkRows: Int = 5000
+
 /** Rows held in memory, keyed by table name. Records what was read. */
 final class InMemoryGraphRowSource(tables: Map[String, Vector[ujson.Obj]]) extends GraphRowSource:
   val reads: ArrayBuffer[String] = ArrayBuffer.empty

@@ -55,9 +55,11 @@ trait ConverseClient:
   * Request mapping: `system` becomes one system content block, `prompt` one user text message, and
   * `maxOutputTokens` and `temperature` go to `inferenceConfig` explicitly. Nothing else is sent
   * except, when `disableThinking` is set AND the model is an Anthropic one, the model field
-  * `thinking.type = disabled` (never sent to Amazon Nova or other families). Anthropic models
-  * answer with adaptive thinking by default, and thinking tokens are billed as output tokens and
-  * count against `maxTokens`; a structured-output call must not spend its bound on thinking.
+  * `thinking.type = disabled` (never sent to Amazon Nova or other families). For an Amazon Nova
+  * model (and only for it) the model field `inferenceConfig.topK = 1` is sent: greedy decoding
+  * (Phase 15 D-01 item 4; shape from the Nova Converse guide). Anthropic models answer with
+  * adaptive thinking by default, and thinking tokens are billed as output tokens and count against
+  * `maxTokens`; a structured-output call must not spend its bound on thinking.
   *
   * Response mapping: the text blocks of the assistant message are joined in order; reasoning blocks
   * are never read or kept. Stop reason `max_tokens` gives `truncated = true`. `end_turn` and
@@ -180,11 +182,39 @@ object BedrockLlmPort:
       AnthropicId.matches(id)
     }
 
+  private val NovaId = "^(?:[a-z][a-z-]*\\.)?amazon\\.nova-.+".r
+
+  /** True for an Amazon Nova model: `amazon.nova-<name>` or a geo inference profile
+    * `<geo>.amazon.nova-<name>`, also when given as the ARN of an inference profile. Nova takes
+    * `topK` only through `additionalModelRequestFields` (decision D-01 item 4, greedy decoding).
+    */
+  def isNova(modelId: String): Boolean =
+    modelId != null && {
+      val id = if modelId.startsWith("arn:") then modelId.substring(modelId.lastIndexOf('/') + 1)
+      else modelId
+      NovaId.matches(id)
+    }
+
+  /** Greedy decoding for Nova (decision D-01 item 4): `topK` 1 in the shape the Nova guide
+    * documents for the Converse API, `additionalModelRequestFields = {"inferenceConfig": {"topK":
+    * 1}}` (https://docs.aws.amazon.com/nova/latest/userguide/using-converse-api.html). The Converse
+    * `inferenceConfig` itself has no `topK` member.
+    */
+  private def novaGreedy: Document =
+    Document
+      .mapBuilder()
+      .putDocument(
+        "inferenceConfig",
+        Document.mapBuilder().putNumber("topK", 1).build()
+      )
+      .build()
+
   /** The Converse request for `r`. Pure; public so a test can see exactly what would be sent.
     *
     * `disableThinking` is a request, not an order: the `thinking` field is added only when it is
     * true AND [[isAnthropic]] holds for `modelId`. With `false` it is never sent (the spike
-    * harness's explicit override).
+    * harness's explicit override). For an Amazon Nova model ([[isNova]]) the model field
+    * `inferenceConfig.topK = 1` is sent instead (greedy decoding); no other family receives it.
     */
   def toConverse(modelId: String, r: LlmRequest, disableThinking: Boolean): ConverseRequest =
     val message = Message
@@ -214,6 +244,7 @@ object BedrockLlmPort:
             .putDocument("thinking", Document.mapBuilder().putString("type", "disabled").build())
             .build()
         )
+      else if isNova(modelId) then withSystem.additionalModelRequestFields(novaGreedy)
       else withSystem
     val withTool = r.structuredOutput match
       case Some(spec) =>

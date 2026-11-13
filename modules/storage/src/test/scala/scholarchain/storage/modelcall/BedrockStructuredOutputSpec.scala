@@ -76,10 +76,34 @@ class BedrockStructuredOutputSpec extends AnyFunSuite:
     assert(none.seen.head.toolConfig == null)
   }
 
-  test("thinking is not sent to Nova with a spec") {
+  test("thinking is not sent to Nova with a spec; greedy topK 1 is, and only that") {
     val stub = new Stub(resp(Seq(toolBlock("plan", "{}")), "tool_use"))
     port(stub).complete(forced)
+    val f = stub.seen.head.additionalModelRequestFields
+    assert(!f.asMap.containsKey("thinking"))
+    assert(DocumentJson.write(f) == """{"inferenceConfig":{"topK":1}}""")
+  }
+
+  test("a model that is not Nova gets no additional fields with a spec (FIXTURE)") {
+    val stub = new Stub(resp(Seq(toolBlock("plan", "{}")), "tool_use"))
+    val p = BedrockLlmPort
+      .fromConfig(ModelSettings("embed-model", "meta.llama3-1-70b-instruct-v1:0"), stub, Limits)
+      .toOption
+      .get
+    assert(p.complete(forced).isRight)
     assert(stub.seen.head.additionalModelRequestFields == null)
+  }
+
+  test("a string-valued tool field comes back as a string, with no coercion (FIXTURE)") {
+    // numbers-as-text, booleans-as-text, null-as-text and a long integer-looking id must stay text
+    val input =
+      """{"year":"2019","flag":"true","none":"null","id":"9007199254740993","n":7,"s":"a\"b\\c"}"""
+    val r = run(Seq(toolBlock("plan", input)), "tool_use").toOption.get
+    assert(r.text == input)
+    val parsed = ujson.read(r.text)
+    assert(parsed("year") == ujson.Str("2019") && parsed("flag") == ujson.Str("true"))
+    assert(parsed("none") == ujson.Str("null") && parsed("id") == ujson.Str("9007199254740993"))
+    assert(parsed("n") == ujson.Num(7))
   }
 
   test("the tool input comes back as compact JSON and tool_use is a normal finish") {

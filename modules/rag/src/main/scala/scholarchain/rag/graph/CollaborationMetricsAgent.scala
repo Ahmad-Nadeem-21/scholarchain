@@ -161,7 +161,7 @@ object CollaborationMetricsAgent:
                 ea,
                 eb
               )
-            }
+            } ++ structureDifferences(f.researcherId, a, b)
           case (a: WindowCell.NoPublications, b: WindowCell.Measured) =>
             b.evidenceIds.get(MeasureGroup.Collaboration).toVector.map(eb =>
               diff(
@@ -191,6 +191,33 @@ object CollaborationMetricsAgent:
           case _ => Vector.empty
       }
     }
+
+  /** The bridge score and the coreness are stored per researcher and window (Structure group). Each
+    * is differenced only when both windows hold a stored value (a NULL one is "not computed", never
+    * 0) and both Structure evidence items were read. The verifier recomputes the same difference
+    * from the two cited items; the model never computes it.
+    */
+  private def structureDifferences(
+      id: String,
+      a: WindowCell.Measured,
+      b: WindowCell.Measured
+  ): Vector[DerivedDifference] =
+    (for
+      ea <- a.evidenceIds.get(MeasureGroup.Structure)
+      eb <- b.evidenceIds.get(MeasureGroup.Structure)
+    yield
+      val bridge =
+        for
+          x <- a.metrics.bridgeScore
+          y <- b.metrics.bridgeScore
+        yield diff(id, "bridgeScore", a.window, b.window, x, y, ea, eb)
+      val core =
+        for
+          x <- a.metrics.coreness
+          y <- b.metrics.coreness
+        yield diff(id, "coreness", a.window, b.window, x.toDouble, y.toDouble, ea, eb)
+      bridge.toVector ++ core.toVector
+    ).getOrElse(Vector.empty)
 
   private def diff(
       id: String,

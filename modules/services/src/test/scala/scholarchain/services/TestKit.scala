@@ -473,31 +473,21 @@ object TestKit:
 
   private def plan(
       ops: Seq[String],
-      targets: Seq[ujson.Value] = Seq.empty,
       names: Seq[String] = Seq.empty,
       windows: Seq[(Int, Int)] = Seq.empty
   ): String =
     ujson.write(
       ujson.Obj(
-        "schemaVersion" -> "query-planner-output-v1",
+        "schemaVersion" -> "query-planner-output-v2",
         "operations" -> ujson.Arr.from(ops.map(ujson.Str(_))),
-        "targets" -> ujson.Arr.from(targets),
         "researcherNames" -> ujson.Arr.from(names.map(ujson.Str(_))),
-        "windows" -> ujson.Arr.from(windows.map((s, e) =>
-          ujson.Obj("startYear" -> ujson.Num(s.toDouble), "endYear" -> ujson.Num(e.toDouble))
-        )),
+        "rankingMetric" -> ujson.Null,
+        "resultLimit" -> ujson.Null,
+        "windows" -> ujson.Arr.from(windows.map((s, e) => ujson.Str(s"$s-$e"))),
         "topics" -> ujson.Arr(),
         "institutions" -> ujson.Arr(),
         "venues" -> ujson.Arr()
       )
-    )
-
-  private def communityTarget(names: Seq[String]): ujson.Value =
-    ujson.Obj(
-      "operation" -> "COMMUNITY_COMPARISON",
-      "researcherNames" -> ujson.Arr.from(names.map(ujson.Str(_))),
-      "rankingMetric" -> ujson.Null,
-      "resultLimit" -> ujson.Null
     )
 
   /** The planner: reads the question out of its prompt and answers a fixed plan for each question
@@ -508,10 +498,10 @@ object TestKit:
     if p.contains("Quorvane Institute") then plan(Seq("INSTITUTION_FILTER"))
     else if p.contains("Nobody Known") then
       val names = Seq("Nobody Known", "Sered Vask")
-      plan(Seq("COMMUNITY_COMPARISON"), Seq(communityTarget(names)), names, Seq((2015, 2019)))
+      plan(Seq("COMMUNITY_COMPARISON"), names, Seq((2015, 2019)))
     else
       val names = Seq("Alda Quorvane", "Sered Vask")
-      plan(Seq("COMMUNITY_COMPARISON"), Seq(communityTarget(names)), names, Seq((2015, 2019)))
+      plan(Seq("COMMUNITY_COMPARISON"), names, Seq((2015, 2019)))
 
   private def graphLines(prompt: String): Vector[ujson.Value] =
     val block =
@@ -528,21 +518,11 @@ object TestKit:
 
   private def claim(id: String, who: String, value: String): ujson.Obj =
     ujson.Obj(
-      "claimType" -> "METRIC",
       "evidenceIds" -> ujson.Arr(id),
+      "researcherId" -> who,
       "metric" -> "DISTINCT_COAUTHOR_COUNT",
-      "metricVersion" -> ujson.Null,
       "value" -> value,
-      "window" -> ujson.Obj("startYear" -> 2015, "endYear" -> 2019),
-      "baseWindow" -> ujson.Null,
-      "researcherIds" -> ujson.Arr(who),
-      "pathNodes" -> ujson.Arr(),
-      "rankPositions" -> ujson.Arr(),
-      "hopCount" -> ujson.Null,
-      "jointCount" -> ujson.Null,
-      "shortest" -> ujson.Null,
-      "limitationCode" -> ujson.Null,
-      "identityStance" -> ujson.Null
+      "window" -> "2015-2019"
     )
 
   /** The synthesis model: reads the evidence IDs out of its prompt and states the two distinct
@@ -552,8 +532,8 @@ object TestKit:
     val lines = graphLines(request.prompt)
     ujson.write(
       ujson.Obj(
-        "schemaVersion" -> "answer-synthesis-output-v2",
-        "claims" -> ujson.Arr(
+        "schemaVersion" -> "answer-synthesis-output-v3",
+        "metricClaims" -> ujson.Arr(
           claim(metricId(lines, rid(1), 2015), rid(1), "3"),
           claim(metricId(lines, rid(2), 2015), rid(2), "9")
         )

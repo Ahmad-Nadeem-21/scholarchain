@@ -231,11 +231,119 @@ object AnswerFx:
       "identityStance" -> stance.fold[ujson.Value](ujson.Null)(ujson.Str(_))
     )
 
-  /** A whole model reply (strict JSON text). */
+  private val V2Keys: Set[String] = Set(
+    "claimType",
+    "evidenceIds",
+    "metric",
+    "metricVersion",
+    "value",
+    "window",
+    "baseWindow",
+    "researcherIds",
+    "pathNodes",
+    "rankPositions",
+    "hopCount",
+    "jointCount",
+    "shortest",
+    "limitationCode",
+    "identityStance"
+  )
+
+  private val One = Vector("evidenceIds", "researcherId", "value", "window", "metricVersion")
+
+  /** The array of answer-synthesis-output-v3 a logical claim goes to, and the fields that array
+    * lists (the single-researcher kinds write `researcherId`, taken from the first of the logical
+    * claim's `researcherIds`; the claim type and, for a one-measure array, the metric are implied
+    * by the array and not written). An unknown claim type goes to metricClaims with its `claimType`
+    * kept, which the schema refuses.
+    */
+  private def route(c: ujson.Obj): (String, Vector[String]) =
+    val tpe = c.value.get("claimType").collect { case ujson.Str(s) => s }.getOrElse("")
+    val limitation = c.value.get("limitationCode").collect { case ujson.Str(s) => s }
+    tpe match
+      case "IDENTITY" => ("identityClaims", Vector("evidenceIds", "researcherId", "identityStance"))
+      case "METRIC" => ("metricClaims", One.patch(2, Vector("metric"), 0))
+      case "TEAM_SIZE" => ("teamSizeClaims", One.patch(2, Vector("metric"), 0))
+      case "COMPONENT" => ("componentClaims", One)
+      case "COMMUNITY" => ("communityClaims", One)
+      case "BRIDGE" => ("bridgeClaims", One)
+      case "KCORE" => ("kcoreClaims", One)
+      case "RANKING" =>
+        (
+          "rankingClaims",
+          Vector(
+            "evidenceIds",
+            "metric",
+            "window",
+            "researcherIds",
+            "rankPositions",
+            "value",
+            "metricVersion"
+          )
+        )
+      case "TEMPORAL" =>
+        (
+          "temporalClaims",
+          Vector("evidenceIds", "researcherId", "metric", "window", "baseWindow", "value")
+        )
+      case "COAUTHOR" =>
+        ("coauthorClaims", Vector("evidenceIds", "researcherIds", "window", "jointCount"))
+      case "PATH" =>
+        ("pathClaims", Vector("evidenceIds", "pathNodes", "hopCount", "window", "shortest"))
+      case "NO_PATH_WITHIN_BOUNDS" =>
+        ("noPathWithinBoundsClaims", Vector("evidenceIds", "pathNodes", "window"))
+      case "NO_PATH_EXISTS" => ("noPathExistsClaims", Vector("evidenceIds", "pathNodes", "window"))
+      case "CONTEXT" => ("contextClaims", Vector("evidenceIds"))
+      case "LIMITATION" if limitation.contains("WINDOW_COVERAGE") =>
+        ("windowCoverageClaims", Vector("window", "evidenceIds"))
+      case "LIMITATION" => ("limitationClaims", Vector("limitationCode", "evidenceIds"))
+      case _ => ("metricClaims", Vector("claimType") ++ One.patch(2, Vector("metric"), 0))
+
+  /** The v3 claim (and its array name) for a logical claim written with [[jclaim]]. Keys the
+    * logical claim has beyond the known ones are kept (so a test can add a forbidden key); a null
+    * slot is left out (v3 has no nulls).
+    */
+  def v3Claim(c: ujson.Obj): (String, ujson.Obj) =
+    val (array, fields) = route(c)
+    val out = ujson.Obj()
+    fields.foreach { f =>
+      f match
+        case "researcherId" =>
+          c.value.get("researcherIds").collect { case a: ujson.Arr => a.value }.flatMap(
+            _.headOption
+          ).foreach(out.value("researcherId") = _)
+        case "window" | "baseWindow" =>
+          c.value.get(f).foreach {
+            case ujson.Null => ()
+            case w: ujson.Obj =>
+              out.value(f) = ujson.Str(s"${w("startYear").num.toInt}-${w("endYear").num.toInt}")
+            case other => out.value(f) = other
+          }
+        case "evidenceIds" =>
+          c.value.get(f).foreach {
+            case a: ujson.Arr
+                if a.value.isEmpty && (array == "limitationClaims" || array == "windowCoverageClaims") =>
+              ()
+            case v => out.value(f) = v
+          }
+        case _ =>
+          c.value.get(f).foreach {
+            case ujson.Null => ()
+            case v => out.value(f) = v
+          }
+    }
+    c.value.foreach((k, v) => if !V2Keys.contains(k) then out.value(k) = v)
+    array -> out
+
+  /** A whole model reply (strict JSON text, answer-synthesis-output-v3): each logical claim goes to
+    * the array of its kind.
+    */
   def jreply(claims: ujson.Obj*): String =
-    ujson.write(
-      ujson.Obj("schemaVersion" -> "answer-synthesis-output-v2", "claims" -> ujson.Arr.from(claims))
-    )
+    val root = ujson.Obj("schemaVersion" -> "answer-synthesis-output-v3")
+    claims.map(v3Claim).foreach { (array, claim) =>
+      root.value.getOrElseUpdate(array, ujson.Arr()).arr.append(claim)
+    }
+    ujson.write(root)
 
   val RunId: String = TestSupport.RunId
 end AnswerFx

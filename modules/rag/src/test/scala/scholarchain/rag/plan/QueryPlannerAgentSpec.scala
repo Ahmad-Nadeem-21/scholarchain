@@ -74,18 +74,12 @@ class QueryPlannerAgentSpec extends AnyFunSuite:
     }
   }
 
-  test("a target operation outside the allowlist is refused") {
+  test("the v1 `targets` key is refused: the plan is flat and has no per-operation entries") {
     val (r, _) = once(
       Q,
-      ujson.write(
-        reply(
-          Seq("MAXIMUM_TEAM_SIZE"),
-          Seq(target("DELETE_ALL", Seq("Alda Quorvane"))),
-          Seq("Alda Quorvane")
-        )
-      )
+      mutated(_("targets") = ujson.Arr(ujson.Obj("operation" -> "DELETE_ALL")))
     )
-    assert(rejectedCodes(r).contains(RejectionCode.OperationNotAllowed))
+    assert(rejectedCodes(r) == Vector(RejectionCode.UnknownProperty))
   }
 
   test("a metric outside the ranking enum, or a cloud action in the metric field, is refused") {
@@ -108,7 +102,7 @@ class QueryPlannerAgentSpec extends AnyFunSuite:
   test("a missing key, a wrong type and a wrong schema version are schema violations") {
     val missing = mutated(o => { o.value.remove("venues"); () })
     val wrongType = mutated(_("windows") = ujson.Str("none"))
-    val wrongVersion = mutated(_("schemaVersion") = ujson.Str("query-planner-output-v2"))
+    val wrongVersion = mutated(_("schemaVersion") = ujson.Str("query-planner-output-v1"))
     Seq(missing, wrongType, wrongVersion).foreach { bad =>
       assert(rejectedCodes(once(Q, bad)._1) == Vector(RejectionCode.SchemaViolation))
     }
@@ -177,12 +171,19 @@ class QueryPlannerAgentSpec extends AnyFunSuite:
     assert(rejectedCodes(r) == Vector(RejectionCode.YearNotInQuestion))
   }
 
-  test("an operation that needs parameters but has no target is refused") {
-    val r = once(
+  test(
+    "an operation that needs names gets its target from the flat reply, or the plan is refused"
+  ) {
+    val ok = once(
       "How is Alda Quorvane connected to Pell Ruskin?",
       ujson.write(reply(Seq("SHORTEST_PATH"), names = Seq("Alda Quorvane", "Pell Ruskin")))
     )._1
-    assert(rejectedCodes(r) == Vector(RejectionCode.TargetMissing))
+    assert(ok.outcome.exists(_.plan.targets.map(_.operation) == Vector(Op.ShortestPath)))
+    val noNames = once(
+      "How is Alda Quorvane connected to Pell Ruskin?",
+      ujson.write(reply(Seq("SHORTEST_PATH")))
+    )._1
+    assert(rejectedCodes(noNames) == Vector(RejectionCode.PlanInvalid))
   }
 
   test(
@@ -193,8 +194,8 @@ class QueryPlannerAgentSpec extends AnyFunSuite:
       ujson.write(
         reply(
           Seq("SHORTEST_PATH"),
-          Seq(target("SHORTEST_PATH", Seq("Alda Quorvane"))),
-          Seq("Alda Quorvane", "Pell Ruskin")
+          Seq.empty,
+          Seq("Alda Quorvane")
         )
       )
     )._1
@@ -420,8 +421,8 @@ class QueryPlannerAgentSpec extends AnyFunSuite:
     val usage = r.calls.head.usage.get
     assert(au.inputTokens == Some(usage.inputTokens) && au.outputTokens == Some(usage.outputTokens))
     assert(au.modelId == Some("test-planner") && au.modelVersion == Some("v1"))
-    assert(au.promptVersion == Some("query-planner-v3"))
-    assert(au.outputSchemaVersion == Some("query-planner-output-v1"))
+    assert(au.promptVersion == Some("query-planner-v4"))
+    assert(au.outputSchemaVersion == Some("query-planner-output-v2"))
   }
 
   test("tokens are summed over attempts, and absent when any attempt did not report usage") {

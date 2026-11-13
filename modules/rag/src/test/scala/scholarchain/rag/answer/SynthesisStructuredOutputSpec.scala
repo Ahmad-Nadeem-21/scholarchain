@@ -42,16 +42,16 @@ class SynthesisStructuredOutputSpec extends AnyFunSuite:
     new String(
       java.nio.file.Files.readAllBytes(
         PlannerTestSupport.promptsRuntimeDir().getParent.resolve("schemas")
-          .resolve("answer-synthesis-output-v2.schema.json")
+          .resolve("answer-synthesis-output-v3.schema.json")
       ),
       UTF_8
     ).replace("\r\n", "\n")
 
-  test("the active synthesis prompt is answer-synthesis-v4 with the unchanged output schema v2") {
+  test("the active synthesis prompt is answer-synthesis-v5 with the per-kind output schema v3") {
     val spec = PlannerTestSupport.library.get("answer-synthesis").get
     assert(
-      spec.version == "answer-synthesis-v4" &&
-        spec.outputSchemaVersion == "answer-synthesis-output-v2"
+      spec.version == "answer-synthesis-v5" &&
+        spec.outputSchemaVersion == "answer-synthesis-output-v3"
     )
     assert(spec.system.contains("submit_answer_synthesis"))
     assert(!spec.system.contains("exactly one JSON object"))
@@ -83,7 +83,7 @@ class SynthesisStructuredOutputSpec extends AnyFunSuite:
     llm.answer(a.render(input, None).toOption.get.user, jreply(good))
     val r = a.synthesize(input)
     assert(r.outcome.isRight && llm.calls == 1)
-    assert(r.audit.promptVersion.contains("answer-synthesis-v4"))
+    assert(r.audit.promptVersion.contains("answer-synthesis-v5"))
   }
 
   test("an empty reply (no tool call) is NOT_JSON and retried within the bound") {

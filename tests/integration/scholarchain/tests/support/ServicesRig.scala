@@ -348,26 +348,14 @@ object SvcQuestions:
       windows: Seq[(Int, Int)] = Seq.empty,
       institutions: Seq[String] = Seq.empty
   ): String =
-    val targets =
-      if ops.contains("COMMUNITY_COMPARISON") then
-        Seq(
-          ujson.Obj(
-            "operation" -> "COMMUNITY_COMPARISON",
-            "researcherNames" -> ujson.Arr.from(names.map(ujson.Str(_))),
-            "rankingMetric" -> ujson.Null,
-            "resultLimit" -> ujson.Null
-          )
-        )
-      else Seq.empty
     ujson.write(
       ujson.Obj(
-        "schemaVersion" -> "query-planner-output-v1",
+        "schemaVersion" -> "query-planner-output-v2",
         "operations" -> ujson.Arr.from(ops.map(ujson.Str(_))),
-        "targets" -> ujson.Arr.from(targets),
         "researcherNames" -> ujson.Arr.from(names.map(ujson.Str(_))),
-        "windows" -> ujson.Arr.from(windows.map((s, e) =>
-          ujson.Obj("startYear" -> ujson.Num(s.toDouble), "endYear" -> ujson.Num(e.toDouble))
-        )),
+        "rankingMetric" -> ujson.Null,
+        "resultLimit" -> ujson.Null,
+        "windows" -> ujson.Arr.from(windows.map((s, e) => ujson.Str(s"$s-$e"))),
         "topics" -> ujson.Arr(),
         "institutions" -> ujson.Arr.from(institutions.map(ujson.Str(_))),
         "venues" -> ujson.Arr()
@@ -392,23 +380,16 @@ object SvcQuestions:
       prompt.split("<<<GRAPH_EVIDENCE_BEGIN>>>\n")(1).split("\n<<<GRAPH_EVIDENCE_END>>>")(0)
     block.split("\n").toVector.filter(_.startsWith("{")).map(ujson.read(_))
 
+  /** One answer-synthesis-output-v3 metric claim (the `metricClaims` array): a closed record, a
+    * single researcher ID, the window as the string "YYYY-YYYY".
+    */
   private def claim(id: String, who: String, value: String, window: ujson.Value): ujson.Obj =
     ujson.Obj(
-      "claimType" -> "METRIC",
       "evidenceIds" -> ujson.Arr(id),
+      "researcherId" -> who,
       "metric" -> "DISTINCT_COAUTHOR_COUNT",
-      "metricVersion" -> ujson.Null,
       "value" -> value,
-      "window" -> window,
-      "baseWindow" -> ujson.Null,
-      "researcherIds" -> ujson.Arr(who),
-      "pathNodes" -> ujson.Arr(),
-      "rankPositions" -> ujson.Arr(),
-      "hopCount" -> ujson.Null,
-      "jointCount" -> ujson.Null,
-      "shortest" -> ujson.Null,
-      "limitationCode" -> ujson.Null,
-      "identityStance" -> ujson.Null
+      "window" -> s"${window("startYear").num.toInt}-${window("endYear").num.toInt}"
     )
 
   /** An honest model: it states the distinct coauthor count that each cited collaboration item
@@ -428,12 +409,15 @@ object SvcQuestions:
         )
       else None
     }
-    ujson.write(
-      ujson.Obj(
-        "schemaVersion" -> "answer-synthesis-output-v2",
-        "claims" -> ujson.Arr.from(claims)
-      )
-    )
+    // v3 needs at least one claim; an honest model with nothing to state says so with a limitation
+    val body =
+      if claims.nonEmpty then ujson.Obj("metricClaims" -> ujson.Arr.from(claims))
+      else
+        ujson.Obj(
+          "limitationClaims" -> ujson.Arr(ujson.Obj("limitationCode" -> "EVIDENCE_INCOMPLETE"))
+        )
+    body("schemaVersion") = "answer-synthesis-output-v3"
+    ujson.write(body)
 
 /** One complete `ServiceComposition` listening on loopback, over the Phase 9 fixtures: the real
   * Spark-built graph behind the real read port (in-memory executor), the real vector query port,

@@ -48,8 +48,9 @@ import scholarchain.tests.support.MrFixture
   * and count stay identical. The same holds for an allowlisted entry. Reviewers must therefore
   * re-check every pinned and allowlisted entry of a file whenever that file changes. The files with
   * pinned exclusions are `io/Decoders.scala`, `pipeline/RunReport.scala`,
-  * `pipeline/RunContext.scala`, `config/SparkJobSettings.scala`, `pipeline/Anchors.scala` and
-  * `pipeline/Export.scala` (under modules/spark/src/main/scala/scholarchain/spark/).
+  * `pipeline/RunContext.scala`, `config/SparkJobSettings.scala`, `pipeline/Anchors.scala`,
+  * `pipeline/Export.scala`, `pipeline/KnownNeighbours.scala` and `pipeline/Summaries.scala` (under
+  * modules/spark/src/main/scala/scholarchain/spark/).
   */
 object DriverCollectionScan:
   final case class Call(
@@ -877,6 +878,105 @@ class SparkDriverSafetySpec extends AnyFunSuite:
       1,
       "one row per document type: at most 5 (the literal document types Summaries writes)"
     ),
+    // NEW in Phase 15 change set 1 (spark-engineer spark-k1; reviewed by test-engineer test-t2).
+    // RunStats.write (run/run-stats.json): `graph.windows` is the window frame (one row per
+    // configured window, at most core graph.max_windows, ceiling 1024), left-joined to a groupBy
+    // on gk (unique) and to windowSummary (one row per window); the left joins add no rows, so the
+    // collected rows are exactly one per configured window.
+    Allowed(
+      "pipeline/RunStats.scala",
+      "graph.windows",
+      """graph.windows.join( edges.groupBy("gk").agg( count(lit(1)).as("edges"), sum("jointPublicationCount").cast("long").as("joint") ), Seq("gk"), "left" ).join(analytics.windowSummary.select("gk", "vertices"), Seq("gk"), "left").select( col("gk"), col("startYear"), col("endYear"), coalesce(col("edges"), lit(0L)).as("edges"), coalesce(col("joint"), lit(0L)).as("joint"), coalesce(col("vertices"), lit(0L)).as("vertices") ).orderBy("startYear", "endYear").collect""",
+      1,
+      "left joins onto the window frame add no rows: one row per configured window, at most core graph.max_windows"
+    ),
+    // RunStats.write: `val tables = ex.tables.toVector` is the exporter's driver-side list of
+    // written tables (a Scala Vector, one entry per exported table, a fixed set); `find` returns an
+    // Option and `Option.fold` maps one value. No Spark action runs.
+    Allowed(
+      "pipeline/RunStats.scala",
+      "tables",
+      """tables.find(_.name == "edges/coauthor").fold""",
+      1,
+      "tables is the Scala Vector ex.tables.toVector; find gives an Option, Option.fold maps one value; no action"
+    ),
+    // KnownNeighbours.write (run/known-neighbours.json). n = knownNeighbourCount is validated in
+    // [0, KnownNeighbourCeiling = 200] by SparkJobSettings and `require(n >= 1)` here; the seed
+    // frame is `.limit(n)`, so the seeds are at most 200 rows.
+    Allowed(
+      "pipeline/KnownNeighbours.scala",
+      "seeds",
+      """seeds.orderBy(col("s1").desc, col("s2").desc, col("researcherId").asc).collect""",
+      1,
+      "seeds is scores.orderBy(...).limit(n): at most knownNeighbourCount rows, ceiling 200 (SparkJobSettings.KnownNeighbourCeiling)"
+    ),
+    // One metrics row per (researcher, window) and the researcher set is left_semi-joined to the
+    // seeds (at most 200): at most 200 x windows rows, windows at most graph.max_windows (1024).
+    Allowed(
+      "pipeline/KnownNeighbours.scala",
+      "analytics.metrics",
+      """analytics.metrics.join(seedIds, "researcherId", "left_semi").select( "researcherId", "gk", "publicationCount", "distinctCoauthorCount", "weightedDegree", "componentId", "communityId", "communitySize", "coreness" ).collect""",
+      1,
+      "metrics is unique per (researcherId, gk); left_semi to at most 200 seeds: at most 200 x configured windows rows"
+    ),
+    // Phase 15 test-t3 / test-t6: the top-k collects. `k = math.min(summaryTopK,
+    // SummaryTopKCeiling)` with SparkJobSettings.SummaryTopKCeiling = 100 (also validated:
+    // summaryTopK > 100 is rejected), and `rk <= k` per (gk, researcherId) partition over the
+    // left_semi'd seeds (at most 200): at most 200 x windows (graph.max_windows <= 1024) x 100
+    // rows. Since spark-k3 the PRODUCT is bounded too: EffectiveConfig.of refuses a run whose
+    // knownNeighbourCount x windows x summaryTopK exceeds SparkJobSettings.KnownNeighbourRowCeiling
+    // = 100000L (SparkJobSettings.scala:205, check at :605-610), so each collect holds at most
+    // 100,000 rows.
+    Allowed(
+      "pipeline/KnownNeighbours.scala",
+      "ends",
+      """ends.withColumn( "rk", row_number().over( Window.partitionBy("gk", "researcherId").orderBy(col("joint").desc, col("coauthor")) ) ).where(col("rk") <= k).collect""",
+      1,
+      "rk <= k per (gk, seed), k clamped to SummaryTopKCeiling 100; knownNeighbourCount x windows x summaryTopK <= KnownNeighbourRowCeiling 100000 (EffectiveConfig.of): at most 100,000 rows"
+    ),
+    Allowed(
+      "pipeline/KnownNeighbours.scala",
+      "analytics.metricWorks",
+      """analytics.metricWorks.select("gk", "researcherId", "workId").join(seedIds, "researcherId", "left_semi").join( identity.canonicalWorks.select(col("canonicalWorkId").as("workId"), col("topicIds")), "workId" ).select(col("gk"), col("researcherId"), explode(col("topicIds")).as("topicId")).join(topicNames, "topicId").groupBy("gk", "researcherId", "topicId", "topicName").agg(count(lit(1)).as("works")).withColumn( "rk", row_number().over( Window.partitionBy("gk", "researcherId").orderBy(col("works").desc, col("topicId")) ) ).where(col("rk") <= k).collect""",
+      1,
+      "rk <= k per (gk, seed), k clamped to SummaryTopKCeiling 100; knownNeighbourCount x windows x summaryTopK <= KnownNeighbourRowCeiling 100000 (EffectiveConfig.of): at most 100,000 rows"
+    ),
+    // One researcher-profile document per (researcher, window) (entityId, gk); left_semi to the
+    // seeds: at most 200 x windows rows. A seed with no profile adds no row.
+    Allowed(
+      "pipeline/KnownNeighbours.scala",
+      "summaries",
+      """summaries.where(col("documentType") === "researcher-profile").join(seedIds.select(col("researcherId").as("entityId")), "entityId", "left_semi").select("entityId", "gk", "summaryId").collect""",
+      1,
+      "at most one researcher-profile summary per (seed, window): at most 200 x configured windows rows"
+    ),
+    // `profileIds` is the Scala Map built from the collect above; Map.get gives an Option and
+    // Option.fold maps one value (a JSON cell). Not a Spark action. (No `not an action:` prefix:
+    // the receiver `profileIds` has no explicit Either/Option type, so the n4 mechanical rule
+    // would reject it.)
+    Allowed(
+      "pipeline/KnownNeighbours.scala",
+      "profileIds",
+      "profileIds.get(( id, gk )).fold",
+      1,
+      "profileIds is a Scala Map[(String, String), String]; Map.get gives an Option, Option.fold maps one value; no action"
+    ),
+    // Summaries.recordCapCounts: `selections` and `caps` are Scala Maps keyed by the at most 5
+    // document types; Map.get gives an Option and Option.fold maps one value into a JSON cell.
+    Allowed(
+      "pipeline/Summaries.scala",
+      "selections",
+      "selections.get(t).fold",
+      1,
+      "selections is a Scala Map[String, SemanticCap.Selection] (at most 5 document types); Option.fold maps one value; no action"
+    ),
+    Allowed(
+      "pipeline/Summaries.scala",
+      "caps",
+      "caps.get(t).fold",
+      1,
+      "caps is a Scala Map[String, Int] (at most 5 document types, validated by SparkJobSettings); Option.fold maps one value; no action"
+    ),
     // NEW in repair-12 (review-report-05 MIN-B: `fold` is now a receiver-typed collecting name).
     // None of the entries below is a driver collection. Each receiver is the `Either` that a core
     // ID or validation function returns, and the type rule cannot prove it is a Scala value, so
@@ -976,8 +1076,9 @@ class SparkDriverSafetySpec extends AnyFunSuite:
     * its receiver changes meaning while file, receiver, chain and count stay identical. Whenever
     * one of the pinned files changes, re-check its entries below against the new source. The pinned
     * files are io/Decoders.scala, pipeline/RunReport.scala, pipeline/RunContext.scala,
-    * config/SparkJobSettings.scala, pipeline/Anchors.scala and pipeline/Export.scala. The NIT-C
-    * test shows the boundary: a second, colliding call is caught ("found 2, listed 1").
+    * config/SparkJobSettings.scala, pipeline/Anchors.scala, pipeline/Export.scala,
+    * pipeline/KnownNeighbours.scala and pipeline/Summaries.scala. The NIT-C test shows the
+    * boundary: a second, colliding call is caught ("found 2, listed 1").
     */
   private val excluded: Vector[Pin] = Vector(
     // Decoders.matchPath: `case Some(ujson.Str(v)) =>` binds v to ujson.Str's only field,
@@ -1025,6 +1126,66 @@ class SparkDriverSafetySpec extends AnyFunSuite:
       "s.sortBy(r => (-(r.shuffleReadBytes + r.shuffleWriteBytes), r.stageId)).take",
       1,
       "s = snapshot(): Vector[StageRow], sortBy keeps a Vector; Vector.take(limit)"
+    ),
+    // NEW in Phase 15 change set 1 (reviewed by test-engineer test-t2). RunContext.durationJson:
+    // `val s = snapshot()` with `def snapshot(): Vector[StageRow]` (stage rows held by the
+    // listener); `sortBy` keeps a Vector; `.take(limit)` is Vector.take, limit defaulting to
+    // StageMetricsListener.StageListLimit. Same shape as toJson above.
+    Pin(
+      "pipeline/RunContext.scala",
+      "s",
+      "s.sortBy(r => (-r.durationMs, r.stageId)).take",
+      1,
+      "s = snapshot(): Vector[StageRow], sortBy keeps a Vector; Vector.take(StageListLimit)"
+    ),
+    // KnownNeighbours.write, `def str(r: Row, c: String)`: `r` is ONE Row already on the driver;
+    // `Option(r.getAs[String](c))` is a Scala Option over one cell; Option.fold maps it to JSON.
+    Pin(
+      "pipeline/KnownNeighbours.scala",
+      "<expr>",
+      "Option(r.getAs[String](c)).fold",
+      1,
+      "Option over one driver-side Row cell; Option.fold maps one value"
+    ),
+    // Summaries.run: `profileSel`, `communitySel`, `pathSel`, `paperSel` and `topicSel` are the
+    // results of the local `def cap(...): Option[SemanticCap.Selection]`. Each `xSel.fold(a)(b)`
+    // picks one DataFrame PLAN (the uncapped frame or its restriction): it builds a query plan and
+    // moves no row. Counts: profileSel 2 (restrict, keptResearchers), paperSel 2 (restrict,
+    // keptPapers), the others 1.
+    Pin(
+      "pipeline/Summaries.scala",
+      "profileSel",
+      "profileSel.fold",
+      2,
+      "Option[SemanticCap.Selection] from cap(); Option.fold picks a DataFrame plan, no row moves"
+    ),
+    Pin(
+      "pipeline/Summaries.scala",
+      "communitySel",
+      "communitySel.fold",
+      1,
+      "Option[SemanticCap.Selection] from cap(); Option.fold picks a DataFrame plan, no row moves"
+    ),
+    Pin(
+      "pipeline/Summaries.scala",
+      "pathSel",
+      "pathSel.fold",
+      1,
+      "Option[SemanticCap.Selection] from cap(); Option.fold picks a DataFrame plan, no row moves"
+    ),
+    Pin(
+      "pipeline/Summaries.scala",
+      "paperSel",
+      "paperSel.fold",
+      2,
+      "Option[SemanticCap.Selection] from cap(); Option.fold picks a DataFrame plan, no row moves"
+    ),
+    Pin(
+      "pipeline/Summaries.scala",
+      "topicSel",
+      "topicSel.fold",
+      1,
+      "Option[SemanticCap.Selection] from cap(); Option.fold picks a DataFrame plan, no row moves"
     ),
     // SparkJobSettings.EffectiveConfig.of: `Vector(g, b, q)` is a Scala Vector of three Eithers
     // (config section results); `.collect { case Left(es) => es }` is the Scala partial map.
@@ -1232,10 +1393,13 @@ class SparkDriverSafetySpec extends AnyFunSuite:
 
   test("RunContext.scala `.take(limit)` is excluded by type context: its receiver is a Vector") {
     val take = calls.filter(c => c.file.endsWith("pipeline/RunContext.scala") && c.method == "take")
-    assert(take.size == 1, take.map(show))
+    // two: toJson and (Phase 15) durationJson, both over `val s = snapshot()`
+    assert(take.size == 2, take.map(show))
     // `s` is `val s = snapshot()` and `def snapshot(): Vector[StageRow]`; `sortBy` keeps a Vector.
-    assert(take.head.receiver == "s" && take.head.chain.startsWith("s.sortBy("), show(take.head))
-    assert(take.head.scalaCollection, show(take.head))
+    take.foreach { t =>
+      assert(t.receiver == "s" && t.chain.startsWith("s.sortBy("), show(t))
+      assert(t.scalaCollection, show(t))
+    }
   }
 
   test("no unbounded driver transfer API is used anywhere in modules/spark/src/main") {
@@ -2055,7 +2219,9 @@ class SparkDriverSafetySpec extends AnyFunSuite:
         "pipeline/RunContext.scala",
         "config/SparkJobSettings.scala",
         "pipeline/Anchors.scala",
-        "pipeline/Export.scala"
+        "pipeline/Export.scala",
+        "pipeline/KnownNeighbours.scala",
+        "pipeline/Summaries.scala"
       ),
       excluded.map(_.file).distinct
     )

@@ -76,8 +76,11 @@
 #   apply: terminal; snapshot; manifest approved; plan checksum equals the recorded and the approved
 #          one; clean tree and HEAD is the plan commit; lock file unchanged; before inventory
 #          unchanged since the plan; no foreign hosted zone; token; caller is the cleanup role in the
-#          plan's account; in full mode the three data-lake buckets are empty (else: run
-#          empty-buckets); a last hash of the private plan copy.
+#          plan's account; in SESSION mode no active EMR cluster and no RUNNING pipeline execution
+#          (gate_no_running_work, run as the cleanup role, which holds states:ListExecutions; the
+#          same gate runs in `inventory` before the before-listing; NOT in `plan`, whose tf-plan role
+#          cannot list executions, so plan only prints a reminder); in full mode the three
+#          data-lake buckets are empty (else: run empty-buckets); a last hash of the private plan copy.
 #
 # AFTER EITHER MODE: the diff. Lines `::diff:: REMOVED kind id`, `REMAINS kind id | reason`,
 #   `UNEXPECTED kind id | reason` and `UNVERIFIED kind id | reason`, also saved in cleanup-report.txt.
@@ -114,6 +117,7 @@
 #   s3:ListBucket on the environment buckets, kms:DescribeKey on keys tagged for the environment,
 #   logs:DescribeLogGroups, ecr:DescribeRepositories, DescribeImages and ListImages,
 #   rds:DescribeDBClusters and DescribeDBClusterSnapshots, elasticmapreduce:ListClusters,
+#   states:ListExecutions on the pipeline state machine (the running-work gate),
 #   secretsmanager:ListSecrets, and a read of this environment's state object (terraform init and
 #   state list). A denied section is recorded UNKNOWN, never empty. The teardown `plan` step runs
 #   terraform plan: it uses the tf-plan role (read plus plan), not ops-read.
@@ -381,6 +385,7 @@ do_inventory() {
   sc_aws_identity
   local label="${LABEL:-before}"
   case "$label" in before | after) ;; *) sc_usage_error "--label is before or after" ;; esac
+  if [ "$label" = before ]; then gate_no_running_work; fi
   if [ -z "$SESSION_ARG" ]; then
     SESSION="$OPS/$SC_ENV/cleanup-$(sc_utc_stamp)"
   else
@@ -416,6 +421,58 @@ do_inventory() {
   sc_info "next: bash scripts/cleanup.sh plan --env $SC_ENV --mode session|full --session-dir $SESSION"
 }
 
+# gate_no_running_work (Phase 15 backlog 8e, review 01 M1 and minor 1): a session teardown while an
+# EMR cluster is not terminated, or a pipeline execution is RUNNING, would destroy the network and
+# roles under it and leave a billed cluster behind. Refuses (exit 3) and prints what the human must
+# stop. It runs in `inventory` (ops-read: elasticmapreduce:ListClusters, states:ListExecutions) and in
+# `apply` (tf-cleanup: both), NEVER in `plan`: tf-plan holds no states:ListExecutions, and a plan that
+# failed on it would block every same-day teardown. FAIL CLOSED: a listing that cannot be read refuses;
+# the only accepted error is an explicit StateMachineDoesNotExist from describe-state-machine (the
+# stack is already destroyed). Read-only AWS calls.
+gate_no_running_work() {
+  if [ "${MODE:-session}" = full ]; then return 0; fi
+  sc_step gate-running-work
+  local sm_arn="arn:aws:states:${SC_REGION}:${SC_ACCOUNT:-<account-id>}:stateMachine:scholarchain-${SC_ENV}-bounded-pipeline"
+  if [ "$SC_DRY_RUN" = 1 ]; then
+    sc_dry_print aws emr list-clusters --active --query "Clusters[?starts_with(Name,'scholarchain-${SC_ENV}-')].[Id,Status.State]" --output text
+    sc_dry_print aws stepfunctions list-executions --state-machine-arn "$sm_arn" --status-filter RUNNING --query 'executions[].name' --output text
+    return 0
+  fi
+  local clusters executions problems="" err
+  err="$(mktemp)"
+  clusters="$(sc_timeout "$SC_AWS_TIMEOUT_S" aws emr list-clusters --active \
+    --query "Clusters[?starts_with(Name,'scholarchain-${SC_ENV}-')].[Id,Status.State]" --output text </dev/null 2>"$err")" || {
+    sc_warn "emr list-clusters: $(head -n 1 "$err" | cut -c1-160)"
+    rm -f "$err"
+    sc_die "$SC_E_REFUSED" "could not list the EMR clusters: no proof that none is running, so no session teardown"
+  }
+  if ! executions="$(sc_timeout "$SC_AWS_TIMEOUT_S" aws stepfunctions list-executions --state-machine-arn "$sm_arn" \
+    --status-filter RUNNING --query 'executions[].name' --output text </dev/null 2>"$err")"; then
+    if grep -Eq 'StateMachineDoesNotExist|State Machine Does Not Exist' "$err"; then
+      executions=""
+      sc_info "the state machine $sm_arn does not exist: no pipeline execution can be running"
+    else
+      sc_warn "stepfunctions list-executions: $(head -n 1 "$err" | cut -c1-160)"
+      rm -f "$err"
+      sc_die "$SC_E_REFUSED" "could not list the pipeline executions of $sm_arn: no proof that none is RUNNING, so no session teardown"
+    fi
+  fi
+  rm -f "$err"
+  if [ -n "$(printf '%s' "$clusters" | tr -d '[:space:]')" ]; then
+    problems+=$'\n'"  EMR clusters not terminated (id, state):"$'\n'"$(printf '%s\n' "$clusters" | sed 's/^/    /')"
+    problems+=$'\n'"  stop with: aws emr terminate-clusters --cluster-ids <id>   (after SetTerminationProtection false if protected; the human does this)"
+  fi
+  if [ -n "$(printf '%s' "$executions" | tr -d '[:space:]')" ]; then
+    problems+=$'\n'"  pipeline executions RUNNING (name):"$'\n'"$(printf '%s\n' "$executions" | tr '\t' '\n' | sed 's/^/    /')"
+    problems+=$'\n'"  stop with: aws stepfunctions stop-execution --execution-arn <arn>   (the human decides; stopping leaves a cluster to terminate)"
+  fi
+  if [ -n "$problems" ]; then
+    printf '::fail:: running work blocks a session teardown:%s\n' "$problems" >&2
+    sc_die "$SC_E_REFUSED" "stop the running work above, wait until the clusters are TERMINATED, then take a new inventory"
+  fi
+  printf '::check:: no-running-emr-cluster-or-pipeline-execution PASS\n'
+}
+
 do_plan() {
   sc_require_tools aws terraform timeout git
   resolve_session
@@ -435,6 +492,7 @@ do_plan() {
   if [ "$SC_DRY_RUN" != 1 ]; then
     [ "$SC_ACCOUNT" = "$S_ACCOUNT" ] || sc_die "$SC_E_REFUSED" "the caller's account is not the session account"
   fi
+  sc_warn "reminder: a session teardown needs no EMR cluster and no RUNNING pipeline execution; 'inventory' and 'apply' check this (tf-plan cannot list executions) and refuse otherwise"
   local acct="$SC_ACCOUNT" boundary
   boundary="arn:aws:iam::${acct}:policy/scholarchain-${SC_ENV}-stack-boundary"
   local vfa=() vf vfp
@@ -629,6 +687,7 @@ do_apply() {
   check_token "DESTROY-${MODE^^}-${SC_ENV}-${S_ACCOUNT}"
   sc_step identity
   require_cleanup_role
+  gate_no_running_work
   if [ "$MODE" = full ]; then
     sc_step gate-buckets-empty
     local b

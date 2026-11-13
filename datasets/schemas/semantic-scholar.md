@@ -1,6 +1,9 @@
 # Semantic Scholar schema note
 
 Schema note version: `semantic-scholar-note-v1`. Owner: dataset-engineer.
+
+**Not selected (Phase 15, D-01 decision 2):** Semantic Scholar is dropped from the integrated run.
+This note is the unverified Phase 3 draft, kept for the record.
 Samples: `datasets/samples/semantic_scholar/papers.jsonl`,
 `datasets/samples/semantic_scholar/authors.jsonl` (synthetic).
 

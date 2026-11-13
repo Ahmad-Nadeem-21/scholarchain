@@ -1,49 +1,84 @@
 {
   "runId": "{{PIPELINE_RUN_ID}}",
-  "hadoop": {
-    "args": [
-      "hadoop-jar",
-      "{{HADOOP_JAR}}",
-      "scholarchain.hadoop.HadoopPipeline",
-      "-D", "scholarchain.hadoop.run-id={{HADOOP_RUN_ID}}",
-      "-D", "scholarchain.hadoop.output-root=s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/",
-      "-D", "scholarchain.hadoop.snapshot.dblp={{SNAPSHOT}}",
-      "-D", "scholarchain.hadoop.input.dblp-xml={{HADOOP_DBLP_INPUT_URI}}",
-      "-D", "scholarchain.hadoop.intermediate-codec={{HADOOP_INTERMEDIATE_CODEC}}",
-      "-D", "scholarchain.hadoop.reducers.dblp-extract={{HADOOP_REDUCERS}}",
-      "-D", "scholarchain.hadoop.reducers.source-normalize={{HADOOP_REDUCERS}}",
-      "-D", "scholarchain.hadoop.reducers.identifier-keys={{HADOOP_REDUCERS}}",
-      "-D", "scholarchain.hadoop.reducers.blocking={{HADOOP_REDUCERS}}",
-      "-D", "scholarchain.hadoop.reducers.match-candidates={{HADOOP_REDUCERS}}",
-      "-D", "scholarchain.hadoop.reducers.team-pairs={{HADOOP_REDUCERS}}",
-      "-D", "scholarchain.hadoop.dblp.record-elements={{HADOOP_DBLP_RECORD_ELEMENTS}}",
-      "-D", "scholarchain.hadoop.dblp.selected-types={{HADOOP_DBLP_SELECTED_TYPES}}",
-      "-D", "scholarchain.hadoop.dblp.max-record-bytes={{HADOOP_DBLP_MAX_RECORD_BYTES}}",
-      "-D", "scholarchain.hadoop.dblp.max-prologue-bytes={{HADOOP_DBLP_MAX_PROLOGUE_BYTES}}",
-      "-D", "scholarchain.hadoop.pairs.max-team-size={{HADOOP_MAX_TEAM_SIZE}}",
-      "-D", "scholarchain.hadoop.blocking.max-block-size={{HADOOP_MAX_BLOCK_SIZE}}",
-      "-D", "scholarchain.hadoop.blocking.key-families={{HADOOP_BLOCKING_KEY_FAMILIES}}",
-      "-D", "scholarchain.hadoop.identifiers.max-group-size={{HADOOP_MAX_IDENTIFIER_GROUP_SIZE}}",
-      "dblp-extract",
-      "identifier-keys",
-      "blocking",
-      "match-candidates",
-      "team-pairs"
-    ]
-  },
-  "spark": {
-    "args": [
-      "spark-submit",
-      "--deploy-mode", "cluster",
-      "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_RUN_SCOPE={{SCOPE}}",
-      "--class", "scholarchain.spark.SparkAnalytics",
-      "{{SPARK_JAR}}",
-      "--settings", "{{SPARK_SETTINGS_URI}}"
-    ]
+  "loaderSize": "{{LOADER_SIZE}}",
+  "sizes": [
+{{#SIZES}}
+    {
+      "label": "{{SIZE}}",
+      "hadoop": {
+        "jar": "{{HADOOP_JAR}}",
+        "mainClass": "scholarchain.hadoop.HadoopPipeline",
+        "args": [
+          "-D", "scholarchain.hadoop.run-id={{SIZE_RUN_ID}}",
+          "-D", "scholarchain.hadoop.output-root=s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/",
+          "-D", "scholarchain.hadoop.snapshot.dblp={{SNAPSHOT}}",
+          "-D", "scholarchain.hadoop.input.dblp-xml={{RAW_SUBSET_PREFIX}}size={{SIZE}}/dblp-subset.xml.gz",
+          "-D", "scholarchain.hadoop.dblp.dtd-path={{RAW_DBLP_PREFIX}}dblp.dtd",
+          "-D", "scholarchain.hadoop.snapshot.openalex={{SNAPSHOT_OPENALEX}}",
+          "-D", "scholarchain.hadoop.snapshot.crossref={{SNAPSHOT_CROSSREF}}",
+          "-D", "scholarchain.hadoop.snapshot.orcid={{SNAPSHOT_ORCID}}",
+          "-D", "scholarchain.hadoop.input.openalex-works={{ENRICH_OPENALEX_PREFIX}}openalex-works.jsonl.gz",
+          "-D", "scholarchain.hadoop.input.openalex-authors={{ENRICH_OPENALEX_PREFIX}}openalex-authors.jsonl.gz",
+          "-D", "scholarchain.hadoop.input.crossref-works={{ENRICH_CROSSREF_PREFIX}}crossref-works.jsonl.gz",
+          "-D", "scholarchain.hadoop.input.orcid-records={{ENRICH_ORCID_PREFIX}}orcid-records.jsonl.gz",
+          "-D", "scholarchain.hadoop.intermediate-codec={{HADOOP_INTERMEDIATE_CODEC}}",
+          "-D", "scholarchain.hadoop.reducers.dblp-extract={{HADOOP_REDUCERS}}",
+          "-D", "scholarchain.hadoop.reducers.source-normalize={{HADOOP_REDUCERS}}",
+          "-D", "scholarchain.hadoop.reducers.identifier-keys={{HADOOP_REDUCERS}}",
+          "-D", "scholarchain.hadoop.reducers.blocking={{HADOOP_REDUCERS}}",
+          "-D", "scholarchain.hadoop.reducers.match-candidates={{HADOOP_REDUCERS}}",
+          "-D", "scholarchain.hadoop.reducers.team-pairs={{HADOOP_REDUCERS}}",
+          "-D", "scholarchain.hadoop.dblp.record-elements={{HADOOP_DBLP_RECORD_ELEMENTS}}",
+          "-D", "scholarchain.hadoop.dblp.selected-types={{HADOOP_DBLP_SELECTED_TYPES}}",
+          "-D", "scholarchain.hadoop.dblp.max-record-bytes={{HADOOP_DBLP_MAX_RECORD_BYTES}}",
+          "-D", "scholarchain.hadoop.dblp.max-prologue-bytes={{HADOOP_DBLP_MAX_PROLOGUE_BYTES}}",
+          "-D", "scholarchain.hadoop.pairs.max-team-size={{HADOOP_MAX_TEAM_SIZE}}",
+          "-D", "scholarchain.hadoop.blocking.max-block-size={{HADOOP_MAX_BLOCK_SIZE}}",
+          "-D", "scholarchain.hadoop.blocking.key-families={{HADOOP_BLOCKING_KEY_FAMILIES}}",
+          "-D", "scholarchain.hadoop.identifiers.max-group-size={{HADOOP_MAX_IDENTIFIER_GROUP_SIZE}}",
+          "dblp-extract",
+          "source-normalize",
+          "identifier-keys",
+          "blocking",
+          "match-candidates",
+          "team-pairs"
+        ]
+      },
+      "er": {
+        "args": [
+          "bash", "-c",
+          "d=$(mktemp -d) && aws s3 cp \"$1\" \"$d/er-step.sh\" && exec bash \"$d/er-step.sh\" \"${@:2}\"",
+          "_",
+          "{{EMR_CODE_PREFIX_URI}}step/er-step.sh",
+          "{{REGION}}",
+          "s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/",
+          "{{ENTITY_RESOLUTION_JAR}}",
+          "{{SNAPSHOT}}",
+          "{{COMMIT}}",
+          "{{ER_DECIDED_AT}}",
+          "{{ER_POLICY}}",
+          "s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/entity-resolution/",
+          "1"
+        ]
+      },
+      "spark": {
+        "args": [
+          "spark-submit",
+          "--deploy-mode", "cluster",
+          "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_RUN_SCOPE={{SCOPE}}",
+          "--class", "scholarchain.spark.SparkAnalytics",
+          "{{SPARK_JAR}}",
+          "--settings", "{{EMR_CODE_PREFIX_URI}}settings/{{PIPELINE_RUN_ID}}/{{SIZE}}.json"
+        ]
+      }
+    }{{SIZE_COMMA}}
+{{/SIZES}}
+  ],
+  "graphRun": {
+    "bucket": "{{CURATED_BUCKET}}",
+    "pointerKey": "graph/env={{ENV}}/scope={{SCOPE}}/size={{LOADER_SIZE}}/_pointers/scope={{SCOPE}}/snapshot={{SNAPSHOT}}/attempt={{SPARK_ATTEMPT}}.json"
   },
   "loaders": {
-    "graph": { "command": {{LOADER_GRAPH_COMMAND_JSON}} },
-    "run": { "command": {{LOADER_RUN_COMMAND_JSON}} },
-    "vector": { "command": {{LOADER_VECTOR_COMMAND_JSON}} }
+    "graph": { "environment": [{{GRAPH_ENV_JSON}}] }
   }
 }

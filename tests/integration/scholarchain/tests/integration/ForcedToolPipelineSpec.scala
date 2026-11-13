@@ -33,17 +33,17 @@ class ForcedToolPipelineSpec extends AnyFunSuite:
   ).toVector
 
   test(
-    "the manifest pins planner v3 and synthesis v4 with the reported hashes; the library agrees"
+    "the manifest pins planner v4 and synthesis v5 with the reported hashes; the library agrees"
   ) {
-    assert(entry("query-planner")("version").str == "query-planner-v3")
+    assert(entry("query-planner")("version").str == "query-planner-v4")
     assert(
       entry("query-planner")("promptSha256").str ==
-        "sha256:b4c7b6e4c124b97ab7f85a87109aa2dd0b31a3d1c42ab3cbf8ec046d93d3e1c0"
+        "sha256:a9ad2cd3bd5caeccbef850a5403daad99515c422852c7abd770a5064afecc592"
     )
-    assert(entry("answer-synthesis")("version").str == "answer-synthesis-v4")
+    assert(entry("answer-synthesis")("version").str == "answer-synthesis-v5")
     assert(
       entry("answer-synthesis")("promptSha256").str ==
-        "sha256:35465fcc18f4cabb54e28dc1bb3e9b7d541737aa0d94b13db25edbb02e4c6b13"
+        "sha256:66279951d8f51cfd7bdb5697527724307c49dd9942be4a6594abde93e82e9b16"
     )
     Vector("query-planner", "answer-synthesis").foreach { id =>
       val spec = Phase9Support.library.get(id).get
@@ -56,8 +56,8 @@ class ForcedToolPipelineSpec extends AnyFunSuite:
     "every planner and synthesis request of the pipeline carries its forced tool and the schema"
   ) {
     assert(answered.nonEmpty, "no benchmark question was answered with a synthesis stage")
-    val plannerSchema = file("schemas/query-planner-output-v1.schema.json")
-    val synthesisSchema = file("schemas/answer-synthesis-output-v2.schema.json")
+    val plannerSchema = file("schemas/query-planner-output-v2.schema.json")
+    val synthesisSchema = file("schemas/answer-synthesis-output-v3.schema.json")
     // the full schema file is still what each stage validates against locally (the sent copy is the
     // API copy: apiSchemaText of the same spec)
     val plannerSpec = Phase9Support.library.get("query-planner").get

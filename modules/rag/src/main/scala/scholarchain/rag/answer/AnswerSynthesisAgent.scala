@@ -98,7 +98,7 @@ final case class SynthesisResult(
   *     titles, summaries and names are data and cannot close a delimiter or start an instruction
   *     line;
   *   - the reply is strict JSON (no duplicate key, no trailing text, no fence), validated against
-  *     the closed schema `answer-synthesis-output-v2` (no reasoning field: an extra key is a
+  *     the closed schema `answer-synthesis-output-v3` (no reasoning field: an extra key is a
   *     refusal), then decoded;
   *   - bounds, all from [[RuntimeLimits]]: `runtime.prompt_budget_chars` (system plus user text),
   *     `runtime.synthesis_max_output_tokens`, `runtime.structured_output_max_attempts` (total model
@@ -299,14 +299,7 @@ object AnswerSynthesisAgent:
         val problems = Vector.newBuilder[String]
         if !IdSyntax.isVersionToken(llm.model.modelVersion) then
           problems += "the model version is not a version token, so it cannot go into provenance"
-        schemaEnum(
-          spec.outputSchema,
-          Vector("properties", "claims", "items", "properties", "claimType")
-        ) match
-          case Some(types) =>
-            if types != ClaimType.values.map(_.wire).toSet then
-              problems += "the schema's claimType enum differs from ClaimType"
-          case None => problems += "the schema has no claimType enum"
+        problems ++= claimTypeProblems(spec.outputSchema)
         if spec.outputSchema.obj.get("properties").exists(_.obj.contains("reasoning")) then
           problems += "the schema must have no reasoning field"
         problems ++= freeTextProblems(spec.outputSchema)
@@ -330,37 +323,60 @@ object AnswerSynthesisAgent:
     * is refused at creation.
     */
   def freeTextProblems(schema: ujson.Value): Vector[String] =
-    val props = Vector("properties", "claims", "items", "properties")
-      .foldLeft(Option(schema))((n, k) => n.flatMap(_.objOpt).flatMap(_.get(k)))
-      .flatMap(_.objOpt)
-    props match
-      case None => Vector("the schema has no claim properties")
-      case Some(ps) =>
-        def isString(v: ujson.Value): Boolean = v.objOpt.exists { o =>
-          o.get("type") match
-            case Some(ujson.Str("string")) => true
-            case Some(ujson.Arr(ts)) => ts.contains(ujson.Str("string"))
-            case _ => false
-        }
-        def bounded(v: ujson.Value): Boolean =
-          v.objOpt.exists(o => o.contains("pattern") && o.contains("maxLength"))
-        val named = Vector("text", "sentence", "summary", "narrative", "reasoning", "explanation")
-        ps.toVector.flatMap { (k, v) =>
-          val itemIsString = v.objOpt.flatMap(_.get("items")).exists(isString)
-          val itemBounded = v.objOpt.flatMap(_.get("items")).exists(bounded)
-          Vector(
-            Option.when(named.contains(k))(s"the claim has a free-text-like property '$k'"),
-            Option.when(isString(v) && !bounded(v))(
-              s"claim property '$k' is a string without pattern and length bound"
-            ),
-            Option.when(itemIsString && !itemBounded)(
-              s"claim property '$k' holds strings without pattern and length bound"
-            )
-          ).flatten
-        }
+    def isString(v: ujson.Value): Boolean = v.objOpt.exists { o =>
+      o.get("type") match
+        case Some(ujson.Str("string")) => true
+        case Some(ujson.Arr(ts)) => ts.contains(ujson.Str("string"))
+        case _ => false
+    }
+    def bounded(v: ujson.Value): Boolean =
+      v.objOpt.exists(o => o.contains("pattern") && o.contains("maxLength"))
+    val named = Vector("text", "sentence", "summary", "narrative", "reasoning", "explanation")
+    SynthesisOutput.ClaimArrays.flatMap { array =>
+      claimProperties(schema, array) match
+        case None => Vector(s"the schema has no claim array '$array' with claim properties")
+        case Some(ps) =>
+          ps.toVector.flatMap { (k, v) =>
+            val itemIsString = v.objOpt.flatMap(_.get("items")).exists(isString)
+            val itemBounded = v.objOpt.flatMap(_.get("items")).exists(bounded)
+            Vector(
+              Option.when(named.contains(k))(s"$array: free-text-like property '$k'"),
+              Option.when(isString(v) && !bounded(v))(
+                s"$array: property '$k' is a string without pattern and length bound"
+              ),
+              Option.when(itemIsString && !itemBounded)(
+                s"$array: property '$k' holds strings without pattern and length bound"
+              )
+            ).flatten
+          }
+    }
 
-  private def schemaEnum(schema: ujson.Value, path: Vector[String]): Option[Set[String]] =
-    path.foldLeft(Option(schema))((n, k) => n.flatMap(_.objOpt).flatMap(_.get(k)))
-      .flatMap(_.objOpt).flatMap(_.get("enum")).flatMap(_.arrOpt)
-      .map(_.collect { case ujson.Str(s) => s }.toSet)
+  /** The claim types the schema's claim arrays can carry must be exactly [[ClaimType]]: the types
+    * of the arrays that hold one type are implied by the array, the others name theirs in a
+    * `claimType` enum.
+    */
+  def claimTypeProblems(schema: ujson.Value): Vector[String] =
+    val props = schema.objOpt.flatMap(_.get("properties")).flatMap(_.objOpt).map(_.value.keySet)
+      .getOrElse(Set.empty[String])
+    val missingArrays = SynthesisOutput.ClaimArrays.filterNot(props.contains)
+      .map(a => s"the schema has no claim array '$a'")
+    val extraArrays = (props - "schemaVersion" -- SynthesisOutput.ClaimArrays).toVector.sorted
+      .map(a => s"the schema has a property '$a' that is not a claim array")
+    val typed = SynthesisOutput.Kinds.map(_.claimType).toSet
+    val typeProblems =
+      if typed != ClaimType.values.toSet then
+        Vector("the schema's claim arrays do not cover exactly ClaimType")
+      else Vector.empty
+    val claimTypeFields = SynthesisOutput.ClaimArrays.filter(a =>
+      claimProperties(schema, a).exists(_.contains("claimType"))
+    ).map(a => s"'$a' has a claimType field, but the array implies the type")
+    missingArrays ++ extraArrays ++ typeProblems ++ claimTypeFields
+
+  private def claimProperties(
+      schema: ujson.Value,
+      array: String
+  ): Option[collection.Map[String, ujson.Value]] =
+    Vector("properties", array, "items", "properties")
+      .foldLeft(Option(schema))((n, k) => n.flatMap(_.objOpt).flatMap(_.get(k)))
+      .flatMap(_.objOpt).map(_.value)
 end AnswerSynthesisAgent

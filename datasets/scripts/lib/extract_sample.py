@@ -234,112 +234,146 @@ def _scan_doctype(buf: bytes, i: int):
             j = k + 1
 
 
+class DblpScanner:
+    """Streaming scanner over a DBLP dump (plain or gzip, possibly truncated).
+
+    `records()` yields each complete top-level record as bytes (start tag to matching end
+    tag, unchanged), in file order, holding only the current record plus one read chunk in
+    memory. After iteration (or when the consumer stops early) these attributes describe the
+    input: `prolog` (bytes before <dblp>, kept for output), `root_closed`, `truncated_input`
+    (the gzip stream ended abruptly) and `mid_record` (stopped inside a record). Every input
+    the scanner cannot classify safely raises SystemExit, as documented in the module doc.
+    Shared by extract_dblp (make-sample.sh) and subset_dblp.py (subset-dblp.sh).
+    """
+
+    def __init__(self, path: str):
+        self.path = path
+        self.prolog = b""
+        self.root_closed = False
+        self.mid_record = False
+        self.truncated_input = False
+
+    def records(self):
+        reader = _ChunkReader(self.path)
+        buf = b""
+        base = 0          # absolute offset of buf[0], for error messages
+        pos = 0
+        in_root = False
+        seen_element = False
+        stack: list[bytes] = []   # open elements inside the current record
+        rec_start = None
+
+        def check_text(text: bytes, at: int) -> None:
+            if stack:
+                return  # character data inside a record
+            t = text
+            if not in_root and base + at == 0 and t.startswith(b"\xef\xbb\xbf"):
+                t = t[3:]
+            if t.strip(WS):
+                where = "between records" if in_root else "outside the root element"
+                raise DblpScanError(f"non-whitespace text {where}", base + at)
+
+        try:
+            while not self.root_closed:
+                if in_root and pos > 4 * CHUNK:
+                    keep = rec_start if rec_start is not None else pos
+                    buf, base, pos = buf[keep:], base + keep, pos - keep
+                    if rec_start is not None:
+                        rec_start = 0
+                lt = buf.find(b"<", pos)
+                if lt < 0:
+                    check_text(buf[pos:], pos)
+                    pos = len(buf)
+                    data = reader.read()
+                    if not data:
+                        break
+                    buf += data
+                    continue
+                check_text(buf[pos:lt], pos)
+                pos = lt
+                scanned_at_eof = reader.eof
+                try:
+                    tok = _scan_tag(buf, lt, scanned_at_eof)
+                except DblpScanError as e:
+                    raise DblpScanError(str(e), base + e.offset) from None
+                if tok is INCOMPLETE:
+                    data = reader.read()
+                    if not data:
+                        if scanned_at_eof:
+                            break
+                        continue  # rescan once knowing the input has ended
+                    buf += data
+                    continue
+                kind, name, end, self_closing = tok
+                rec = None
+                if kind in ("comment", "pi"):
+                    pass
+                elif kind == "doctype":
+                    if in_root or seen_element:
+                        raise DblpScanError("DOCTYPE after the root element started", base + lt)
+                elif kind == "cdata":
+                    if not stack:
+                        raise DblpScanError("CDATA section outside a record", base + lt)
+                elif kind == "start":
+                    seen_element = True
+                    if not in_root:
+                        if name != ROOT_TAG:
+                            raise DblpScanError(f"root element is <{name.decode('latin-1')}>, not <dblp>", base + lt)
+                        self.prolog = buf[:lt] if base == 0 else b""
+                        in_root = True
+                        self.root_closed = self_closing
+                    elif not stack:
+                        if name not in RECORD_TAGS:
+                            raise DblpScanError(f"<{name.decode('latin-1')}> is not a record type declared "
+                                                "by dblp.dtd for <dblp>", base + lt)
+                        if self_closing:
+                            rec = buf[lt:end]
+                        else:
+                            rec_start = lt
+                            stack.append(name)
+                    elif not self_closing:
+                        stack.append(name)
+                else:  # end tag
+                    if stack:
+                        if name != stack[-1]:
+                            raise DblpScanError(f"end tag </{name.decode('latin-1')}> does not match "
+                                                f"<{stack[-1].decode('latin-1')}>", base + lt)
+                        stack.pop()
+                        if not stack:
+                            rec = buf[rec_start:end]
+                            rec_start = None
+                    elif in_root and name == ROOT_TAG:
+                        self.root_closed = True
+                    else:
+                        raise DblpScanError(f"unexpected end tag </{name.decode('latin-1')}>", base + lt)
+                pos = end
+                if rec is not None:
+                    yield rec
+        except DblpScanError as e:
+            raise SystemExit(f"dblp-xml: {e} at byte offset {e.offset}; refusing to extract "
+                             "rather than risk a wrong record boundary") from None
+        finally:
+            self.truncated_input = reader.truncated
+            self.mid_record = rec_start is not None
+            reader.close()
+
+
 def extract_dblp(path: str, limit: int):
     """Returns (body, records_written, truncated). Raises SystemExit on any input the
     scanner cannot classify safely."""
-    reader = _ChunkReader(path)
-    buf = b""
-    base = 0          # absolute offset of buf[0], for error messages
-    pos = 0
-    in_root = False
-    root_closed = False
-    seen_element = False
-    prolog = b""
-    stack: list[bytes] = []   # open elements inside the current record
-    rec_start = None
+    sc = DblpScanner(path)
     records: list[bytes] = []
-
-    def check_text(text: bytes, at: int) -> None:
-        if stack:
-            return  # character data inside a record
-        t = text
-        if not in_root and base + at == 0 and t.startswith(b"\xef\xbb\xbf"):
-            t = t[3:]
-        if t.strip(WS):
-            where = "between records" if in_root else "outside the root element"
-            raise DblpScanError(f"non-whitespace text {where}", base + at)
-
+    gen = sc.records()
     try:
-        while len(records) < limit and not root_closed:
-            if in_root and pos > 4 * CHUNK:
-                keep = rec_start if rec_start is not None else pos
-                buf, base, pos = buf[keep:], base + keep, pos - keep
-                if rec_start is not None:
-                    rec_start = 0
-            lt = buf.find(b"<", pos)
-            if lt < 0:
-                check_text(buf[pos:], pos)
-                pos = len(buf)
-                data = reader.read()
-                if not data:
-                    break
-                buf += data
-                continue
-            check_text(buf[pos:lt], pos)
-            pos = lt
-            scanned_at_eof = reader.eof
-            try:
-                tok = _scan_tag(buf, lt, scanned_at_eof)
-            except DblpScanError as e:
-                raise DblpScanError(str(e), base + e.offset) from None
-            if tok is INCOMPLETE:
-                data = reader.read()
-                if not data:
-                    if scanned_at_eof:
-                        break
-                    continue  # rescan once knowing the input has ended
-                buf += data
-                continue
-            kind, name, end, self_closing = tok
-            if kind in ("comment", "pi"):
-                pass
-            elif kind == "doctype":
-                if in_root or seen_element:
-                    raise DblpScanError("DOCTYPE after the root element started", base + lt)
-            elif kind == "cdata":
-                if not stack:
-                    raise DblpScanError("CDATA section outside a record", base + lt)
-            elif kind == "start":
-                seen_element = True
-                if not in_root:
-                    if name != ROOT_TAG:
-                        raise DblpScanError(f"root element is <{name.decode('latin-1')}>, not <dblp>", base + lt)
-                    prolog = buf[:lt] if base == 0 else b""
-                    in_root = True
-                    root_closed = self_closing
-                elif not stack:
-                    if name not in RECORD_TAGS:
-                        raise DblpScanError(f"<{name.decode('latin-1')}> is not a record type declared "
-                                            "by dblp.dtd for <dblp>", base + lt)
-                    if self_closing:
-                        records.append(buf[lt:end])
-                    else:
-                        rec_start = lt
-                        stack.append(name)
-                elif not self_closing:
-                    stack.append(name)
-            else:  # end tag
-                if stack:
-                    if name != stack[-1]:
-                        raise DblpScanError(f"end tag </{name.decode('latin-1')}> does not match "
-                                            f"<{stack[-1].decode('latin-1')}>", base + lt)
-                    stack.pop()
-                    if not stack:
-                        records.append(buf[rec_start:end])
-                        rec_start = None
-                elif in_root and name == ROOT_TAG:
-                    root_closed = True
-                else:
-                    raise DblpScanError(f"unexpected end tag </{name.decode('latin-1')}>", base + lt)
-            pos = end
-    except DblpScanError as e:
-        raise SystemExit(f"dblp-xml: {e} at byte offset {e.offset}; refusing to extract "
-                         "rather than risk a wrong record boundary") from None
+        for rec in gen:
+            records.append(rec)
+            if len(records) >= limit:
+                break
     finally:
-        reader.close()
-
-    truncated = reader.truncated or rec_start is not None or (
-        not root_closed and len(records) < limit)
+        gen.close()
+    truncated = sc.truncated_input or sc.mid_record or (
+        not sc.root_closed and len(records) < limit)
+    prolog = sc.prolog
     if prolog and not prolog.endswith(b"\n"):
         prolog += b"\n"
     body = prolog + b"<dblp>\n" + b"".join(r + b"\n" for r in records) + b"</dblp>\n"

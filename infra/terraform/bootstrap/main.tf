@@ -180,10 +180,13 @@ locals {
 }
 
 # ---------------------------------------------------------------------------------------------
-# The project budget (phase-12 D-02 item 4). USD 50 per month, alerts at 15, 30 and 45. It lives
+# The project budget (phase-12 D-02 item 4; Phase 15 D-01 M6). USD 23.70 per month on gross usage,
+# ACTUAL alerts at 50, 80 and 100 percent and a FORECASTED alert at 100 percent. It lives
 # in the bootstrap state, which a stack cleanup never touches, so a full dev teardown cannot
 # remove it. Only the dev bootstrap creates it (var.create_budget null means dev only), so there
-# is exactly one in the account. The apply and cleanup roles have no budgets: action.
+# is exactly one in the account. The apply and cleanup roles have no budgets: action; the human
+# applies bootstrap with their own administrator identity, which holds budgets:* itself, so no role
+# of this file needs a budgets action for the budget to be created or changed.
 # ---------------------------------------------------------------------------------------------
 
 module "foundation" {
@@ -309,9 +312,12 @@ locals {
       Resource = ["arn:${local.partition}:events:*:*:rule/StepFunctionsGetEvents*"]
     },
     {
+      # RunJobFlow, and the tag-on-create calls it makes (AddTags, Put*Policy) while the cluster does not
+      # carry its Environment tag yet: same request-tag and Region condition (Phase 15 D-01 item 12).
+      # Merged here, not a sibling statement, to keep the boundary under 6144 characters.
       Sid       = "EmrLaunch"
       Effect    = "Allow"
-      Action    = ["elasticmapreduce:RunJobFlow"]
+      Action    = ["elasticmapreduce:RunJobFlow", "elasticmapreduce:AddTags", "elasticmapreduce:Put*Policy"]
       Resource  = ["*"]
       Condition = { StringEquals = { "aws:RequestTag/Environment" = local.env, "aws:RequestedRegion" = var.region } }
     },
@@ -371,7 +377,7 @@ locals {
       Sid      = "DenyStateBucket"
       Effect   = "Deny"
       Action   = ["s3:*"]
-      Resource = [local.arn_state_bucket, "${local.arn_state_bucket}/*"]
+      Resource = ["${local.arn_state_bucket}*"] # the bucket and its objects (one ARN: keeps the boundary small)
     },
     {
       Sid      = "DenyTerraformIdentities"
@@ -657,6 +663,78 @@ locals {
     },
   ]
 
+  # Phase 15 D-01 item 12: what deploy-engineer and the experiment operators watch while a bounded
+  # pipeline or an experiment runs. Describe, Get and List only; tag- or name-scoped wherever the
+  # service evaluates it. logs:DescribeLogGroups is already in ops_inventory_statements below
+  # (InventoryListingsWithoutResourceLevelSupport), so it is not repeated here.
+  ops_observe_statements = [
+    {
+      Sid    = "EmrClustersOfThisEnvironment"
+      Effect = "Allow"
+      Action = [
+        "elasticmapreduce:DescribeCluster",
+        "elasticmapreduce:ListInstanceGroups",
+        "elasticmapreduce:ListInstances",
+        "elasticmapreduce:ListSteps",
+        "elasticmapreduce:DescribeStep",
+        "elasticmapreduce:ListBootstrapActions",
+        "elasticmapreduce:GetManagedScalingPolicy",
+        "elasticmapreduce:GetAutoTerminationPolicy",
+      ]
+      Resource  = [local.arn_emr_clusters]
+      Condition = local.cond_tag
+    },
+    {
+      Sid      = "StateMachineExecutionsOfThisEnvironment"
+      Effect   = "Allow"
+      Action   = ["states:ListExecutions"]
+      Resource = [local.arn_sm]
+    },
+    {
+      Sid      = "ExecutionDetailsOfThisEnvironment"
+      Effect   = "Allow"
+      Action   = ["states:DescribeExecution", "states:GetExecutionHistory"]
+      Resource = ["arn:${local.partition}:states:${var.region}:${local.account_id}:execution:${local.prefix}-*:*"]
+    },
+    # CloudWatch metric reads and the Application Auto Scaling reads have no resource-level support.
+    {
+      Sid       = "ObserveWithoutResourceLevelSupport"
+      Effect    = "Allow"
+      Action    = ["cloudwatch:GetMetricData", "cloudwatch:GetMetricStatistics", "cloudwatch:ListMetrics", "application-autoscaling:DescribeScalingActivities", "application-autoscaling:DescribeScalableTargets", "application-autoscaling:DescribeScalingPolicies"]
+      Resource  = ["*"]
+      Condition = local.cond_region
+    },
+    {
+      Sid      = "DashboardsOfThisEnvironment"
+      Effect   = "Allow"
+      Action   = ["cloudwatch:GetDashboard"]
+      Resource = [local.arn_dashboards]
+    },
+    {
+      Sid      = "QueueDepthOfThisEnvironment"
+      Effect   = "Allow"
+      Action   = ["sqs:GetQueueAttributes"]
+      Resource = [local.arn_queue]
+    },
+    # EMR cluster, step and container logs only (approved, D-01 item 12): EMR writes
+    # <LogUri><cluster id>/..., and the log URI is logs/env=<env>/scope=<scope>/emr/. The prefix
+    # j-* (cluster ids) keeps the Spark checkpoints (.../emr/checkpoints/) and every other object of
+    # logs/ out of reach (review 01 minor 7). The objects are SSE-KMS with the environment key:
+    # reading them ALSO needs kms:Decrypt, which this role does not hold. That is a security decision
+    # for the human; if approved, this statement is needed on the ops-read observe part:
+    #   { Sid "DecryptEmrLogsViaS3", Effect Allow, Action ["kms:Decrypt"],
+    #     Resource [<environment key ARN>] with Condition
+    #     StringEquals aws:ResourceTag/Environment = <env> and kms:ViaService = s3.<region>.amazonaws.com }
+    # (the key ARN is a stack output, so the human adds it after the first apply, or the statement
+    # uses the tag-scoped key ARN pattern of the other roles).
+    {
+      Sid      = "ReadEmrLogs"
+      Effect   = "Allow"
+      Action   = ["s3:GetObject"]
+      Resource = ["arn:${local.partition}:s3:::${local.prefix}-*/logs/env=${local.env}/scope=*/emr/j-*"]
+    },
+  ]
+
   ops_inventory_statements = [
     # cleanup.sh inventory/report. tag:GetResources and the other listings have no resource-level
     # permissions; the script filters by the Project and Environment tags or name prefixes.
@@ -738,6 +816,7 @@ locals {
   ops_policies = {
     verify    = jsonencode({ Version = "2012-10-17", Statement = local.ops_verify_statements })
     inventory = jsonencode({ Version = "2012-10-17", Statement = local.ops_inventory_statements })
+    observe   = jsonencode({ Version = "2012-10-17", Statement = local.ops_observe_statements })
   }
 }
 
@@ -1431,6 +1510,59 @@ locals {
     Version   = "2012-10-17"
     Statement = local.apply_iam_statements
   })
+
+  # Apply role, policy 4 (Phase 15 D-01 item 12): the side calls and replacement deletes that an
+  # apply of a CHANGED resource makes. Phase 14 hit four such gaps (a Cloud Map service replacement,
+  # the Neptune parameter group replacement, ELB, state machine validation); these are the ones the
+  # Phase 15 change set needs, found by walking every resource it changes:
+  #   - aws_emr_security_configuration: its document is ForceNew (the 8.x label drops the EMRFS
+  #     block), so Terraform deletes the old configuration (no resource type: Region bound);
+  #   - aws_appautoscaling_*: a changed api/worker scaling target or policy (the embedder change set)
+  #     is deregistered and re-registered (no resource-level permissions: Region bound);
+  #   - aws_cloudwatch_metric_alarm: the neptune-capacity alarm is updated with PutMetricAlarm
+  #     (granted), a renamed or removed alarm is deleted - name-scoped to this environment;
+  #   - aws_sfn_state_machine: tags are updated with TagResource (granted) and removed with
+  #     UntagResource (resource: this environment's machines).
+  # The interface endpoint, security group rules and S3 object of this change set are created and
+  # updated with actions the apply role already holds (CreateVpcEndpoint, ModifyVpcEndpoint,
+  # Authorize/Revoke/ModifySecurityGroupRules, CreateTags, PutObject on emr-code/ with the tagged
+  # environment key). Replacing an interface endpoint needs ec2:DeleteVpcEndpoints, which stays
+  # cleanup-only: change such an endpoint by destroy through the cleanup path, not by replacement.
+  apply_lifecycle_statements = [
+    {
+      Sid       = "EmrSecurityConfigurationReplacementNoResourceLevelSupport"
+      Effect    = "Allow"
+      Action    = ["elasticmapreduce:DeleteSecurityConfiguration"]
+      Resource  = ["*"]
+      Condition = local.cond_region
+    },
+    {
+      # Scoped to scalable targets of this account and Region (review 01 minor 8). Scalable-target
+      # ARNs carry an opaque id, so a name or tag scope is not possible; account + Region is the
+      # narrowest form the Application Auto Scaling IAM guide documents
+      # (https://docs.aws.amazon.com/autoscaling/application/userguide/security_iam_service-with-iam.html,
+      # "Resources": scalable-target/*). UNVERIFIED: that these two actions are authorised against that
+      # resource type; if an apply AccessDenies a scaling-target replacement, widen to "*" with the
+      # Region condition (the cleanup role keeps that proven form).
+      Sid       = "AutoscalingReplacementOfThisAccountAndRegion"
+      Effect    = "Allow"
+      Action    = ["application-autoscaling:DeleteScalingPolicy", "application-autoscaling:DeregisterScalableTarget"]
+      Resource  = ["arn:${local.partition}:application-autoscaling:${var.region}:${local.account_id}:scalable-target/*"]
+      Condition = local.cond_region
+    },
+    {
+      Sid      = "AlarmReplacementOfThisEnvironment"
+      Effect   = "Allow"
+      Action   = ["cloudwatch:DeleteAlarms"]
+      Resource = local.arn_alarms
+    },
+    {
+      Sid      = "StateMachineUntagOfThisEnvironment"
+      Effect   = "Allow"
+      Action   = ["states:UntagResource"]
+      Resource = [local.arn_sm]
+    },
+  ]
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -1462,6 +1594,9 @@ locals {
         "ec2:DeleteRouteTable",
         "ec2:DeleteSecurityGroup",
         "ec2:DeleteVpcEndpoints",
+        # Phase 15 D-01 item 12: leftover network interfaces of a finished EMR cluster or task block
+        # DeleteSubnet/DeleteSecurityGroup; tag-scoped like the rest of this statement.
+        "ec2:DeleteNetworkInterface",
         "ec2:TerminateInstances",
         "ec2:ModifyInstanceAttribute",
         "ec2:RevokeSecurityGroupIngress",
@@ -1619,6 +1754,25 @@ locals {
       Sid       = "TerminateTaggedEmrClusters"
       Effect    = "Allow"
       Action    = ["elasticmapreduce:TerminateJobFlows", "elasticmapreduce:DescribeCluster", "elasticmapreduce:ListInstanceGroups", "elasticmapreduce:ListInstances", "elasticmapreduce:ListSteps"]
+      Resource  = [local.arn_emr_clusters]
+      Condition = local.cond_tag
+    },
+    # Phase 15 D-01 item 12: cleanup.sh stops a RUNNING pipeline execution (named by the human) and
+    # lists executions to prove none is running; a protected cluster must be unprotected before it
+    # can be terminated. Execution ARNs carry the state machine name, so the name scope holds.
+    {
+      Sid    = "PipelineExecutionsOfThisEnvironment"
+      Effect = "Allow"
+      Action = ["states:StopExecution", "states:ListExecutions"]
+      Resource = [
+        local.arn_sm,
+        "arn:${local.partition}:states:${var.region}:${local.account_id}:execution:${local.prefix}-*:*",
+      ]
+    },
+    {
+      Sid       = "UnprotectTaggedEmrClusters"
+      Effect    = "Allow"
+      Action    = ["elasticmapreduce:SetTerminationProtection"]
       Resource  = [local.arn_emr_clusters]
       Condition = local.cond_tag
     },
@@ -1824,6 +1978,7 @@ locals {
     network-compute = data.aws_iam_policy_document.apply_network_compute.json
     data            = data.aws_iam_policy_document.apply_data.json
     iam-scoped      = local.apply_iam_policy
+    lifecycle       = jsonencode({ Version = "2012-10-17", Statement = local.apply_lifecycle_statements })
   }
   cleanup_policies = {
     refresh-read   = data.aws_iam_policy_document.refresh_read_with_state.json
@@ -1843,7 +1998,7 @@ resource "aws_iam_policy" "boundary" {
 
 resource "aws_iam_role" "apply" {
   name                 = "${local.prefix}-tf-apply"
-  description          = "Terraform apply for ${var.environment}: create and update only, no deletes, no secret values (contract 7.5)"
+  description          = "Terraform apply for ${var.environment}: create and update, plus only the replacement deletes of the lifecycle policy part (security configuration, scaling target/policy, alarms) and no store delete, no secret values (contract 7.5)"
   assume_role_policy   = local.sso_trust_policy
   max_session_duration = var.session_seconds
 }

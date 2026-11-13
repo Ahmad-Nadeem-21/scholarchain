@@ -121,6 +121,48 @@ object SparkAnalytics:
 
   def runDirName(runId: String): String = "run=" + runId.replace(':', '_')
 
+  val PointerVersion: String = "spark-run-pointer-v1"
+
+  /** Where the run pointer of a run is written (`writeRunPointer`): a path derived ONLY from the
+    * settings a caller supplies (`outputRoot`, core `run.scope`, `snapshot`, `attempt`):
+    * {{{<outputRoot>/_pointers/scope=<scope>/snapshot=<snapshot>/attempt=<attempt>.json}}} The run
+    * ID and the run directory are NOT derivable by a caller before the job runs: the run ID is core
+    * RunId.of(RunManifest), which hashes the SHA-256 of every input file's bytes (InputDigests),
+    * the config digest, the code version, the attempt and the policy version. The pointer is how a
+    * caller learns the run directory. It is written (overwriting, latest completed run wins) only
+    * for a COMPLETE or ALREADY_COMPLETE run, after the completion marker; a deliberate rerun of the
+    * same snapshot and scope needs a new attempt to keep both pointers.
+    */
+  def pointerPath(outputRoot: String, scope: String, snapshot: String, attempt: Int): String =
+    s"${outputRoot.stripSuffix("/")}/_pointers/scope=$scope/snapshot=$snapshot/attempt=$attempt.json"
+
+  private def writePointer(
+      hconf: org.apache.hadoop.conf.Configuration,
+      cfg: EffectiveConfig,
+      runId: String,
+      outputDir: String,
+      status: String
+  ): Unit =
+    val job = cfg.job
+    val body = ujson.Obj(
+      "pointerVersion" -> PointerVersion,
+      "runId" -> runId,
+      "outputDir" -> outputDir,
+      "runManifest" -> s"$outputDir/run/run-manifest.json",
+      "completionMarker" -> s"$outputDir/$CompletionMarker",
+      "status" -> status,
+      "runScope" -> cfg.runScope.wire,
+      "snapshot" -> job.snapshot,
+      "attempt" -> job.attempt,
+      "configDigest" -> cfg.digest,
+      "codeVersion" -> job.codeVersion
+    )
+    Exporter.overwriteText(
+      hconf,
+      pointerPath(job.outputRoot, cfg.runScope.wire, job.snapshot, job.attempt),
+      ujson.write(body, indent = 2) + "\n"
+    )
+
   /** Lists the inputs and enforces the per-run input file limit (`maxInputFiles`, Phase 6 backlog
     * NIT-3) BEFORE the run ID, the run directory or the checkpoint directory exists; over the limit
     * is a Left (configuration error, exit 2, nothing written). Within it, runs every stage (`run`).
@@ -166,6 +208,7 @@ object SparkAnalytics:
     val hconf = spark.sparkContext.hadoopConfiguration
     if Exporter.exists(hconf, outputDir) then
       if Exporter.exists(hconf, s"$outputDir/$CompletionMarker") then
+        if job.writeRunPointer then writePointer(hconf, cfg, runId, outputDir, "ALREADY_COMPLETE")
         return RunOutcome(runId, outputDir, "ALREADY_COMPLETE", 0, Map.empty, Map.empty)
       else
         return RunOutcome(runId, outputDir, "REFUSED_PARTIAL_OUTPUT", 2, Map.empty, Map.empty)
@@ -196,7 +239,9 @@ object SparkAnalytics:
       sc.setCheckpointDir(checkpointRoot)
       listener.attach(sc)
       val outcome = stages(ctx, manifest, listener)
-      if outcome.status == "COMPLETE" then deleteCheckpoints(ctx)
+      if outcome.status == "COMPLETE" then
+        if job.writeRunPointer then writePointer(hconf, cfg, runId, outputDir, outcome.status)
+        deleteCheckpoints(ctx)
       outcome
     finally
       listener.detach(sc)
@@ -237,7 +282,14 @@ object SparkAnalytics:
     val spark = ctx.spark
     val runId = ctx.runId
     val outputDir = ctx.outputDir
-    val ex = Exporter(spark, outputDir)
+    val ex = Exporter(
+      spark,
+      outputDir,
+      job.exportMaxRecordsPerFile,
+      // Part sizes are measured only when something reads them (a check or the run stats).
+      measureParts =
+        job.emitRunStats || job.exportPartTargetBytes > 0 || job.exportPartHardBytes > 0
+    )
 
     // ---------------------------------------------------------------- inputs
     def load(kind: String, paths: Vector[String]): DataFrame = Inputs.load(ctx, kind, paths)
@@ -646,6 +698,14 @@ object SparkAnalytics:
       idColumn = Some("summaryId")
     )
     ex.write("rejects", ctx.rejects, "spark-reject-v1", S, "audit")
+
+    // ---------------------------------------------------------------- Phase 15 evidence files
+    // Both are optional and separate files: run-metrics.json, the tables, and the load manifests
+    // are byte-identical to a run without them.
+    ExportParts.check(ctx, ex.partStats.toSeq, job.exportPartTargetBytes, job.exportPartHardBytes)
+    if job.knownNeighbourCount > 0 then
+      KnownNeighbours.write(ctx, ex, identity, graph, analytics, topics, summaries)
+    if job.emitRunStats then RunStats.write(ctx, ex, listener, graph, analytics)
 
     // ---------------------------------------------------------------- run record
     RunReport.write(ctx, ex, manifest, listener, analytics, paths, CompletionMarker)

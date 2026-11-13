@@ -41,6 +41,16 @@ variable "emr" {
   })
 }
 
+variable "curated_bucket_arn" {
+  description = "Curated bucket ARN: the FindGraphRun state lists the Spark run directory of the loader size under graph/env=<env>/ (s3:ListBucket on this bucket, prefix-conditioned)."
+  type        = string
+}
+
+variable "kms_key_arn" {
+  description = "Environment KMS key ARN: the ReadRunPointer state decrypts the SSE-KMS run pointer object (kms:Decrypt)."
+  type        = string
+}
+
 variable "emr_subnet_id" {
   description = "Private application subnet for the EMR cluster (the first one, the endpoint Availability Zone)."
   type        = string
@@ -121,6 +131,12 @@ variable "step_timeout_seconds" {
   description = "Timeout for each EMR step (Hadoop, Spark). A bounded run; raising it is a cost decision."
   type        = number
   default     = 7200
+}
+
+variable "sizes_timeout_seconds" {
+  description = "Timeout of the whole RunSizes Map state (every size, Hadoop + ER + Spark each). Default 18000 (5 h) inside the 6 h S1 wall-clock limit (Phase 15 D-01); raising it is a cost decision."
+  type        = number
+  default     = 18000
 }
 
 variable "terminate_timeout_seconds" {

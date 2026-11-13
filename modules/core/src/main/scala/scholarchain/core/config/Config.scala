@@ -179,11 +179,21 @@ object ConfigContract:
   /** Keys added in Phase 13 (D-02 item 8), appended after the Phase 12 keys. */
   val Phase13Keys: Vector[String] = Vector("stores.embedding_dlq_url")
 
-  /** Keys whose reference value may be non-null. */
+  /** Phase 15 graph-load tuning keys (storage S1), appended after the Phase 13 keys. Each is
+    * `storage.graph_load_*`; the environment variable is `SCHOLARCHAIN_` plus the key upper-cased
+    * with dots replaced by underscores. Names, types, defaults and bounds live in
+    * [[GraphLoadContract]]; [[GraphLoadConfig.read]] is the typed reader.
+    */
+  val Phase15Keys: Vector[String] = GraphLoadContract.AllKeys
+
+  /** Keys whose reference value may be non-null. `storage.graph_load_reduced_window` is the one
+    * Phase 15 key that stays null (absent means the latest window).
+    */
   val ReferenceValueAllowed: Set[String] =
     Set(VersionKey, "environment", "run.scope", MaxWindowsKey, VectorMaxRejectsKey) ++
       (RuntimeKeyCeilings ++ RagKeyCeilings).map(_._1) ++
-      ServicesIntBounds.map(_._1) + ServicesAuthModeKey
+      ServicesIntBounds.map(_._1) + ServicesAuthModeKey ++
+      GraphLoadContract.AllKeys.filterNot(_ == GraphLoadContract.ReducedWindow)
 
   val keys: Vector[Key] = Vector(
     Key("environment", "SCHOLARCHAIN_ENV", true, "dev or staging"),
@@ -571,7 +581,8 @@ object ConfigContract:
       false,
       "SQS dead-letter queue URL of the embedding queue (optional; embedding worker and loader); deploy-time"
     )
-  )
+  ) ++ GraphLoadContract.specs.map((name, env, desc) => Key(name, env, false, desc))
+  // ^ Phase 15, additive (config_version stays 1). Appended last.
 
   val byName: Map[String, Key] = keys.map(k => k.name -> k).toMap
 

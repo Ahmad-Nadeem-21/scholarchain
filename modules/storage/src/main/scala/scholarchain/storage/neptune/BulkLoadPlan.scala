@@ -89,6 +89,9 @@ object BulkLoadPlan:
   /** Rows per CSV file (a code constant; revisit with the first measured load). */
   val DefaultRowsPerFile: Int = 100000
 
+  /** The `parallelism` of the request unless a tuning says otherwise (see [[GraphLoadTuning]]). */
+  val DefaultParallelism: String = "MEDIUM"
+
   /** RFC 4180 quoting: a field is quoted when it holds a comma, quote, CR or LF, or begins or ends
     * with a space; quotes inside are doubled.
     */
@@ -108,9 +111,12 @@ object BulkLoadPlan:
       runId: String,
       stagingPrefix: String,
       batch: GraphWriteBatch,
-      rowsPerFile: Int = DefaultRowsPerFile
+      rowsPerFile: Int = DefaultRowsPerFile,
+      parallelism: String = DefaultParallelism
   ): Either[StorageError, BulkLoadPlan] =
     if rowsPerFile < 1 then Left(StorageError.InvalidArgument("rowsPerFile must be at least 1"))
+    else if !LoaderParallelism.values.exists(_.wire == parallelism) then
+      Left(StorageError.InvalidArgument("parallelism must be LOW, MEDIUM or HIGH"))
     else
       val nodeFiles = batch.nodes.groupBy(_.nodeType.wire).toVector.sortBy(_._1).map {
         (label, recs) =>
@@ -142,7 +148,7 @@ object BulkLoadPlan:
             updateSingleCardinalityProperties = true,
             failOnError = true,
             mode = "NEW",
-            parallelism = "MEDIUM",
+            parallelism = parallelism,
             queueRequest = false
           )
         )

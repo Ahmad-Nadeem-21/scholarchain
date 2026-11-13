@@ -18,6 +18,7 @@ import scholarchain.core.config.{
 }
 import scholarchain.core.ids.{ContentHash, IdSyntax, SnapshotLabel}
 import scholarchain.core.model.{RunScope, YearWindow}
+import scholarchain.spark.pipeline.SemanticCap
 
 /** One benchmark shortest-path query. `source` and `target` are researcher IDs or author mention
   * IDs; a mention ID is resolved to the researcher it is attributed to in this run.
@@ -65,10 +66,13 @@ final case class InputPaths(
       "er-decisions" -> erDecisions
     ).flatMap((k, ps) => ps.map(k -> _))
 
-/** Spark job settings (`spark-job-settings-v2`). Every field is required; nothing is defaulted in
-  * code. Graph windows, graph and identity policy versions, bridge parameters, and the maximum path
-  * depth are NOT here: they come from the core configuration contract (`graph.*`, `identity.*`,
-  * `bridge.*`, `query.max_path_depth`).
+/** Spark job settings (`spark-job-settings-v2`). Every field is required except the optional Phase
+  * 15 fields at the end of the constructor (`maxSummariesPerType`, `knownNeighbourCount`,
+  * `emitRunStats`, the `export*` part-size settings, `writeRunPointer`), each of which has an
+  * explicit default documented below and is omitted when written at that default. Graph windows,
+  * graph and identity policy versions, bridge parameters, and the maximum path depth are NOT here:
+  * they come from the core configuration contract (`graph.*`, `identity.*`, `bridge.*`,
+  * `query.max_path_depth`).
   *
   * v2 (Phase 7, Phase 6 backlog NIT-3) adds the required limits `maxPathQueries` and
   * `maxInputFiles`; a v1 file lacks them and is refused.
@@ -106,6 +110,41 @@ final case class InputPaths(
   *   in [1, SparkJobSettings.MaxInputFilesCeiling]. Listing stops at the first file past the limit,
   *   which is a configuration error (exit 2) before any output is written. It is the hard bound of
   *   the driver-side file list and of the (path, hash) pairs InputDigests collects.
+  * @param maxSummariesPerType
+  *   OPTIONAL (Phase 15, decision 7). Deterministic per-document-type cap of the semantic summaries
+  *   written to `semantic/summaries` (the table the vector loader embeds): document type -> most
+  *   documents of that type, each in [1, SparkJobSettings.MaxSummariesPerTypeCeiling]. Keys must be
+  *   in SemanticCap.DocumentTypes; a type with no entry is not capped; the default (empty map, the
+  *   key omitted) caps nothing and leaves every output byte-identical to a run without the field.
+  *   The selection rule, which keeps the kept documents connected, is SemanticCap.Rule. Part of the
+  *   logical configuration (it changes output rows) only when non-empty.
+  * @param knownNeighbourCount
+  *   OPTIONAL (Phase 15, M3). How many researchers `run/known-neighbours.json` lists (the top
+  *   ranked by SemanticCap's researcher order), in [0, SparkJobSettings.KnownNeighbourCeiling]. 0
+  *   (the default, key omitted) writes no file. Operational: it adds a file and changes no table
+  *   row.
+  * @param emitRunStats
+  *   OPTIONAL (Phase 15, M1/M9). true writes `run/run-stats.json` (graph counts, summary counts
+  *   before and after the cap, stage durations). false (the default, key omitted) writes nothing
+  *   new. Operational: it adds a file and changes no table row.
+  * @param exportMaxRecordsPerFile
+  *   OPTIONAL (Phase 15, storage request). Most rows in one exported Parquet part file (Spark
+  *   writer option `maxRecordsPerFile`), in [0, SparkJobSettings.MaxRecordsPerFileCeiling]. 0 (the
+  *   default, key omitted) leaves Spark's default (unlimited). The loaders decode a part file
+  *   whole, so this bounds part size: size is about rows x compressed row bytes, which depends on
+  *   the table; calibrate it from `run/run-stats.json` (`exportParts`). Operational: same rows.
+  * @param exportPartTargetBytes
+  *   OPTIONAL. Advisory target for the largest part file of a table (compressed bytes), in [0,
+  *   SparkJobSettings.PartBytesCeiling]; 0 (default) is unchecked. Tables over it are counted in
+  *   the counter `export.parts_over_target`. Recommended 16777216 (16 MiB).
+  * @param writeRunPointer
+  *   OPTIONAL (Phase 15). true writes a run pointer file at a path derived only from settings (see
+  *   SparkAnalytics.pointerPath) when the run is COMPLETE or ALREADY_COMPLETE. Default false (key
+  *   omitted): nothing is written outside the run directory. Operational.
+  * @param exportPartHardBytes
+  *   OPTIONAL. Hard ceiling for the largest part file of a table, in [0, PartBytesCeiling]; 0
+  *   (default) is unchecked. A table over it is the invariant `export_part_over_hard_ceiling`: the
+  *   run is not loadable. Must be >= the target when both are set. Recommended 67108864 (64 MiB).
   */
 @allowUnknownKeys(false)
 final case class SparkJobSettings(
@@ -130,11 +169,46 @@ final case class SparkJobSettings(
     pathSampleMaxDepth: Int,
     summaryTopK: Int,
     maxPathQueries: Int,
-    maxInputFiles: Int
+    maxInputFiles: Int,
+    maxSummariesPerType: Map[String, Int] = Map.empty,
+    knownNeighbourCount: Int = 0,
+    emitRunStats: Boolean = false,
+    exportMaxRecordsPerFile: Int = 0,
+    exportPartTargetBytes: Long = 0L,
+    exportPartHardBytes: Long = 0L,
+    writeRunPointer: Boolean = false
 ) derives ReadWriter
 
 object SparkJobSettings:
   val Version: String = "spark-job-settings-v2"
+
+  /** Contract ceiling for `summaryTopK` (Phase 15 driver-safety bound). It bounds the rows the
+    * known-neighbour file collects to the driver: at most `KnownNeighbourCeiling` x windows (core
+    * `graph.max_windows`) x this value, for each of coauthors and topics. The largest value in any
+    * committed template or fixture is 5 (scripts/spark-settings-template.json).
+    */
+  val SummaryTopKCeiling: Int = 100
+
+  /** Contract ceiling for one `maxSummariesPerType` entry. */
+  val MaxSummariesPerTypeCeiling: Int = 1000000
+
+  /** Contract ceiling for `knownNeighbourCount` (the file is assembled on the driver from a bounded
+    * aggregate: at most this many researchers times the configured windows).
+    */
+  val KnownNeighbourCeiling: Int = 200
+
+  /** Ceiling of knownNeighbourCount x configured windows x summaryTopK, checked in
+    * EffectiveConfig.of (where the window config is known). Each of the two known-neighbour
+    * collects holds at most this many rows. The S1 template (10 x 3 x 5 = 150) and every committed
+    * fixture are far below it.
+    */
+  val KnownNeighbourRowCeiling: Long = 100000L
+
+  /** Contract ceiling for `exportMaxRecordsPerFile`. */
+  val MaxRecordsPerFileCeiling: Int = 1000000000
+
+  /** Contract ceiling for the two part-size byte settings (1 TiB). */
+  val PartBytesCeiling: Long = 1L << 40
 
   /** Contract ceiling for `maxPathQueries` itself (the configurable limit must lie in [1, this]).
     * With core `graph.max_windows` at its own ceiling (1024) the run-metrics path results stay
@@ -174,6 +248,13 @@ object SparkJobSettings:
       "summaryTopK",
       "maxPathQueries",
       "maxInputFiles",
+      "maxSummariesPerType",
+      "knownNeighbourCount",
+      "emitRunStats",
+      "exportMaxRecordsPerFile",
+      "exportPartTargetBytes",
+      "exportPartHardBytes",
+      "writeRunPointer",
       "works",
       "teams",
       "pairs",
@@ -257,12 +338,47 @@ object SparkJobSettings:
       "maxInputFiles" -> s.maxInputFiles
     ).foreach((k, v) => check(v >= 1, s"$k must be >= 1, got $v"))
     check(
+      s.summaryTopK <= SummaryTopKCeiling,
+      s"summaryTopK must be at most $SummaryTopKCeiling, got ${s.summaryTopK}"
+    )
+    check(
       s.maxPathQueries <= MaxPathQueriesCeiling,
       s"maxPathQueries must be at most $MaxPathQueriesCeiling, got ${s.maxPathQueries}"
     )
     check(
       s.maxInputFiles <= MaxInputFilesCeiling,
       s"maxInputFiles must be at most $MaxInputFilesCeiling, got ${s.maxInputFiles}"
+    )
+    s.maxSummariesPerType.toVector.sortBy(_._1).foreach { (t, n) =>
+      check(
+        SemanticCap.DocumentTypes.contains(t),
+        s"maxSummariesPerType has an unknown document type " +
+          s"(known: ${SemanticCap.DocumentTypes.mkString(", ")})"
+      )
+      check(
+        n >= 1 && n <= MaxSummariesPerTypeCeiling,
+        s"maxSummariesPerType entries must be in [1, $MaxSummariesPerTypeCeiling]"
+      )
+    }
+    check(
+      s.knownNeighbourCount >= 0 && s.knownNeighbourCount <= KnownNeighbourCeiling,
+      s"knownNeighbourCount must be in [0, $KnownNeighbourCeiling], got ${s.knownNeighbourCount}"
+    )
+    check(
+      s.exportMaxRecordsPerFile >= 0 && s.exportMaxRecordsPerFile <= MaxRecordsPerFileCeiling,
+      s"exportMaxRecordsPerFile must be in [0, $MaxRecordsPerFileCeiling], got " +
+        s.exportMaxRecordsPerFile
+    )
+    Vector(
+      "exportPartTargetBytes" -> s.exportPartTargetBytes,
+      "exportPartHardBytes" -> s.exportPartHardBytes
+    ).foreach((k, v) =>
+      check(v >= 0 && v <= PartBytesCeiling, s"$k must be in [0, $PartBytesCeiling], got $v")
+    )
+    check(
+      s.exportPartTargetBytes == 0 || s.exportPartHardBytes == 0 ||
+        s.exportPartTargetBytes <= s.exportPartHardBytes,
+      "exportPartTargetBytes must not exceed exportPartHardBytes"
     )
     val in = s.inputs
     Vector("works" -> in.works, "teams" -> in.teams, "pairs" -> in.pairs).foreach((k, v) =>
@@ -371,7 +487,8 @@ final case class EffectiveConfig(
     */
   private def logicalObj: ujson.Obj =
     val job = upickle.default.writeJs(this.job).obj
-    (EffectiveConfig.OperationalJobKeys ++ EffectiveConfig.ManifestJobKeys).foreach(job.remove)
+    (EffectiveConfig.OperationalJobKeys ++ EffectiveConfig.OptionalOperationalJobKeys ++
+      EffectiveConfig.ManifestJobKeys).foreach(job.remove)
     val core = ujson.Obj(
       "graph.windows" -> ujson.Arr.from(windows.map(w => ujson.Str(w.key))),
       "graph.policy_version" -> graph.policyVersion,
@@ -394,6 +511,11 @@ final case class EffectiveConfig(
     val out = ujson.Obj.from(EffectiveConfig.OperationalJobKeys.toVector.sorted.map(k =>
       s"job.$k" -> job(k)
     ))
+    // Optional operational keys are written only when they differ from their default, so a run
+    // without them records exactly the keys it always did.
+    EffectiveConfig.OptionalOperationalJobKeys.toVector.sorted.foreach(k =>
+      job.value.get(k).foreach(v => out(s"job.$k") = v)
+    )
     out(EffectiveConfig.MaxWindowsOperationalKey) = ujson.Num(graph.maxWindows.toDouble)
     if !bridgeSampled then
       out("core.bridge.sample_size") = ujson.Num(bridge.sampleSize.toDouble)
@@ -416,6 +538,20 @@ object EffectiveConfig:
       "maxPathQueries",
       "maxInputFiles"
     )
+
+  /** Optional job settings (Phase 15) that add an output file or change only the file layout, and
+    * change no table row: `knownNeighbourCount`, `emitRunStats`, and the three `export*` part-size
+    * settings. Like OperationalJobKeys they are not run identity; unlike them they are absent from
+    * the written settings at their default, and so absent from operationalJson then.
+    */
+  val OptionalOperationalJobKeys: Set[String] = Set(
+    "knownNeighbourCount",
+    "emitRunStats",
+    "exportMaxRecordsPerFile",
+    "exportPartTargetBytes",
+    "exportPartHardBytes",
+    "writeRunPointer"
+  )
 
   /** Key of core `graph.max_windows` in operationalJson (a limit, not run identity). */
   val MaxWindowsOperationalKey: String = "core." + ConfigContract.MaxWindowsKey
@@ -465,6 +601,13 @@ object EffectiveConfig:
         more += "bridge.algorithm is not implemented " +
           s"(supported: ${BridgeAlgorithms.Supported.toVector.sorted.mkString(", ")})"
       if graph.windows.isEmpty then more += "graph.windows: no window given"
+      // Driver-collect bound of run/known-neighbours.json: each of its two collects holds at most
+      // knownNeighbourCount x windows x summaryTopK rows (SparkJobSettings.KnownNeighbourRowCeiling).
+      val rows =
+        job.knownNeighbourCount.toLong * graph.windows.size.toLong * job.summaryTopK.toLong
+      if job.knownNeighbourCount > 0 && rows > SparkJobSettings.KnownNeighbourRowCeiling then
+        more += s"knownNeighbourCount x windows x summaryTopK = $rows exceeds " +
+          s"${SparkJobSettings.KnownNeighbourRowCeiling}"
       val es = more.result()
       if es.nonEmpty then Left(es)
       else Right(EffectiveConfig(job, graph, bridge, bounds.maxPathDepth, runScope))

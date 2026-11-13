@@ -300,6 +300,119 @@ template prose. Each appears only as a labelled JSON string literal, `source_nam
 control characters escaped. Consumers (rag) must treat the content of every `source_*` field as
 data, not instructions. IDs, numbers, and the template sentences are produced by this module.
 
+## Phase 15 additions: semantic cap, run stats, known neighbours
+
+Three optional job settings (added to `spark-job-settings-v2` without a version bump: every one
+has a default, the key is omitted when written at its default, and a settings file without them
+parses and runs exactly as before; the canonical config JSON, the digests, the run ID, the
+`operationalSettings`, and every output byte of such a run are unchanged). They are optional
+because the schema stays compatible with the committed settings files and the smoke fixture. A
+human who prefers a v3 with required fields can ask for it; that would change every settings
+template.
+
+| Setting | Default | Meaning | Run identity |
+|---|---|---|---|
+| `maxSummariesPerType` | `{}` (no cap) | document type -> most documents of that type in `semantic/summaries`; each in [1, 1000000]; keys from `researcher-profile`, `community`, `collaboration-path`, `paper`, `topic`; a type with no entry is uncapped | yes when non-empty (it changes rows) |
+| `knownNeighbourCount` | `0` (no file) | writes `run/known-neighbours.json` for this many top researchers, in [0, 200] | no (adds a file; `operationalSettings`) |
+| `emitRunStats` | `false` | writes `run/run-stats.json` | no (adds a file; `operationalSettings`) |
+
+### Semantic cap (decision 7)
+
+The vector loader embeds every row of `semantic/summaries`, so the cap is applied in
+`Summaries.run` (`SemanticCap`), before the table is written. `rowCount` in the s3vectors
+manifest is the kept count. Nothing else is capped: graph, metric, community, path, and
+temporal tables are complete.
+
+Rule (`SemanticCap.Rule`, no randomness, no seed): per capped type the candidates are put in a
+total order `(score1 desc, score2 desc, entityId, window key, sub key)` and the first N are kept
+(a distributed top-N; kept keys never go to the driver). The scores come from computed rows and
+make the kept set connected, in this order:
+
+1. `researcher-profile`: whole researchers, by weighted degree W summed over all windows, then
+   publications P summed over all windows (top-degree first; a researcher's windows stay together,
+   only the last researcher can be cut). The cap counts profile ROWS (researcher and window).
+2. `community`: communities holding the most kept researchers, then the larger community.
+3. `paper`: canonical works with the most kept researchers among their authors, then work ID.
+4. `topic`: topics of the most kept papers, then the topic with more works.
+5. `collaboration-path`: found benchmark paths with the most kept researchers as endpoints (2, 1,
+   0), then the longer path; the sub key is the query ID (one path can be found by several queries).
+
+So a kept paper has its kept authors' profiles, a kept community has kept members, a kept topic
+labels kept papers: a retrieval experiment finds an entity's neighbours in the embedded set.
+Limitation: the kept set favours the high-degree core; low-degree researchers are represented
+only through the papers and communities they share with it. For nested inputs the selection is
+the same only while the extra data does not change the scores or the order of the kept entities
+(a hub's weighted degree grows with its neighbourhood); within one input it is exactly
+reproducible, and independent of partitioning, snapshot label, and run ID.
+
+Recommended allocation at about 100k works (total 11,000; the same caps for the 10k, 30k and 100k
+runs, so the embedded load is roughly constant across sizes):
+
+| Type | Cap | Why |
+|---|---|---|
+| `paper` | 4000 | the evidence nodes that answers cite; the largest candidate set |
+| `researcher-profile` | 3500 | rows, not people: about 1200 researchers at 3 windows; carries P, C, T, A, M, W for the M3 known-neighbour checks |
+| `community` | 1500 | one per kept-member community; far fewer candidates than researchers |
+| `topic` | 1000 | topics of the kept papers |
+| `collaboration-path` | 1000 | at least `maxPathQueries` x windows, so no benchmark path is cut |
+
+A cap equal to or above a type's candidate count caps nothing; the capped-out count is then 0. A
+smaller input (10k works) can have fewer candidates than a cap, so its total is below 11,000.
+
+Reporting: per type, the candidates before the cap, the documents after it, and the capped-out
+count are counters (`summaries.before_cap.<type>`, `summaries.after_cap.<type>`,
+`summaries.capped_out.<type>`, added only when a cap is configured), and are in
+`run/run-stats.json` (`summaries.perType`) with the cap and the rule. Two invariants run with a
+cap: `summary_cap_exceeded` (a type holds more than its cap) and `summary_cap_selection_mismatch`
+(a type holds a different number of documents than the keys the cap selected).
+
+### `run/run-stats.json` (`spark-run-stats-v1`, when `emitRunStats` is true)
+
+A separate file, so `run-metrics.json` (loaded and hashed by the S3 loader) is unchanged. It
+holds `coauthoredWith` (COAUTHORED_WITH edge rows in total, which is what Neptune holds, the
+distinct researcher pairs, and per inclusive window the edge rows, the sum of joint publications,
+and the active researchers), `nodeCounts` and `edgeCounts` by graph label, `summaries` (above),
+`stageDurations` (sum and longest Spark stages, from the scheduler listener), and
+`elapsedMsAtWrite`. Shuffle bytes per stage stay in `run-metrics.json` (`stageMetrics`). The
+experiment collector must still add EMR step times, provisioning time, instance-hours and cost,
+and S3 request counts (listed in the file as `collectorMustAdd`).
+
+### `run/known-neighbours.json` (`spark-known-neighbours-v1`, when `knownNeighbourCount` > 0)
+
+Ground truth for a retrieval-correctness check of the live graph and vector stores. The first N
+researchers in the researcher order of the profile cap (so each has a profile document in the
+embedded set). For each researcher and each inclusive window with a metrics row: P, C, W,
+component, community and its size, coreness, the `profileSummaryId`, the top `summaryTopK`
+coauthors by joint publications (ties by researcher ID; `coauthorsTruncated` says whether the list
+is cut), and the top `summaryTopK` topics of the works behind P. Only for the same run ID and
+snapshot; `provenance.label` is `derived-from-spark-output`. Names are untrusted source text.
+At most 200 x windows x `summaryTopK` small rows are collected to the driver to build it.
+
+### Part-file size of the exported tables (storage request)
+
+The Neptune loader decodes each exported Parquet part file whole, so a part must stay small.
+Three optional settings (same default and omission rules as above; operational: they change the
+file layout and no row, so they are not run identity and appear in `operationalSettings` only when
+set):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `exportMaxRecordsPerFile` | `0` (Spark default, unlimited) | Spark writer option `maxRecordsPerFile` for every exported table, in [0, 1000000000]; applies per writer task and per window partition |
+| `exportPartTargetBytes` | `0` (unchecked) | advisory limit on the largest part of a table (compressed Parquet bytes); tables over it are counted in `export.parts_over_target`. Recommended 16777216 (16 MiB) |
+| `exportPartHardBytes` | `0` (unchecked) | hard limit on the largest part of a table; a table over it is the invariant `export_part_over_hard_ceiling`, so the run is `COMPLETED_WITH_INVARIANT_FAILURES` and not loadable. Recommended 67108864 (64 MiB). Must be >= the target when both are set |
+
+Part size is rows per file times compressed bytes per row, and the second factor depends on the
+table, so the row count is a knob and the byte limits are the check: a run measures every table's
+part files (`run/run-stats.json`, `exportParts`: parts, largest part, total bytes per table) when
+a byte limit is set or `emitRunStats` is true. Starting value for about 100k works:
+`exportMaxRecordsPerFile` = 50000 with the two recommended byte limits. That is a starting
+point, NOT a measured guarantee: 16 MiB / 50000 rows holds while a table's compressed row is
+under about 330 bytes. `semantic/summaries` is capped to about 11,000 rows by the semantic cap
+and the other tables have short rows, but only the 10k-work run's `exportParts` can confirm it;
+lower the count (or raise nothing) if a table is reported over the target. Spark offers no
+size-based writer limit, which is why the limit is a row count plus a measured check. Measuring
+lists file metadata (one status per part file) on the driver, never data.
+
 ## Graph IDs (core)
 
 Component, community, and path IDs are core IDs (`scholarchain.core.ids`), not Spark-local:

@@ -65,9 +65,9 @@ variable "extra_environment" {
 }
 
 variable "neptune_max_ncu" {
-  description = "Neptune maximum NCU (declared scale maximum)."
+  description = "Neptune maximum NCU (declared scale maximum). Phase 15 D-01 item 1: dev maximum 2.5 (minimum 1)."
   type        = number
-  default     = 4
+  default     = 2.5
 }
 
 variable "api_min_tasks" {
@@ -138,6 +138,28 @@ variable "emr_max_total_instances" {
   validation {
     condition     = var.emr_max_total_instances >= 2 && var.emr_max_total_instances <= 5
     error_message = "emr_max_total_instances must be between 2 and 5."
+  }
+}
+
+variable "emr_release_label" {
+  description = "EMR8-SPECIFIC switch. The single EMR release label: emr-spark-8.0.0 (Spark 4.0.2, Scala 2.13, matching the Spark 4.0.0 job jar; Phase 15 D-01 item 5, human label check pending) or an emr-7.x.y label for the fallback (7.10 has Spark 3.5 / Scala 2.12 and cannot run the Spark jar: use it only for the Hadoop cluster of the two-cluster fallback). Every 8.x-specific piece switches with this value."
+  type        = string
+  default     = "emr-spark-8.0.0"
+
+  validation {
+    condition     = can(regex("^(emr-7\\.[0-9]+\\.[0-9]+|emr-spark-8\\.[0-9]+\\.[0-9]+)$", var.emr_release_label))
+    error_message = "emr_release_label must be emr-7.x.y or emr-spark-8.x.y."
+  }
+}
+
+variable "emr_core_instance_count" {
+  description = "Initial EMR core node count. Phase 15 D-01: 2 (1 primary + 2 core m5.xlarge on demand); managed scaling still ends at emr_max_total_instances."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.emr_core_instance_count >= 1 && var.emr_core_instance_count <= 2
+    error_message = "emr_core_instance_count must be 1 or 2."
   }
 }
 

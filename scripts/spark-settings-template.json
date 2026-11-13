@@ -1,0 +1,49 @@
+{
+  "settingsVersion": "spark-job-settings-v2",
+  "codeVersion": "{{COMMIT}}",
+  "attempt": {{SPARK_ATTEMPT}},
+  "writeRunPointer": true,
+  "snapshot": "{{SNAPSHOT}}",
+  "inputs": {
+    "works": [
+      "s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/dblp-extract/works/",
+      "s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/source-normalize/works/"
+    ],
+    "teams": ["s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/team-pairs/teams/"],
+    "pairs": ["s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/team-pairs/pairs/"],
+    "oversizeTeams": ["s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/team-pairs/oversize-teams/"],
+    "venues": [],
+    "institutions": [],
+    "topics": [],
+    "erDecisions": ["s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/entity-resolution/decisions.jsonl"]
+  },
+  "outputRoot": "s3://{{CURATED_BUCKET}}/graph/env={{ENV}}/scope={{SCOPE}}/size={{SIZE}}/",
+  "checkpointDir": "s3://{{ARTIFACT_BUCKET}}/logs/env={{ENV}}/scope={{SCOPE}}/emr/checkpoints/{{SIZE}}/",
+  "shufflePartitions": 24,
+  "metricVersion": "metrics-v1",
+  "checkpointInterval": 5,
+  "maxIdentityIterations": 50,
+  "maxComponentIterations": 50,
+  "maxCommunityIterations": 20,
+  "maxCoreIterations": 50,
+  "representativeWorkLimit": 5,
+  "pathQueries": [],
+  "pathSampleSources": 64,
+  "pathSampleSeed": 7,
+  "pathSampleMaxDepth": 6,
+  "summaryTopK": 5,
+  "maxPathQueries": 100,
+  "maxInputFiles": 10000,
+  "maxSummariesPerType": {
+    "paper": {{SPARK_CAP_PAPER}},
+    "researcher-profile": {{SPARK_CAP_RESEARCHER_PROFILE}},
+    "community": {{SPARK_CAP_COMMUNITY}},
+    "topic": {{SPARK_CAP_TOPIC}},
+    "collaboration-path": {{SPARK_CAP_COLLABORATION_PATH}}
+  },
+  "knownNeighbourCount": {{SPARK_KNOWN_NEIGHBOURS}},
+  "emitRunStats": true,
+  "exportMaxRecordsPerFile": {{SPARK_EXPORT_MAX_RECORDS}},
+  "exportPartTargetBytes": {{SPARK_PART_TARGET_BYTES}},
+  "exportPartHardBytes": {{SPARK_PART_HARD_BYTES}}
+}

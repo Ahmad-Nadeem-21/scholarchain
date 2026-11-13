@@ -160,6 +160,16 @@ object Summaries:
       topics: DataFrame
   ): DataFrame =
     val k = ctx.cfg.job.summaryTopK
+    val caps = ctx.cfg.job.maxSummariesPerType
+    // Kept-set selections of the capped types (SemanticCap): none when maxSummariesPerType is
+    // empty, which leaves this method exactly as it was before the cap existed.
+    val selections = scala.collection.mutable.LinkedHashMap.empty[String, SemanticCap.Selection]
+    def cap(docType: String, keys: => DataFrame): Option[SemanticCap.Selection] =
+      caps.get(docType).map { n =>
+        val s = SemanticCap.select(ctx, keys, n)
+        selections(docType) = s
+        s
+      }
     val names = identity.researchers.select(col("researcherId"), col("displayName"))
     val works = identity.canonicalWorks
     val topicNames = topics.select(col("topicId"), col("name").as("topicName"))
@@ -313,7 +323,7 @@ object Summaries:
         col("mentionCount")
       )
     )
-    val profiles = m.select(
+    val profiles0 = m.select(
       lit("researcher-profile").as("documentType"),
       col("researcherId").as("entityId"),
       col("gk"),
@@ -325,6 +335,25 @@ object Summaries:
         coalesce(col("topVenuesIds"), array().cast("array<string>")),
         coalesce(col("topTopicsIds"), array().cast("array<string>"))
       ))).as("evidenceIds")
+    )
+    // Cap step 1 (SemanticCap.Rule): whole researchers by top degree. The profile domain is the
+    // metrics rows of researchers with a node (the inner join of `m`).
+    val profileSel = cap(
+      "researcher-profile",
+      analytics.metrics.join(names.select("researcherId"), "researcherId")
+        .join(SemanticCap.researcherScores(analytics.metrics), "researcherId")
+        .select(
+          col("researcherId").as("entityId"),
+          col("gk"),
+          lit("").as("sub"),
+          col("s1"),
+          col("s2")
+        )
+    )
+    val profiles = profileSel.fold(profiles0)(SemanticCap.restrict(profiles0, _, lit("")))
+    // The kept researchers: the seeds of every later step (all researchers when uncapped).
+    val keptResearchers = profileSel.fold(names.select("researcherId"))(
+      _.rows.select(col("entityId").as("researcherId")).distinct()
     )
 
     // ---------------------------------------------------------------- communities
@@ -383,7 +412,7 @@ object Summaries:
     )
       .join(topMembers, Seq("gk", "communityId"), "left")
       .join(commVenues, Seq("gk", "communityId"), "left")
-    val communityDocs = c.select(
+    val communityDocs0 = c.select(
       lit("community").as("documentType"),
       col("communityId").as("entityId"),
       col("gk"),
@@ -418,6 +447,28 @@ object Summaries:
         coalesce(col("topVenuesIds"), array().cast("array<string>"))
       ))).as("evidenceIds")
     )
+    // Cap step 2: communities holding the most kept researchers, then the larger community.
+    val communitySel = cap(
+      "community",
+      analytics.communities.select("gk", "communityId", "size").join(
+        analytics.communityMembers.select("gk", "researcherId", "communityId")
+          .join(keptResearchers, "researcherId", "left_semi")
+          .groupBy("gk", "communityId").agg(count(lit(1)).as("kept")),
+        Seq("gk", "communityId"),
+        "left"
+      ).select(
+        col("communityId").as("entityId"),
+        col("gk"),
+        lit("").as("sub"),
+        coalesce(col("kept"), lit(0L)).as("s1"),
+        col("size").as("s2")
+      )
+    )
+    val communityDocs = communitySel.fold(communityDocs0)(SemanticCap.restrict(
+      communityDocs0,
+      _,
+      lit("")
+    ))
 
     // ---------------------------------------------------------------- collaboration paths
     val hopText = paths.hops
@@ -455,7 +506,7 @@ object Summaries:
         col("representativeWorkIds")
       )))).as("hopIds")
     )
-    val pathDocs = paths.results.where(col("status") === "FOUND")
+    val pathDocs0 = paths.results.where(col("status") === "FOUND")
       .join(pathHops, Seq("pathId"), "left")
       .join(names.toDF("sourceResearcherId", "sourceName"), Seq("sourceResearcherId"), "left")
       .join(names.toDF("targetResearcherId", "targetName"), Seq("targetResearcherId"), "left")
@@ -463,6 +514,7 @@ object Summaries:
         lit("collaboration-path").as("documentType"),
         col("pathId").as("entityId"),
         col("gk"),
+        col("queryId"),
         concat_ws(
           " ",
           format_string(
@@ -487,6 +539,37 @@ object Summaries:
           coalesce(col("hopIds"), array().cast("array<string>"))
         )).as("evidenceIds")
       )
+    // Cap step 5 (reads only the kept researchers): found paths with the most kept endpoints, then
+    // the longer path. One path can be found by several queries, so the query ID is the sub key.
+    val pathSel = cap(
+      "collaboration-path",
+      paths.results.where(col("status") === "FOUND")
+        .join(
+          keptResearchers.select(
+            col("researcherId").as("sourceResearcherId"),
+            lit(1L).as("sourceKept")
+          ),
+          Seq("sourceResearcherId"),
+          "left"
+        )
+        .join(
+          keptResearchers.select(
+            col("researcherId").as("targetResearcherId"),
+            lit(1L).as("targetKept")
+          ),
+          Seq("targetResearcherId"),
+          "left"
+        )
+        .select(
+          col("pathId").as("entityId"),
+          col("gk"),
+          col("queryId").as("sub"),
+          (coalesce(col("sourceKept"), lit(0L)) + coalesce(col("targetKept"), lit(0L))).as("s1"),
+          col("length").as("s2")
+        )
+    )
+    val pathDocs = pathSel.fold(pathDocs0)(SemanticCap.restrict(pathDocs0, _, col("queryId")))
+      .drop("queryId")
 
     // ---------------------------------------------------------------- papers
     val authors = identity.authorship.join(
@@ -510,7 +593,7 @@ object Summaries:
         concat_ws(", ", array_sort(collect_list(src("topic", col("topicName"))))).as("topicsText"),
         array_sort(collect_list(col("topicId"))).as("topicIdList")
       )
-    val paperDocs = works.join(authors, Seq("canonicalWorkId"), "left")
+    val paperDocs0 = works.join(authors, Seq("canonicalWorkId"), "left")
       .join(workTopics, Seq("canonicalWorkId"), "left")
       .select(
         lit("paper").as("documentType"),
@@ -536,6 +619,30 @@ object Summaries:
           coalesce(col("topicIdList"), array().cast("array<string>"))
         ))).as("evidenceIds")
       )
+    // Cap step 3: works with the most kept researchers among their authors (then by work ID).
+    val paperSel = cap(
+      "paper",
+      works.select("canonicalWorkId").join(
+        authors.select(
+          col("canonicalWorkId"),
+          explode(array_distinct(col("authorIds"))).as("researcherId")
+        )
+          .join(keptResearchers, "researcherId", "left_semi")
+          .groupBy("canonicalWorkId").agg(count(lit(1)).as("kept")),
+        Seq("canonicalWorkId"),
+        "left"
+      ).select(
+        col("canonicalWorkId").as("entityId"),
+        lit(null).cast("string").as("gk"),
+        lit("").as("sub"),
+        coalesce(col("kept"), lit(0L)).as("s1"),
+        lit(0L).as("s2")
+      )
+    )
+    val paperDocs = paperSel.fold(paperDocs0)(SemanticCap.restrict(paperDocs0, _, lit("")))
+    val keptPapers = paperSel.fold(works.select("canonicalWorkId"))(
+      _.rows.select(col("entityId").as("canonicalWorkId"))
+    )
 
     // ---------------------------------------------------------------- topics
     val topicWorks = works.select(col("canonicalWorkId"), explode(col("topicIds")).as("topicId"))
@@ -568,7 +675,7 @@ object Summaries:
       ),
       "topResearchers"
     )
-    val topicDocs = topics.select("topicId", "name")
+    val topicDocs0 = topics.select("topicId", "name")
       .join(topicWorks.groupBy("topicId").agg(count(lit(1)).as("works")), Seq("topicId"), "left")
       .join(topicResearchers, Seq("topicId"), "left")
       .select(
@@ -594,6 +701,30 @@ object Summaries:
           coalesce(col("topResearchersIds"), array().cast("array<string>"))
         )).as("evidenceIds")
       )
+    // Cap step 4: topics of the most kept papers, then topics with the most works.
+    val topicSel = cap(
+      "topic",
+      topics.select("topicId")
+        .join(
+          topicWorks.join(keptPapers, "canonicalWorkId", "left_semi")
+            .groupBy("topicId").agg(count(lit(1)).as("kept")),
+          Seq("topicId"),
+          "left"
+        )
+        .join(
+          topicWorks.groupBy("topicId").agg(count(lit(1)).as("total")),
+          Seq("topicId"),
+          "left"
+        )
+        .select(
+          col("topicId").as("entityId"),
+          lit(null).cast("string").as("gk"),
+          lit("").as("sub"),
+          coalesce(col("kept"), lit(0L)).as("s1"),
+          coalesce(col("total"), lit(0L)).as("s2")
+        )
+    )
+    val topicDocs = topicSel.fold(topicDocs0)(SemanticCap.restrict(topicDocs0, _, lit("")))
 
     val all = withRunMetadata(
       keyed(
@@ -631,7 +762,50 @@ object Summaries:
     ).transform(ctx.cut)
     ctx.invariant("summary_id_underivable", out.where(col("summaryId").isNull).count())
     ctx.invariant("summary_id_duplicate", duplicateKeys(out))
-    out.groupBy("documentType").count().collect().foreach(r =>
-      ctx.count(s"summaries.${r.getString(0)}", r.getLong(1))
-    )
+    val after = out.groupBy("documentType").count().collect()
+      .map(r => r.getString(0) -> r.getLong(1)).toMap
+    after.toVector.sortBy(_._1).foreach((t, n) => ctx.count(s"summaries.$t", n))
+    recordCapCounts(ctx, caps, selections.toMap, after)
     out
+
+  /** Per-type counts before and after the cap (all five types, zero when a type has no document),
+    * kept in `ctx.facts("summaryCounts")` for run-stats. When a cap is configured they are also
+    * counters (`summaries.before_cap.<type>`, `.after_cap.`, `.capped_out.`), and the cap
+    * invariants run: `summary_cap_exceeded` (a type holds more than its cap) and
+    * `summary_cap_selection_mismatch` (a type holds a different number of documents than the keys
+    * the cap selected: the key domain differs from the document domain). Without a cap neither
+    * counters nor invariants are added, so such a run records exactly what it did before.
+    */
+  private[pipeline] def recordCapCounts(
+      ctx: RunContext,
+      caps: Map[String, Int],
+      selections: Map[String, SemanticCap.Selection],
+      after: Map[String, Long]
+  ): Unit =
+    val perType = SemanticCap.DocumentTypes.map { t =>
+      val a = after.getOrElse(t, 0L)
+      val before = selections.get(t).fold(a)(_.before)
+      (t, before, a)
+    }
+    ctx.facts("summaryCounts") = ujson.Obj.from(perType.map { (t, before, a) =>
+      t -> ujson.Obj(
+        "beforeCap" -> ujson.Num(before.toDouble),
+        "afterCap" -> ujson.Num(a.toDouble),
+        "cappedOut" -> ujson.Num((before - a).toDouble),
+        "cap" -> caps.get(t).fold[ujson.Value](ujson.Null)(n => ujson.Num(n.toDouble))
+      )
+    })
+    if caps.nonEmpty then
+      perType.foreach { (t, before, a) =>
+        ctx.count(s"summaries.before_cap.$t", before)
+        ctx.count(s"summaries.after_cap.$t", a)
+        ctx.count(s"summaries.capped_out.$t", before - a)
+      }
+      ctx.invariant(
+        "summary_cap_exceeded",
+        perType.count((t, _, a) => caps.get(t).exists(a > _)).toLong
+      )
+      ctx.invariant(
+        "summary_cap_selection_mismatch",
+        perType.count((t, _, a) => selections.get(t).exists(_.after != a)).toLong
+      )

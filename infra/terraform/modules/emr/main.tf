@@ -13,8 +13,9 @@
 # is not used because no step handles a Spot interruption.
 #
 # Private subnets without NAT: S3 and DynamoDB gateway endpoints, interface endpoints for the EMR
-# API, STS, KMS and logs (modules/network). The release is pinned to a 7.x label; EMR 8.x needs an
-# additional EMR service endpoint in the VPC (EMR management guide, "Private subnets").
+# API, STS, KMS and logs (modules/network). The release is one pinned label: emr-7.x.y or
+# emr-spark-8.x.y. EMR8-SPECIFIC: the 8.x labels need the EMR service endpoint in the VPC, created
+# in modules/network from the same label (EMR management guide, "Private subnets").
 
 terraform {
   required_version = ">= 1.10.0, < 2.0.0"
@@ -50,6 +51,13 @@ locals {
   curated_prefix   = "curated/env=${local.env}"
   graph_prefix     = "graph/env=${local.env}/scope=${local.scope}"
   emr_aws_read_arn = ["arn:${local.partition}:s3:::${var.region}.elasticmapreduce/*", "arn:${local.partition}:s3:::elasticmapreduce/*"]
+
+  # EMR8-SPECIFIC: true for the emr-spark-8.x labels. One switch for every 8.x-specific piece of this
+  # module (security configuration, multipart permissions); the network module and the pipeline
+  # module derive the same flag from the same label.
+  is_emr8 = startswith(var.release_label, "emr-spark-8.")
+
+  er_step_key = "${local.code_prefix}/step/er-step.sh"
 
   # vCPUs per instance of the instance types this module accepts. An unknown type fails the
   # capacity precondition below (fail closed): adding one is a reviewed change.
@@ -246,6 +254,35 @@ data "aws_iam_policy_document" "ec2" {
     ]
   }
 
+  # EMR8-SPECIFIC: emr-spark-8.x writes S3 output with the Hadoop S3A/multipart path rather than the
+  # EMRFS committer, so multipart uploads must be abortable and listable (Phase 15 D-01 item 5).
+  # Same prefixes as the job output statements above; the S3 gateway endpoint policy already allows
+  # both actions on this environment's buckets.
+  dynamic "statement" {
+    for_each = local.is_emr8 ? [1] : []
+    content {
+      sid     = "AbortMultipartUploadsOnJobOutputPrefixes"
+      effect  = "Allow"
+      actions = ["s3:AbortMultipartUpload"]
+      resources = [
+        "${local.curated_arn}/${local.curated_prefix}/*",
+        "${local.curated_arn}/${local.graph_prefix}/*",
+        "${local.artifact_arn}/${local.logs_root_prefix}/*",
+        "${local.artifact_arn}/${local.runs_prefix}/*",
+      ]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = local.is_emr8 ? [1] : []
+    content {
+      sid       = "ListMultipartUploadsCuratedAndArtifact"
+      effect    = "Allow"
+      actions   = ["s3:ListBucketMultipartUploads"]
+      resources = [local.curated_arn, local.artifact_arn]
+    }
+  }
+
   statement {
     sid       = "ReadJobCodeAndBootstrap"
     effect    = "Allow"
@@ -370,17 +407,24 @@ resource "aws_emr_security_configuration" "this" {
     EncryptionConfiguration = {
       EnableInTransitEncryption = false
       EnableAtRestEncryption    = true
-      AtRestEncryptionConfiguration = {
-        S3EncryptionConfiguration = {
-          EncryptionMode = "SSE-KMS"
-          AwsKmsKey      = var.kms_key_arn
+      AtRestEncryptionConfiguration = merge(
+        # EMR8-SPECIFIC: no EMRFS S3EncryptionConfiguration block on emr-spark-8.x (EMRFS is not the
+        # S3 client there); objects are encrypted by the bucket default SSE-KMS (modules/data_lake).
+        # Local disk and EBS encryption stay on for both.
+        local.is_emr8 ? {} : {
+          S3EncryptionConfiguration = {
+            EncryptionMode = "SSE-KMS"
+            AwsKmsKey      = var.kms_key_arn
+          }
+        },
+        {
+          LocalDiskEncryptionConfiguration = {
+            EncryptionKeyProviderType = "AwsKms"
+            AwsKmsKey                 = var.kms_key_arn
+            EnableEbsEncryption       = true
+          }
         }
-        LocalDiskEncryptionConfiguration = {
-          EncryptionKeyProviderType = "AwsKms"
-          AwsKmsKey                 = var.kms_key_arn
-          EnableEbsEncryption       = true
-        }
-      }
+      )
     }
     InstanceMetadataServiceConfiguration = {
       MinimumInstanceMetadataServiceVersion = 2
@@ -402,4 +446,21 @@ resource "aws_s3_object" "bootstrap" {
 
   # Re-upload when the script changes (etag is unusable with SSE-KMS).
   source_hash = md5(file("${path.module}/files/bootstrap.sh"))
+}
+
+# ---------------------------------------------------------------------------------------------
+# Entity-resolution wrapper script (Phase 15 D-01 item 6). A fixed, reviewed script that the state
+# machine's ER step downloads and runs on the primary node with `bash`; every variable part arrives
+# as a positional argument that the script quotes, so no execution-input text is ever interpolated
+# into shell code. Read through the existing ReadJobCodeAndBootstrap grant (emr-code prefix).
+# ---------------------------------------------------------------------------------------------
+
+resource "aws_s3_object" "er_step" {
+  bucket       = var.artifact_bucket_name
+  key          = local.er_step_key
+  content      = file("${path.module}/files/er-step.sh")
+  content_type = "text/x-shellscript"
+  kms_key_id   = var.kms_key_arn
+
+  source_hash = md5(file("${path.module}/files/er-step.sh"))
 }

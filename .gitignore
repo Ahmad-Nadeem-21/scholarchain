@@ -37,6 +37,14 @@ crash.log
 *.tfplan.json
 tfplan
 tfplan.json
+# Untracked Terraform inputs (may hold personal data such as the budget alert email, see
+# infra/terraform/bootstrap/variables.tf). Tracked environments/*/terraform.tfvars stay tracked.
+*.auto.tfvars
+*.auto.tfvars.json
+local.tfvars
+local.tfvars.json
+*.local.tfvars
+*.local.tfvars.json
 
 # Ops working directory (decisions.md D-03 item 8): generated Terraform plans, approval bundles
 # and evidence written by scripts/**. Must never be committed.

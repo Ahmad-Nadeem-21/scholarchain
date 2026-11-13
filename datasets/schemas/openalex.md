@@ -1,6 +1,15 @@
 # OpenAlex schema note
 
-Schema note version: `openalex-note-v1`. Owner: dataset-engineer.
+Schema note version: `openalex-note-v2`. Owner: dataset-engineer.
+
+**v2 (Phase 15):** records now come from the public API (`fetch-enrichment.sh openalex`), one
+unwrapped `results[]` object per line, trimmed by `select`. Works select:
+`id,doi,title,display_name,publication_year,type,primary_location,authorships,topics`; authors select:
+`id,orcid,display_name,display_name_alternatives,works_count,updated_date,last_known_institutions`.
+These are exactly the fields `SourceNormalizers.scala` (OpenAlexWorks, OpenAlexAuthors) reads, so
+no Hadoop change is needed for the API shape (checked by reading the code, FIXTURE only; REAL-DATA
+shape is UNVERIFIED until the first real line is parsed). The field tables below remain the
+Phase 3 draft and are UNVERIFIED. See `api-retrieval.md`.
 Samples: `datasets/samples/openalex/works.jsonl`, `datasets/samples/openalex/authors.jsonl` (synthetic).
 
 ## Verification status

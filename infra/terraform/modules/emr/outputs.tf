@@ -28,6 +28,11 @@ output "bootstrap_script_uri" {
   value       = "s3://${aws_s3_object.bootstrap.bucket}/${aws_s3_object.bootstrap.key}"
 }
 
+output "er_step_script_uri" {
+  description = "s3:// URI of the entity-resolution wrapper script (files/er-step.sh); equals <code_prefix_uri>step/er-step.sh."
+  value       = "s3://${aws_s3_object.er_step.bucket}/${aws_s3_object.er_step.key}"
+}
+
 output "log_uri" {
   description = "EMR LogUri (artifact bucket logs/ prefix)."
   value       = "s3://${var.artifact_bucket_name}/${local.log_prefix}/"

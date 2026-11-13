@@ -131,54 +131,101 @@ object SynthClaim:
 final case class SynthesisOutput(claims: Vector[SynthClaim])
 
 object SynthesisOutput:
-  val SchemaVersion: String = "answer-synthesis-output-v2"
+  private val WindowPattern = "^([0-9]{4})-([0-9]{4})$".r
 
-  /** Decodes a value that already passed `SchemaCheck`. A wire value the build does not know is a
-    * refusal, never a default.
+  val SchemaVersion: String = "answer-synthesis-output-v3"
+
+  /** The claim arrays of the reply, in the fixed order their claims are handed on (the model has no
+    * order across arrays; the order within an array is kept).
+    */
+  val ClaimArrays: Vector[String] = Kinds.map(_.array)
+
+  /** One claim array of the schema: the claim type it implies and, where the array is about one
+    * measure, the metric it implies (the reply does not write either).
+    */
+  final case class Kind(
+      array: String,
+      claimType: ClaimType,
+      metric: Option[CollaborationMetric] = None,
+      limitation: Option[LimitationCode] = None
+  )
+
+  lazy val Kinds: Vector[Kind] = Vector(
+    Kind("identityClaims", ClaimType.Identity),
+    Kind("metricClaims", ClaimType.Metric),
+    Kind("teamSizeClaims", ClaimType.TeamSize),
+    Kind("componentClaims", ClaimType.Component, Some(CollaborationMetric.ConnectedComponent)),
+    Kind("communityClaims", ClaimType.Community, Some(CollaborationMetric.Community)),
+    Kind("bridgeClaims", ClaimType.Bridge, Some(CollaborationMetric.Bridge)),
+    Kind("kcoreClaims", ClaimType.KCore, Some(CollaborationMetric.KCore)),
+    Kind("rankingClaims", ClaimType.Ranking),
+    Kind("temporalClaims", ClaimType.Temporal),
+    Kind("coauthorClaims", ClaimType.Coauthor),
+    Kind("pathClaims", ClaimType.Path),
+    Kind("noPathWithinBoundsClaims", ClaimType.NoPathWithinBounds),
+    Kind("noPathExistsClaims", ClaimType.NoPathExists),
+    Kind("contextClaims", ClaimType.Context),
+    Kind(
+      "windowCoverageClaims",
+      ClaimType.Limitation,
+      limitation = Some(LimitationCode.WindowCoverage)
+    ),
+    Kind("limitationClaims", ClaimType.Limitation)
+  )
+
+  /** Decodes a value that already passed `SchemaCheck` into the typed claims the verifier takes
+    * (the same [[SynthClaim]] as before: a slot a claim kind does not have stays empty). A wire
+    * value the build does not know, or a reply with no claim at all, is a refusal, never a default.
     */
   def decode(json: ujson.Value): Either[Vector[Rejection], SynthesisOutput] =
     def bad(m: String) = Vector(Rejection(RejectionCode.SchemaViolation, m))
     try
-      val claims = json.obj("claims").arr.toVector.map { c =>
-        val f = c.obj
-        def strOpt(k: String): Option[String] = f(k) match
-          case ujson.Null => None
-          case v => Some(v.str)
-        def intOpt(k: String): Option[Int] = f(k) match
-          case ujson.Null => None
-          case v => Some(v.num.toInt)
-        def windowOf(k: String): Option[YearWindow] = f(k) match
-          case ujson.Null => None
-          case w => Some(YearWindow(w.obj("startYear").num.toInt, w.obj("endYear").num.toInt))
-        def unknown(what: String) = new NoSuchElementException(what)
-        SynthClaim(
-          ClaimType.parse(f("claimType").str).getOrElse(throw unknown("type")),
-          f("evidenceIds").arr.map(_.str).toVector,
-          strOpt("metric").map(w =>
-            CollaborationMetric.values.find(_.wire == w).getOrElse(throw unknown("metric"))
-          ),
-          strOpt("metricVersion"),
-          strOpt("value"),
-          windowOf("window"),
-          windowOf("baseWindow"),
-          f("researcherIds").arr.map(_.str).toVector,
-          f("pathNodes").arr.map(_.str).toVector,
-          f("rankPositions").arr.map(_.num.toInt).toVector,
-          intOpt("hopCount"),
-          intOpt("jointCount"),
-          f("shortest") match
-            case ujson.Null => None
-            case b => Some(b.bool)
-          ,
-          strOpt("limitationCode").map(w =>
-            LimitationCode.parse(w).getOrElse(throw unknown("limitationCode"))
-          ),
-          strOpt("identityStance").map(w =>
-            IdentityStance.parse(w).getOrElse(throw unknown("identityStance"))
+      val root = json.obj
+      def unknown(what: String) = new NoSuchElementException(what)
+      def claimsOf(kind: Kind): Vector[SynthClaim] =
+        root.get(kind.array).map(_.arr.toVector).getOrElse(Vector.empty).map { c =>
+          val f = c.obj
+          def strOpt(k: String): Option[String] = f.get(k).map(_.str)
+          def intOpt(k: String): Option[Int] = f.get(k).map(_.num.toInt)
+          def ids(k: String): Vector[String] =
+            f.get(k).map(_.arr.map(_.str).toVector).getOrElse(Vector.empty)
+          def windowOf(k: String): Option[YearWindow] = f.get(k).map { w =>
+            w.str match
+              case WindowPattern(a, b) => YearWindow(a.toInt, b.toInt)
+              case _ => throw unknown("window")
+          }
+          def metric: Option[CollaborationMetric] = kind.metric.orElse(
+            strOpt("metric").map(w =>
+              CollaborationMetric.values.find(_.wire == w).getOrElse(throw unknown("metric"))
+            )
           )
-        )
-      }
-      Right(SynthesisOutput(claims))
+          SynthClaim(
+            kind.claimType,
+            ids("evidenceIds"),
+            metric,
+            strOpt("metricVersion"),
+            strOpt("value"),
+            windowOf("window"),
+            windowOf("baseWindow"),
+            strOpt("researcherId").map(Vector(_)).getOrElse(ids("researcherIds")),
+            ids("pathNodes"),
+            f.get("rankPositions").map(_.arr.map(_.num.toInt).toVector).getOrElse(Vector.empty),
+            intOpt("hopCount"),
+            intOpt("jointCount"),
+            f.get("shortest").map(_.bool),
+            kind.limitation.orElse(
+              strOpt("limitationCode").map(w =>
+                LimitationCode.parse(w).getOrElse(throw unknown("limitationCode"))
+              )
+            ),
+            strOpt("identityStance").map(w =>
+              IdentityStance.parse(w).getOrElse(throw unknown("identityStance"))
+            )
+          )
+        }
+      val claims = Kinds.flatMap(claimsOf)
+      if claims.isEmpty then Left(bad("the reply has no claim"))
+      else Right(SynthesisOutput(claims))
     catch
       case _: NoSuchElementException => Left(bad("a wire value this build does not know"))
       case _: ujson.Value.InvalidData => Left(bad("a value of the wrong JSON type"))

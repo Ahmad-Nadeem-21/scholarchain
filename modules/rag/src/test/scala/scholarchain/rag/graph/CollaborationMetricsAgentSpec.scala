@@ -365,9 +365,44 @@ class CollaborationMetricsAgentSpec extends AnyFunSuite:
     assert(p.toEvidenceId == cells(1).evidenceIds(MeasureGroup.Collaboration))
     assert(p.label.contains("derived arithmetic") && p.label.contains("not a stored metric"))
     assert(r.differences.find(_.measure == "weightedDegree").get.difference == -1.5)
-    assert(r.differences.map(_.measure).distinct.size == 6)
+    // the six collaboration measures plus the stored bridge score and coreness (decision D-02)
+    assert(r.differences.map(_.measure).distinct.size == 8)
     assert(r.evidence.forall(e => !e.attributes.contains("difference")))
     assert(!r.evidence.exists(_.text.exists(_.contains("difference"))))
+  }
+
+  test("bridge score and coreness are differenced by code from the two cited Structure items") {
+    val g = new GraphFake
+    g.addResearcher(
+      1,
+      "Alda Quorvane",
+      Vector(
+        metrics(W1, bridge = Some(0.25), coreness = Some(3)),
+        metrics(W2, bridge = Some(0.7125), coreness = Some(5))
+      )
+    )
+    val (r, _) = one(g, Op.TemporalComparison, Vector(rid(1)), Vector(W1, W2))
+    val cells = found(r).cells.map(_.asInstanceOf[WindowCell.Measured])
+    val b = r.differences.find(_.measure == "bridgeScore").get
+    assert(b.fromValue == 0.25 && b.toValue == 0.7125 && b.difference == 0.7125 - 0.25)
+    assert(b.fromEvidenceId == cells(0).evidenceIds(MeasureGroup.Structure))
+    assert(b.toEvidenceId == cells(1).evidenceIds(MeasureGroup.Structure))
+    assert(r.differences.find(_.measure == "coreness").get.difference == 2.0)
+  }
+
+  test("a bridge score or coreness not computed in one window is not differenced") {
+    val g = new GraphFake
+    g.addResearcher(
+      1,
+      "Alda Quorvane",
+      Vector(
+        metrics(W1, bridge = Some(0.25), coreness = None),
+        metrics(W2, bridge = None, coreness = Some(5))
+      )
+    )
+    val (r, _) = one(g, Op.TemporalComparison, Vector(rid(1)), Vector(W1, W2))
+    assert(!r.differences.exists(d => d.measure == "bridgeScore" || d.measure == "coreness"))
+    assert(r.differences.exists(_.measure == "publicationCount"))
   }
 
   test("with P = 0 in one window only publicationCount is differenced") {

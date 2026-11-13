@@ -23,6 +23,8 @@ final class RunContext(
     val checkpointRoot: String,
     val summarySourceVersion: String
 ):
+  /** Wall-clock start of the stages (run-stats elapsed time; never part of any result row). */
+  val startedAtMillis: Long = System.currentTimeMillis()
   val snapshot: String = cfg.job.snapshot
   val graphPolicy: String = cfg.graph.policyVersion
   val identityPolicy: String = cfg.graph.identityPolicyVersion
@@ -151,7 +153,8 @@ final class StageMetricsListener extends SparkListener:
       if m == null then 0L else m.shuffleReadMetrics.recordsRead,
       if m == null then 0L else m.shuffleWriteMetrics.recordsWritten,
       if m == null then 0L else m.inputMetrics.recordsRead,
-      if m == null then 0L else m.outputMetrics.recordsWritten
+      if m == null then 0L else m.outputMetrics.recordsWritten,
+      (for s <- i.submissionTime; c <- i.completionTime yield math.max(0L, c - s)).getOrElse(0L)
     ))
 
   /** Adds one completed stage (the scheduler callback above; tests call it directly). */
@@ -168,6 +171,30 @@ final class StageMetricsListener extends SparkListener:
   def detach(sc: SparkContext): Unit =
     sc.removeSparkListener(this)
     StageMetricsListener.live.decrementAndGet()
+
+  /** Stage durations (Phase 15, M1): the sum of stage wall-clock times (stages can overlap, so the
+    * sum can exceed the run's elapsed time), and the `limit` longest stages (ties by stage ID),
+    * listed in stage order. Written to `run/run-stats.json` only, never to `run-metrics.json`.
+    */
+  def durationJson(limit: Int = StageMetricsListener.StageListLimit): ujson.Value =
+    val s = snapshot()
+    val longest = s.sortBy(r => (-r.durationMs, r.stageId)).take(limit).sortBy(_.stageId)
+    ujson.Obj(
+      "stages" -> s.size,
+      "sumStageDurationMs" -> ujson.Num(s.map(_.durationMs).sum.toDouble),
+      "stageListLimit" -> limit,
+      "stageListOrder" -> "longest stages by duration, listed by stage ID",
+      "stageList" -> ujson.Arr.from(longest.map(r =>
+        ujson.Obj(
+          "stageId" -> r.stageId,
+          "name" -> r.name,
+          "tasks" -> r.tasks,
+          "durationMs" -> ujson.Num(r.durationMs.toDouble),
+          "shuffleReadBytes" -> ujson.Num(r.shuffleReadBytes.toDouble),
+          "shuffleWriteBytes" -> ujson.Num(r.shuffleWriteBytes.toDouble)
+        )
+      ))
+    )
 
   /** Totals over every stage, plus the `limit` stages with the most shuffle bytes (read + write;
     * ties by stage ID), listed in stage order. `stagesListed` and `stagesOmitted` say how many.
@@ -215,7 +242,8 @@ object StageMetricsListener:
       shuffleRecordsRead: Long,
       shuffleRecordsWritten: Long,
       inputRecords: Long,
-      outputRecords: Long
+      outputRecords: Long,
+      durationMs: Long = 0L
   )
 
   private val live = new java.util.concurrent.atomic.AtomicInteger(0)

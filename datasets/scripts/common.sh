@@ -38,6 +38,18 @@ sha256_of() {
   fi
 }
 
+# md5 of a file, hex only (used only to verify a publisher's .md5 file; sha256 remains the record).
+md5_of() {
+  local f="$1"
+  if command -v md5sum >/dev/null 2>&1; then
+    md5sum -- "$f" | awk '{print $1}'
+  elif command -v md5 >/dev/null 2>&1; then
+    md5 -q -- "$f"
+  else
+    die "md5sum or md5 is required to verify a published md5."
+  fi
+}
+
 # Absolute path of a possibly non-existent file or directory. The longest existing
 # ancestor is canonicalized (symlinks resolved); the non-existent tail is appended
 # as given and may not contain '.' or '..' components. Creates nothing.

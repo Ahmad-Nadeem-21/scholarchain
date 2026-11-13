@@ -40,7 +40,9 @@ enum RejectionCode(val wire: String):
   */
 final case class Rejection(code: RejectionCode, detail: String)
 
-/** The parameters of one operation as the model gave them (the schema's `targets` entry). */
+/** The parameters of one operation, as [[PlannerOutput.decode]] derives them from the flat reply
+  * (the core plan's `targets` entry).
+  */
 final case class PlannerTarget(
     operation: QueryOperation,
     researcherNames: Vector[String],
@@ -49,12 +51,15 @@ final case class PlannerTarget(
 )
 
 /** A reply that passed the schema check, as typed values. It is not a plan: [[QueryPlanMapper]]
-  * turns it into the core record.
+  * turns it into the core record. `targets` is derived by [[PlannerOutput.decode]] and is not a
+  * field of the model's reply (query-planner-output-v2 is flat).
   */
 final case class PlannerOutput(
     operations: Vector[QueryOperation],
     targets: Vector[PlannerTarget],
     researcherNames: Vector[String],
+    rankingMetric: Option[CollaborationMetric],
+    resultLimit: Option[Int],
     windows: Vector[YearWindow],
     topics: Vector[String],
     institutions: Vector[String],
@@ -71,6 +76,95 @@ object PlannerOutput:
     CollaborationMetric.Community
   )
 
+  val SchemaVersion: String = "query-planner-output-v2"
+
+  /** Operations that take the reply's `researcherNames`: each gets one target holding the whole
+    * list.
+    */
+  val NameTaking: Set[QueryOperation] = Set(
+    QueryOperation.ShortestPath,
+    QueryOperation.CommunityComparison,
+    QueryOperation.DirectCoauthors,
+    QueryOperation.ComponentLookup,
+    QueryOperation.MaximumTeamSize,
+    QueryOperation.TemporalComparison
+  )
+
+  /** Name-taking operations that are about the name list as a whole (a pair, or a group), so they
+    * can share one list without any guess.
+    */
+  val WholeListOperations: Set[QueryOperation] =
+    Set(QueryOperation.ShortestPath, QueryOperation.CommunityComparison)
+
+  /** Operations that take the reply's `resultLimit`. */
+  val LimitTaking: Set[QueryOperation] = Set(
+    QueryOperation.ResearcherRanking,
+    QueryOperation.BridgeRanking,
+    QueryOperation.DirectCoauthors
+  )
+
+  private val WindowPattern = "^([0-9]{4})-([0-9]{4})$".r
+
+  private def window(s: String): YearWindow = s match
+    case WindowPattern(a, b) => YearWindow(a.toInt, b.toInt)
+    case _ => throw new NoSuchElementException("window")
+
+  private def invalid(m: String) = Rejection(RejectionCode.PlanInvalid, m)
+
+  /** Builds the core targets from the flat reply, or refuses it. Rules, each a refusal and never a
+    * guess:
+    *   - a name-taking operation gets one target with the whole `researcherNames` list;
+    *   - RESEARCHER_RANKING gets `rankingMetric` and the limit; BRIDGE_RANKING gets BRIDGE and the
+    *     limit; DIRECT_COAUTHORS gets the limit;
+    *   - `rankingMetric` must belong to RESEARCHER_RANKING, or be BRIDGE with BRIDGE_RANKING;
+    *   - `resultLimit` needs exactly one limit-taking operation in the plan (none, or several, is
+    *     ambiguous);
+    *   - two or more name-taking operations share a list of two or more names only when all of them
+    *     are about the list as a whole (SHORTEST_PATH, COMMUNITY_COMPARISON); otherwise the
+    *     question would need different name sets, which a flat plan cannot say.
+    */
+  def deriveTargets(
+      ops: Vector[QueryOperation],
+      names: Vector[String],
+      metric: Option[CollaborationMetric],
+      limit: Option[Int]
+  ): Either[Vector[Rejection], Vector[PlannerTarget]] =
+    val metricOk = metric.forall(m =>
+      ops.contains(QueryOperation.ResearcherRanking) ||
+        (ops.contains(QueryOperation.BridgeRanking) && m == CollaborationMetric.Bridge)
+    )
+    val limitOps = ops.filter(LimitTaking.contains)
+    val nameOps = ops.filter(NameTaking.contains)
+    val problems = Vector(
+      Option.unless(metricOk)(
+        "rankingMetric does not belong to RESEARCHER_RANKING or BRIDGE_RANKING"
+      ),
+      Option.when(limit.isDefined && limitOps.isEmpty)(
+        "resultLimit is given but no operation takes a result limit"
+      ),
+      Option.when(limit.isDefined && limitOps.size > 1)(
+        "resultLimit is ambiguous between " + limitOps.map(_.wire).mkString(" and ")
+      ),
+      Option.when(
+        nameOps.size >= 2 && names.size >= 2 && !nameOps.forall(WholeListOperations.contains)
+      )(
+        "researcherNames cannot serve " + nameOps.map(_.wire).mkString(" and ") +
+          " (one name list for several operations)"
+      )
+    ).flatten.map(invalid)
+    if problems.nonEmpty then Left(problems)
+    else
+      val limitOp = limitOps.headOption.filter(_ => limit.isDefined)
+      def lim(op: QueryOperation): Option[Int] = limit.filter(_ => limitOp.contains(op))
+      Right(ops.flatMap { op =>
+        if NameTaking.contains(op) then Some(PlannerTarget(op, names, None, lim(op)))
+        else if op == QueryOperation.ResearcherRanking then
+          Some(PlannerTarget(op, Vector.empty, metric, lim(op)))
+        else if op == QueryOperation.BridgeRanking then
+          Some(PlannerTarget(op, Vector.empty, Some(CollaborationMetric.Bridge), lim(op)))
+        else None
+      })
+
   /** Decodes a value that already passed [[SchemaCheck]]. Any mismatch that still shows up (a wire
     * value the build does not know) is a refusal, not a default.
     */
@@ -84,38 +178,31 @@ object PlannerOutput:
           _.wire == v.str
         ).getOrElse(throw new NoSuchElementException("op"))
       )
-      val targets = o("targets").arr.toVector.map { t =>
-        val f = t.obj
-        PlannerTarget(
-          QueryOperation.values.find(_.wire == f("operation").str)
-            .getOrElse(throw new NoSuchElementException("op")),
-          f("researcherNames").arr.map(_.str).toVector,
-          f("rankingMetric") match
-            case ujson.Null => None
-            case v =>
-              Some(
-                CollaborationMetric.values.find(_.wire == v.str)
-                  .getOrElse(throw new NoSuchElementException("metric"))
-              ),
-          f("resultLimit") match
-            case ujson.Null => None
-            case v => Some(v.num.toInt)
-        )
-      }
-      val windows = o("windows").arr.toVector.map(w =>
-        YearWindow(w.obj("startYear").num.toInt, w.obj("endYear").num.toInt)
-      )
-      Right(
+      val names = strings("researcherNames")
+      val metric = o("rankingMetric") match
+        case ujson.Null => None
+        case v =>
+          Some(
+            CollaborationMetric.values.find(_.wire == v.str)
+              .getOrElse(throw new NoSuchElementException("metric"))
+          )
+      val limit = o("resultLimit") match
+        case ujson.Null => None
+        case v => Some(v.num.toInt)
+      val windows = strings("windows").map(window)
+      deriveTargets(ops, names, metric, limit).map { targets =>
         PlannerOutput(
           ops,
           targets,
-          strings("researcherNames"),
+          names,
+          metric,
+          limit,
           windows,
           strings("topics"),
           strings("institutions"),
           strings("venues")
         )
-      )
+      }
     catch
       case _: NoSuchElementException => Left(bad("a wire value this build does not know"))
       case _: ujson.Value.InvalidData => Left(bad("a value of the wrong JSON type"))
@@ -128,8 +215,9 @@ end PlannerOutput
   *   - `queryId`: supplied by the caller (the incarnation ID `qi:v1:...`, D-05 item 1), never by
   *     the model;
   *   - `question`: the user's text, stored as data;
-  *   - `operations`, `targets`, `researcherNames`, `windows`, `topics`, `institutions`, `venues`:
-  *     the model's values, unchanged (no trimming, no reordering, no default);
+  *   - `operations`, `researcherNames`, `windows`, `topics`, `institutions`, `venues`: the model's
+  *     values, unchanged (no trimming, no reordering, no default); `targets`: derived from the flat
+  *     reply by [[PlannerOutput.deriveTargets]];
   *   - `limits`: from configuration ([[RuntimeLimits.planLimits]]), never from the model;
   *   - `planVersion`: [[SchemaVersions.QueryPlanVersion]];
   *   - `provenance`: source `scholarchain`, the query ID as record ID, the caller's run and

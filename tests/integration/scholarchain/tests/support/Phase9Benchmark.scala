@@ -73,6 +73,19 @@ object Phase9Benchmark:
   lazy val entries: Vector[BenchEntry] = part2("entries").arr.toVector.map { j =>
     val id = j("id").str
     j.obj.get("extra") match
+      case Some(x) if x.obj.contains("refusalCode") =>
+        // an extra question whose scripted plan the planner must refuse (no readiness, no evidence)
+        BenchEntry(
+          id,
+          j,
+          x("question").str,
+          x("plannerOutput"),
+          Vector.empty,
+          Some(x("refusalCode").str),
+          Vector.empty,
+          Vector.empty,
+          true
+        )
       case Some(x) =>
         BenchEntry(
           id,
@@ -84,7 +97,9 @@ object Phase9Benchmark:
           x("readiness").arr.toVector.map(r =>
             (r("operation").str, r("status").str, r("people").arr.map(_.str).toVector)
           ),
-          x("readiness").arr.toVector.flatMap(_("people").arr.map(_.str)).distinct,
+          x.obj.get("resolvedPeople").map(_.arr.map(_.str).toVector).getOrElse(
+            x("readiness").arr.toVector.flatMap(_("people").arr.map(_.str)).distinct
+          ),
           true
         )
       case None =>
@@ -478,9 +493,13 @@ object Phase9Benchmark:
           check(mv == Set(MetricVersion), s"metric versions $mv, expected $MetricVersion")
         val stages = a.stages.map(_.stage.wire)
         check(stages.contains("PLAN") && stages.contains("RESOLVE"), s"stages $stages")
+        // a reply the closed schema refuses (SYNTHESIS_OUTPUT_REJECTED) is never verified
+        val synthRefused = o.result match
+          case ab: PipelineResult.Abstained => ab.abstention.reasonCode.startsWith("SYNTHESIS_")
+          case _ => false
         check(
           stages.contains("SYNTHESIZE") == o.synthesisPrompt.isDefined &&
-            stages.contains("VERIFY") == o.synthesisPrompt.isDefined,
+            stages.contains("VERIFY") == (o.synthesisPrompt.isDefined && !synthRefused),
           s"stages $stages, synthesis ran: ${o.synthesisPrompt.isDefined}"
         )
         a.stages.foreach { s =>
@@ -515,7 +534,7 @@ object Phase9Benchmark:
               s"abstentionReason ${a.abstentionReason} on an answer"
             )
             val promptV =
-              if o.synthesisPrompt.isDefined then "answer-synthesis-v4" else "query-planner-v3"
+              if o.synthesisPrompt.isDefined then "answer-synthesis-v5" else "query-planner-v4"
             check(
               a.provenance.promptVersion.contains(promptV),
               s"promptVersion ${a.provenance.promptVersion}"

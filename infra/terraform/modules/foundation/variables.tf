@@ -11,15 +11,21 @@ variable "create_budget" {
 }
 
 variable "budget_limit_usd" {
-  description = "Project budget in USD (Phase 10 D-02 C-11)."
+  description = "Project budget in USD per month (Phase 15 D-01 M6: 23.70, under the USD 25 hard limit)."
   type        = number
-  default     = 50
+  default     = 23.7
 }
 
-variable "budget_alert_thresholds" {
-  description = "Absolute USD alert thresholds (Phase 10 D-02 C-11: 15, 30, 45)."
+variable "budget_actual_alert_percentages" {
+  description = "Percent-of-budget thresholds that alert on ACTUAL spend (Phase 15 D-01 M6: 50, 80, 100)."
   type        = list(number)
-  default     = [15, 30, 45]
+  default     = [50, 80, 100]
+}
+
+variable "budget_forecast_alert_percentages" {
+  description = "Percent-of-budget thresholds that alert on FORECASTED spend (Phase 15 D-01 M6: 100)."
+  type        = list(number)
+  default     = [100]
 }
 
 variable "budget_alert_emails" {

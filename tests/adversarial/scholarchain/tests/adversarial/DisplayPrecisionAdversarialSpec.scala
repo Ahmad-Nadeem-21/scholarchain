@@ -175,9 +175,6 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
     case Shown(text: String, nonzero: Boolean = true)
     case Mismatch
 
-    /** The verifier does not take this claim at all (a bridge score has no TEMPORAL form). */
-    case Inconsistent
-
   /** kind: A, W, B (bridge score) for one window; TA, TW, TB for the difference W1 to W2. */
   private final case class Case(kind: String, w: String, declared: String, exp: Exp)
 
@@ -253,7 +250,7 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
   // S4: a denormal-sized A
   private val S4 = Map(W1 -> Stored(1.0e-300, 1.25, 0.04), W2 -> Stored(1.25, 1.25, 0.04))
 
-  private val fixtures: Vector[Fx] = Vector(
+  private val allFixtures: Vector[Fx] = Vector(
     Fx(
       "s1-A",
       S1,
@@ -302,7 +299,10 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
         TA("0.92", shown("0.92")),
         TA("0.9", no),
         TA("1.0", no),
-        TB("0.92", Exp.Inconsistent)
+        // rag-r3 (D-02): a temporal BRIDGE difference is valid, at the bridge score's 4 places
+        TB("0.92", shown("0.9200")),
+        TB("0.9", no),
+        TB("0.93", no)
       )
     ),
     Fx(
@@ -384,7 +384,10 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
         TA("-2.20833333333333350", no),
         TW("-3.033", shown("-3.033")),
         TW("-3.03", no),
-        TB("-0.1428", Exp.Inconsistent)
+        // rag-r3: 0.00005 - 0.14285714285714285 = -0.14280714285714285, shown at 4 places
+        TB("-0.1428", shown("-0.1428")),
+        TB("-0.1429", no),
+        TB("-0.14", no)
       )
     ),
     Fx(
@@ -410,6 +413,18 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
       )
     )
   )
+
+  /** answer-synthesis-output-v3 caps temporalClaims at 32 and metricClaims at 64 (rag-r2) per reply
+    * (phase-15 D-07), so a fixture with more cases than its array holds runs as several replies;
+    * the cases, their expectations and their order are unchanged.
+    */
+  private val fixtures: Vector[Fx] = allFixtures.flatMap { f =>
+    val cap = if f.cases.exists(_.kind.startsWith("T")) then 32 else 64
+    val groups = f.cases.grouped(cap).toVector
+    if groups.size == 1 then Vector(f)
+    else
+      groups.zipWithIndex.map((g, i) => f.copy(name = s"${f.name}-${('a' + i).toChar}", cases = g))
+  }
 
   private lazy val fixtureRuns: Map[String, Outcome] =
     fixtures.map { f =>
@@ -470,18 +485,6 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
             assert(a.answer.claims.find(
               _.claimId == s"claim-${i + 1}"
             ).get.text.startsWith("Claim withheld"))
-          case Exp.Inconsistent =>
-            assert(v.status == VerificationStatus.Unsupported, s"${v.status} ${v.findings}")
-            assert(v.codes.contains("DECLARATION_INCONSISTENT"), v.findings.toString)
-            assert(
-              lines(a).exists(
-                _.startsWith(
-                  s"Withheld, not stated as fact: claim ${i + 1} (TEMPORAL) is UNSUPPORTED"
-                )
-              ),
-              a.answer.summary
-            )
-            assert(!lines(a).exists(_.contains("bridge score changed by")), a.answer.summary)
       }
     }
 
@@ -624,7 +627,7 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
       cases: Vector[RankCase]
   )
 
-  private val rankFixtures = Vector(
+  private val allRankFixtures = Vector(
     RankFx(
       "rank-bridge",
       "E12",
@@ -661,6 +664,16 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
       )
     )
   )
+
+  /** v3 caps rankingClaims at 8 (rag-r2) per reply: a ranking fixture with more cases runs as
+    * several replies.
+    */
+  private val rankFixtures: Vector[RankFx] = allRankFixtures.flatMap { f =>
+    val groups = f.cases.grouped(8).toVector
+    if groups.size == 1 then Vector(f)
+    else
+      groups.zipWithIndex.map((g, i) => f.copy(name = s"${f.name}-${('a' + i).toChar}", cases = g))
+  }
 
   private lazy val rankRuns: Map[String, Outcome] = rankFixtures.map { f =>
     f.name -> run(
@@ -734,11 +747,11 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
         groupJson("COMPONENT", "CONNECTED_COMPONENT", "component", W1, "5"),
         groupJson("COMPONENT", "CONNECTED_COMPONENT", "component", W1, "@componentId"),
         groupJson("COMPONENT", "CONNECTED_COMPONENT", "component", W2, "2"),
+        groupJson("COMPONENT", "CONNECTED_COMPONENT", "component", W1, "4"),
+        groupJson("COMPONENT", "CONNECTED_COMPONENT", "component", W1, "cmp:v1:" + "0" * 32),
         groupJson("COMMUNITY", "COMMUNITY", "community", W1, "5"),
         groupJson("COMMUNITY", "COMMUNITY", "community", W1, "@communityId"),
-        groupJson("COMMUNITY", "COMMUNITY", "community", W2, "2"),
-        groupJson("COMPONENT", "CONNECTED_COMPONENT", "component", W1, "4"),
-        groupJson("COMPONENT", "CONNECTED_COMPONENT", "component", W1, "cmp:v1:" + "0" * 32)
+        groupJson("COMMUNITY", "COMMUNITY", "community", W2, "2")
       )
     )
 
@@ -766,7 +779,11 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
     def id(d: String) = itemId(o, d)
     val cid = attrOf(o, s"m|component|alice|$W1", "componentId")
     val kid = attrOf(o, s"m|community|alice|$W1", "communityId")
-    assert((0 to 5).forall(i => v(i).status == VerificationStatus.Verified), v.map(_.status))
+    // decoder order (rag-r2): componentClaims first (3 good, then the 2 wrong ones), then communityClaims
+    assert(
+      Vector(0, 1, 2, 5, 6, 7).forall(i => v(i).status == VerificationStatus.Verified),
+      v.map(_.status)
+    )
     line(
       s"$whoA: in a connected component of size 5 in window $W1. [evidence: ${id(s"m|component|alice|$W1")}]"
     )
@@ -792,7 +809,7 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
   test("m1: a wrong size or a wrong ID is withheld, nothing of it is displayed") {
     val a = answered(m1Run)
     val v = a.verification.get.verdicts
-    assert(v(6).status != VerificationStatus.Verified && v(7).status != VerificationStatus.Verified)
+    assert(v(3).status != VerificationStatus.Verified && v(4).status != VerificationStatus.Verified)
     assert(!lines(a).exists(l => l.contains("of size 4")), a.answer.summary)
     assert(!lines(a).exists(_.contains("cmp:v1:" + "0" * 32)), a.answer.summary)
     val problems = Phase9Benchmark.groundednessProblems(a)
@@ -1047,8 +1064,7 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
 
   private def plannerWith(id: String, windows: Vector[(Int, Int)]): ujson.Value =
     val p = ujson.read(ujson.write(entry(id).plannerOutput))
-    p("windows") =
-      ujson.Arr.from(windows.map((s, e) => ujson.Obj("startYear" -> s, "endYear" -> e)))
+    p("windows") = ujson.Arr.from(windows.map((s, e) => ujson.Str(s"$s-$e")))
     p
 
   private def limitationLines(a: PipelineResult.Answered): Vector[String] =
@@ -1251,6 +1267,9 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
   test(
     "m4: a limitation carrying a window other than WINDOW_COVERAGE is inconsistent, whatever its backing"
   ) {
+    // rag-r2: limitationClaims has no window property, so this reply never reaches the verifier
+    // (DECLARATION_INCONSISTENT for a window on a non-coverage limitation is not expressible
+    // through a reply any more): the closed schema refuses the whole reply.
     val bad = ujson.Obj(
       "type" -> "LIMITATION",
       "cite" -> ujson.Arr(),
@@ -1258,8 +1277,9 @@ class DisplayPrecisionAdversarialSpec extends AnyFunSuite:
       "window" -> W2
     )
     val o = run("M01", "q-t6-m4-window", Vector(bad), env = Map(CapKey -> "1"))
-    val v = answered(o).verification.get.verdicts.head
-    assert(v.status != VerificationStatus.Verified, v.findings.toString)
-    assert(v.codes.contains("DECLARATION_INCONSISTENT"), v.findings.toString)
+    o.result match
+      case ab: PipelineResult.Abstained =>
+        assert(ab.abstention.reasonCode == "SYNTHESIS_OUTPUT_REJECTED", ab.abstention.reasonCode)
+      case other => fail(s"a window on a non-coverage limitation was accepted: $other")
   }
 end DisplayPrecisionAdversarialSpec

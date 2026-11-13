@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scholarchain:prompts/schemas/query-planner-output-v2",
+  "title": "QueryPlanner model output (query-planner-output-v2)",
+  "description": "The flat JSON object the query planner model must return. It is NOT the core QueryPlan: deterministic rag code (PlannerOutput.decode and QueryPlanMapper) builds the core query-plan-v2 record from it, adds the query ID, limits, plan version and provenance, and runs the core validator. Every field is top level; the only nested values are arrays of strings, so the model has no array of objects to flatten into a string (phase-15 D-01 decision 4). The schema is closed (additionalProperties false). Operations and the ranking metric are enum wire values only; names, topics, institutions and venues are data strings that are never executed; a window is the string YYYY-YYYY (inclusive years). rankingMetric and resultLimit belong to the operation that takes them (RESEARCHER_RANKING, BRIDGE_RANKING, DIRECT_COAUTHORS for the limit); every operation that takes names uses researcherNames. Nothing in this object is ever a query, a property name, or a cloud operation.",
+  "x-schemaVersion": "query-planner-output-v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "operations", "researcherNames", "rankingMetric", "resultLimit", "windows", "topics", "institutions", "venues"],
+  "properties": {
+    "schemaVersion": {"const": "query-planner-output-v2"},
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 11,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "RESEARCHER_RANKING",
+          "MAXIMUM_TEAM_SIZE",
+          "DIRECT_COAUTHORS",
+          "SHORTEST_PATH",
+          "COMPONENT_LOOKUP",
+          "COMMUNITY_COMPARISON",
+          "BRIDGE_RANKING",
+          "TEMPORAL_COMPARISON",
+          "TOPIC_FILTER",
+          "INSTITUTION_FILTER",
+          "SEMANTIC_EXPLANATION"
+        ]
+      }
+    },
+    "researcherNames": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 200}
+    },
+    "rankingMetric": {
+      "enum": [
+        "PUBLICATION_COUNT",
+        "DISTINCT_COAUTHOR_COUNT",
+        "TOTAL_COAUTHOR_OCCURRENCES",
+        "AVERAGE_COAUTHORS_PER_PAPER",
+        "MAXIMUM_COAUTHORS_ON_ONE_PAPER",
+        "WEIGHTED_DEGREE",
+        "BRIDGE",
+        "K_CORE",
+        null
+      ]
+    },
+    "resultLimit": {"type": ["integer", "null"], "minimum": 1, "maximum": 1000},
+    "windows": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 9, "maxLength": 9, "pattern": "^[1-9][0-9]{3}-[1-9][0-9]{3}$"}
+    },
+    "topics": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 200}
+    },
+    "institutions": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 200}
+    },
+    "venues": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 200}
+    }
+  }
+}

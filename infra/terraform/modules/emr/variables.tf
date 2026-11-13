@@ -49,13 +49,13 @@ variable "permissions_boundary_arn" {
 }
 
 variable "release_label" {
-  description = "EMR release label, pinned. 7.x only: EMR 8.x needs an extra EMR service endpoint in a private VPC."
+  description = "EMR release label, pinned: emr-7.x.y, or emr-spark-8.x.y (EMR8-SPECIFIC: the AWS runtime for Apache Spark 8.x, Spark 4 / Scala 2.13, which the Spark 4.0.0 job jar needs; Phase 15 D-01 item 5). The 8.x labels switch on the EMR service endpoint, a security configuration without the EMRFS S3 block, Applications=[Spark] and the extra multipart-upload permissions. If the human's label check fails, set this back to an emr-7.x label (the 8.x pieces switch off with it)."
   type        = string
   default     = "emr-7.10.0"
 
   validation {
-    condition     = can(regex("^emr-7\\.[0-9]+\\.[0-9]+$", var.release_label))
-    error_message = "release_label must be a 7.x EMR release such as emr-7.10.0."
+    condition     = can(regex("^(emr-7\\.[0-9]+\\.[0-9]+|emr-spark-8\\.[0-9]+\\.[0-9]+)$", var.release_label))
+    error_message = "release_label must be emr-7.x.y (for example emr-7.10.0) or emr-spark-8.x.y (for example emr-spark-8.0.0)."
   }
 }
 

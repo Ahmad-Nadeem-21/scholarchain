@@ -11,6 +11,7 @@ Checks (each failure is printed as FAIL and makes the exit code 1):
   M6  schema notes and scripts referenced by the manifest exist
   M7  credential fields hold environment variable names only
   M8  optional subset_rule.exclusions entries are well formed (see check_exclusions)
+  M9  datasets/subsets/*.yaml candidate slice rules are well formed and listed in dblp.subset_rule.candidate_slices
   S1  every sample file is listed in SHA256SUMS, and every checksum verifies
   S2  sample files are within the size cap
   S3  XML samples parse; JSONL samples hold one JSON object per line
@@ -159,6 +160,85 @@ def check_exclusions(ds_id: str, ds) -> None:
                        "an exclusion; record it elsewhere)")
 
 
+SLICE_REQUIRED_EXCLUDES = ("journals/corr", "reference")
+
+
+def check_subsets(ddir: str, repo: str, datasets) -> None:
+    """M9: datasets/subsets/*.yaml are well-formed candidate slice rules (the data files the DBLP
+    subset tool reads) and match the manifest's dblp.subset_rule.candidate_slices list. Frozen
+    parameters stay PENDING in the manifest until the human chooses a slice."""
+    sdir = os.path.join(ddir, "subsets")
+    files = sorted(f for f in os.listdir(sdir) if f.endswith(".yaml")) if os.path.isdir(sdir) else []
+    dblp = datasets.get("dblp") if isinstance(datasets, dict) else None
+    listed, present = get(dblp or {}, "subset_rule.candidate_slices")
+    if not present:
+        if files:
+            fail("M9", "dblp.subset_rule.candidate_slices missing although datasets/subsets/ has rule files")
+        return
+    if not isinstance(listed, list) or not listed:
+        fail("M9", "dblp.subset_rule.candidate_slices must be a non-empty list")
+        return
+    listed_paths = []
+    for i, item in enumerate(listed):
+        path = item.get("file") if isinstance(item, dict) else None
+        if not path or not os.path.isfile(os.path.join(repo, path)):
+            fail("M9", f"dblp.subset_rule.candidate_slices[{i}].file: not found: {path}")
+        else:
+            listed_paths.append(path)
+    for f in files:
+        if f"datasets/subsets/{f}" not in listed_paths:
+            fail("M9", f"datasets/subsets/{f}: not listed in dblp.subset_rule.candidate_slices")
+    seen: set[str] = set()
+    for f in files:
+        at = f"datasets/subsets/{f}"
+        try:
+            with open(os.path.join(sdir, f), encoding="utf-8") as fh:
+                r = yaml.safe_load(fh)
+        except (OSError, yaml.YAMLError) as e:
+            fail("M9", f"{at}: cannot load: {e}")
+            continue
+        if not isinstance(r, dict):
+            fail("M9", f"{at}: not a mapping")
+            continue
+        if r.get("kind") != "candidate-slice":
+            fail("M9", f"{at}: kind must be candidate-slice")
+        rid = str(r.get("rule_id") or "")
+        if rid != f[:-5]:
+            fail("M9", f"{at}: rule_id {rid!r} must equal the file name stem {f[:-5]!r}")
+        if rid in seen:
+            fail("M9", f"{at}: duplicate rule_id")
+        seen.add(rid)
+        yrs = r.get("years") or {}
+        if not (isinstance(yrs.get("from"), int) and isinstance(yrs.get("to"), int) and yrs["from"] <= yrs["to"]):
+            fail("M9", f"{at}: years.from/years.to must be integers with from <= to")
+        types = r.get("types")
+        if not isinstance(types, list) or not types or any(t not in (
+                "article", "inproceedings", "proceedings", "book", "incollection", "phdthesis",
+                "mastersthesis", "www", "person", "data") for t in types):
+            fail("M9", f"{at}: types must be a non-empty list of DBLP record element names")
+        inc, exc = r.get("include_key_prefixes"), r.get("exclude_key_prefixes")
+        if not isinstance(inc, list) or not isinstance(exc, list):
+            fail("M9", f"{at}: include_key_prefixes and exclude_key_prefixes must be lists")
+            continue
+        for need in SLICE_REQUIRED_EXCLUDES:
+            if need not in [str(x).rstrip("/") for x in exc]:
+                fail("M9", f"{at}: exclude_key_prefixes must contain {need!r} (D-01 decision 3)")
+        if len(set(inc)) != len(inc):
+            fail("M9", f"{at}: duplicate include prefix")
+        if not r.get("seed"):
+            fail("M9", f"{at}: seed missing")
+        if not isinstance(r.get("record_limit"), int) or r["record_limit"] <= 0:
+            fail("M9", f"{at}: record_limit must be a positive integer for a candidate slice")
+        pv = r.get("prefix_verification") or {}
+        conf = pv.get("confirmed_prefixes")
+        if not isinstance(conf, list) or any(c not in inc for c in conf):
+            fail("M9", f"{at}: prefix_verification.confirmed_prefixes must be a list drawn from include_key_prefixes")
+        if inc and not str(pv.get("status", "")).strip():
+            fail("M9", f"{at}: prefix_verification.status missing (state which prefixes are confirmed)")
+        if conf and not pv.get("confirmed_source"):
+            fail("M9", f"{at}: confirmed prefixes need prefix_verification.confirmed_source")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--datasets-dir", required=True)
@@ -243,6 +323,9 @@ def main() -> int:
                 fail("M7", f"{ds_id}.access_credentials.{k}: must be an environment variable name")
         # M8
         check_exclusions(ds_id, ds)
+
+    # M9
+    check_subsets(ddir, repo, datasets)
 
     # M5 (global) and M6 (scripts) and markers
     markers: list[tuple[str, str]] = []

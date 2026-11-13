@@ -23,13 +23,62 @@
 #     file was opened. Every license, snapshot, size, upstream checksum, and upstream
 #     format detail is UNVERIFIED until a later run reads the primary source.
 #
+# Phase 15, change set 1 (work order dataset-d1, 2026-11-12; human decisions D-01 in
+# docs/agent-runs/phase-15/decisions.md):
+#   - Enrichment (OpenAlex, Crossref, ORCID) is retrieved through PUBLIC APIs, not snapshots
+#     (terms_decisions below). Semantic Scholar is not selected.
+#   - The DBLP input is a monthly DROPS snapshot; the subset is built by
+#     datasets/scripts/subset-dblp.sh from a configurable rule (datasets/subsets/*.yaml).
+#     The human chooses the slice; the frozen dblp-subset-v1 parameters stay PENDING until then.
+#   - API documentation pages were read on 2026-11-11 (URLs in each license.verification_source).
+#     No retrieval of DBLP, OpenAlex, Crossref or ORCID DATA has been made by a dataset-engineer
+#     run in this phase: the human runs every retrieval. Fields that need a real retrieval stay
+#     PENDING; each says which script fills it.
+#   - Results are labelled FIXTURE (offline self-tests) or REAL-DATA (milestone M5). Everything
+#     validated so far is FIXTURE.
+#
 # S3 prefixes are templates. The bucket and the snapshot date are never literal. They
 # are substituted from configuration (environment variables named below), so no bucket
 # name is hardcoded here.
 
 manifest_version: 1
-manifest_status: draft-phase-03
+manifest_status: draft-phase-15-change-set-1
 owning_agent: dataset-engineer
+
+terms_decisions:
+  - id: T1
+    date: "2026-11-11"
+    decision: >-
+      Enrichment sources are retrieved through their PUBLIC APIs (OpenAlex works and authors by
+      DOI and ID, Crossref works by DOI, ORCID public records by iD), restricted to the identifiers
+      of the chosen DBLP subset. This replaces the snapshot / public-data-file plan of Phase 3
+      (docs/course-spec.md lines 442-446 name the snapshots and data files as the official access
+      route; the API route is a human-approved deviation).
+    approved_by: "human, D-01 decision 2 (docs/agent-runs/phase-15/decisions.md), instructor-bounded reduction"
+    consequences:
+      - "Terms are per API, not per snapshot: OpenAlex data is CC0 and its API is metered in USD; Crossref bibliographic metadata is facts (public domain) with polite-pool rate limits; ORCID public API terms grant a limited non-commercial licence and forbid exceeding posted rate limits (each in the dataset entry, license.value)."
+      - "APIs return the current state, not a dated snapshot. snapshot_date for an API source is the UTC date of the retrieval, taken from retrieved_at_utc in the fetch provenance sidecar. A rerun on another day is a new snapshot_date prefix, never an overwrite."
+      - "Coverage is limited to works whose DOI is in the DBLP subset (and, for ORCID, iDs that DBLP records carry). The match counts per source are in the provenance sidecars and <name>.matches.json."
+      - "The API-fetched files are small enough to be fetched by the human within the bounds in the fetch scripts; no full corpus is downloaded."
+    re_review_required: >-
+      OpenAlex pricing and Crossref/ORCID limits change over time. The numbers in this manifest were
+      read on 2026-11-11; re-read them before a later rerun.
+  - id: T2
+    date: "2026-11-11"
+    decision: >-
+      Semantic Scholar is dropped from the integrated run (not selected). Its manifest entry is
+      kept for the record with required: false. docs/course-spec.md lists it among the portfolio
+      datasets, so the drop is a human-approved scope reduction, not a spec change.
+    approved_by: "human, D-01 decision 2"
+    consequences:
+      - "No Semantic Scholar data is fetched, stored or linked. Hadoop still contains the S2 normalizers (modules/hadoop, hadoop-engineer); with no s2 input path they are never run."
+  - id: T3
+    date: "2026-11-11"
+    decision: >-
+      DBLP records under journals/corr are excluded from the integrated-run subset, in addition to
+      reference/. The subset must span several years. The slice (venue list, years) is chosen by
+      the human after the --count run.
+    approved_by: "human, D-01 decision 3"
 
 s3_layout:
   bucket_variable: SCHOLARCHAIN_RAW_BUCKET
@@ -83,6 +132,11 @@ datasets:
           provenance: "docs/course-spec.md line 498 (manifest example)"
         - url: "https://dblp.org/xml/dblp.dtd"
           provenance: "docs/course-spec.md line 499 (manifest example)"
+        - url: "https://drops.dagstuhl.de/storage/artifacts/dblp/xml/<YYYY>/dblp-<YYYY-MM-DD>.xml.gz"
+          provenance: "Download link on the DROPS artifact page https://drops.dagstuhl.de/entities/artifact/10.4230/dblp.xml.2026-11-01, read 2026-11-11 (concrete link for 2026-11-01: .../2026/dblp-2026-11-01.xml.gz). Collection page https://drops.dagstuhl.de/entities/collection/10.4230/dblp.xml listed the snapshots 2026-09-01, 2026-10-03 and 2026-11-01 (latest)."
+        - url: "https://drops.dagstuhl.de/storage/artifacts/dblp/xml/<YYYY>/dblp-<YYYY-MM-DD>.xml.gz.md5"
+          provenance: "Link on the same DROPS artifact page, read 2026-11-11. UNVERIFIED: the file's content format; fetch-sample.sh accepts the first 32-hex-digit token."
+      availability_phase15: "DROPS pages read 2026-11-11 (documentation only; no dump bytes fetched by a dataset-engineer run in Phase 15). The artifact page for 10.4230/dblp.xml.2026-11-01 states 'size: 1.03 GB' and the CC0 licence link https://creativecommons.org/publicdomain/zero/1.0/legalcode, and links the DTD artifact 10.4230/dblp.xml.dtd.2023-06-28."
       availability: "Both data URLs responded to bounded fetches on 2026-10-02: dblp.dtd at 08:01:43Z (complete, 13134 bytes) and dblp.xml.gz at 08:20:24Z (first 1048576 bytes, human-approved single fetch). See datasets/schemas/dblp-xml.md S1 and S7."
       documentation_urls:
         - "https://dblp.org/xml/"
@@ -99,15 +153,17 @@ datasets:
       attribution_required: "No (CC0). The DTD comment asks for a link to dblp as a courtesy: 'we are always happy if you provide a link to us as the source of the data.'"
       redistribution_of_extracts: "Permitted by CC0 1.0. Whether real DBLP extracts may replace the synthetic sample under datasets/samples/ is a human decision (sample_policy still says synthetic only); author names remain personal data (see privacy_notes)."
     snapshot:
-      snapshot_date: "PENDING: chosen by the human at the first approved retrieval (question Q3) and recorded in this manifest. fetch-sample.sh does not record it; its provenance sidecar records only retrieved_at_utc."
-      retrieval_date: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+      snapshot_date: "PENDING: the human pins a monthly DROPS snapshot (latest listed 2026-11-01, DOI 10.4230/dblp.xml.2026-11-01) by running fetch-sample.sh --snapshot YYYY-MM-DD --full. The script writes snapshot_date into dblp-<date>.xml.gz.provenance.json; copy it here and into ${SNAPSHOT_DATE}."
+      retrieval_date: "PENDING: retrieved_at_utc in dblp-<date>.xml.gz.provenance.json written by fetch-sample.sh --snapshot."
       release_naming: "Two products (S1 comment, S4): a daily updated rolling dump at https://dblp.org/xml/dblp.xml.gz, and persistent 'Monthly Snapshot XML Release' snapshots at https://dblp.org/xml/release/ (redirects to https://drops.dagstuhl.de/entities/collection/10.4230/dblp.xml), collection DOI 10.4230/dblp.xml, per-snapshot DOIs such as 10.4230/dblp.xml.2026-09-01 (latest listed on 2026-10-02). A monthly snapshot is preferable for reproducibility. UNVERIFIED: the snapshot file names and download URLs inside the DROPS collection (not opened)."
     retrieval:
       bounded_command: "bash datasets/scripts/fetch-sample.sh --dataset dblp"
       bounded_default: "First 1048576 bytes (1 MiB) of dblp.xml.gz, via HTTP Range plus a local byte cap."
       sample_command: "bash datasets/scripts/make-sample.sh --format dblp-xml --in datasets/.work/dblp/<file> --out datasets/.work/dblp/sample-100.xml --records 100"
-      full_command: "bash datasets/scripts/fetch-sample.sh --dataset dblp --full   # explicit opt-in only; never the default"
-      dtd_command: "bash datasets/scripts/fetch-sample.sh --dataset dblp --url https://dblp.org/xml/dblp.dtd --max-bytes 1048576"
+      full_command: "bash datasets/scripts/fetch-sample.sh --dataset dblp --snapshot <YYYY-MM-DD> --full --with-dtd --out-dir datasets/.work   # explicit opt-in only, human-run; default timeout 7200 s; resumes from <file>.part; verifies the published .md5 and gzip -t; also fetches dblp.dtd"
+      dtd_command: "bash datasets/scripts/fetch-sample.sh --dataset dblp --url https://dblp.org/xml/dblp.dtd --full --name dblp.dtd   # or --with-dtd on the dump command"
+      subset_count_command: "bash datasets/scripts/subset-dblp.sh count --in datasets/.work/dblp/dblp-<date>.xml.gz --label REAL-DATA"
+      subset_build_command: "bash datasets/scripts/subset-dblp.sh build --in datasets/.work/dblp/dblp-<date>.xml.gz --rule datasets/subsets/<chosen>.yaml --label REAL-DATA"
     format:
       file_format: "xml"
       compression: "gzip"
@@ -125,9 +181,9 @@ datasets:
         reference/ records, so the layout of other record types is UNVERIFIED.
       dtd_dependency: "The spec requires the DTD as an input (docs/course-spec.md line 175) and parser tests against entity declarations (line 2243). The dump declares '<!DOCTYPE dblp SYSTEM \"dblp.dtd\">' (relative system identifier, S7). dblp.dtd (read 2026-10-02) declares the ISO 8879 Added Latin 1 named entities (Agrave ... yuml) plus others such as reg, micro, times; it does not declare oelig, which the synthetic sample uses. Observed in S7: 38 distinct named entities, every one declared in dblp.dtd except amp (XML predefined), so a parser must load the DTD (or an equivalent entity table) to resolve them. Numeric character references (for example &#8482;) also occur."
     size:
-      expected_compressed: "UNVERIFIED: confirm from the HTTP Content-Length of dblp.xml.gz."
-      expected_uncompressed: "UNVERIFIED: measure after an approved full retrieval."
-      expected_record_count: "UNVERIFIED: measure after an approved full retrieval."
+      expected_compressed: "About 1.03 GB for the 2026-11-01 snapshot, as printed on its DROPS artifact page (read 2026-11-11). UNVERIFIED as exact bytes: PENDING bytes_written in the fetch-sample.sh provenance sidecar."
+      expected_uncompressed: "UNVERIFIED: measure after an approved full retrieval (the subset-dblp.sh count run reports records scanned; the byte size is not recorded by any script)."
+      expected_record_count: "UNVERIFIED: PENDING records_scanned in slice-counts.json from subset-dblp.sh count (all top-level records of the dump)."
       observed: "Bounded prefix only (2026-10-02T08:20:24Z): 1048576 compressed bytes, which gzip -dc decompressed to 9425550 bytes (196416 lines, 22224 record start tags) before 'unexpected end of file'. Says nothing about the full file size. PENDING: full-file values after an approved full retrieval."
     s3_prefixes:
       raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/dblp/snapshot_date=${SNAPSHOT_DATE}/"
@@ -135,7 +191,8 @@ datasets:
     checksums:
       algorithm: sha256
       local: "fetch-sample.sh writes <file>.sha256 (sha256sum format) for every retrieved file and verifies it on rerun. Recorded so far (untracked copies in datasets/.work/dblp/): dblp.dtd 2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6 (complete file); dblp.xml.gz first 1048576 bytes 82261cb8cd9575c5e47ab8afd7c72e76456ea8dfed03cd89678cb39615b6e2f3 (prefix of the daily rolling dump, not a snapshot checksum). PENDING: checksum of the pinned full snapshot."
-      upstream_published: "UNVERIFIED: confirm whether dblp publishes a checksum file (for example .md5 or .sha256) next to dblp.xml.gz at https://dblp.org/xml/. If it does, verify against it after retrieval."
+      upstream_published: "DROPS links <file>.xml.gz.md5 next to each monthly dump (artifact page read 2026-11-11). UNVERIFIED: the md5 file's content format. fetch-sample.sh --snapshot --full fetches it, requires a match, and records upstream_md5 and md5_verified in the provenance sidecar."
+      pinned_snapshot: "PENDING: sha256 and md5 of the pinned dump come from dblp-<date>.xml.gz.sha256 and .provenance.json (fetch-sample.sh --snapshot); the DTD from dblp.dtd.sha256."
       etag_policy: "Record the HTTP ETag and Last-Modified headers with each retrieval when the server sends them (to be added to the provenance sidecar once the headers are confirmed)."
     schema:
       scholarchain_schema_version: "dblp-xml-note-v3"
@@ -153,6 +210,15 @@ datasets:
         excluded reference/ records (open question, human decision 2026-10-02). So no
         existing output or consumer has a different meaning of v1. Any later change to the
         exclusions, after a v1 subset has been produced, needs a new subset version.
+      amendment_2026_11_12: >-
+        Phase 15 (D-01 decision 3) redefined the integrated_run rule below BEFORE any v1
+        output exists: journals/corr is excluded (exclusions[1]), the selection is by a hash
+        of the DBLP key instead of by key order, the year range comes from the slice rule file
+        instead of the graph window, and the size is "about 100k works" with nested 10k / 30k /
+        100k subsets. dblp-subset-v1 is still UNFROZEN (frozen_parameters below are PENDING),
+        so no consumer has seen another meaning of v1. Once the human has chosen the slice and
+        subset-dblp.sh build has produced the v1 output, any change to a parameter needs
+        dblp-subset-v2.
       smoke: >-
         The first N complete top-level records of the decompressed stream (default N=100,
         script default byte cap 1 MiB) that are not excluded by exclusions below. Consequence
@@ -164,17 +230,18 @@ datasets:
         decision). make-sample.sh is a raw-extract tool for parser checks and applies no
         subset rule; its output is not a v1 subset.
       integrated_run: >-
-        At least 100,000 DBLP works (docs/course-spec.md line 461). Rule: publication
-        records (article, inproceedings, and other publication types, excluding www
-        records and person records) whose year lies in the configured graph window,
-        minus every record matched by exclusions below (reference/ keys). The
-        record element names are confirmed by dblp.dtd, and www records with homepages/
-        keys are person records per Ley 2009 (https://dblp.org/xml/docu/dblpxml.pdf);
-        the DTD also allows a person element. UNVERIFIED: whether any www record in a
-        current dump is not a person record. The window
-        bounds come from configuration, not from this file. Selection is by DBLP key
-        order for determinism. Exclusions are applied before the record limit, so
-        excluded records never count toward the 100,000 works.
+        About 100,000 DBLP works (docs/course-spec.md line 461; instructor-accepted bounded
+        target, D-01 item 3), plus nested ~10k and ~30k subsets for the multiple-size
+        measurements (M1). Rule (executed by datasets/scripts/subset-dblp.sh build, parameters in
+        the chosen datasets/subsets/*.yaml file): records whose element is in the rule's types
+        (article, inproceedings), whose year lies in the rule's years, whose key matches an
+        include prefix (all keys when the list is empty), minus every record matched by
+        exclusions below (reference/ and journals/corr/ keys). Exclusions are applied before the
+        record limit. When the slice holds more than record_limit works, the works with the
+        smallest sha256(hash-scheme, seed, DBLP key) are kept; the nested subsets are the n
+        smallest of that same order (10k within 30k within 100k within the full chosen slice), so
+        each is representative across years and venues and independent of file order. www and
+        person records are never works.
       exclusions:
         - id: dblp-reference-keys
           match:
@@ -210,7 +277,67 @@ datasets:
             publtype=encyclopedia; 22,716 authors, about 1.02 authors per record. These are
             prefix counts from one rolling-dump prefix, not rates for the full dump. The
             share of reference/ records in a full snapshot is UNVERIFIED.
-      parameters_from_config: [graph window start year, graph window end year, record limit]
+        - id: dblp-corr-keys
+          match:
+            field: key
+            op: prefix
+            value: "journals/corr/"
+          applies_to: [smoke, integrated_run]
+          disposition: excluded
+          scope_note: >-
+            Matches the DBLP key attribute only (CoRR = arXiv preprints mirrored into DBLP).
+            UNVERIFIED against real data in this repository: the key shape journals/corr/abs-YYMM-NNNNN
+            is taken from the repository's own tests and ER code (tests/adversarial HotVenueKeySpec,
+            modules/entity-resolution ExactIdentifiers.DblpCorrPrefix), not from a real DBLP record.
+            subset-dblp.sh count reports how many records the prefix removes.
+          decision: >-
+            Human decision D-01 decision 3 (2026-11-11, docs/agent-runs/phase-15/decisions.md):
+            "Exclude journals/corr."
+          rationale: >-
+            CoRR records are one venue holding a very large share of DBLP articles. They would
+            dominate the subset and create a single hot venue key (every journals/corr/* record
+            emits the same venue key, docs/agent-runs/phase-04/review-report.md line 87), and they
+            would bring preprint/version-of duplicates into entity resolution.
+          evidence: >-
+            docs/agent-runs/phase-15/decisions.md D-01 decision 3; docs/agent-runs/phase-04/review-report.md line 87.
+            The share of CoRR in a full snapshot is UNVERIFIED (PENDING: slice-counts.json lists
+            records_scanned and the per-slice counts; the removed share is not counted separately).
+      parameters_from_config: [none - the rule is a datasets/subsets/*.yaml file chosen by the human; see frozen_parameters]
+      tool: "datasets/scripts/subset-dblp.sh (count, build); rule file schema: datasets/schemas/subset-rules.md"
+      hash_scheme: "dblp-subset-hash-v1: first 8 bytes (big endian) of sha256('dblp-subset-hash-v1' US seed US dblp_key), US = 0x1f. Deterministic, independent of file order."
+      nested_sizes: [10000, 30000, 100000, full]
+      candidate_slices:
+        - id: ds-db-net-core-2015-2023
+          file: datasets/subsets/ds-db-net-core-2015-2023.yaml
+          note: "Distributed systems + databases + networking venues, 2015-2023. 77 include prefixes, all UNVERIFIED against DBLP."
+        - id: ds-db-net-data-2015-2023
+          file: datasets/subsets/ds-db-net-data-2015-2023.yaml
+          note: "Candidate A plus data-mining / web / IR venues. 89 include prefixes, all UNVERIFIED."
+        - id: db-data-ds-2015-2023
+          file: datasets/subsets/db-data-ds-2015-2023.yaml
+          note: "Databases + data mining + distributed systems, no networking. 63 include prefixes, all UNVERIFIED."
+        - id: all-venues-2022-2023
+          file: datasets/subsets/all-venues-2022-2023.yaml
+          note: "Fallback: every venue, 2022-2023, article + inproceedings, lowest-hash 130000."
+      candidate_slice_sizes: "PENDING: works per slice, by year, venue, DOI and ORCID coverage come from subset-dblp.sh count (slice-counts.json); none has been run on real data."
+      frozen_parameters:
+        status: "PENDING: the human chooses one candidate slice (and edits its prefix list from the count output) before dblp-subset-v1 is frozen. Until then no value below is a fact."
+        chosen_slice: "PENDING: human choice of one of candidate_slices"
+        rule_file_sha256: "PENDING: rule_file_sha256 in build-manifest.json written by subset-dblp.sh build"
+        years: "PENDING: from the chosen slice file"
+        types: "PENDING: from the chosen slice file (candidates use article, inproceedings)"
+        include_key_prefixes: "PENDING: from the chosen slice file, after dropping prefixes the count run shows are not real"
+        exclude_key_prefixes: "journals/corr, reference (fixed by human decisions; every candidate file carries them)"
+        record_limit: "PENDING: from the chosen slice file (candidates use 130000)"
+        seed: "PENDING: from the chosen slice file (candidates use scholarchain-dblp-subset-v1)"
+        hash_scheme: "dblp-subset-hash-v1"
+        nested_sizes: "10000, 30000, 100000, full (build --sizes)"
+        input_snapshot: "PENDING: snapshot_date and sha256 of the dump the subset was built from (input_sha256 in build-manifest.json)"
+      subset_outputs:
+        layout: "<out-dir>/{n10000,n30000,n100000,full}/{dblp-subset.xml.gz,keys.txt,dois.txt,orcids.txt,counts.json} each with .sha256 and .provenance.json; <out-dir>/build-manifest.json"
+        xml_form: "Original prolog (XML declaration with its encoding and the DOCTYPE dblp SYSTEM 'dblp.dtd') kept byte for byte, then <dblp>, the selected records with their bytes unchanged, one per line, in input file order, then </dblp>. Deterministic gzip (mtime 0). Hadoop reads it as input.dblp-xml with scholarchain.hadoop.dblp.dtd-path pointing at the archived dblp.dtd."
+        checksums: "PENDING: sha256 of each file from the .sha256 sidecars after the build run"
+        counts: "PENDING: works, distinct DOIs and ORCIDs per nested subset from counts.json after the build run"
     update_method:
       strategy: "Snapshot replacement. Each retrieval is a new snapshot_date prefix; old prefixes are never overwritten."
       incremental: "Diff consecutive snapshots by DBLP key. UNVERIFIED: whether dblp provides any official incremental or diff feed."
@@ -247,271 +374,355 @@ datasets:
       - "Smoke-run input for dblp-subset-v1: with reference/ excluded, the 1 MiB rolling-dump prefix (S7) yields an empty v1 smoke subset. Options for a human decision: run smoke on the synthetic sample only, approve a larger bounded read (fetch-sample.sh --max-bytes, at most 64 MiB without --full; whether 64 MiB passes the reference/ section is unknown), approve a script change for a bounded byte range further into the file, or approve a bounded prefix of a pinned monthly snapshot (fetch-sample.sh --url; whether its record order differs from the rolling dump is UNVERIFIED)."
 
   openalex:
-    name: "OpenAlex"
+    name: "OpenAlex (public API)"
     required: true
     role: enrichment
+    access_method: api
     purpose: >-
       Works, authors, institutions, topics, sources, identifiers, and citation data.
       Contributes canonical author candidates, institutions, and topics
-      (docs/course-spec.md lines 442 and 451).
+      (docs/course-spec.md lines 442 and 451). Retrieved through the public API for the DOIs of
+      the DBLP subset (terms decision T1).
     owning_agent: dataset-engineer
     source:
-      official_url: "https://help.openalex.org/tutorials/download-the-snapshot/"
-      official_url_provenance: "docs/course-spec.md line 442 and line 3222"
-      data_urls: []
-      data_urls_status: "UNVERIFIED: read the snapshot tutorial at the official URL and record the snapshot location (bucket or HTTP path), entity folders, and manifest file names. No data URL is recorded until then; fetch-sample.sh requires --url for this dataset."
-      availability: "UNVERIFIED: confirm the snapshot is currently published and its access method."
+      official_url: "https://docs.openalex.org/"
+      official_url_provenance: "docs/course-spec.md line 442 and line 3222 name the snapshot tutorial (https://help.openalex.org/tutorials/download-the-snapshot/), which is NOT used. The API route replaces it by human decision D-01 decision 2 (terms_decisions T1)."
+      data_urls:
+        - url: "https://api.openalex.org/works?filter=doi:<doi-url>|<doi-url>...&per_page=100&select=<fields>"
+          provenance: "Filter OR syntax (<=100 values), per_page maximum 100 and root-level select: https://help.openalex.org/api/filtering/ and https://help.openalex.org/api/selecting-fields/, read 2026-11-11."
+        - url: "https://api.openalex.org/authors?filter=openalex:<A-id>|<A-id>...&per_page=100&select=<fields>"
+          provenance: "UNVERIFIED: the filter name 'openalex' for the authors endpoint was not confirmed on a documentation page (the work order named it; fetch-enrichment.sh takes --author-filter to change it). Pipe OR syntax and limits as above."
+      data_urls_status: "Endpoints are templates; the fetcher builds the requests. Base URL https://api.openalex.org (Authentication page, read 2026-11-11)."
+      availability: "Documentation pages answered HTTP 200 on 2026-11-11 (docs.openalex.org redirects to help.openalex.org). No API data request has been made by a dataset-engineer run."
       documentation_urls:
-        - "https://help.openalex.org/tutorials/download-the-snapshot/"
+        - "https://docs.openalex.org/how-to-use-the-api/rate-limits-and-authentication   # Authentication page, 'Last updated November 3, 2026': key, bearer header, rate limits, 429 rules; read 2026-11-11"
+        - "https://help.openalex.org/access/pricing/   # all data CC0; $1/day free budget; read 2026-11-11"
+        - "https://help.openalex.org/access/example-costs/   # List + filter $0.10 per 1,000 calls, single entity free; read 2026-11-11"
+        - "https://help.openalex.org/api/filtering/   # read 2026-11-11"
+        - "https://help.openalex.org/api/selecting-fields/   # read 2026-11-11"
+        - "https://help.openalex.org/tutorials/download-the-snapshot/   # snapshot route, not used"
+    access_credentials:
+      api_key_env_var: OPENALEX_API_KEY
+      api_key_note: >-
+        Optional. OPENALEX_API_KEY is read from the environment by fetch-enrichment.sh and sent as
+        an Authorization: Bearer header (the Authentication page says header and api_key query
+        parameter work identically; the header keeps the key out of URLs and logs). It is never
+        written to any file, provenance sidecar or message. Without a key the budget is USD 0.10 per
+        day (about 1,000 list calls), which does not cover the roughly 2,000-4,000 calls of a
+        100k-works run; a free key gives USD 1 per day and 30 requests/s. Keys are free and need a
+        verified email (human action).
     license:
-      value: "UNVERIFIED: confirm the OpenAlex snapshot license from the official documentation reached from https://help.openalex.org/tutorials/download-the-snapshot/. Record the exact license name, version, and URL here."
-      verified: false
-      verification_source: "none in this run (network access not permitted by the Phase 3 work order)"
-      attribution_required: "UNVERIFIED: depends on the license above."
-      redistribution_of_extracts: "UNVERIFIED: depends on the license above."
+      value: "CC0 1.0 public-domain dedication for all OpenAlex data. API use is free within a daily USD budget ($1 with a free key, $0.10 without), metered per call (terms decision T1)."
+      verified: true
+      verification_source: "https://docs.openalex.org/how-to-use-the-api/pricing (API reference overview, read 2026-11-11): 'all data is CC0 — no license worries, ever'; https://help.openalex.org/access/pricing/ (read 2026-11-11): 'Every record is released under a CC0 public-domain license, with no personal use only carve-out'. The text fields come from external sources and are passed through unsanitised (same overview page): treat them as untrusted data."
+      attribution_required: "No (CC0)."
+      redistribution_of_extracts: "Permitted by CC0. Real OpenAlex records still stay out of datasets/samples/ (synthetic-only sample policy); author names are personal data (privacy_notes)."
     snapshot:
-      snapshot_date: "PENDING: chosen at the first approved retrieval."
-      retrieval_date: "PENDING: recorded by fetch-sample.sh provenance sidecar."
-      release_naming: "UNVERIFIED: confirm how snapshot releases and per-entity partitions are dated (read the snapshot tutorial)."
+      snapshot_date: "PENDING: UTC date of the retrieval (an API has no dated snapshot, terms_decisions T1): the date part of retrieved_at_utc in openalex-works.jsonl.gz.provenance.json written by fetch-enrichment.sh openalex."
+      retrieval_date: "PENDING: retrieved_at_utc (first and last) in the fetch-enrichment.sh provenance sidecars."
+      release_naming: "Not applicable to the API (it serves the current database). OpenAlex also publishes a snapshot refreshed every quarter (help.openalex.org/access/pricing/), which this project does not use."
     retrieval:
-      bounded_command: "bash datasets/scripts/fetch-sample.sh --dataset openalex --url <one-data-file-url-from-the-snapshot-documentation>"
-      bounded_default: "First 1048576 bytes (1 MiB) of one snapshot data file (the file layout is UNVERIFIED, see release_naming)."
-      sample_command: "bash datasets/scripts/make-sample.sh --format jsonl --in datasets/.work/openalex/<file> --out datasets/.work/openalex/works-100.jsonl --records 100   # UNVERIFIED: valid only if the snapshot files are JSON Lines"
-      full_command: "UNVERIFIED: the full snapshot is retrieved with the tool the official tutorial documents. Not scripted until the access method is confirmed; fetch-sample.sh --full fetches one file only."
+      bounded_command: "bash datasets/scripts/fetch-enrichment.sh openalex --subset-dir datasets/.work/subset/<rule_id>/n10000 --label REAL-DATA --max-requests 20 --max-records 1500 --stage works   # small bounded trial; add --dry-run first"
+      bounded_default: "Per run: at most 3000 requests and 150000 records (both overridable, both stop cleanly and resume on rerun); 8 requests/s (20 with a key); batches of 100 DOIs; --dry-run prints the plan and needs no network."
+      sample_command: "bash datasets/scripts/make-sample.sh --format jsonl --in datasets/.work/enrichment/openalex/openalex-works.jsonl.gz --out datasets/.work/openalex/works-100.jsonl --records 100"
+      full_command: "bash datasets/scripts/fetch-enrichment.sh openalex --subset-dir datasets/.work/subset/<rule_id>/full --label REAL-DATA --stage all   # human-run; works then authors; rerun the same command to resume"
     format:
-      file_format: "UNVERIFIED: expected JSON Lines per entity (works, authors, institutions, sources, topics); confirm in the snapshot tutorial."
-      compression: "UNVERIFIED: expected gzip per partition file; confirm in the snapshot tutorial."
-      encoding: "UNVERIFIED: confirm (expected UTF-8)."
-      record_boundary: "UNVERIFIED: one JSON object per line, if the JSON Lines format is confirmed."
+      file_format: "JSON Lines: one OpenAlex work (or author) object per line, taken from the API's results[] with select applied; the {meta, results} envelope is unwrapped by the fetcher (envelope fields results, meta.count and meta.cost_usd per the Querying/Select pages, read 2026-11-11)."
+      compression: "gzip (.jsonl.gz written by fetch-enrichment.sh; deterministic gzip, mtime 0). Hadoop reads it as a single-mapper split."
+      encoding: "UTF-8 (the fetcher decodes the response as UTF-8 and writes UTF-8)."
+      record_boundary: "One JSON object per line; no embedded newlines (compact JSON)."
     size:
-      expected_compressed: "UNVERIFIED: read the snapshot manifest sizes."
-      expected_uncompressed: "UNVERIFIED: read the snapshot documentation."
-      expected_record_count: "UNVERIFIED: read the snapshot manifest record counts."
-      observed: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+      expected_compressed: "UNVERIFIED: PENDING observed bytes of openalex-works.jsonl.gz and openalex-authors.jsonl.gz."
+      expected_uncompressed: "UNVERIFIED: not recorded by any script."
+      expected_record_count: "At most one work per distinct DBLP-subset DOI; the DOI match rate is UNVERIFIED (PENDING: ids_found and ids_not_found in the works provenance sidecar and openalex-works.matches.json). Authors: one per distinct author ID found in those works, capped by --max-authors (PENDING: extra counts in openalex-authors.matches.json)."
+      observed: "PENDING: records, bytes, requests and cost_usd_reported in the fetch-enrichment.sh provenance sidecars."
     s3_prefixes:
       raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/openalex/snapshot_date=${SNAPSHOT_DATE}/"
       subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/openalex/snapshot_date=${SNAPSHOT_DATE}/subset_rule=openalex-subset-v1/"
     checksums:
       algorithm: sha256
-      local: "PENDING: fetch-sample.sh writes <file>.sha256 and verifies it on rerun."
-      upstream_published: "UNVERIFIED: confirm whether snapshot manifests carry per-file sizes, counts, or checksums usable as an integrity record."
-      etag_policy: "Record ETag or object version for each retrieved partition when available."
+      local: "PENDING: openalex-works.jsonl.gz.sha256 and openalex-authors.jsonl.gz.sha256 (sha256sum format) written by fetch-enrichment.sh, plus input_list.sha256 (the DOI list used) in the provenance sidecar."
+      upstream_published: "Not applicable: API result sets carry no publisher checksum. Integrity evidence is the sha256 sidecar, the request parameters, and meta.count versus records returned."
+      etag_policy: "Not applicable to the API. Request parameters (endpoint, filter template, select, batch size), counts, caps and retrieval times are recorded in the provenance sidecar; keys are not."
     schema:
-      scholarchain_schema_version: "openalex-note-v1"
+      scholarchain_schema_version: "openalex-note-v2"
       schema_note: "datasets/schemas/openalex.md"
-      upstream_schema: "UNVERIFIED: OpenAlex entity object documentation (works, authors, institutions); confirm the URL from the official help site."
-      upstream_schema_version: "UNVERIFIED: confirm whether OpenAlex versions its object schema."
+      upstream_schema: "OpenAlex entity objects as returned by the API. UNVERIFIED: the entity-object reference pages were not read; the fields used are those modules/hadoop SourceNormalizers.scala reads (listed in the schema note) and the select list in fetch_enrichment.py."
+      upstream_schema_version: "UNVERIFIED: whether OpenAlex versions its object schema."
     subset_rule:
       version: openalex-subset-v1
-      smoke: "The first N complete JSON lines of one works data file (default N=100)."
+      smoke: "The first N complete JSON lines of the works file (make-sample.sh --format jsonl, default N=100), or fetch-enrichment.sh with a small --max-requests."
       integrated_run: >-
-        Works whose normalized DOI equals the normalized DOI of a work in the DBLP
-        subset, plus the authors and institutions referenced by those works. Records are
-        selected by exact identifier only at this stage; fuzzy candidates are produced
-        later by entity resolution, not by subsetting.
-      parameters_from_config: [record limit]
+        Works whose normalized DOI equals the normalized DOI of a work in the DBLP subset (one
+        request per up to 100 DOIs), then the authors whose OpenAlex IDs occur in the fetched
+        works' authorships (capped by --max-authors, ascending ID order). Selection is by exact
+        identifier only; fuzzy candidates come later from entity resolution. The fetch uses the
+        LARGEST DBLP subset; the nested 10k and 30k runs reuse that file, so the enrichment
+        inputs of the smaller runs contain works that are not in their DBLP subset (see
+        limitations).
+      parameters_from_config: [max requests, max records, max authors, batch size, requests per second]
     update_method:
-      strategy: "Snapshot replacement under a new snapshot_date prefix."
-      incremental: "UNVERIFIED: confirm whether partitions are organized by update date so that only changed partitions need retrieval."
-      staleness: "UNVERIFIED: confirm the snapshot release cadence."
+      strategy: "Re-fetch by DOI/ID into a new snapshot_date prefix; old prefixes are never overwritten."
+      incremental: "Not used. OpenAlex's created/updated-date sync filters need a paid plan (help.openalex.org/api/filtering/, read 2026-11-11)."
+      staleness: "The API returns the current database; records may change between retrievals. The retrieval timestamp is the only version marker."
     linkage_keys:
       provenance: "docs/course-spec.md line 442"
-      keys: [doi, openalex_work_id, openalex_author_id, title, authors, year]
+      keys: [doi, openalex_work_id, openalex_author_id, orcid, title, authors, year]
     privacy_notes:
-      - "Author records describe real researchers (docs/course-spec.md line 442: authors, institutions). UNVERIFIED: which personal fields they carry (names, affiliations, and ORCID iDs are expected); confirm in the OpenAlex author object documentation."
-      - "UNVERIFIED: any OpenAlex-specific terms on personal data. Confirm with the license review."
+      - "Author records describe real researchers (names, ORCID iDs and last-known institutions are expected; the select list limits retrieval to those and to work metadata). UNVERIFIED: the full set of personal fields in an author object."
+      - "OpenAlex data is CC0; no OpenAlex-specific personal-data term was found on the pages read. Real author records stay out of the repository; samples are synthetic."
+      - "The API key is a secret: environment variable only, never in files, URLs, provenance or logs."
     limitations:
-      - "OpenAlex author IDs are candidate identities, not ground truth (docs/course-spec.md line 451: 'canonical author candidates'). UNVERIFIED: that they are produced by algorithmic author disambiguation (clustering); confirm in OpenAlex documentation."
-      - "UNVERIFIED: coverage of DBLP venues and DOI match rate. Measure on the subset."
+      - "OpenAlex author IDs are candidate identities, not ground truth (docs/course-spec.md line 451: 'canonical author candidates'). UNVERIFIED: that they come from algorithmic author disambiguation."
+      - "UNVERIFIED: coverage of DBLP venues and the DOI match rate. Measured on the subset (PENDING: openalex-works.matches.json)."
+      - "Cost: list + filter calls cost USD 0.10 per 1,000 (help.openalex.org/access/example-costs/, read 2026-11-11). Estimate for a 130k-DOI subset: about 1,300 works calls plus a similar or larger number of authors calls, about USD 0.2 to 0.5 in total (UNVERIFIED estimate; the fetcher sums meta.cost_usd and --max-cost-usd stops it). A new account spends its first USD 1 at no more than USD 0.10 per 5 minutes (Authentication page), so the first run can take about 50 minutes longer."
+      - "The default corpus (core works) is queried; the opt-in 'corpus=all' expansion is not used (API overview page)."
+      - "Nested-size runs: the enrichment file is fetched once for the largest subset. For the 10k and 30k measurements it is a superset of the DOIs of those DBLP subsets. Restricting it to the subset's dois.txt is a later filter step (not built in change set 1; routed in the report)."
+      - "The fetcher records pass-through text fields unsanitised, as OpenAlex does; downstream code treats them as data, never instructions."
     validation_commands:
-      - "gzip -t <file>.gz   # full files only, and only if gzip compression is confirmed (format.compression is still unverified)"
-      - "sha256sum -c <file>.sha256"
+      - "gzip -t datasets/.work/enrichment/openalex/openalex-works.jsonl.gz"
+      - "sha256sum -c datasets/.work/enrichment/openalex/openalex-works.jsonl.gz.sha256"
       - "bash datasets/scripts/validate-datasets.sh"
+      - "bash datasets/scripts/selftest.sh   # FIXTURE: loopback fixture server, no OpenAlex request"
     sample:
       files: [datasets/samples/openalex/works.jsonl, datasets/samples/openalex/authors.jsonl]
       synthetic: true
       schema_note: datasets/schemas/openalex.md
     open_questions:
-      - "Snapshot access method and partition URLs."
-      - "Whether the works partition or the API is used for DOI-driven subsetting at scale (API use would need its own terms review)."
+      - "Human: obtain a free OpenAlex API key (verified email) and export OPENALEX_API_KEY before the real run, or accept the USD 0.10/day keyless budget (not enough for 100k works)."
+      - "UNVERIFIED: the authors-endpoint filter name 'openalex'. If the first authors request fails with HTTP 400, rerun with --author-filter ids.openalex or --author-filter openalex_id."
+      - "UNVERIFIED: that every field in the select lists exists in the current API (a wrong field name makes the API return HTTP 400; the fetcher stops with exit 3 and a message, and --select / --author-select override the lists)."
 
   orcid:
-    name: "ORCID public data file"
+    name: "ORCID (public API)"
     required: true
     role: enrichment
+    access_method: api
     purpose: >-
-      Researcher identifiers, works, and public affiliations. Strong identity evidence
-      where public identifiers are available (docs/course-spec.md lines 446 and 451).
+      Researcher identifiers, public names and public affiliations. Strong identity evidence where
+      public identifiers are available (docs/course-spec.md lines 446 and 451). Retrieved through
+      the public API for the iDs that DBLP records carry (terms decision T1).
     owning_agent: dataset-engineer
     source:
-      official_url: "https://info.orcid.org/documentation/integration-guide/working-with-bulk-data/"
-      official_url_provenance: "docs/course-spec.md line 446 and line 3226"
-      data_urls: []
-      data_urls_status: "UNVERIFIED: read the bulk-data page and record where the public data file is published, its release identifier, and its file names. fetch-sample.sh requires --url for this dataset."
-      availability: "UNVERIFIED: confirm the current public data file release is published."
+      official_url: "https://info.orcid.org/what-is-orcid/services/public-api/"
+      official_url_provenance: "docs/course-spec.md line 446 and line 3226 name the bulk-data (public data file) page, which is NOT used. The public-API route replaces it by human decision D-01 decision 2 (terms_decisions T1). The API page URL was reached by redirect from https://info.orcid.org/documentation/features/public-api/ on 2026-11-11."
+      data_urls:
+        - url: "https://pub.orcid.org/v3.0/<iD>/record"
+          provenance: "Endpoint and Accept: application/json named in the Phase 15 work order (D-01 step 0). UNVERIFIED: not confirmed on an ORCID documentation page in this run (the pages read did not show the request URL)."
+      data_urls_status: "UNVERIFIED: the endpoint, the JSON content type, and whether anonymous reads work. The Public APIs Terms of Service (read 2026-11-11) name an 'Anonymous API' and a 'Public API' with Public API Credentials granted to individuals who hold an ORCID iD; this project reads with the optional ORCID_ACCESS_TOKEN if the human has one."
+      availability: "Documentation pages answered HTTP 200 on 2026-11-11. No ORCID API request has been made by a dataset-engineer run."
       documentation_urls:
-        - "https://info.orcid.org/documentation/integration-guide/working-with-bulk-data/"
+        - "https://info.orcid.org/public-client-terms-of-service/   # Public APIs Terms of Service, read 2026-11-11"
+        - "https://info.orcid.org/what-is-orcid/services/public-api/   # Public API, read 2026-11-11"
+        - "https://info.orcid.org/documentation/integration-guide/working-with-bulk-data/   # bulk data, not used"
+        - "https://info.orcid.org/public-data-file-use-policy/   # public data file policy; NOT read"
+    access_credentials:
+      api_key_env_var: ORCID_ACCESS_TOKEN
+      api_key_note: >-
+        Optional. ORCID_ACCESS_TOKEN (a bearer token for the public API, obtained by the human
+        after registering Public API Credentials, which are personal to an individual with an
+        ORCID iD) is read from the environment and sent as Authorization: Bearer. It is never
+        written to any file or message. UNVERIFIED: whether anonymous reads at the posted limits
+        are sufficient.
     license:
-      value: "UNVERIFIED: confirm the license of the ORCID public data file from the official bulk-data documentation. Record the exact license name, version, and URL here."
-      verified: false
-      verification_source: "none in this run (network access not permitted by the Phase 3 work order)"
-      attribution_required: "UNVERIFIED: depends on the license above."
-      redistribution_of_extracts: "UNVERIFIED: depends on the license above. ORCID records are personal data; even if the license allows redistribution, real records are not placed in the repository."
+      value: "Public APIs Terms of Service: a limited, royalty-free licence for NON-COMMERCIAL use of the Public APIs and a limited licence to use Registry data marked 'public', subject to those terms; the licence does not extend to materials linked from records; ORCID may rate-limit, throttle or apply quotas; exceeding posted rate limits and continuously polling the Registry are prohibited; all rights not granted are reserved. This is NOT CC0 (the CC0 licence in ORCID's materials applies to the public data file and to ORCID's web text, not to API use)."
+      verified: true
+      verification_source: "https://info.orcid.org/public-client-terms-of-service/ (Public APIs Terms of Service, last updated 23 October 2024, read 2026-11-11), sections 1-3. The CC0 statement for the public data file (info.orcid.org/public-data-file-use-policy/) was NOT read, so it is not relied on. Whether this project's use (a course project, no revenue) is 'non-commercial' under the terms is a human judgement; recorded here as the assumption."
+      attribution_required: "UNVERIFIED: the terms pages read state no attribution requirement; brand guidelines for the iD logo were not read."
+      redistribution_of_extracts: "Not permitted by this project's choice: real ORCID records are personal data and are never committed or published. The terms grant a limited licence, not a redistribution right (UNVERIFIED beyond that)."
     snapshot:
-      snapshot_date: "PENDING: chosen at the first approved retrieval."
-      retrieval_date: "PENDING: recorded by fetch-sample.sh provenance sidecar."
-      release_naming: "UNVERIFIED: confirm the release cadence and naming (read the bulk-data page)."
+      snapshot_date: "PENDING: UTC date of the retrieval (terms_decisions T1): the date part of retrieved_at_utc in orcid-records.jsonl.gz.provenance.json written by fetch-enrichment.sh orcid."
+      retrieval_date: "PENDING: retrieved_at_utc in the fetch-enrichment.sh provenance sidecar."
+      release_naming: "Not applicable to the API (current state of each public record). ORCID's annual public data file is not used."
     retrieval:
-      bounded_command: "bash datasets/scripts/fetch-sample.sh --dataset orcid --url <public-data-file-url>"
-      bounded_default: "First 1048576 bytes (1 MiB) of the archive."
-      sample_command: "UNVERIFIED: depends on the archive format. make-sample.sh supports dblp-xml and jsonl only; an ORCID extractor is added once the archive layout is confirmed."
-      full_command: "bash datasets/scripts/fetch-sample.sh --dataset orcid --url <public-data-file-url> --full   # explicit opt-in only"
+      bounded_command: "bash datasets/scripts/fetch-enrichment.sh orcid --subset-dir datasets/.work/subset/<rule_id>/n10000 --label REAL-DATA --max-requests 200 --max-records 200   # small bounded trial; add --dry-run first"
+      bounded_default: "Per run: at most 20000 requests and 20000 records (iDs taken in sorted order); 10 requests/s (hard refusal above 12); 4 concurrent requests; resumes on rerun; --dry-run prints the plan and needs no network."
+      sample_command: "UNVERIFIED: no ORCID extractor is needed; make-sample.sh --format jsonl works on orcid-records.jsonl.gz, but real ORCID records must not go under datasets/samples/."
+      full_command: "bash datasets/scripts/fetch-enrichment.sh orcid --subset-dir datasets/.work/subset/<rule_id>/full --label REAL-DATA   # human-run; at most 20000 iDs"
     format:
-      file_format: "UNVERIFIED: confirm the per-record format (XML or JSON, and which ORCID message schema version) in the bulk-data documentation."
-      compression: "UNVERIFIED: confirm the archive type (for example tar.gz) in the bulk-data documentation."
-      encoding: "UNVERIFIED: confirm."
-      record_boundary: "UNVERIFIED: confirm (expected one file per ORCID record inside an archive)."
+      file_format: "JSON Lines: one trimmed ORCID record per line with orcid-identifier.{path,uri}, person.name.{given-names,family-name}.value, and activities-summary.employments.affiliation-group[].summaries[].employment-summary.{organization.name,start-date,end-date}. The field paths are the ones modules/hadoop SourceNormalizers.scala OrcidRecords reads; UNVERIFIED that the live v3.0 record JSON has exactly this shape (not seen)."
+      compression: "gzip (.jsonl.gz, deterministic)."
+      encoding: "UTF-8."
+      record_boundary: "One JSON object per line."
     size:
-      expected_compressed: "UNVERIFIED: read the release page."
-      expected_uncompressed: "UNVERIFIED: read the release page."
-      expected_record_count: "UNVERIFIED: read the release page."
-      observed: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+      expected_compressed: "UNVERIFIED: PENDING observed bytes."
+      expected_uncompressed: "UNVERIFIED: not recorded."
+      expected_record_count: "At most 20000 (cap). The share of iDs with a public name is UNVERIFIED (PENDING: orcid-records.matches.json and http_status_counts_non_200 in the provenance sidecar)."
+      observed: "PENDING: records, requests, http_status_counts_non_200 in the fetch-enrichment.sh provenance sidecar."
     s3_prefixes:
       raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/orcid/snapshot_date=${SNAPSHOT_DATE}/"
       subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/orcid/snapshot_date=${SNAPSHOT_DATE}/subset_rule=orcid-subset-v1/"
     checksums:
       algorithm: sha256
-      local: "PENDING: fetch-sample.sh writes <file>.sha256 and verifies it on rerun."
-      upstream_published: "UNVERIFIED: confirm whether the publisher of the data file supplies checksums."
-      etag_policy: "Record ETag or the publisher's file identifier for each retrieval when available."
+      local: "PENDING: orcid-records.jsonl.gz.sha256 written by fetch-enrichment.sh, plus input_list.sha256 (the iD list) in the provenance sidecar."
+      upstream_published: "Not applicable (API)."
+      etag_policy: "Not applicable (API). Request parameters, counts and retrieval times are recorded; the token is not."
     schema:
-      scholarchain_schema_version: "orcid-note-v1"
+      scholarchain_schema_version: "orcid-note-v2"
       schema_note: "datasets/schemas/orcid.md"
-      upstream_schema: "UNVERIFIED: ORCID message schema (version to confirm from the bulk-data documentation)."
-      upstream_schema_version: "UNVERIFIED: confirm."
+      upstream_schema: "UNVERIFIED: ORCID message schema v3.0 record JSON; the ORCID API documentation was not read beyond the terms."
+      upstream_schema_version: "UNVERIFIED: v3.0 is the version named in the work order."
     subset_rule:
       version: orcid-subset-v1
-      smoke: "The first N complete records of the archive (default N=100), once an extractor exists."
+      smoke: "The first N complete records of the file (make-sample.sh --format jsonl, default N=100), or fetch-enrichment.sh with a small --max-requests."
       integrated_run: >-
-        Records whose iD appears in OpenAlex or Crossref author records of the subset,
-        or whose public works list a DOI in the DBLP subset. Only public fields are
-        retained: iD, name, works external IDs and titles, employment and education
-        organization names and dates.
-      parameters_from_config: [record limit]
+        The iDs in orcids.txt of the largest DBLP subset (author orcid attributes in DBLP records),
+        sorted ascending, at most 20000, one request per iD. Only public fields are retained: iD,
+        public name (given and family), employment organisation names and dates. A record with no
+        public name is dropped (counted, not written). Education, works, emails, addresses,
+        biographies, keywords, other names and credit names are never retained.
+      parameters_from_config: [max requests, max records, requests per second, workers]
     update_method:
-      strategy: "Snapshot replacement under a new snapshot_date prefix."
-      incremental: "UNVERIFIED: confirm whether ORCID provides a changes or activities feed usable for incremental updates, and its terms."
-      staleness: "UNVERIFIED: confirm release cadence."
+      strategy: "Re-fetch into a new snapshot_date prefix."
+      incremental: "UNVERIFIED. The terms prohibit continuously polling the Registry; no incremental feed is used."
+      staleness: "Current public state at retrieval; researchers may later hide data (retention question Q7)."
     linkage_keys:
       provenance: "docs/course-spec.md line 446"
       keys: [orcid, doi, title, author, affiliation]
     privacy_notes:
       - "Every record describes an identifiable individual. Treat all fields as personal data."
-      - "Retain only fields needed for identity evidence (see subset_rule). Do not copy biographies, emails, addresses, or keywords into derived stores unless a later reviewed decision requires them."
-      - "UNVERIFIED: researchers control the visibility of their ORCID data, and the public data file contains only fields the researcher marked public. Confirm both, and how retracted visibility propagates to later releases (affects retention)."
+      - "Retained fields are limited in code (fetch_enrichment.py trim_orcid) to what identity evidence needs; the selftest asserts that emails, addresses, biographies, education, works, department, role title and credit name are dropped."
+      - "A record whose person.name is not public is dropped, so the fetch never writes a record of a researcher who has not made a name public."
       - "Real ORCID records are never committed to this repository. Samples are synthetic."
+      - "The terms limit use to non-commercial purposes and forbid exceeding posted rate limits; the fetcher refuses --rps above 12."
     limitations:
-      - "Coverage is limited to researchers with an ORCID iD and public data (docs/course-spec.md line 446: 'public affiliations'; line 451: 'where public identifiers are available')."
-      - "An ORCID claim is strong but not absolute identity evidence (docs/course-spec.md line 451: 'strong identity evidence'). UNVERIFIED: that works and affiliations are self-asserted by the researcher or added by trusted organizations, and so can be incomplete or wrong; confirm in ORCID documentation."
-      - "Synthetic sample iDs use the ISO 7064 MOD 11-2 check digit, computed in this run. UNVERIFIED: confirm in ORCID documentation that this is the iD check-digit algorithm and the allocated iD ranges."
+      - "Coverage is limited to researchers with an ORCID iD that DBLP records carry and public data (docs/course-spec.md lines 446 and 451)."
+      - "An ORCID claim is strong but not absolute identity evidence (docs/course-spec.md line 451). UNVERIFIED: that works and affiliations are self-asserted or added by trusted organisations."
+      - "UNVERIFIED: the anonymous daily quota per IP (the work order cites 25,000 per day) and the posted request rate (the work order cites 12 requests/s); neither number was found on a page read in this run. The terms say only that posted limits must not be exceeded."
+      - "HTTP 404 (not found) and 409 (the work order does not say what 409 means; the fetcher counts it as 'not retrievable') are counted in http_status_counts_non_200; any other non-200 status stops the run with exit 3."
+      - "Education affiliations are not retained in change set 1 (the Phase 3 privacy rule listed 'employment and education organization names and dates'); the work order narrowed it to employments. Add education only by a reviewed decision."
     validation_commands:
-      - "sha256sum -c <file>.sha256"
+      - "gzip -t datasets/.work/enrichment/orcid/orcid-records.jsonl.gz"
+      - "sha256sum -c datasets/.work/enrichment/orcid/orcid-records.jsonl.gz.sha256"
       - "bash datasets/scripts/validate-datasets.sh"
+      - "bash datasets/scripts/selftest.sh   # FIXTURE: loopback fixture server, no ORCID request"
     sample:
       files: [datasets/samples/orcid/records.jsonl]
       synthetic: true
       schema_note: datasets/schemas/orcid.md
     open_questions:
-      - "Archive layout and record format, needed before an ORCID extractor can be written."
-      - "Retention and deletion policy for researchers who later hide data (human decision with privacy review)."
+      - "Human: confirm that the course use counts as 'non-commercial' under the Public APIs Terms of Service, and whether to register Public API Credentials (ORCID_ACCESS_TOKEN) or read anonymously."
+      - "UNVERIFIED: that the anonymous read endpoint https://pub.orcid.org/v3.0/<iD>/record answers JSON; on HTTP 401/403 the fetcher stops (exit 3) and the human decides about a token."
+      - "Retention and deletion policy for researchers who later hide data (Q7, human decision with privacy review)."
 
   crossref:
-    name: "Crossref public data file"
+    name: "Crossref (REST API)"
     required: true
     role: enrichment
+    access_method: api
     purpose: >-
-      DOI-centered metadata, references, funders, licenses, ORCID and ROR fields when
-      supplied. Strengthens work matching and supplies author context
-      (docs/course-spec.md lines 444 and 451).
+      DOI-centered metadata, ORCID and affiliation fields when supplied. Strengthens work matching
+      and supplies author context (docs/course-spec.md lines 444 and 451). Retrieved through the
+      REST API for the DOIs of the DBLP subset (terms decision T1). References and abstracts are
+      not retrieved.
     owning_agent: dataset-engineer
     source:
-      official_url: "https://www.crossref.org/services/metadata-retrieval/public-data-file/"
-      official_url_provenance: "docs/course-spec.md line 444 and line 3224"
-      data_urls: []
-      data_urls_status: "UNVERIFIED: read the public data file page and record the distribution method (for example torrent or requester-pays bucket), release identifier, and file names. fetch-sample.sh requires --url for this dataset and handles HTTPS only."
-      availability: "UNVERIFIED: confirm the current release is published and its access method."
+      official_url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"
+      official_url_provenance: "docs/course-spec.md line 444 and line 3224 name the public data file page (https://www.crossref.org/services/metadata-retrieval/public-data-file/), which is NOT used. The REST API route replaces it by human decision D-01 decision 2 (terms_decisions T1)."
+      data_urls:
+        - url: "https://api.crossref.org/works?filter=doi:<doi>,doi:<doi>...&rows=<n>&select=<fields>&mailto=<address>"
+          provenance: "Base URL https://api.crossref.org/v1/works appears in the Access and authentication page (read 2026-11-11); mailto is the documented polite-pool parameter. UNVERIFIED: that repeating the doi filter ORs the values (the REST API filters page, read 2026-11-11, lists the doi filter but I did not find a statement of multi-value semantics); fetch_enrichment.py probes this once and falls back to /works/{doi}."
+        - url: "https://api.crossref.org/works/<doi>?mailto=<address>"
+          provenance: "Singleton fallback. UNVERIFIED: the URL form (work order: 'fall back to /works/{doi}')."
+      data_urls_status: "UNVERIFIED: the multi-DOI filter semantics and whether select applies; the fetcher decides at run time (mode.json records the probe result) and also trims client-side."
+      availability: "Documentation pages answered HTTP 200 on 2026-11-11. No Crossref API request has been made by a dataset-engineer run."
       documentation_urls:
-        - "https://www.crossref.org/services/metadata-retrieval/public-data-file/"
+        - "https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/   # pools and limits, read 2026-11-11"
+        - "https://www.crossref.org/documentation/retrieve-metadata/rest-api/rest-api-filters/   # filters, read 2026-11-11"
+        - "https://www.crossref.org/documentation/retrieve-metadata/   # licensing summary, read 2026-11-11"
+        - "https://www.crossref.org/services/metadata-retrieval/public-data-file/   # public data file, not used"
+    access_credentials:
+      api_key_env_var: CROSSREF_MAILTO
+      api_key_note: >-
+        CROSSREF_MAILTO is a contact e-mail address, not a secret, but it is personal data: it is
+        read from the environment, sent as the mailto query parameter and in the User-Agent so
+        Crossref can contact the user (polite pool), and is never written to any file, provenance
+        sidecar or message (the sidecar records only mailto_used: true). Required unless
+        --anonymous (public pool).
     license:
-      value: "UNVERIFIED: confirm the reuse terms of Crossref metadata in the public data file from the official page. Record exact terms and URL here. Also confirm whether abstracts or other fields carry separate rights."
-      verified: false
-      verification_source: "none in this run (network access not permitted by the Phase 3 work order)"
-      attribution_required: "UNVERIFIED: depends on the terms above."
-      redistribution_of_extracts: "UNVERIFIED: depends on the terms above, field by field."
+      value: "Almost all Crossref metadata is reusable without restriction: bibliographic metadata is 'facts' (not copyrightable, public domain, CC0) and Crossref-generated data is CC0. EXCEPTION: abstracts remain under the publisher's or author's copyright. This project retrieves neither abstracts nor reference lists."
+      verified: true
+      verification_source: "https://www.crossref.org/documentation/retrieve-metadata/ (Metadata Retrieval, 'Licensing', read 2026-11-11): 'Almost all of the metadata we hold is reusable without restriction, with the exception of abstracts which are subject to publisher or author copyright. The majority of metadata is considered to be facts which are not copyrightable and are thus in the public domain (CC0).' Table: bibliographic metadata including references = facts, not subject to copyright; Crossref-generated data = CC0; abstracts = copyright held by publisher or author."
+      attribution_required: "No requirement found on the pages read. The API pages ask users to identify themselves (mailto, User-Agent) and be considerate; that is a usage request, not a licence term."
+      redistribution_of_extracts: "Permitted for the bibliographic metadata per the licensing summary above, except abstracts (not retrieved). Real records still stay out of datasets/samples/ (synthetic-only policy); author names are personal data."
     snapshot:
-      snapshot_date: "PENDING: chosen at the first approved retrieval."
-      retrieval_date: "PENDING: recorded by fetch-sample.sh provenance sidecar."
-      release_naming: "UNVERIFIED: confirm release cadence and naming."
+      snapshot_date: "PENDING: UTC date of the retrieval (terms_decisions T1): the date part of retrieved_at_utc in crossref-works.jsonl.gz.provenance.json written by fetch-enrichment.sh crossref."
+      retrieval_date: "PENDING: retrieved_at_utc in the fetch-enrichment.sh provenance sidecar."
+      release_naming: "Not applicable to the API. Crossref's annual public data file is not used."
     retrieval:
-      bounded_command: "bash datasets/scripts/fetch-sample.sh --dataset crossref --url <one-file-url-of-the-release>"
-      bounded_default: "First 1048576 bytes (1 MiB) of one release file."
-      sample_command: "bash datasets/scripts/make-sample.sh --format jsonl --in datasets/.work/crossref/<file> --out datasets/.work/crossref/works-100.jsonl --records 100   # UNVERIFIED: valid only if the release format is JSON Lines"
-      full_command: "UNVERIFIED: the full release is retrieved with the distribution method on the official page. Not scripted until confirmed."
+      bounded_command: "bash datasets/scripts/fetch-enrichment.sh crossref --subset-dir datasets/.work/subset/<rule_id>/n10000 --label REAL-DATA --max-requests 10 --max-records 500   # needs CROSSREF_MAILTO; add --dry-run first"
+      bounded_default: "Per run: at most 12000 requests and 150000 records; 8 requests/s (hard refusal above 10) and at most 3 concurrent (the polite pool limits, access-and-authentication page); batches of 50 DOIs; resumes on rerun; --dry-run prints the plan and needs no network. In single-DOI mode one request per DOI, so 12000 requests cover only 12000 DOIs unless --max-requests is raised."
+      sample_command: "bash datasets/scripts/make-sample.sh --format jsonl --in datasets/.work/enrichment/crossref/crossref-works.jsonl.gz --out datasets/.work/crossref/works-100.jsonl --records 100"
+      full_command: "bash datasets/scripts/fetch-enrichment.sh crossref --subset-dir datasets/.work/subset/<rule_id>/full --label REAL-DATA   # human-run; rerun the same command to resume"
     format:
-      file_format: "UNVERIFIED: confirm per-file format (JSON Lines, or JSON documents holding an items array) on the official page."
-      compression: "UNVERIFIED: confirm (expected gzip per file)."
-      encoding: "UNVERIFIED: confirm (expected UTF-8)."
-      record_boundary: "UNVERIFIED: depends on the file format."
+      file_format: "JSON Lines: one Crossref work object per line, the API's message (or one items[] element) trimmed to DOI, type, title, container-title, issued, author; reference[] and abstract are always dropped. An issued with a null year ([[null]]) is removed because the Hadoop normalizer rejects it as MALFORMED_FIELD (modules/hadoop SourceNormalizers.scala CrossrefWorks.yearOf)."
+      compression: "gzip (.jsonl.gz, deterministic)."
+      encoding: "UTF-8."
+      record_boundary: "One JSON object per line."
     size:
-      expected_compressed: "UNVERIFIED: read the release page."
-      expected_uncompressed: "UNVERIFIED: read the release page."
-      expected_record_count: "UNVERIFIED: read the release page."
-      observed: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+      expected_compressed: "UNVERIFIED: PENDING observed bytes."
+      expected_uncompressed: "UNVERIFIED: not recorded."
+      expected_record_count: "At most one work per distinct DBLP-subset DOI; the match rate is UNVERIFIED (PENDING: ids_found and ids_not_found in crossref-works.matches.json)."
+      observed: "PENDING: records, requests and the probe result (mode.json) from the fetch-enrichment.sh outputs."
     s3_prefixes:
       raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/crossref/snapshot_date=${SNAPSHOT_DATE}/"
       subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/crossref/snapshot_date=${SNAPSHOT_DATE}/subset_rule=crossref-subset-v1/"
     checksums:
       algorithm: sha256
-      local: "PENDING: fetch-sample.sh writes <file>.sha256 and verifies it on rerun."
-      upstream_published: "UNVERIFIED: confirm whether the distribution (for example torrent piece hashes) provides an integrity record."
-      etag_policy: "Record ETag or distribution hash per file when available."
+      local: "PENDING: crossref-works.jsonl.gz.sha256 written by fetch-enrichment.sh, plus input_list.sha256 (the DOI list) in the provenance sidecar."
+      upstream_published: "Not applicable (API)."
+      etag_policy: "Not applicable (API). Request parameters, counts and retrieval times are recorded; the mailto value is not."
     schema:
-      scholarchain_schema_version: "crossref-note-v1"
+      scholarchain_schema_version: "crossref-note-v2"
       schema_note: "datasets/schemas/crossref.md"
-      upstream_schema: "UNVERIFIED: Crossref REST API work object documentation; confirm the URL and that the data file uses the same work object."
-      upstream_schema_version: "UNVERIFIED: confirm."
+      upstream_schema: "Crossref REST API work object. UNVERIFIED: the work-object reference was not read; the fields used are those modules/hadoop SourceNormalizers.scala CrossrefWorks reads."
+      upstream_schema_version: "UNVERIFIED."
     subset_rule:
       version: crossref-subset-v1
-      smoke: "The first N complete work records of one file (default N=100)."
-      integrated_run: "Works whose normalized DOI equals the normalized DOI of a work in the DBLP subset."
-      parameters_from_config: [record limit]
+      smoke: "The first N complete work records of the file (make-sample.sh --format jsonl, default N=100), or fetch-enrichment.sh with a small --max-requests."
+      integrated_run: "Works whose normalized DOI equals the normalized DOI of a work in the DBLP subset (largest subset; nested sizes reuse the file, see limitations)."
+      parameters_from_config: [max requests, max records, batch size, requests per second, mode]
     update_method:
-      strategy: "Snapshot replacement under a new snapshot_date prefix."
-      incremental: "UNVERIFIED: confirm whether incremental retrieval (for example by index or update date through the REST API) is permitted and documented; API use would need its own terms and rate-limit review."
-      staleness: "UNVERIFIED: confirm release cadence."
+      strategy: "Re-fetch by DOI into a new snapshot_date prefix."
+      incremental: "Not used. Date-based filters exist (from-update-date etc., filters page) but are not needed for a bounded by-DOI fetch."
+      staleness: "Current at retrieval; the timestamp is the version marker."
     linkage_keys:
       provenance: "docs/course-spec.md line 444"
       keys: [doi, title, author, year, venue]
     privacy_notes:
-      - "Author lists name real researchers and carry ORCID and ROR fields when supplied (docs/course-spec.md line 444). UNVERIFIED: whether free-text affiliations are also present; confirm in the Crossref work object documentation."
-      - "UNVERIFIED: any Crossref-specific personal-data terms. Confirm with the license review."
+      - "Author lists name real researchers and carry ORCID fields when supplied (docs/course-spec.md line 444); affiliations are free text names. Real records stay out of the repository."
+      - "The retrieval contact address (CROSSREF_MAILTO) is personal data: environment only, never written to files, provenance or messages."
     limitations:
-      - "ORCID and ROR fields are present only when supplied (docs/course-spec.md line 444). UNVERIFIED: that metadata quality depends on each depositing member and that author ORCID and affiliation fields are often missing; measure the fill rate on the subset."
-      - "UNVERIFIED: covers only works whose DOI is registered with Crossref (the spec says 'DOI-centered metadata', docs/course-spec.md line 444); DOIs from other registration agencies may be absent. Measure the DBLP DOI match rate on the subset."
+      - "ORCID and ROR fields are present only when the depositing member supplied them (docs/course-spec.md line 444). UNVERIFIED: how often; measure the fill rate on the data."
+      - "Covers only works whose DOI is registered with Crossref; DOIs from other registration agencies are absent. DOIs held in DBLP ee links may include DataCite and other agencies (UNVERIFIED rate; PENDING: crossref-works.matches.json)."
+      - "Rate limits (access-and-authentication page, read 2026-11-11): public pool 5 requests with 1 concurrent; polite pool (mailto) 10 requests with 3 concurrent; the interval is given in the x-rate-limit-interval header and was not read. The fetcher stays below both."
+      - "Multi-DOI filter semantics are UNVERIFIED; if the probe chooses single mode a 130k-DOI run needs 130k requests (about 4.5 h at 8 requests/s) and --max-requests must be raised on purpose."
+      - "Nested-size runs: the file is fetched once for the largest subset; for the 10k and 30k runs it is a superset (see openalex.limitations)."
     validation_commands:
-      - "gzip -t <file>.gz   # full files only, and only if gzip compression is confirmed (format.compression is still unverified)"
-      - "sha256sum -c <file>.sha256"
+      - "gzip -t datasets/.work/enrichment/crossref/crossref-works.jsonl.gz"
+      - "sha256sum -c datasets/.work/enrichment/crossref/crossref-works.jsonl.gz.sha256"
       - "bash datasets/scripts/validate-datasets.sh"
+      - "bash datasets/scripts/selftest.sh   # FIXTURE: loopback fixture server, no Crossref request"
     sample:
       files: [datasets/samples/crossref/works.jsonl]
       synthetic: true
       schema_note: datasets/schemas/crossref.md
     open_questions:
-      - "Distribution method (UNVERIFIED, see data_urls_status). If it is a torrent or a requester-pays bucket, fetch-sample.sh does not cover it and a separately reviewed method is needed."
+      - "Human: export CROSSREF_MAILTO (a contact address) before the real run, or accept the slower public pool with --anonymous."
+      - "UNVERIFIED: multi-DOI filter semantics (the run records the probe outcome in mode.json)."
 
   semantic_scholar:
     name: "Semantic Scholar datasets"
-    required: true
+    required: false
+    selection_status: not-selected
+    selection_decision: >-
+      NOT SELECTED for the integrated run. Human decision D-01 decision 2 (2026-11-11,
+      docs/agent-runs/phase-15/decisions.md): "Semantic Scholar dropped" (terms_decisions T2).
+      Nothing is fetched for it and no fetch script targets it. This entry is kept so the
+      Phase 3 record stays honest: every field below is the unverified Phase 3 draft and none of
+      it was ever confirmed from the primary source. The licence stays UNVERIFIED on purpose;
+      it is not worth reading for a dataset that is not used. The fetch-sample.sh dataset id
+      remains accepted for old commands only.
     role: enrichment
     purpose: >-
       Papers, authors, citations, references, venues, and abstracts. Strengthens work
@@ -605,22 +816,31 @@ datasets:
 
 known_unresolved_dataset_questions:
   - id: Q1
-    question: "All licenses are UNVERIFIED. A dataset-engineer run with permission for bounded metadata fetches (license and landing pages only) must read each official page and fill license, attribution, and redistribution fields."
-    owner: dataset-engineer (needs orchestrator work order permitting bounded metadata fetches)
+    question: "RESOLVED for OpenAlex, Crossref and ORCID in Phase 15 (documentation pages read 2026-11-11; see each license.verification_source). OpenAlex: CC0. Crossref: bibliographic metadata is facts/CC0, abstracts excluded and not retrieved. ORCID: limited non-commercial licence under the Public APIs Terms of Service, not CC0; the human confirms the non-commercial reading (orcid.open_questions). Still UNVERIFIED: Semantic Scholar (not selected, not read)."
+    owner: dataset-engineer (done); human for the ORCID non-commercial reading
+  - id: Q9
+    question: "Which candidate DBLP slice (datasets/subsets/*.yaml) becomes dblp-subset-v1, and which include prefixes survive the count run (every prefix is UNVERIFIED against real DBLP data)? Until the human chooses, dblp.subset_rule.frozen_parameters stays PENDING."
+    owner: human, after the subset-dblp.sh count run
+  - id: Q10
+    question: "Which snapshot date is pinned (latest DROPS listing on 2026-11-11: 2026-11-01), and the real sha256 / md5 / size / record count of the dump."
+    owner: human runs fetch-sample.sh --snapshot; dataset-engineer then copies the values into the manifest
+  - id: Q11
+    question: "The enrichment files are fetched once for the largest subset. The 10k and 30k measurement runs would read a superset. Decide whether a filter step (restrict enrichment JSONL to the nested subset's dois.txt / orcids.txt) is wanted; it is not built in change set 1."
+    owner: orchestrator / human (then dataset-engineer)
   - id: Q2
     question: "Optional datasets named by the spec but not selected: arXiv, OpenCitations, S2ORC, Papers with Code (docs/course-spec.md line 451). They have no manifest entries. Add any of them only by a human decision."
     owner: human
   - id: Q3
-    question: "Snapshot dates for all five datasets are not chosen. They are fixed at the first approved bounded retrieval."
+    question: "Snapshot dates are not chosen yet: DBLP gets a pinned DROPS snapshot (Q10); the three API sources get the UTC date of their retrieval; Semantic Scholar is not selected."
     owner: human approval, then dataset-engineer
   - id: Q4
     question: "Bucket variable name SCHOLARCHAIN_RAW_BUCKET is proposed; it must match domain-engineer's configuration contract."
     owner: domain-engineer
   - id: Q5
-    question: "Crossref and possibly OpenAlex distribution methods may not be plain HTTPS. A reviewed retrieval method is needed before full retrieval."
+    question: "SUPERSEDED by terms_decisions T1 (Phase 15): OpenAlex, Crossref and ORCID are retrieved through public HTTPS APIs by fetch-enrichment.sh; no snapshot or torrent distribution is used."
     owner: dataset-engineer after primary-source review
   - id: Q6
-    question: "Semantic Scholar API key: whether one is needed, who requests it, and its Secrets Manager entry (infra-engineer for the secret resource)."
+    question: "SUPERSEDED by terms_decisions T2: Semantic Scholar is not selected, so no API key is needed."
     owner: human, then infra-engineer
   - id: Q7
     question: "ORCID retention policy for researchers who hide or remove public data in later releases."

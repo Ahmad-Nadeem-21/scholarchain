@@ -512,7 +512,10 @@ class ServicesConfigSpec extends AnyFunSuite:
     val k = ConfigContract.byName("stores.embedding_dlq_url")
     assert(k.envVar == "SCHOLARCHAIN_EMBEDDING_DLQ_URL" && !k.required)
     assert(ConfigContract.Phase13Keys == Vector(k.name))
-    assert(ConfigContract.keys.last.name == k.name)
+    // the last Phase 13 key; Phase 15 appended its keys after it
+    assert(
+      ConfigContract.keys.map(_.name).dropRight(ConfigContract.Phase15Keys.size).last == k.name
+    )
     assert(values().get(k.name).isEmpty && !ConfigContract.ReferenceValueAllowed.contains(k.name))
     assert(reference.contains("embedding_dlq_url: null"))
     assert(reference.contains("SCHOLARCHAIN_EMBEDDING_DLQ_URL"))
@@ -596,7 +599,10 @@ class ServicesConfigSpec extends AnyFunSuite:
     assert(k.envVar == "SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL" && !k.required)
     assert(ConfigContract.ServicesSnapshotLabelKey == k.name)
     assert(ConfigContract.Phase12Keys.last == k.name)
-    assert(ConfigContract.keys.map(_.name).init.last == k.name) // Phase 13 appended one key after
+    // Phase 13 appended one key after it, Phase 15 appended its keys after that
+    assert(
+      ConfigContract.keys.map(_.name).dropRight(ConfigContract.Phase15Keys.size).init.last == k.name
+    )
     assert(values().get(k.name).isEmpty && !ConfigContract.ReferenceValueAllowed.contains(k.name))
     assert(reference.contains("snapshot_label: null"))
     assert(reference.contains("SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL"))
@@ -696,7 +702,8 @@ class ServicesConfigSpec extends AnyFunSuite:
 
   test("every pre-Phase-10 key, environment variable and flag is unchanged and keeps its place") {
     val later =
-      ConfigContract.Phase10Keys ++ ConfigContract.Phase12Keys ++ ConfigContract.Phase13Keys
+      ConfigContract.Phase10Keys ++ ConfigContract.Phase12Keys ++ ConfigContract.Phase13Keys ++
+        ConfigContract.Phase15Keys
     val legacy = ConfigContract.keys.filterNot(k => later.contains(k.name))
     assert(
       ConfigContract.keys.take(legacy.size) == legacy,

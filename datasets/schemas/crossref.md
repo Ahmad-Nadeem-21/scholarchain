@@ -1,6 +1,13 @@
 # Crossref schema note
 
-Schema note version: `crossref-note-v1`. Owner: dataset-engineer.
+Schema note version: `crossref-note-v2`. Owner: dataset-engineer.
+
+**v2 (Phase 15):** records come from the REST API (`fetch-enrichment.sh crossref`), the `message`
+(singleton) or each `message.items[]` element, trimmed to `DOI,type,title,container-title,issued,author`.
+`reference` and `abstract` are always dropped; an `issued` whose year is null (`[[null]]`) is removed
+because `CrossrefWorks.yearOf` would reject it as MALFORMED_FIELD. Optional hadoop-engineer change
+instead: treat a null first date part as no year. The tables below remain the Phase 3 draft (UNVERIFIED).
+See `api-retrieval.md`.
 Sample: `datasets/samples/crossref/works.jsonl` (synthetic).
 
 ## Verification status

@@ -1,6 +1,13 @@
 # ORCID schema note
 
-Schema note version: `orcid-note-v1`. Owner: dataset-engineer.
+Schema note version: `orcid-note-v2`. Owner: dataset-engineer.
+
+**v2 (Phase 15):** records come from the public API (`fetch-enrichment.sh orcid`) and are trimmed to
+`orcid-identifier.{path,uri}`, `person.name.{given-names,family-name}.value` and
+`activities-summary.employments.affiliation-group[].summaries[].employment-summary.{organization.name,start-date,end-date}`
+(the paths `OrcidRecords` reads). Everything else (emails, addresses, biography, other names, credit
+name, education, works, department, role) is dropped; records without a public name are dropped. The
+live v3.0 JSON shape is UNVERIFIED. See `api-retrieval.md`.
 Sample: `datasets/samples/orcid/records.jsonl` (synthetic).
 
 ## Verification status

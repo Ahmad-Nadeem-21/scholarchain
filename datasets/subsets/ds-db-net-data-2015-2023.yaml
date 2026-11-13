@@ -1,0 +1,118 @@
+kind: candidate-slice
+rule_id: ds-db-net-data-2015-2023
+status: candidate
+description: >-
+  Candidate B. Candidate A plus data-mining, web and information-retrieval venues (kdd, www,
+  wsdm, icdm, sdm, sigir, pkdd and related journals). Broader; use when A is below the 110k-130k
+  target range. NOT frozen: the human chooses the slice (D-01 decision 3).
+years:
+  from: 2015
+  to: 2023
+types: [article, inproceedings]
+include_key_prefixes:
+  # distributed systems, operating systems, parallel computing, cloud, storage
+  - conf/osdi
+  - conf/sosp
+  - conf/nsdi
+  - conf/eurosys
+  - conf/usenix
+  - conf/socc
+  - conf/podc
+  - conf/disc
+  - conf/icdcs
+  - conf/ipps
+  - conf/sc
+  - conf/hpdc
+  - conf/middleware
+  - conf/srds
+  - conf/dsn
+  - conf/spaa
+  - conf/asplos
+  - conf/fast
+  - conf/cloud
+  - conf/ccgrid
+  - conf/europar
+  - conf/icpp
+  - conf/cluster
+  - conf/ics
+  - journals/tpds
+  - journals/tocs
+  - journals/jpdc
+  - journals/dc
+  - journals/fgcs
+  - journals/tcc
+  - journals/pe
+  # databases and data management
+  - conf/sigmod
+  - conf/vldb
+  - journals/pvldb
+  - conf/icde
+  - conf/edbt
+  - conf/cidr
+  - conf/pods
+  - conf/icdt
+  - conf/ssdbm
+  - conf/dasfaa
+  - conf/cikm
+  - conf/bigdataconf
+  - journals/vldb
+  - journals/tods
+  - journals/tkde
+  - journals/is
+  - journals/dke
+  - journals/debu
+  - journals/sigmod
+  # networking and mobile/IoT
+  - conf/sigcomm
+  - conf/infocom
+  - conf/imc
+  - conf/conext
+  - conf/mobicom
+  - conf/sensys
+  - conf/icnp
+  - conf/globecom
+  - conf/icc
+  - conf/wcnc
+  - conf/hotnets
+  - conf/mobisys
+  - conf/pam
+  - conf/percom
+  - conf/iotdi
+  - journals/ton
+  - journals/tmc
+  - journals/comsur
+  - journals/jsac
+  - journals/comcom
+  - journals/cn
+  - journals/tnsm
+  - journals/twc
+  - journals/iotj
+  - journals/ccr
+  - journals/winet
+  # data mining, web, information retrieval
+  - conf/kdd
+  - conf/www
+  - conf/wsdm
+  - conf/icdm
+  - conf/sdm
+  - conf/sigir
+  - conf/pkdd
+  - journals/tkdd
+  - journals/kais
+  - journals/datamine
+  - journals/ipm
+  - journals/tweb
+exclude_key_prefixes:
+  - journals/corr
+  - reference
+record_limit: 130000
+seed: scholarchain-dblp-subset-v1
+prefix_verification:
+  status: >-
+    UNVERIFIED. None of the include prefixes could be confirmed against DBLP pages (dblp.org
+    answered HTTP 202 with a bot challenge on 2026-11-11) or against a real DBLP record in this
+    repository. They follow DBLP's conf/<series> and journals/<abbrev> key convention (Ley 2009,
+    https://dblp.org/xml/docu/dblpxml.pdf). The count run reports, per prefix, the works in the
+    slice and the records in any year or type. A prefix with 0 records is not a real key prefix
+    and is dropped or corrected before the rule is frozen.
+  confirmed_prefixes: []

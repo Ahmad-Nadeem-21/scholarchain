@@ -13,8 +13,27 @@ class BedrockThinkingFamilySpec extends AnyFunSuite:
   private val Limits = ModelCallLimits.of(1000, 500, 2000, 512).toOption.get
   private val Req = LlmRequest.of(Some("sys"), "prompt", 256, 0.0, Limits).toOption.get
 
+  private def fields(modelId: String, disable: Boolean) =
+    BedrockLlmPort.toConverse(modelId, Req, disable).additionalModelRequestFields
+
   private def thinkingSent(modelId: String, disable: Boolean): Boolean =
-    BedrockLlmPort.toConverse(modelId, Req, disable).additionalModelRequestFields != null
+    val d = fields(modelId, disable)
+    d != null && d.asMap.containsKey("thinking")
+
+  /** `topK` as the Nova guide documents it for Converse: `{"inferenceConfig":{"topK":1}}`. */
+  private def topKSent(modelId: String, disable: Boolean): Boolean =
+    val d = fields(modelId, disable)
+    d != null && d.asMap.containsKey("inferenceConfig")
+
+  private val Nova = Vector(
+    "amazon.nova-lite-v1:0",
+    "us.amazon.nova-lite-v1:0",
+    "amazon.nova-pro-v1:0",
+    "us.amazon.nova-pro-v1:0",
+    "amazon.nova-2-lite-v1:0",
+    "us.amazon.nova-2-lite-v1:0",
+    "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.amazon.nova-lite-v1:0"
+  )
 
   private val Anthropic = Vector(
     "anthropic.claude-haiku-5-5",
@@ -58,6 +77,34 @@ class BedrockThinkingFamilySpec extends AnyFunSuite:
       assert(!thinkingSent(id, disable = false), id)
     }
     assert(!BedrockLlmPort.isAnthropic(null))
+  }
+
+  test("Nova gets topK 1 through additionalModelRequestFields, in the documented shape (FIXTURE)") {
+    Nova.foreach { id =>
+      assert(BedrockLlmPort.isNova(id), id)
+      Vector(true, false).foreach { disable =>
+        val d = fields(id, disable)
+        assert(d.asMap.size == 1, id)
+        val ic = d.asMap.get("inferenceConfig").asMap
+        assert(ic.size == 1 && ic.get("topK").asNumber.intValue == 1, id)
+        assert(ujson.read(scholarchain.storage.modelcall.DocumentJson.write(d)) ==
+          ujson.Obj("inferenceConfig" -> ujson.Obj("topK" -> 1)))
+      }
+    }
+    // topK is a model field: the Converse inferenceConfig itself never carries it
+    val cfg = BedrockLlmPort.toConverse(Nova.head, Req, true).inferenceConfig
+    assert(cfg.maxTokens == 256 && cfg.temperature == 0.0f)
+  }
+
+  test("topK is never sent to a model that is not Amazon Nova") {
+    (Anthropic ++ Others.filterNot(Nova.contains)).foreach { id =>
+      assert(!BedrockLlmPort.isNova(id), id)
+      assert(!topKSent(id, disable = true), id)
+      assert(!topKSent(id, disable = false), id)
+    }
+    assert(!BedrockLlmPort.isNova(null))
+    // Anthropic keeps its thinking field and gains nothing else
+    assert(fields("anthropic.claude-haiku-5-5", true).asMap.size == 1)
   }
 
   test("the explicit override still leaves the field out for Anthropic (the spike harness)") {
