@@ -65,6 +65,33 @@ object LimitationBacking:
     case f: ResearcherOutcome.Found => f.cells
     case _ => Vector.empty
 
+  /** The windows an operation asked for that the run does not serve, as (window key, served keys),
+    * distinct, in order. Used to name the window in the "not answered" reason; the data comes from
+    * the typed outcomes only.
+    */
+  def unserved(r: OperationResult): Vector[(String, Vector[String])] =
+    val found: Vector[(String, Vector[String])] = r match
+      case k: RankingResult =>
+        k.outcome match
+          case n: RankingOutcome.NotServed => Vector(n.window.key -> n.servedWindows)
+          case _ => Vector.empty
+      case s: ShortestPathResult =>
+        s.outcome match
+          case n: PathOutcome.NotServed => Vector(n.window.key -> n.servedWindows)
+          case _ => Vector.empty
+      case d: DirectCoauthorsResult =>
+        d.researchers.flatMap(_.outcome match
+          case n: DirectOutcome.NotServed => Vector(n.window.key -> n.servedWindows)
+          case _ => Vector.empty)
+      case m: ResearcherMetricsResult => m.researchers.flatMap(cellsServed)
+      case c: CommunityResult => c.researchers.flatMap(cellsServed)
+      case p: PerWindowResult => p.perWindow.flatMap(w => unserved(w._2))
+      case _ => Vector.empty
+    found.distinct
+
+  private def cellsServed(o: ResearcherOutcome): Vector[(String, Vector[String])] =
+    cells(o).collect { case n: WindowCell.NotServed => n.window.key -> n.servedWindows }
+
   private def notServed(r: OperationResult): Boolean = r match
     case k: RankingResult => k.outcome.isInstanceOf[RankingOutcome.NotServed]
     case s: ShortestPathResult => s.outcome.isInstanceOf[PathOutcome.NotServed]

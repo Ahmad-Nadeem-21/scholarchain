@@ -17,7 +17,7 @@ import scholarchain.storage.neptune.{
   RetryingGraphTarget,
   WriterGraphConnection
 }
-import scholarchain.storage.neptune.read.{ExecutorGraphReadPort, GraphReadPort}
+import scholarchain.storage.neptune.read.{ExecutorGraphReadPort, GraphReaderParts, GraphReadPort}
 import scholarchain.storage.StorageError
 
 /** Builds the real Neptune adapters from configuration. Nothing here reads a secret or makes a
@@ -66,6 +66,33 @@ object NeptuneAdapters:
     else
       val c = client(aws, connection.endpoint, callTimeoutMs)
       Right(new SdkGraphQueryExecutor(new SdkNeptuneQueryWire(c), connection, () => c.close()))
+
+  /** The two read-only executors over ONE client: the template executor (scope claim and run
+    * pointer) and the count executor (the S2 restore gate). `callTimeoutMs` is the client's default
+    * call timeout; each count call carries its own per-query timeout, which takes precedence.
+    * Closing either executor closes the shared client (once is enough; a second close is harmless).
+    */
+  def readerParts(
+      aws: AwsSettings,
+      connection: ReadOnlyGraphConnection,
+      callTimeoutMs: Int
+  ): Either[Vector[String], (GraphReaderParts, () => Unit)] =
+    val problems = check(aws, callTimeoutMs) ++
+      Option.when(connection == null)("the reader connection is missing")
+    if problems.nonEmpty then Left(problems)
+    else
+      val c = client(aws, connection.endpoint, callTimeoutMs)
+      val wire = new SdkNeptuneQueryWire(c)
+      val close = () => c.close()
+      Right(
+        (
+          GraphReaderParts(
+            new SdkGraphQueryExecutor(wire, connection, close),
+            new SdkGraphCountExecutor(wire, connection, close)
+          ),
+          close
+        )
+      )
 
   /** The read port over the real executor: checks the graph's recorded scope and pins the current
     * run when it opens (see [[ExecutorGraphReadPort.open]]). Reopen it after each completed load.

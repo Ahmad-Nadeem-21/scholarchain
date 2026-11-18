@@ -96,6 +96,17 @@ final class CollaborationMetricsAgent:
                 Vector(item)
               )
 
+  /** The stored measures of researchers a ranking returned (their IDs come from its rows), one
+    * MAXIMUM_TEAM_SIZE result: one cell per researcher in `window`, evidence from the store only.
+    */
+  def forRanked(
+      ids: Vector[String],
+      window: Option[YearWindow],
+      groups: Vector[MeasureGroup],
+      ctx: RetrievalContext
+  ): ResearcherMetricsResult =
+    researcherMetrics(QueryOperation.MaximumTeamSize, ids, window.toVector, groups, ctx)
+
   private def researcherMetrics(
       op: QueryOperation,
       ids: Vector[String],

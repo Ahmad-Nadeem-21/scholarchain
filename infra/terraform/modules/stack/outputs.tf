@@ -131,6 +131,26 @@ output "worker_service_name" {
   value       = module.ecs.worker_service_name
 }
 
+output "evaluation_flag_by_service" {
+  description = "SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED as set in each task environment (null = not set). Only the api carries it; pinned by the terraform tests."
+  value = {
+    api      = lookup(local.api_environment, "SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED", null)
+    worker   = lookup(local.worker_environment, "SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED", null)
+    embedder = lookup(local.embedder_environment, "SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED", null)
+    loader   = lookup(local.loader_environment, "SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED", null)
+  }
+}
+
+output "embedder_service_name" {
+  description = "embedder service name (Phase 15: the third runtime service, step scaling 0 to 4 on the embedding queue backlog)."
+  value       = module.ecs.embedder_service_name
+}
+
+output "embedder_scaling" {
+  description = "Embedder scaling bounds, alarm names and cooldowns."
+  value       = module.ecs.embedder_scaling
+}
+
 output "api_internal_dns_name" {
   description = "Internal DNS name of the api service (Cloud Map, in-VPC only)."
   value       = module.ecs.service_discovery_name
@@ -166,6 +186,11 @@ output "emr_log_uri" {
   value       = module.emr.log_uri
 }
 
+output "graph_windows" {
+  description = "The served graph windows the api, worker, embedder and loaders get (empty if not set). scripts/run-bounded-pipeline.sh prepare requires the Spark GRAPH_WINDOWS parameter to equal it."
+  value       = var.graph_windows
+}
+
 output "emr_max_total_instances" {
   description = "Deployed EMR instance ceiling, primary included. scripts/run-bounded-pipeline.sh compares --approved-instances with it."
   value       = module.emr.max_total_instances
@@ -184,6 +209,36 @@ output "emr_max_total_vcpus" {
 output "emr_code_prefix_uri" {
   description = "s3:// prefix for the Hadoop and Spark job jars."
   value       = module.emr.code_prefix_uri
+}
+
+output "enqueue_task_definition_family" {
+  description = "Family of the one-off EnqueueMain task (vector loader task role); run with aws ecs run-task and a command override."
+  value       = module.ecs.enqueue_task_definition_family
+}
+
+output "graph_count_task_definition_family" {
+  description = "Family of the one-off GraphCountMain task (read-only graph counts)."
+  value       = module.ecs.graph_count_task_definition_family
+}
+
+output "graph_count_container_name" {
+  description = "Container name of the GraphCountMain task."
+  value       = module.ecs.graph_count_container_name
+}
+
+output "graph_count_environment" {
+  description = "Environment entries of the GraphCountMain container."
+  value       = module.ecs.graph_count_environment
+}
+
+output "graph_count_role_arn" {
+  description = "Task role of the GraphCountMain task."
+  value       = module.iam.graph_count_role_arn
+}
+
+output "enqueue_container_name" {
+  description = "Container name of the EnqueueMain task."
+  value       = module.ecs.enqueue_container_name
 }
 
 output "loader_task_definition_arns" {
@@ -229,10 +284,12 @@ output "stateful_protection" {
     # so the value is false if any table differs), the ALB enable_deletion_protection.
     neptune           = module.neptune.deletion_protection
     neptune_skip_snap = module.neptune.skip_final_snapshot
-    dynamodb          = alltrue(values(module.dynamodb.deletion_protection))
-    dynamodb_any      = anytrue(values(module.dynamodb.deletion_protection))
-    alb               = module.alb.deletion_protection
-    endpoints         = module.network.endpoint_az_count
+    # Phase 15 D-08 item 1: the snapshot the cluster is restored from (null = empty cluster).
+    neptune_restored_from = module.neptune.snapshot_identifier
+    dynamodb              = alltrue(values(module.dynamodb.deletion_protection))
+    dynamodb_any          = anytrue(values(module.dynamodb.deletion_protection))
+    alb                   = module.alb.deletion_protection
+    endpoints             = module.network.endpoint_az_count
   }
 }
 
@@ -266,6 +323,7 @@ output "role_arns" {
     execution     = module.iam.execution_role_arn
     api           = module.iam.api_task_role_arn
     worker        = module.iam.worker_task_role_arn
+    embedder      = module.iam.embedder_task_role_arn
     graph_loader  = module.iam.graph_loader_role_arn
     run_loader    = module.iam.run_loader_role_arn
     vector_loader = module.iam.vector_loader_role_arn

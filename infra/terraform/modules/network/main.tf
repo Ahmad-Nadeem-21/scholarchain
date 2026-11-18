@@ -731,6 +731,10 @@ resource "aws_vpc_endpoint" "interface" {
 # cluster instances (EMR management guide, "Amazon EMR-managed security group for service access
 # (private subnets)" and "Amazon VPC options when you launch a cluster"). The 7.x 8443/9443 rules
 # above stay (harmless on 8.x). The service name is aws.api.<region>.emr-service-cell01.
+# Needed by cluster S (emr-spark-8.x) only. The endpoint, the 443 rules and the S3 gateway policy
+# entries are VPC-level: cluster H (emr-7.x) runs in the same security groups and simply never uses
+# them (Phase 15 D-03: per-cluster security groups would double the group and rule set for no gain,
+# the clusters never run together). Deviation from "8.x pieces on S only", flagged for plan review.
 # ---------------------------------------------------------------------------------------------
 
 resource "aws_vpc_endpoint" "emr_service" {

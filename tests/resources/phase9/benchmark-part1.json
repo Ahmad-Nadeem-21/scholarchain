@@ -3,9 +3,9 @@
   "description": "Benchmark part 1 (test-engineer T1): planning and resolution over the Phase9Graph fixture. Scored by BenchmarkPart1Spec. Retrieval, evidence and verification columns are TODO for T2. People are fixture keys (alice, bruno, ...), converted to canonical researcher IDs by the runner through the core ID contract, never written here.",
   "prompt": {
     "id": "query-planner",
-    "version": "query-planner-v4",
+    "version": "query-planner-v5",
     "outputSchemaVersion": "query-planner-output-v2",
-    "promptSha256": "sha256:a9ad2cd3bd5caeccbef850a5403daad99515c422852c7abd770a5064afecc592"
+    "promptSha256": "sha256:2f5624460352354e5505d5ba1bc92a4a09f30eed4a5dd26945546b17aa54c9f3"
   },
   "scoring": {
     "planning": "outcome, operations, targets, researcherNames, windows, topics, institutions, unsupported and contextOnly equal the expected plan (or the refusal code is the expected one)",

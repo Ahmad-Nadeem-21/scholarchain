@@ -11,6 +11,7 @@ import scholarchain.storage.aws.{
   LoadPollPolicy,
   NeptuneAdapters,
   S3Adapters,
+  SqsAdapters,
   VectorAdapters
 }
 import scholarchain.storage.dynamodb.{DynamoAdapters, DynamoStore, RetryPolicy}
@@ -22,8 +23,10 @@ import scholarchain.storage.neptune.{
   GraphRowSource,
   GraphTarget,
   GraphTargetLimits,
+  ReadOnlyGraphConnection,
   WriterGraphConnection
 }
+import scholarchain.storage.neptune.read.GraphReaderParts
 import scholarchain.storage.s3.{ObjectStore, S3Location}
 import scholarchain.storage.vectors.WriterVectorConnection
 
@@ -96,6 +99,36 @@ final class AwsLoaderAdapters extends LoaderAdapters:
       callTimeoutMs: Int
   ): Either[Vector[String], TextEmbedder] =
     TitanTextEmbedder.fromConfig(aws, model, callTimeoutMs).map(e => track(e)(_.close()))
+
+  override def workQueue(
+      aws: AwsSettings,
+      spec: WorkQueueSpec,
+      callTimeoutMs: Int
+  ): Either[Vector[String], WorkQueueParts] =
+    SqsAdapters
+      .workQueue(
+        aws,
+        spec.queueUrl,
+        spec.deadLetterQueueUrl,
+        spec.config,
+        callTimeoutMs,
+        spec.waitSeconds,
+        spec.malformedBackoffSeconds
+      )
+      .map { q =>
+        track(q)(_.close())
+        // one retry layer, on the queue calls only
+        WorkQueueParts(SqsAdapters.retrying(q, RetryPolicy.Default), () => q.verify())
+      }
+
+  override def graphReader(
+      aws: AwsSettings,
+      connection: ReadOnlyGraphConnection,
+      callTimeoutMs: Int
+  ): Either[Vector[String], GraphReaderParts] =
+    NeptuneAdapters.readerParts(aws, connection, callTimeoutMs).map { (parts, close) =>
+      track(parts)(_ => close())
+    }
 
   def tableReader(): Either[String, GraphRowSource] =
     Right(new DeferredRowSource(() => synchronized(objectStore)))

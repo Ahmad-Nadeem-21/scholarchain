@@ -68,6 +68,62 @@ run "dev_has_no_prevent_destroy_and_one_endpoint_az" {
   }
 }
 
+# Phase 15 D-08 item 1: the S1 session keeps a final snapshot WITHOUT turning on protect_stateful (the data tier
+# stays unprotected so that the full cleanup still works), and the S2 session restores from it.
+run "dev_s1_keeps_the_final_snapshot_without_protecting_the_data_tier" {
+  command = plan
+
+  variables {
+    image_tag           = "abcdef1"
+    snapshot_label      = "2026-09-01"
+    keep_final_snapshot = true
+  }
+
+  assert {
+    condition     = output.stateful_protection.neptune_skip_snap == false && output.stateful_protection.neptune_restored_from == null
+    error_message = "keep_final_snapshot = true makes the cluster keep a final snapshot and restores from none."
+  }
+
+  assert {
+    condition = alltrue([
+      output.stateful_protection.kms == false,
+      output.stateful_protection.buckets == false,
+      output.stateful_protection.tables == false,
+      output.stateful_protection.vectors == false,
+      output.stateful_protection.ecr == false,
+      output.stateful_protection.neptune == false,
+    ])
+    error_message = "keep_final_snapshot must not turn on any prevent_destroy or deletion protection (decoupled from protect_stateful)."
+  }
+}
+
+run "dev_s2_restores_the_graph_from_the_snapshot_s1_kept" {
+  command = plan
+
+  variables {
+    image_tag                   = "abcdef1"
+    snapshot_label              = "2026-09-01"
+    neptune_snapshot_identifier = "scholarchain-dev-bounded-graph-final-20261115093000"
+  }
+
+  assert {
+    condition     = output.stateful_protection.neptune_restored_from == "scholarchain-dev-bounded-graph-final-20261115093000" && output.stateful_protection.neptune_skip_snap == true
+    error_message = "S2 restores the named snapshot and (by default) keeps no snapshot of its own."
+  }
+}
+
+run "dev_snapshot_identifier_of_another_environment_is_refused" {
+  command = plan
+
+  variables {
+    image_tag                   = "abcdef1"
+    snapshot_label              = "2026-09-01"
+    neptune_snapshot_identifier = "scholarchain-staging-bounded-graph-final-20261115093000"
+  }
+
+  expect_failures = [var.neptune_snapshot_identifier]
+}
+
 run "kms_protected_variant" {
   command = plan
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run-bounded-pipeline.sh -- start the Step Functions bounded pipeline (modules/pipeline: transient
-# EMR Hadoop and Spark, then the three loaders) with an approved scale and cost, wait for it, and
-# record evidence. Two steps, joined by an approval checksum (phase-12 D-02, same pattern as
+# EMR clusters H (Hadoop + entity resolution) and S (Spark), then the three loaders) with an approved
+# scale and cost, wait for it, and record evidence. Two steps, joined by an approval checksum (phase-12 D-02, same pattern as
 # plan.sh and deploy.sh).
 # Owner: infra-engineer (scripts/**). Operator: deploy-engineer (/run-pipeline), after the human
 # approved scale and cost. Stage failures route to the stage owners.
@@ -11,8 +11,9 @@
 # hashed into the approved bundle (under <emr_code_prefix_uri>settings/<pipeline run id>/; an object
 # already there with the same sha256 metadata, from an earlier `start` of the same directory, counts as
 # uploaded, a different one is refused, nothing is overwritten), then ONE `states:StartExecution`.
-# `prepare` also accepts --size LABEL=RUN_ID (1 to 5; the pipeline runs Hadoop -> ER -> Spark per size
-# on one cluster) and --loader-size LABEL (default: the last). The fixture-load subcommands (load-fixture-prepare, load-fixture-start, below) make
+# `prepare` also accepts --size LABEL=RUN_ID (1 to 5; every size runs Hadoop -> ER on cluster H, then
+# every size runs Spark on cluster S, each cluster starting once) and --loader-size LABEL (default: the last).
+# `start-loaders` makes ONE more write, a second `states:StartExecution` (the loaders-only phase, below). The fixture-load subcommands (load-fixture-prepare, load-fixture-start, below) make
 # exactly two kinds of write: conditional `s3:PutObject` of the committed smoke fixture, and
 # `ecs:RunTask` of the three loader one-off tasks. The script never stops an execution or a task,
 # never deletes anything, never touches EMR or any other service. Everything else is read-only.
@@ -25,11 +26,43 @@
 #        [--outputs-file FILE] [--dry-run]
 #   bash scripts/run-bounded-pipeline.sh start --env dev --prepared-dir DIR
 #        --approved-bundle-sha256 SHA256 [--timeout-s N] [--dry-run]
+#   bash scripts/run-bounded-pipeline.sh start-loaders --env dev --prepared-dir DIR
+#        --approved-bundle-sha256 SHA256 --emr-phase-cost-usd X --load-scope full|reduced
+#        [--reduced-window YYYY-YYYY] [--loaders-attempt N] [--vector-only-keys-uri S3URI]
+#        [--timeout-s N] [--dry-run]
+#   bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir S3URI --max-items N
+#        --holdout-modulus N [--only-holdout] [--ignore-stored] [--execute] [--outputs-file FILE]
+#        [--timeout-s N] [--dry-run]
+#   bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id ID [--counts-out FILE]
+#        [--outputs-file FILE] [--timeout-s N] [--dry-run]
+#   bash scripts/run-bounded-pipeline.sh verify-restored-graph --env dev --load-report S3URI|FILE
+#        --restored-counts FILE [--scope bounded] [--dry-run]
 #   bash scripts/run-bounded-pipeline.sh load-fixture-prepare --env dev --fixture-dir DIR
 #        --approval-ref REF [--scope bounded] [--outputs-file FILE] [--loader-timeout-s N] [--dry-run]
 #   bash scripts/run-bounded-pipeline.sh load-fixture-start --env dev --prepared-dir DIR
 #        --approved-bundle-sha256 SHA256 [--outputs-file FILE] [--dry-run]
 #   bash scripts/run-bounded-pipeline.sh --help
+#
+# PHASE 15 D-07 / D-08 ADDITIONS (infra-a6)
+#   start-loaders --vector-only-keys-uri S3URI   the S1 priority list (one vector key per line, at most 5000), an object
+#        of s3://<curated>/graph/env=<env>/scope=<scope>/... .txt that the human uploaded after Spark. It goes into the
+#        loaders input as loaders.vector.onlyKeysUri; the state machine then runs the vector loader with
+#        --only-keys-file <URI> (state VectorLoadPriority). The vector loader always runs with --max-requests-per-minute 55
+#        and --holdout-modulus 11 (Terraform variables of modules/pipeline). Without the flag a warning says what happens.
+#   enqueue --holdout-modulus N [--only-holdout]   passed to EnqueueMain. The modulus is REQUIRED (11 in this project):
+#        alone it enqueues every summary except the hold-out (any S1 enqueue); with --only-holdout exactly the hold-out
+#        (experiment C).
+#   count-restored-graph --run-id ID [--counts-out FILE] [--timeout-s N]   (infra-a7) runs the one-off read-only GraphCountMain
+#        task against the restored cluster (--output s3://<curated>/graph/env=<env>/scope=<scope>/staging/restored-counts/
+#        <run id>-<UTC time>.tsv, a new object per attempt), waits (1800 s at most), downloads the counts to $SCHOLARCHAIN_OPS_DIR/<env>/restored-counts-<id>-<UTC time>.tsv
+#        for verify-restored-graph. One ecs run-task, describe-tasks polls, one s3 cp; never stops the task.
+#   verify-restored-graph   READ-ONLY, usable at the start of S2 (deploy-engineer): compares the graph restored from S1's
+#        final snapshot with S1's recorded load metrics (the graph-load-report-v1 object under staging/load-reports/),
+#        label by label and in total, from a counts file the human or a count task produced. Exit 5 on any difference:
+#        the session falls back to start-loaders --loaders-attempt 2. Makes at most two reads: list-objects-v2 and s3 cp.
+#   The dblp-extract step carries -D mapreduce.input.fileinputformat.split.maxsize=<HADOOP_SPLIT_MAX_SIZE, default
+#        8388608> and -D scholarchain.hadoop.dblp.dtd-path=<RAW_DBLP_PREFIX>dblp.dtd; `prepare` refuses a size without a
+#        dtd-path. The input is the UNCOMPRESSED <RAW_SUBSET_PREFIX>size=<label>/dblp-subset.xml.
 #
 # prepare (local plus read-only AWS; starts nothing)
 #   Builds the execution input from --input-template and the SHA-versioned job jars that
@@ -75,7 +108,15 @@
 #   --approval-ref REF      where the human's written approval is recorded (a path or id).
 #   --output-prefix URI     s3://bucket/prefix/ where the jobs write run=<id>/ directories (repeatable);
 #                           listed read-only after success to record the run directories.
-# start (the one AWS write)
+#   --phase emr|all         (prepare; default emr)
+#                           emr: the execution runs clusters H and S and ENDS (EmrPhaseDone), without
+#                           loaders. The human reads the EMR-phase cost, then runs `start-loaders` (below):
+#                           this is how the D-03 item 9 stop rule (EMR phase over USD 3.00 -> a REDUCED graph
+#                           scope) becomes a decision of the human, not of a state machine.
+#                           all: one execution, EMR phase then loaders, with the load scope fixed at prepare
+#                           (GRAPH_LOAD_SCOPE). The phase is in the input and the bundle, so the approved
+#                           checksum covers it.
+# start (the one AWS write for the EMR phase)
 #   Gates, each before any AWS write (exit 3 or 4): the prepared directory is under
 #   $SCHOLARCHAIN_OPS_DIR/<env>/pipeline-* with no symbolic link on the path; the bundle and
 #   input.json are copied ONCE into a private mktemp directory (mode 700) and the bundle copy is
@@ -92,6 +133,44 @@
 #   --timeout-s N           polling limit (default $SCHOLARCHAIN_PIPELINE_TIMEOUT_S or 10800). On timeout
 #                           exit 6; the execution is NOT stopped (the state machine and the EMR
 #                           cluster have their own timeouts). Evidence says RUNNING.
+#
+# start-loaders (the second human-started execution; bundles of --phase emr only)
+#   Same gates as `start` (private copies, bundle checksum, input checksum, limits, clean tree and HEAD,
+#   account) plus: the prepared directory holds the evidence file of the EMR phase (pipeline-evidence.env)
+#   with the SAME bundle checksum and status SUCCEEDED (else exit 3: the EMR phase did not complete), and
+#   the bundle phase is emr. It starts the same state machine with {"phase":"loaders", graphRun,
+#   loaders.graph.environment}; the state machine begins at ReadRunPointer and refuses (NoRunPointer,
+#   RunNotComplete) without a COMPLETE run pointer. Execution name = <prepared name>-loaders-<N>, so a
+#   repeated start of the same attempt cannot create a second run.
+#   --emr-phase-cost-usd X  REQUIRED: the figure the human compares with the stop rule, measured at the end of the
+#                           EMR phase. The S1 plan defines it as the cumulative session spend so far (stack
+#                           baseline plus EMR, about 3.4 to 3.6 expected, so a reduced scope is the likely outcome);
+#                           if the human means the EMR clusters alone (about 2.2 expected), the human says so in the
+#                           work order. The script only compares the number given. --load-scope full is refused
+#                           (exit 3) above the stop rule (USD 3.00); use --load-scope reduced
+#                           --reduced-window YYYY-YYYY.
+#   --emr-cost-definition emr_clusters_only|session_cumulative   OPTIONAL: which figure X is (the EMR clusters
+#                           alone, or the cumulative session spend). Recorded in loaders-evidence-N as
+#                           emr_cost_definition (absent = unspecified); the comparison itself is unchanged.
+#   --load-scope full|reduced, --reduced-window YYYY-YYYY   the graph load scope chosen NOW (the other
+#                           GRAPH_* parameters of the bundle are kept).
+#   --loaders-attempt N     1 to 99 (default 1); a rerun after a failed loaders execution needs the next one.
+#   Evidence: loaders-input-<N>.json and loaders-evidence-<N> (env format) in the prepared directory (input
+#   checksum, scope, window, EMR-phase cost, status, error). Never committed. Writes: ONE StartExecution.
+#
+# enqueue (experiment C; HUMAN-RUN; S1 does not use it)
+#   The one-off EnqueueMain task (scholarchain.storage.cli.EnqueueMain, the vector loader task role): it puts
+#   at most --max-items embedding work items on the embedding queue and the embedder service (min 0, step
+#   scaling on the backlog) writes the vectors. S1's vector load stays in-process (VectorLoaderMain).
+#   --run-dir S3URI   the outputDir of the Spark run pointer: s3://<curated bucket>/graph/env=<env>/scope=
+#                     <scope>/run=<run>/ (bucket from the outputs file; anything else exit 3)
+#   --max-items N     REQUIRED, 1 to 20000 (experiment C uses 5000)
+#   --ignore-stored   pass through to EnqueueMain (re-enqueue records already stored)
+#   Without --execute: NO AWS call; prints the exact `aws ecs run-task` command (::command:: line) built from the
+#   outputs keys ecs_cluster_name, enqueue_task_definition_family, enqueue_container_name,
+#   loader_subnet_ids and loader_security_group_id. With --execute (the human's own credentials): runs that one
+#   run-task, polls describe-tasks until STOPPED (bounded by --timeout-s, the task is never stopped) and requires
+#   exit code 0 (exit 5 otherwise). No other write.
 #
 # FIXTURE LOAD (loaders only; phase-13 D-02 item 7 scope (b)). No EMR, no Step Functions. HUMAN-RUN
 #   (D-03 item 4: no agent has an AWS profile; the human's own SSO session, see AWS_PROFILE below).
@@ -210,23 +289,40 @@ OUTPUTS_FILE_ARG=""
 PARAMS=()
 SIZE_ARGS=()
 LOADER_SIZE_ARG=""
+PHASE_ARG="emr"
+RUN_DIR_ARG=""
+EMR_COST_DEF_ARG="unspecified"
+MAX_ITEMS_ARG=""
+ENQUEUE_EXECUTE=0
+ENQUEUE_IGNORE_STORED=0
+LOAD_SCOPE_ARG="full"
+REDUCED_WINDOW_ARG=""
+EMR_COST_ARG=""
+HOLDOUT_ARG=""
+ONLY_HOLDOUT=0
+VECTOR_KEYS_URI_ARG=""
+LOAD_REPORT_ARG=""
+RESTORED_COUNTS_ARG=""
+RUN_ID_ARG=""
+COUNTS_OUT_ARG=""
+LOADERS_ATTEMPT="1"
 PREPARED_ARG=""
 APPROVED_BUNDLE=""
 TIMEOUT_S="${SCHOLARCHAIN_PIPELINE_TIMEOUT_S:-10800}"
 POLL_S="${SCHOLARCHAIN_POLL_INTERVAL_S:-30}"
 
-[ $# -gt 0 ] || sc_usage_error "a subcommand is required: prepare, start, load-fixture-prepare or load-fixture-start"
+[ $# -gt 0 ] || sc_usage_error "a subcommand is required: prepare, start, start-loaders, enqueue, verify-restored-graph, load-fixture-prepare or load-fixture-start"
 case "$1" in
   --help | -h)
     sc_help "$SC_SELF"
     trap - EXIT ERR
     exit 0
     ;;
-  prepare | start | load-fixture-prepare | load-fixture-start)
+  prepare | start | start-loaders | enqueue | verify-restored-graph | count-restored-graph | load-fixture-prepare | load-fixture-start)
     SUBCOMMAND="$1"
     shift
     ;;
-  *) sc_usage_error "unknown subcommand '$1' (prepare, start, load-fixture-prepare or load-fixture-start)" ;;
+  *) sc_usage_error "unknown subcommand '$1' (prepare, start, start-loaders, enqueue, verify-restored-graph, count-restored-graph, load-fixture-prepare or load-fixture-start)" ;;
 esac
 
 while [ $# -gt 0 ]; do
@@ -240,9 +336,35 @@ while [ $# -gt 0 ]; do
       SC_DRY_RUN=1
       shift
       ;;
-    --env | --scope | --snapshot | --config-version | --input-template | --approved-instances | --approved-cost-usd | --approval-ref | --output-prefix | --param | --outputs-file | --prepared-dir | --approved-bundle-sha256 | --timeout-s | --fixture-dir | --loader-timeout-s | --size | --loader-size)
+    --execute)
+      ENQUEUE_EXECUTE=1
+      shift
+      ;;
+    --ignore-stored)
+      ENQUEUE_IGNORE_STORED=1
+      shift
+      ;;
+    --only-holdout)
+      ONLY_HOLDOUT=1
+      shift
+      ;;
+    --env | --scope | --snapshot | --config-version | --input-template | --approved-instances | --approved-cost-usd | --approval-ref | --output-prefix | --param | --outputs-file | --prepared-dir | --approved-bundle-sha256 | --timeout-s | --fixture-dir | --loader-timeout-s | --size | --loader-size | --phase | --load-scope | --reduced-window | --emr-phase-cost-usd | --loaders-attempt | --run-dir | --max-items | --emr-cost-definition | --holdout-modulus | --vector-only-keys-uri | --load-report | --restored-counts | --run-id | --counts-out)
       [ $# -ge 2 ] || sc_usage_error "$1 needs a value"
       case "$1" in
+        --emr-cost-definition) EMR_COST_DEF_ARG="$2" ;;
+        --holdout-modulus) HOLDOUT_ARG="$2" ;;
+        --vector-only-keys-uri) VECTOR_KEYS_URI_ARG="$2" ;;
+        --load-report) LOAD_REPORT_ARG="$2" ;;
+        --restored-counts) RESTORED_COUNTS_ARG="$2" ;;
+        --run-id) RUN_ID_ARG="$2" ;;
+        --counts-out) COUNTS_OUT_ARG="$2" ;;
+        --run-dir) RUN_DIR_ARG="$2" ;;
+        --max-items) MAX_ITEMS_ARG="$2" ;;
+        --phase) PHASE_ARG="$2" ;;
+        --load-scope) LOAD_SCOPE_ARG="$2" ;;
+        --reduced-window) REDUCED_WINDOW_ARG="$2" ;;
+        --emr-phase-cost-usd) EMR_COST_ARG="$2" ;;
+        --loaders-attempt) LOADERS_ATTEMPT="$2" ;;
         --size) SIZE_ARGS+=("$2") ;;
         --loader-size) LOADER_SIZE_ARG="$2" ;;
         --fixture-dir) FIXTURE_DIR_ARG="$2" ;;
@@ -314,7 +436,7 @@ check_deployed_max() {
 }
 
 # Placeholders this script fills itself; a --param may not shadow one.
-BUILTIN_PLACEHOLDERS=" ENV COMMIT SNAPSHOT SCOPE CONFIG_VERSION PIPELINE_RUN_ID APPROVED_INSTANCES JAR_PREFIX HADOOP_JAR ENTITY_RESOLUTION_JAR SPARK_JAR RAW_BUCKET CURATED_BUCKET ARTIFACT_BUCKET GRAPH_ENV_JSON REGION EMR_CODE_PREFIX_URI LOADER_SIZE SIZE SIZE_RUN_ID SIZE_RUN_SEGMENT SIZE_COMMA "
+BUILTIN_PLACEHOLDERS=" PHASE ENV COMMIT SNAPSHOT SCOPE CONFIG_VERSION PIPELINE_RUN_ID APPROVED_INSTANCES JAR_PREFIX HADOOP_JAR ENTITY_RESOLUTION_JAR SPARK_JAR RAW_BUCKET CURATED_BUCKET ARTIFACT_BUCKET GRAPH_ENV_JSON REGION EMR_CODE_PREFIX_URI LOADER_SIZE SIZE SIZE_RUN_ID SIZE_RUN_SEGMENT SIZE_COMMA "
 SIZE_LABELS=()
 SIZE_RUNIDS=()
 SETTINGS_LABELS=()
@@ -384,6 +506,104 @@ build_graph_env() {
     [ -z "$(param_value GRAPH_REDUCED_WINDOW)" ] || sc_usage_error "GRAPH_REDUCED_WINDOW is only valid with GRAPH_LOAD_SCOPE=reduced"
   fi
   GRAPH_ENV_JSON="$out"
+}
+
+# default_and_check_hadoop_er_params: the Hadoop blocking bounds and the ER heap get a validated default
+# (Phase 15 D-03, entity-resolution-engineer report e1), so a run without them is not refused for a
+# missing placeholder. PROPOSED defaults for the human to confirm (they are recorded in the bundle as
+# param=... lines, so they are covered by the approved checksum):
+#   HADOOP_MAX_BLOCK_SIZE 50   whole number 10 to 200 (50 to 100 recommended; ResolveCli has no global
+#                              candidate cap, so the block size bounds the candidate pairs)
+#   HADOOP_MAX_TEAM_SIZE  50   whole number 2 to 200
+#   HADOOP_BLOCKING_KEY_FAMILIES mention-normalized-name,work-doi   comma list from the BlockingFamily wire
+#                              names: mention-normalized-name mention-surname-initial mention-orcid
+#                              work-normalized-title work-normalized-title-year work-doi
+#   ER_HEAP 8g                 the -Xmx of the ER step, 4g to 10g, on the 16 GiB m5.xlarge primary node
+#                              (headroom: 6 to 12 GiB for the OS and the Hadoop/YARN daemons that stay up
+#                              on the primary; ResolveCli is in-memory, about 4-5 GB typical at 100k)
+default_and_check_hadoop_er_params() {
+  local d name val f
+  # hadoop-engineer h2 defaults (PROPOSED, human to confirm; recorded in the bundle): codec DefaultCodec (pure Java),
+  # 4 reducers for all six jobs, the full DBLP record-element list, selected types article and inproceedings,
+  # 1 MiB record limit, 64 KiB prologue (>= 13134, the DTD size), identifier group limit 100.
+  for d in HADOOP_MAX_BLOCK_SIZE=50 HADOOP_MAX_TEAM_SIZE=50 HADOOP_BLOCKING_KEY_FAMILIES=mention-normalized-name,work-doi ER_HEAP=8g     HADOOP_INTERMEDIATE_CODEC=org.apache.hadoop.io.compress.DefaultCodec HADOOP_REDUCERS=4     HADOOP_DBLP_RECORD_ELEMENTS=article,inproceedings,proceedings,book,incollection,phdthesis,mastersthesis,www,data     HADOOP_DBLP_SELECTED_TYPES=article,inproceedings HADOOP_DBLP_MAX_RECORD_BYTES=1048576     HADOOP_DBLP_MAX_PROLOGUE_BYTES=65536 HADOOP_MAX_IDENTIFIER_GROUP_SIZE=100 HADOOP_SPLIT_MAX_SIZE=8388608; do
+    name="${d%%=*}"
+    if [ -z "$(param_value "$name")" ]; then
+      PARAM_NAMES+=("$name")
+      PARAM_VALUES+=("${d#*=}")
+    fi
+  done
+  val="$(param_value HADOOP_MAX_BLOCK_SIZE)"
+  [[ "$val" =~ ^[1-9][0-9]{1,2}$ ]] && [ "$val" -ge 10 ] && [ "$val" -le 200 ] ||
+    sc_usage_error "HADOOP_MAX_BLOCK_SIZE must be a whole number from 10 to 200"
+  val="$(param_value HADOOP_MAX_TEAM_SIZE)"
+  [[ "$val" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$val" -ge 2 ] && [ "$val" -le 200 ] ||
+    sc_usage_error "HADOOP_MAX_TEAM_SIZE must be a whole number from 2 to 200"
+  val="$(param_value HADOOP_BLOCKING_KEY_FAMILIES)"
+  [[ "$val" =~ ^[a-z-]+(,[a-z-]+){0,5}$ ]] || sc_usage_error "HADOOP_BLOCKING_KEY_FAMILIES must be a comma list of 1 to 6 family names"
+  for f in ${val//,/ }; do
+    case "$f" in
+      mention-normalized-name | mention-surname-initial | mention-orcid | work-normalized-title | work-normalized-title-year | work-doi) ;;
+      *) sc_usage_error "HADOOP_BLOCKING_KEY_FAMILIES: unknown family '$f' (BlockingFamily wire names)" ;;
+    esac
+  done
+  val="$(param_value HADOOP_INTERMEDIATE_CODEC)"
+  [[ "$val" =~ ^[A-Za-z][A-Za-z0-9_.]{2,199}$ ]] || sc_usage_error "HADOOP_INTERMEDIATE_CODEC must be a Java class name (default org.apache.hadoop.io.compress.DefaultCodec)"
+  val="$(param_value HADOOP_REDUCERS)"
+  { [[ "$val" =~ ^[1-9][0-9]?$ ]] && [ "$val" -le 16 ]; } || sc_usage_error "HADOOP_REDUCERS must be a whole number from 1 to 16 (practical 1 to 8)"
+  local rec sel e
+  rec="$(param_value HADOOP_DBLP_RECORD_ELEMENTS)"
+  sel="$(param_value HADOOP_DBLP_SELECTED_TYPES)"
+  for val in "$rec" "$sel"; do
+    [[ "$val" =~ ^[A-Za-z]+(,[A-Za-z]+){0,19}$ ]] || sc_usage_error "HADOOP_DBLP_RECORD_ELEMENTS and HADOOP_DBLP_SELECTED_TYPES must be comma lists of 1 to 20 element names ([A-Za-z]+)"
+    [ "$(printf '%s' "$val" | tr ',' '\n' | sort | uniq -d | wc -l | tr -d '[:space:]')" = 0 ] || sc_usage_error "a DBLP element list may not repeat a name ($val)"
+  done
+  for e in ${sel//,/ }; do
+    case ",$rec," in *",$e,"*) ;; *) sc_usage_error "HADOOP_DBLP_SELECTED_TYPES: '$e' is not in HADOOP_DBLP_RECORD_ELEMENTS (the Hadoop module does not cross-check; a missing type never matches)" ;; esac
+  done
+  val="$(param_value HADOOP_DBLP_MAX_RECORD_BYTES)"
+  { [[ "$val" =~ ^[1-9][0-9]{3,8}$ ]] && [ "$val" -ge 1024 ] && [ "$val" -le 67108864 ]; } || sc_usage_error "HADOOP_DBLP_MAX_RECORD_BYTES must be a whole number from 1024 to 67108864"
+  val="$(param_value HADOOP_DBLP_MAX_PROLOGUE_BYTES)"
+  { [[ "$val" =~ ^[1-9][0-9]{4,8}$ ]] && [ "$val" -ge 13134 ] && [ "$val" -le 67108864 ]; } || sc_usage_error "HADOOP_DBLP_MAX_PROLOGUE_BYTES must be a whole number from 13134 (the DTD size) to 67108864"
+  val="$(param_value HADOOP_MAX_IDENTIFIER_GROUP_SIZE)"
+  { [[ "$val" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$val" -ge 2 ] && [ "$val" -le 10000 ]; } || sc_usage_error "HADOOP_MAX_IDENTIFIER_GROUP_SIZE must be a whole number from 2 to 10000"
+  # Phase 15 D-07 item 7, D-08 item 3: the maximum input split size of the dblp-extract mappers, in bytes
+  # (mapreduce.input.fileinputformat.split.maxsize). 8 MiB gives 1, 2, 7 mappers for n10000, n30000, n100000
+  # (datasets/RUNBOOK-phase15.md 8.3); the EMRFS block size (128 MiB, UNVERIFIED) would give one mapper at every size.
+  # A split re-lexes from byte 0 of the file, so a very small value costs reading: 1 MiB to 128 MiB.
+  val="$(param_value HADOOP_SPLIT_MAX_SIZE)"
+  { [[ "$val" =~ ^[1-9][0-9]{6,8}$ ]] && [ "$val" -ge 1048576 ] && [ "$val" -le 134217728 ]; } || sc_usage_error "HADOOP_SPLIT_MAX_SIZE must be a whole number of bytes from 1048576 (1 MiB) to 134217728 (128 MiB); the default is 8388608"
+  val="$(param_value ER_HEAP)"
+  [[ "$val" =~ ^([4-9]|10)g$ ]] || sc_usage_error "ER_HEAP must be 4g to 10g (the primary node has 16 GiB; the ER step runs next to the YARN and HDFS daemons)"
+}
+
+# check_graph_windows <template copy> <outputs file>: the Spark job reads its served graph windows from the driver
+# environment (core graph.windows, SCHOLARCHAIN_GRAPH_WINDOWS; the reference value is null, so a run without them
+# fails). A template that uses {{GRAPH_WINDOWS}} therefore needs --param GRAPH_WINDOWS=YYYY-YYYY[,YYYY-YYYY]...:
+# at most 64 distinct windows, start year not after the end year, overlap allowed (core only rejects duplicates).
+# It must equal the output graph_windows (the windows the api, worker and loaders serve): "since Y" resolves to a
+# window that is served, so Spark and the api must agree (exit 3 on a difference).
+# PROPOSED for the 2015-2023 slice (the human confirms): 2015-2018,2019-2023,2015-2023.
+check_graph_windows() {
+  local tpl_copy="$1" outputs_file="$2" gw served w a b seen=","
+  grep -q '{{GRAPH_WINDOWS}}' "$tpl_copy" || return 0
+  gw="$(param_value GRAPH_WINDOWS)"
+  # Not given: the open-placeholder refusal below names {{GRAPH_WINDOWS}} together with the other open placeholders.
+  [ -n "$gw" ] || return 0
+  [[ "$gw" =~ ^[0-9]{4}-[0-9]{4}(,[0-9]{4}-[0-9]{4}){0,63}$ ]] || sc_usage_error "GRAPH_WINDOWS must be 1 to 64 comma-separated YYYY-YYYY windows"
+  for w in ${gw//,/ }; do
+    a="${w%-*}"
+    b="${w#*-}"
+    [ "$((10#$a))" -le "$((10#$b))" ] || sc_usage_error "GRAPH_WINDOWS: window $w has its start year after its end year"
+    case "$seen" in *",$w,"*) sc_usage_error "GRAPH_WINDOWS: window $w is given twice" ;; esac
+    seen+="$w,"
+  done
+  served=""
+  [ ! -f "$outputs_file" ] || served="$(sc_json_get "$outputs_file" graph_windows)"
+  if [ -n "$served" ] && [ "$served" != "$gw" ]; then
+    sc_die "$SC_E_REFUSED" "GRAPH_WINDOWS ($gw) differs from the windows the api serves (outputs graph_windows: $served): the answer to 'since Y' must come from a served window. Use the same string, or change graph_windows in Terraform"
+  fi
+  if [ -n "$served" ]; then printf '::check:: graph-windows-equal-served PASS %s\n' "$gw"; else sc_warn "no graph_windows in the outputs: the served windows were not compared with GRAPH_WINDOWS"; fi
 }
 
 # parse_sizes: --size LABEL=RUN_ID (repeatable, 1 to 5, in the order they run). LABEL [a-z0-9]{1,12};
@@ -508,6 +728,10 @@ do_prepare() {
   printf '%s' "$APPROVAL_REF" | grep -Eq '^[A-Za-z0-9._/#:-]{3,200}$' || sc_usage_error "--approval-ref: [A-Za-z0-9._/#:-], 3 to 200 characters"
   [ "$SCOPE" = bounded ] || sc_die "$SC_E_REFUSED" "scope '$SCOPE' is refused: only 'bounded' is provisioned in dev (contract C-2); 'full' needs a human cost approval first"
   check_limits "$INSTANCES" "$COST"
+  case "$PHASE_ARG" in
+    emr | all) ;;
+    *) sc_usage_error "--phase must be emr (clusters H and S only; the loaders are started later with start-loaders) or all (one execution)" ;;
+  esac
   validate_params
   parse_sizes
   # The Spark attempt number (spark-job-settings attempt, part of the run pointer path). A rerun with the
@@ -518,6 +742,7 @@ do_prepare() {
     PARAM_VALUES+=(1)
   fi
   [[ "$(param_value SPARK_ATTEMPT)" =~ ^[1-9][0-9]{0,2}$ ]] || sc_usage_error "SPARK_ATTEMPT must be a whole number from 1 to 999"
+  default_and_check_hadoop_er_params
   build_graph_env
   local prefix
   for prefix in ${OUTPUT_PREFIXES[@]+"${OUTPUT_PREFIXES[@]}"}; do
@@ -578,6 +803,7 @@ do_prepare() {
   printf '%s' "$sm_arn" | grep -Eq "^arn:aws:states:${SC_REGION}:([0-9]{12}|<account-id>):stateMachine:scholarchain-${SC_ENV}-[A-Za-z0-9_-]+$" ||
     sc_die "$SC_E_REFUSED" "pipeline_state_machine_arn is missing or is not a scholarchain-${SC_ENV} state machine in ${SC_REGION}"
   check_deployed_max "$INSTANCES" "$outputs"
+  check_graph_windows "$tpl" "$outputs"
 
   sc_step package
   local pkg="$OPS/$SC_ENV/package-$sha12/package-manifest.env"
@@ -626,7 +852,7 @@ do_prepare() {
   run_id="pipeline-${SC_ENV}-${SNAPSHOT}-${sha12}-${stamp}"
   local input_text
   input_text="$(expand_sizes "$tpl" | sed \
-    -e "s|{{GRAPH_ENV_JSON}}|$GRAPH_ENV_JSON|g" -e "s|{{REGION}}|$SC_REGION|g" -e "s|{{EMR_CODE_PREFIX_URI}}|$emr_code_prefix|g" -e "s|{{LOADER_SIZE}}|$LOADER_SIZE|g" \
+    -e "s|{{PHASE}}|$PHASE_ARG|g" -e "s|{{GRAPH_ENV_JSON}}|$GRAPH_ENV_JSON|g" -e "s|{{REGION}}|$SC_REGION|g" -e "s|{{EMR_CODE_PREFIX_URI}}|$emr_code_prefix|g" -e "s|{{LOADER_SIZE}}|$LOADER_SIZE|g" \
     -e "s|{{ENV}}|$SC_ENV|g" -e "s|{{COMMIT}}|$commit|g" -e "s|{{SNAPSHOT}}|$SNAPSHOT|g" \
     -e "s|{{SCOPE}}|$SCOPE|g" -e "s|{{CONFIG_VERSION}}|$CONFIG_VERSION|g" -e "s|{{PIPELINE_RUN_ID}}|$run_id|g" \
     -e "s|{{APPROVED_INSTANCES}}|$INSTANCES|g" -e "s|{{JAR_PREFIX}}|$jar_prefix|g" \
@@ -639,6 +865,19 @@ do_prepare() {
   if printf '%s' "$input_text" | grep -q '{{'; then
     sc_die "$SC_E_REFUSED" "the input still holds an unknown placeholder, or one with no value, after substitution (give each one with --param NAME=VALUE; list: scripts/pipeline-input-template.md): $(printf '%s' "$input_text" | grep -o '{{[^}]*}}' | sort -u | tr '\n' ' ')"
   fi
+  # The input must carry the phase the bundle records (review 03 m1): a template without it would start the
+  # state machine with no phase, which it refuses (BadPhase) only after the human approved the bundle.
+  printf '%s' "$input_text" | grep -Eq "\"phase\"[[:space:]]*:[[:space:]]*\"${PHASE_ARG}\"" ||
+    sc_die "$SC_E_REFUSED" "the input template does not carry \"phase\": \"{{PHASE}}\" (the bundle phase is $PHASE_ARG): add it to the template"
+  # Phase 15 D-07 item 7 and D-08 item 5 (hadoop report 65): real DBLP names its entities (&uuml; ...) in a DTD that the
+  # file only references (SYSTEM, no internal subset). Without scholarchain.hadoop.dblp.dtd-path the job still SUCCEEDS
+  # and rejects about 10.5% of the records as MALFORMED_SYNTAX, so a size whose dblp-extract arguments carry no
+  # dtd-path (an s3:// URI of a .dtd file) is refused here, before the human approves the bundle.
+  local n_xml n_dtd
+  n_xml="$(printf '%s' "$input_text" | grep -c 'scholarchain\.hadoop\.input\.dblp-xml=' || true)"
+  n_dtd="$(printf '%s' "$input_text" | grep -c 'scholarchain\.hadoop\.dblp\.dtd-path=s3://[A-Za-z0-9._/=+@:-]*\.dtd"' || true)"
+  [ "$n_xml" = "$n_dtd" ] ||
+    sc_die "$SC_E_REFUSED" "every size that reads a DBLP file needs -D scholarchain.hadoop.dblp.dtd-path=<s3 URI of dblp.dtd> ($n_xml DBLP inputs, $n_dtd dtd-path arguments): without it the job succeeds and rejects the records that use a named entity. The template derives it from RAW_DBLP_PREFIX (raw/dblp/snapshot_date=<D>/dblp.dtd)"
   json_valid_or_die "$input_text"
   # Spark settings, one file per size, rendered from the committed template (Phase 15 infra-i2 item 2).
   # Rendered text is kept in memory here and written below; its sha256 goes into the approved bundle.
@@ -697,7 +936,7 @@ do_prepare() {
     printf 'template_sha256=%s\ninput_sha256=%s\n' "$template_sha" "$input_sha"
     printf 'approved_instances=%s\napproved_cost_usd=%s\ncreated_utc=%s\n' "$INSTANCES" "$COST" "$(sc_utc_iso)"
     for pi in "${!SIZE_LABELS[@]}"; do printf 'size=%s %s\n' "${SIZE_LABELS[$pi]}" "${SIZE_RUNIDS[$pi]}"; done
-    printf 'loader_size=%s\n' "$LOADER_SIZE"
+    printf 'loader_size=%s\nphase=%s\n' "$LOADER_SIZE" "$PHASE_ARG"
     printf 'emr_code_prefix=%s\n' "$emr_code_prefix"
     for si in "${!SETTINGS_LABELS[@]}"; do
       printf 'spark_settings=%s %s\n' "${SETTINGS_LABELS[$si]}" "$(sc_sha256 "$dir/spark-settings/${SETTINGS_LABELS[$si]}.json")"
@@ -898,9 +1137,35 @@ do_start() {
     done < <(printf '%s' "$run_dirs" | sed -n -E 's/^run_dir=(.*)$/\1/p')
   fi
 
+  # EMR step logs of both clusters (Phase 15 D-03, hadoop-engineer h2): the Hadoop counters exist only in the step
+  # logs (the pipeline report JSON on stdout, framework counters in stderr and syslog) under the cluster LogUri,
+  # <LogUri><cluster id>/steps/<step id>/{stdout,stderr,syslog}.gz. EMR pushes them to S3 while the cluster runs
+  # and at termination, so they survive the teardown; they are copied here, read-only, next to the evidence so
+  # archive-evidence.sh keeps them. The cluster ids come from the execution output (success only); on a failure the
+  # human copies them by hand from the execution history. A copy that fails is a warning, never a failure.
+  local emr_log_uri="" out_json cids cid copied_ids=""
+  sc_step emr-logs
+  emr_log_uri="$(sc_json_get "${OUTPUTS_FILE_ARG:-$OPS/$SC_ENV/outputs.json}" emr_log_uri 2>/dev/null || true)"
+  if [ "$status" = SUCCEEDED ] && [[ "$emr_log_uri" =~ ^s3://[a-z0-9][a-z0-9.-]{2,62}/[A-Za-z0-9._=/-]+/$ ]]; then
+    out_json="$(sc_retry_read_out aws stepfunctions describe-execution --execution-arn "$exec_arn" --query output --output text || true)"
+    cids="$(printf '%s' "$out_json" | grep -oE '"ClusterId" *: *"j-[A-Z0-9]{8,20}"' | grep -oE 'j-[A-Z0-9]+' | sort -u || true)"
+    for cid in $cids; do
+      mkdir -p "$dir/emr-logs/$cid/steps"
+      if sc_timeout "$SC_AWS_TIMEOUT_S" aws s3 cp --recursive --only-show-errors "${emr_log_uri}${cid}/steps/" "$dir/emr-logs/$cid/steps/" </dev/null >/dev/null 2>&1; then
+        copied_ids+="$cid "
+        printf '::check:: emr-step-logs-copied %s\n' "$cid"
+      else
+        sc_warn "could not copy the step logs of $cid from ${emr_log_uri}${cid}/steps/ (read them by hand before the logs expire)"
+      fi
+    done
+  else
+    sc_warn "EMR step logs were not copied (status $status, or no emr_log_uri in the outputs): copy <LogUri><cluster id>/steps/ by hand"
+  fi
+
   sc_step evidence
   {
     printf 'schema=scholarchain-pipeline-evidence/v2\n'
+    printf 'emr_step_logs_copied_clusters=%s\n' "${copied_ids% }"
     # The approved bundle (hash-bound) is the provenance record: snapshot, scope, config version,
     # approval reference, output prefixes, jars, state machine, approved scale and cost.
     sed -e '/^schema=/d' "$b"
@@ -946,9 +1211,564 @@ sc_retry_read_out() {
   done
 }
 
+# ---------------------------------------------------------------------------------------------
+# start-loaders: the second human-started execution of a prepared directory (Phase 15 D-03, stop-rule
+# mechanism). `start` of a --phase emr bundle ran clusters H and S and ended without loaders; the
+# human reads the EMR-phase cost, then runs this with the load scope chosen at THAT moment. It starts
+# the same state machine with {"phase":"loaders", graphRun, loaders} so the execution begins at
+# ReadRunPointer. Bound to the same approved bundle (same checksum, same run id, same limits), it is
+# refused unless the EMR phase of THIS prepared directory ended SUCCEEDED, and the state machine itself
+# refuses (NoRunPointer / RunNotComplete) when no COMPLETE run pointer exists.
+# STOP RULE (D-03 item 9): an EMR phase over USD 3.00 means a REDUCED graph scope. The human states the
+# measured cost with --emr-phase-cost-usd; `--load-scope full` is refused above the rule.
+STOP_RULE_USD="3.00"
+
+do_start_loaders() {
+  sc_step prepared-dir
+  [ -n "$PREPARED_ARG" ] && [ -n "$APPROVED_BUNDLE" ] || sc_usage_error "start-loaders needs --prepared-dir and --approved-bundle-sha256"
+  sc_require_hex "$APPROVED_BUNDLE" "--approved-bundle-sha256" 64 64
+  local dir="${PREPARED_ARG%/}"
+  case "$dir" in
+    *..*) sc_die "$SC_E_REFUSED" "--prepared-dir may not contain '..'" ;;
+    "$OPS/$SC_ENV/pipeline-"*) ;;
+    *) sc_die "$SC_E_REFUSED" "--prepared-dir must be a directory under $OPS/$SC_ENV/ made by 'prepare'" ;;
+  esac
+  sc_require_plain_dir "$(sc_ops_base)" "$dir" "prepared directory"
+  [ -f "$dir/approved-bundle.txt" ] && [ -f "$dir/input.json" ] || sc_die "$SC_E_REFUSED" "$dir is not a prepared directory"
+  [ -f "$dir/pipeline-evidence.env" ] || sc_die "$SC_E_REFUSED" "$dir has no pipeline-evidence.env: the EMR phase was not started from this directory (run 'start' first)"
+  printf '%s' "$LOADERS_ATTEMPT" | grep -Eq '^[1-9][0-9]?$' || sc_usage_error "--loaders-attempt must be a whole number from 1 to 99"
+  # Review 03 m2: an attempt number is used once; its input and evidence are never overwritten.
+  [ ! -e "$dir/loaders-input-$LOADERS_ATTEMPT.json" ] && [ ! -e "$dir/loaders-evidence-$LOADERS_ATTEMPT.env" ] ||
+    sc_die "$SC_E_REFUSED" "loaders attempt $LOADERS_ATTEMPT already has an input or evidence file in $dir: use the next --loaders-attempt (nothing is overwritten)"
+  case "$EMR_COST_DEF_ARG" in
+    emr_clusters_only | session_cumulative | unspecified) ;;
+    *) sc_usage_error "--emr-cost-definition must be emr_clusters_only or session_cumulative (absent = unspecified)" ;;
+  esac
+  case "$LOAD_SCOPE_ARG" in
+    full | reduced) ;;
+    *) sc_usage_error "--load-scope must be full or reduced" ;;
+  esac
+  printf '%s' "$EMR_COST_ARG" | grep -Eq '^[0-9]{1,4}(\.[0-9]{1,2})?$' || sc_usage_error "start-loaders needs --emr-phase-cost-usd X (the measured cost of the EMR phase, a decimal amount in USD): it decides full or reduced"
+  if [ "$LOAD_SCOPE_ARG" = full ] && awk -v c="$EMR_COST_ARG" -v r="$STOP_RULE_USD" 'BEGIN { exit !(c > r) }'; then
+    sc_die "$SC_E_REFUSED" "the EMR phase cost USD $EMR_COST_ARG is above the USD $STOP_RULE_USD stop rule (Phase 15 D-03 item 9): load a REDUCED graph scope (--load-scope reduced --reduced-window YYYY-YYYY), or get a human decision that changes the rule"
+  fi
+  if [ "$LOAD_SCOPE_ARG" = reduced ]; then
+    [[ "$REDUCED_WINDOW_ARG" =~ ^[0-9]{4}-[0-9]{4}$ ]] || sc_usage_error "--load-scope reduced needs --reduced-window YYYY-YYYY"
+  else
+    [ -z "$REDUCED_WINDOW_ARG" ] || sc_usage_error "--reduced-window is only valid with --load-scope reduced"
+  fi
+  printf '::check:: stop-rule-respected PASS emr_phase_cost_usd=%s load_scope=%s\n' "$EMR_COST_ARG" "$LOAD_SCOPE_ARG"
+
+  sc_step snapshot
+  sc_private_dir
+  local snap="$SC_PRIV" b ev
+  b="$snap/approved-bundle.txt"
+  ev="$snap/pipeline-evidence.env"
+  sc_snapshot_file "$dir/approved-bundle.txt" "$b"
+  sc_snapshot_file "$dir/input.json" "$snap/input.json"
+  sc_snapshot_file "$dir/pipeline-evidence.env" "$ev"
+
+  sc_step gate-approval
+  local bundle_now
+  bundle_now="$(sc_sha256 "$b")"
+  sc_info "bundle_sha256=$bundle_now approved=$APPROVED_BUNDLE"
+  [ "$bundle_now" = "$APPROVED_BUNDLE" ] || sc_die "$SC_E_APPROVAL" "the bundle checksum is not the one the human approved"
+  printf '::check:: bundle-checksum-approved PASS\n'
+  [ "$(sc_kv_get "$b" schema)" = "scholarchain-pipeline-bundle/v2" ] || sc_die "$SC_E_REFUSED" "unsupported bundle schema"
+  [ "$(sc_kv_get "$b" environment)" = "$SC_ENV" ] || sc_die "$SC_E_REFUSED" "the prepared directory is for another environment"
+  [ "$(sc_kv_get "$b" phase)" = emr ] ||
+    sc_die "$SC_E_REFUSED" "the bundle is not phase 'emr' (phase '$(sc_kv_get "$b" phase)'): a phase 'all' execution already ran the loaders, and an old bundle has no phase. Prepare again with --phase emr"
+  local commit name sm_arn acct input_sha inst cost
+  commit="$(sc_kv_get "$b" commit)"
+  name="$(sc_kv_get "$b" execution_name)"
+  sm_arn="$(sc_kv_get "$b" state_machine_arn)"
+  acct="$(sc_kv_get "$b" account)"
+  input_sha="$(sc_kv_get "$b" input_sha256)"
+  inst="$(sc_kv_get "$b" approved_instances)"
+  cost="$(sc_kv_get "$b" approved_cost_usd)"
+  printf '%s' "$name" | grep -Eq '^[A-Za-z0-9_-]{1,60}$' || sc_die "$SC_E_REFUSED" "bad execution name in the bundle"
+  [ "$(sc_sha256 "$snap/input.json")" = "$input_sha" ] || sc_die "$SC_E_APPROVAL" "input.json changed after prepare"
+  printf '::check:: input-matches-bundle PASS\n'
+  # The EMR phase of THIS bundle must have ended SUCCEEDED (the state machine also refuses without a COMPLETE run pointer).
+  [ "$(sc_kv_get "$ev" bundle_sha256)" = "$APPROVED_BUNDLE" ] || sc_die "$SC_E_REFUSED" "pipeline-evidence.env belongs to another bundle"
+  [ "$(sc_kv_get "$ev" status)" = SUCCEEDED ] ||
+    sc_die "$SC_E_REFUSED" "the EMR phase did not complete (pipeline-evidence.env status '$(sc_kv_get "$ev" status)'): the loaders are not started"
+  printf '::check:: emr-phase-succeeded PASS\n'
+  check_limits "$inst" "$cost"
+  check_deployed_max "$inst" "${OUTPUTS_FILE_ARG:-$OPS/$SC_ENV/outputs.json}"
+
+  sc_step gate-git
+  sc_require_tools git aws timeout
+  sc_require_clean_tree
+  [ "$(sc_git_sha)" = "$commit" ] || sc_die "$SC_E_APPROVAL" "HEAD is not the commit the input was prepared for ($commit)"
+  printf '::check:: head-equals-prepared-commit PASS\n'
+  sc_step identity
+  sc_aws_identity
+  if [ "$SC_DRY_RUN" != 1 ]; then
+    [ "$SC_ACCOUNT" = "$acct" ] || sc_die "$SC_E_APPROVAL" "the caller's account is not the prepared account"
+  fi
+
+  sc_step build-loaders-input
+  # The loader tuning of the approved bundle (param=GRAPH_*) is kept; the load scope and window are the
+  # human's choice of THIS moment.
+  local l pn pv run_id gbucket gkey
+  PARAM_NAMES=()
+  PARAM_VALUES=()
+  while IFS= read -r l; do
+    pn="${l%%=*}"
+    pv="${l#*=}"
+    case "$pn" in GRAPH_LOAD_SCOPE | GRAPH_REDUCED_WINDOW) continue ;; esac
+    PARAM_NAMES+=("$pn")
+    PARAM_VALUES+=("$pv")
+  done < <(sed -n -E 's/^param=(GRAPH_[A-Z_]+=.*)$/\1/p' "$b")
+  PARAM_NAMES+=(GRAPH_LOAD_SCOPE)
+  PARAM_VALUES+=("$LOAD_SCOPE_ARG")
+  if [ "$LOAD_SCOPE_ARG" = reduced ]; then
+    PARAM_NAMES+=(GRAPH_REDUCED_WINDOW)
+    PARAM_VALUES+=("$REDUCED_WINDOW_ARG")
+  fi
+  build_graph_env
+  run_id="$(sed -n -E 's/^ *"runId" *: *"([^"]+)".*$/\1/p' "$snap/input.json" | head -n 1)"
+  gbucket="$(sed -n -E 's/^ *"bucket" *: *"([^"]+)".*$/\1/p' "$snap/input.json" | head -n 1)"
+  gkey="$(sed -n -E 's/^ *"pointerKey" *: *"([^"]+)".*$/\1/p' "$snap/input.json" | head -n 1)"
+  printf '%s' "$run_id" | grep -Eq '^[A-Za-z0-9._-]{1,128}$' || sc_die "$SC_E_REFUSED" "no usable runId in the approved input"
+  printf '%s' "$gbucket" | grep -Eq '^[a-z0-9][a-z0-9.-]{2,62}$' || sc_die "$SC_E_REFUSED" "no usable graphRun.bucket in the approved input"
+  printf '%s' "$gkey" | grep -Eq '^graph/env=[a-z]+/scope=[a-z]+/size=[A-Za-z0-9]+/_pointers/scope=[a-z]+/snapshot=[A-Za-z0-9._-]+/attempt=[0-9]+\.json$' ||
+    sc_die "$SC_E_REFUSED" "no usable graphRun.pointerKey in the approved input"
+  # The vector loader of the pipeline is rate limited (55 requests per minute) and holds out 1 in 11 summaries (Terraform
+  # variables of modules/pipeline, Phase 15 D-07 item 4). Without an allowlist it would try to embed EVERY summary outside
+  # the hold-out (about 10,000, about 3 hours at 55 per minute) inside a task whose timeout is one hour. The S1 plan gives
+  # the priority list (about 1,000 keys, one per line) as an object of the curated graph prefix, which the vector loader
+  # role may read (graph/env=<env>/scope=<scope>/*). UNVERIFIED: that VectorLoaderMain --only-keys-file accepts an s3://
+  # URI (storage report 66: a local file path); a storage change is requested in the report.
+  local vector_json="" vector_uri_re
+  if [ -n "$VECTOR_KEYS_URI_ARG" ]; then
+    vector_uri_re="^s3://${gbucket}/graph/env=${SC_ENV}/scope=${SCOPE}/[A-Za-z0-9_=./-]{1,300}\.txt$"
+    { printf '%s' "$VECTOR_KEYS_URI_ARG" | grep -Eq "$vector_uri_re" && ! printf '%s' "$VECTOR_KEYS_URI_ARG" | grep -q '\.\.'; } ||
+      sc_die "$SC_E_REFUSED" "--vector-only-keys-uri must be s3://${gbucket}/graph/env=${SC_ENV}/scope=${SCOPE}/<path>.txt (the curated graph prefix the vector loader role may read; no '..')"
+    vector_json=", \"vector\": { \"onlyKeysUri\": \"$VECTOR_KEYS_URI_ARG\" }"
+    printf '::check:: vector-allowlist-uri-in-graph-prefix PASS\n'
+  else
+    sc_warn "no --vector-only-keys-uri: the in-pipeline vector loader will try to embed every summary outside the hold-out (about 10,000, about 3 hours at 55 requests per minute) and its one hour task timeout will end it (a rerun resumes). The S1 plan gives the priority list."
+  fi
+  local lin="$dir/loaders-input-$LOADERS_ATTEMPT.json" lin_text lin_sha
+  lin_text="$(printf '{\n  "runId": "%s",\n  "phase": "loaders",\n  "graphRun": { "bucket": "%s", "pointerKey": "%s" },\n  "loaders": { "graph": { "environment": [%s] }%s }\n}' "$run_id" "$gbucket" "$gkey" "$GRAPH_ENV_JSON" "$vector_json")"
+  json_valid_or_die "$lin_text"
+  if [ "$SC_DRY_RUN" != 1 ]; then
+    printf '%s\n' "$lin_text" >"$lin"
+    lin_sha="$(sc_sha256 "$lin")"
+    cp "$lin" "$snap/loaders-input.json"
+    [ "$(sc_sha256 "$snap/loaders-input.json")" = "$lin_sha" ] || sc_die "$SC_E_APPROVAL" "the private loaders input copy differs"
+  else
+    printf '%s\n' "$lin_text" >"$snap/loaders-input.json"
+    lin_sha="$(sc_sha256 "$snap/loaders-input.json")"
+  fi
+  while IFS= read -r l; do printf '::input:: %s\n' "$l"; done <"$snap/loaders-input.json"
+  sc_info "loaders_input_sha256=$lin_sha load_scope=$LOAD_SCOPE_ARG emr_phase_cost_usd=$EMR_COST_ARG"
+
+  sc_step start-execution
+  local lname="${name}-loaders-${LOADERS_ATTEMPT}" exec_arn input_uri
+  exec_arn="arn:aws:states:${SC_REGION}:<account-id>:execution:<state-machine>:${lname}"
+  input_uri="$(input_file_uri "$snap/loaders-input.json")" || sc_die "$SC_E_REFUSED" "could not build the input file URI (nothing was started)"
+  [ -n "$input_uri" ] || sc_die "$SC_E_REFUSED" "the input file URI is empty (nothing was started)"
+  sc_capture exec_arn "$exec_arn" "$SC_AWS_TIMEOUT_S" aws stepfunctions start-execution \
+    --state-machine-arn "$sm_arn" --name "$lname" --input "$input_uri" --query executionArn --output text
+  sc_info "execution_arn=$exec_arn"
+
+  sc_step poll
+  local status="RUNNING" started=$SECONDS
+  if [ "$SC_DRY_RUN" = 1 ]; then
+    sc_dry_print aws stepfunctions describe-execution --execution-arn "$exec_arn" --query status --output text
+    sc_info "dry-run: would poll every ${POLL_S}s for at most ${TIMEOUT_S}s and write $dir/loaders-evidence-$LOADERS_ATTEMPT.env"
+    return 0
+  fi
+  while :; do
+    status="$(sc_retry_read_out aws stepfunctions describe-execution --execution-arn "$exec_arn" --query status --output text)"
+    sc_info "status=$status elapsed=$((SECONDS - started))s"
+    [ "$status" = "RUNNING" ] || break
+    if [ $((SECONDS - started)) -ge "$TIMEOUT_S" ]; then
+      status="RUNNING_AT_TIMEOUT"
+      break
+    fi
+    sleep "$POLL_S"
+  done
+  local err="" cause=""
+  if [ "$status" != "SUCCEEDED" ] && [ "$status" != "RUNNING_AT_TIMEOUT" ]; then
+    err="$(clean_text "$(sc_retry_read_out aws stepfunctions describe-execution --execution-arn "$exec_arn" --query error --output text || true)")"
+    cause="$(clean_text "$(sc_retry_read_out aws stepfunctions describe-execution --execution-arn "$exec_arn" --query cause --output text || true)")"
+  fi
+  sc_step evidence
+  {
+    printf 'schema=scholarchain-pipeline-loaders-evidence/v1\n'
+    printf 'bundle_sha256=%s\nexecution_arn=%s\nloaders_attempt=%s\n' "$bundle_now" "$exec_arn" "$LOADERS_ATTEMPT"
+    printf 'loaders_input_sha256=%s\nload_scope=%s\nreduced_window=%s\nemr_phase_cost_usd=%s\nemr_cost_definition=%s\nstop_rule_usd=%s\n' "$lin_sha" "$LOAD_SCOPE_ARG" "$REDUCED_WINDOW_ARG" "$EMR_COST_ARG" "$EMR_COST_DEF_ARG" "$STOP_RULE_USD"
+    printf 'status=%s\nerror=%s\ncause=%s\n' "$status" "$err" "$cause"
+    printf 'caller_arn=%s\nrecorded_utc=%s\n' "$SC_CALLER_ARN" "$(sc_utc_iso)"
+  } >"$dir/loaders-evidence-$LOADERS_ATTEMPT.env"
+  sc_info "wrote $dir/loaders-evidence-$LOADERS_ATTEMPT.env"
+  case "$status" in
+    SUCCEEDED) sc_info "loaders execution SUCCEEDED" ;;
+    RUNNING_AT_TIMEOUT)
+      sc_warn "the loaders execution is STILL RUNNING and was NOT stopped: $exec_arn"
+      sc_die "$SC_E_TIMEOUT" "polling limit of ${TIMEOUT_S}s reached (evidence: $dir/loaders-evidence-$LOADERS_ATTEMPT.env)"
+      ;;
+    *)
+      printf '::fail:: loaders execution %s error=%s\n' "$status" "${err:-none}" >&2
+      printf '::fail:: cause=%s\n' "${cause:-none}" >&2
+      sc_die "$SC_E_VERIFY" "the loaders execution ended in $status (evidence: $dir/loaders-evidence-$LOADERS_ATTEMPT.env; rerun with --loaders-attempt $((LOADERS_ATTEMPT + 1)) after a human decision)"
+      ;;
+  esac
+}
+
+# ---------------------------------------------------------------------------------------------
+# enqueue: the one-off EnqueueMain task of experiment C (Phase 15 D-03, storage-engineer report 37). It
+# puts at most --max-items embedding work items on the embedding queue; the embedder service (it scales
+# from zero on the backlog) writes the vectors. S1 does NOT use it: the S1 vector load stays in-process
+# (VectorLoaderMain). HUMAN-RUN, like the fixture load: without --execute it makes NO AWS call and prints
+# the exact `aws ecs run-task` command; with --execute (the human's own credentials) it runs that one
+# command and waits for the task to stop. --run-dir is the outputDir of the Spark run pointer.
+do_enqueue() {
+  sc_step enqueue-args
+  [ -n "$RUN_DIR_ARG" ] && [ -n "$MAX_ITEMS_ARG" ] || sc_usage_error "enqueue needs --run-dir (the outputDir of the Spark run pointer) and --max-items (1 to 20000; experiment C uses 5000)"
+  # Phase 15 D-07 item 4 and D-08 item 6 (storage report 66): the hold-out partition is decided by ONE modulus for the
+  # whole project (11: about 1 summary in 11, about 1,000 of 11,000, is reserved for experiment C and never embedded
+  # by the S1 loaders). EnqueueMain --holdout-modulus alone enqueues everything EXCEPT the hold-out (any S1 enqueue);
+  # --holdout-modulus with --only-holdout enqueues exactly the hold-out (experiment C). A bare enqueue would put the
+  # reserved summaries in the queue, so the modulus is required.
+  [ -n "$HOLDOUT_ARG" ] || sc_usage_error "enqueue needs --holdout-modulus N (11 in this project: D-07 item 4, D-08 item 6); add --only-holdout for experiment C (the hold-out only)"
+  { [[ "$HOLDOUT_ARG" =~ ^[1-9][0-9]{0,3}$ ]] && [ "$HOLDOUT_ARG" -ge 2 ] && [ "$HOLDOUT_ARG" -le 1000 ]; } || sc_usage_error "--holdout-modulus must be a whole number from 2 to 1000 (the project value is 11)"
+  { [[ "$MAX_ITEMS_ARG" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$MAX_ITEMS_ARG" -le 20000 ]; } ||
+    sc_usage_error "--max-items must be a whole number from 1 to 20000 (the EnqueueMain bound)"
+  local outputs="${OUTPUTS_FILE_ARG:-$OPS/$SC_ENV/outputs.json}" curated="<curated-bucket>" cluster="<ecs-cluster>" family="<enqueue-family>"
+  local cname="<container>" sg="<security-group>" subnets="<subnet>"
+  if [ -f "$outputs" ]; then
+    curated="$(sc_json_get "$outputs" curated_bucket_name)"
+    cluster="$(sc_json_get "$outputs" ecs_cluster_name)"
+    family="$(sc_json_get "$outputs" enqueue_task_definition_family)"
+    cname="$(sc_json_get "$outputs" enqueue_container_name)"
+    sg="$(sc_json_get "$outputs" loader_security_group_id)"
+    subnets="$(sc_json_list_get "$outputs" loader_subnet_ids | tr '\n' ' ')"
+    subnets="${subnets% }"
+    [ -n "$curated" ] && [ -n "$cluster" ] && [ -n "$family" ] && [ -n "$cname" ] && [ -n "$sg" ] && [ -n "$subnets" ] ||
+      sc_die "$SC_E_REFUSED" "the outputs file $outputs lacks curated_bucket_name, ecs_cluster_name, enqueue_task_definition_family, enqueue_container_name, loader_security_group_id or loader_subnet_ids (apply a Terraform version that outputs them)"
+    sc_safe_token curated_bucket_name "$curated"
+    sc_safe_token ecs_cluster_name "$cluster"
+    sc_safe_token enqueue_task_definition_family "$family"
+    sc_safe_token enqueue_container_name "$cname"
+    sc_safe_token loader_security_group_id "$sg"
+    sc_safe_token loader_subnet_ids "${subnets// /+}"
+  elif [ "$ENQUEUE_EXECUTE" != 1 ] || [ "$SC_DRY_RUN" = 1 ]; then
+    sc_warn "outputs file $outputs not found; printing the command with placeholders"
+  else
+    sc_die "$SC_E_REFUSED" "outputs file $outputs not found (written by deploy.sh apply)"
+  fi
+  local want_prefix="s3://${curated}/graph/env=${SC_ENV}/scope=${SCOPE}/run="
+  case "$RUN_DIR_ARG" in
+    "$want_prefix"*) ;;
+    *) sc_die "$SC_E_REFUSED" "--run-dir must be a run directory of this environment's curated bucket: ${want_prefix}<run>/" ;;
+  esac
+  printf '%s' "${RUN_DIR_ARG#"$want_prefix"}" | grep -Eq '^[A-Za-z0-9_.-]{1,128}/?$' ||
+    sc_die "$SC_E_REFUSED" "the run segment of --run-dir must be 1 to 128 characters of [A-Za-z0-9_.-] (the outputDir of the Spark run pointer)"
+  local run_dir="${RUN_DIR_ARG%/}" ignore_json="" sjson="" s overrides network holdout_json
+  holdout_json=",\"--holdout-modulus\",\"$HOLDOUT_ARG\""
+  [ "$ONLY_HOLDOUT" != 1 ] || holdout_json+=',"--only-holdout"'
+  [ "$ENQUEUE_IGNORE_STORED" != 1 ] || ignore_json=',"--ignore-stored"'
+  for s in $subnets; do sjson+="\"$s\","; done
+  sjson="[${sjson%,}]"
+  overrides="$(printf '{"containerOverrides":[{"name":"%s","command":["--output-root","%s","--max-items","%s"%s%s]}]}' "$cname" "$run_dir" "$MAX_ITEMS_ARG" "$holdout_json" "$ignore_json")"
+  network="$(printf '{"awsvpcConfiguration":{"subnets":%s,"securityGroups":["%s"],"assignPublicIp":"DISABLED"}}' "$sjson" "$sg")"
+  json_valid_or_die "$overrides"
+  json_valid_or_die "$network"
+  sc_step enqueue-command
+  sc_info "enqueue --max-items $MAX_ITEMS_ARG holdout-modulus=$HOLDOUT_ARG only-holdout=$ONLY_HOLDOUT run=$run_dir (the embedder service drains the queue; S1 does not use this)"
+  printf '::command:: aws ecs run-task --cluster %s --task-definition %s --launch-type FARGATE --count 1 --network-configuration %s --overrides %s --started-by scholarchain-enqueue --output text\n' \
+    "$cluster" "$family" "'$network'" "'$overrides'"
+  if [ "$ENQUEUE_EXECUTE" != 1 ] || [ "$SC_DRY_RUN" = 1 ]; then
+    sc_info "nothing was run (print mode). The human runs it with: bash scripts/run-bounded-pipeline.sh enqueue --env $SC_ENV --run-dir $run_dir --max-items $MAX_ITEMS_ARG --holdout-modulus $HOLDOUT_ARG$([ "$ONLY_HOLDOUT" != 1 ] || printf ' --only-holdout') --execute"
+    return 0
+  fi
+  sc_step enqueue-run
+  sc_require_tools aws timeout
+  sc_aws_identity
+  sc_private_dir
+  printf '%s\n' "$overrides" >"$SC_PRIV/overrides.json"
+  printf '%s\n' "$network" >"$SC_PRIV/network.json"
+  local rc_line task_arn reason status exit_code started=$SECONDS
+  rc_line="$(sc_timeout "$SC_AWS_TIMEOUT_S" aws ecs run-task --cluster "$cluster" --task-definition "$family" --launch-type FARGATE --count 1 \
+    --network-configuration "$(printf 'file://%s' "$(sc_native_path "$SC_PRIV/network.json")")" \
+    --overrides "$(printf 'file://%s' "$(sc_native_path "$SC_PRIV/overrides.json")")" \
+    --started-by scholarchain-enqueue --query '[tasks[0].taskArn,failures[0].reason]' --output text </dev/null)" ||
+    sc_die "$SC_E_FAIL" "ecs run-task failed for the enqueue task"
+  task_arn="${rc_line%%[[:space:]]*}"
+  reason="${rc_line#*[[:space:]]}"
+  case "$task_arn" in
+    arn:aws:ecs:*) ;;
+    *) sc_die "$SC_E_VERIFY" "the enqueue task did not start: $(clean_text "$reason")" ;;
+  esac
+  sc_info "task_arn=$task_arn"
+  while :; do
+    status="$(sc_retry_read_out aws ecs describe-tasks --cluster "$cluster" --tasks "$task_arn" --query 'tasks[0].lastStatus' --output text)"
+    sc_info "enqueue status=$status elapsed=$((SECONDS - started))s"
+    [ "$status" != "STOPPED" ] || break
+    if [ $((SECONDS - started)) -ge "$TIMEOUT_S" ]; then
+      sc_warn "the enqueue task is STILL RUNNING and was NOT stopped: $task_arn"
+      sc_die "$SC_E_TIMEOUT" "the enqueue task did not stop within ${TIMEOUT_S}s"
+    fi
+    sleep "$POLL_S"
+  done
+  exit_code="$(sc_retry_read_out aws ecs describe-tasks --cluster "$cluster" --tasks "$task_arn" --query 'tasks[0].containers[0].exitCode' --output text)"
+  [ "$exit_code" = 0 ] || sc_die "$SC_E_VERIFY" "the enqueue task exited with '$exit_code' (logs: the enqueue task log group in CloudWatch)"
+  printf '::check:: enqueue-task PASS exit=0 task=%s\n' "$task_arn"
+}
+
+# do_count_restored_graph: Phase 15 infra-a7 (storage report 71). Runs the one-off READ-ONLY GraphCountMain Fargate task
+# (task definition <cluster>-graph-count, its own read role, the loader security group, no writer role) against the
+# restored cluster, waits for it, and downloads the counts object it wrote
+#   s3://<curated>/graph/env=<env>/scope=<scope>/staging/restored-counts/<run id>-<UTC time of the attempt>.tsv
+# (kind<TAB>label<TAB>count, 16 lines) to $OPS/<env>/restored-counts-<run id>-<UTC time>.tsv, ready for `verify-restored-graph
+# --restored-counts`. Operator: deploy-engineer in S2, after the restore. AWS calls: one ecs run-task (starts a task that
+# only reads the graph and writes that one object; the object is never overwritten), describe-tasks polls, one s3 cp.
+# The task is never stopped by this script. The task's own budget is 1200 s (120 s per query); this script waits 1800 s.
+do_count_restored_graph() {
+  sc_step count-args
+  # review m1: the scope reaches an S3 URI and a JSON document below; only the provisioned scope is accepted (as prepare does).
+  [ "$SCOPE" = bounded ] || sc_die "$SC_E_REFUSED" "--scope is refused: only 'bounded' is provisioned in dev (contract C-2)"
+  [ -n "$RUN_ID_ARG" ] || sc_usage_error "count-restored-graph needs --run-id (the run ID of S1's load, the name of the counts object)"
+  printf '%s' "$RUN_ID_ARG" | grep -Eq '^[A-Za-z0-9_.:-]{1,128}$' && ! printf '%s' "$RUN_ID_ARG" | grep -q '\.\.' ||
+    sc_usage_error "--run-id must be 1 to 128 characters of [A-Za-z0-9_.:-] and hold no '..'"
+  local outputs="${OUTPUTS_FILE_ARG:-$OPS/$SC_ENV/outputs.json}" curated="<curated-bucket>" cluster="<ecs-cluster>" family="<graph-count-family>"
+  local cname="<container>" sg="<security-group>" subnets="<subnet>" wait_s=1800
+  if [ -f "$outputs" ]; then
+    curated="$(sc_json_get "$outputs" curated_bucket_name)"
+    cluster="$(sc_json_get "$outputs" ecs_cluster_name)"
+    family="$(sc_json_get "$outputs" graph_count_task_definition_family)"
+    cname="$(sc_json_get "$outputs" graph_count_container_name)"
+    sg="$(sc_json_get "$outputs" loader_security_group_id)"
+    subnets="$(sc_json_list_get "$outputs" loader_subnet_ids | tr '\n' ' ')"
+    subnets="${subnets% }"
+    [ -n "$curated" ] && [ -n "$cluster" ] && [ -n "$family" ] && [ -n "$cname" ] && [ -n "$sg" ] && [ -n "$subnets" ] ||
+      sc_die "$SC_E_REFUSED" "the outputs file $outputs lacks curated_bucket_name, ecs_cluster_name, graph_count_task_definition_family, graph_count_container_name, loader_security_group_id or loader_subnet_ids (apply a Terraform version that outputs them)"
+    sc_safe_token curated_bucket_name "$curated"
+    sc_safe_token ecs_cluster_name "$cluster"
+    sc_safe_token graph_count_task_definition_family "$family"
+    sc_safe_token graph_count_container_name "$cname"
+    sc_safe_token loader_security_group_id "$sg"
+    sc_safe_token loader_subnet_ids "${subnets// /+}"
+  elif [ "$SC_DRY_RUN" != 1 ]; then
+    sc_die "$SC_E_REFUSED" "outputs file $outputs not found (written by deploy.sh apply)"
+  else
+    sc_warn "outputs file $outputs not found; printing the commands with placeholders"
+  fi
+  if [ "$TIMEOUT_S" -lt "$wait_s" ]; then wait_s="$TIMEOUT_S"; fi
+  # A fresh object per attempt (review m1): GraphCountMain writes with a conditional put that never overwrites, and
+  # settling a 412 needs s3:GetObject, which the count role does not hold, so a rerun for the same key would report a
+  # correct restore as NOT verified. The key carries the UTC time of this attempt; exactly that key is downloaded.
+  local stamp attempt_name
+  stamp="$(sc_utc_stamp)"
+  attempt_name="${RUN_ID_ARG}-${stamp}"
+  local uri="s3://${curated}/graph/env=${SC_ENV}/scope=${SCOPE}/staging/restored-counts/${attempt_name}.tsv"
+  local dest="${COUNTS_OUT_ARG:-$OPS/$SC_ENV/restored-counts-${attempt_name//:/_}.tsv}" sjson="" s overrides network
+  case "$dest" in *..*) sc_die "$SC_E_REFUSED" "--counts-out may not contain '..'" ;; esac
+  # Checked BEFORE the task is started (it would run for minutes and then have nowhere to download to) and again before the download.
+  { [ ! -e "$dest" ] && [ ! -L "$dest" ]; } || sc_die "$SC_E_REFUSED" "$dest already exists (or is a symbolic link): nothing is overwritten and no task was started (use --counts-out)"
+  for s in $subnets; do sjson+="\"$s\","; done
+  sjson="[${sjson%,}]"
+  overrides="$(printf '{"containerOverrides":[{"name":"%s","command":["--output","%s"]}]}' "$cname" "$uri")"
+  network="$(printf '{"awsvpcConfiguration":{"subnets":%s,"securityGroups":["%s"],"assignPublicIp":"DISABLED"}}' "$sjson" "$sg")"
+  json_valid_or_die "$overrides"
+  json_valid_or_die "$network"
+  sc_step count-command
+  printf '::command:: aws ecs run-task --cluster %s --task-definition %s --launch-type FARGATE --count 1 --network-configuration %s --overrides %s --started-by scholarchain-graph-count --output text\n' \
+    "$cluster" "$family" "'$network'" "'$overrides'"
+  if [ "$SC_DRY_RUN" = 1 ]; then
+    sc_dry_print aws s3 cp "$uri" "$dest"
+    sc_info "dry-run: nothing was run or downloaded"
+    return 0
+  fi
+  sc_require_tools aws timeout
+  sc_aws_identity
+  sc_step count-run
+  sc_private_dir
+  printf '%s\n' "$overrides" >"$SC_PRIV/overrides.json"
+  printf '%s\n' "$network" >"$SC_PRIV/network.json"
+  local rc_line task_arn reason status exit_code started=$SECONDS
+  rc_line="$(sc_timeout "$SC_AWS_TIMEOUT_S" aws ecs run-task --cluster "$cluster" --task-definition "$family" --launch-type FARGATE --count 1 \
+    --network-configuration "$(printf 'file://%s' "$(sc_native_path "$SC_PRIV/network.json")")" \
+    --overrides "$(printf 'file://%s' "$(sc_native_path "$SC_PRIV/overrides.json")")" \
+    --started-by scholarchain-graph-count --query '[tasks[0].taskArn,failures[0].reason]' --output text </dev/null)" ||
+    sc_die "$SC_E_FAIL" "ecs run-task failed for the graph count task"
+  task_arn="${rc_line%%[[:space:]]*}"
+  reason="${rc_line#*[[:space:]]}"
+  case "$task_arn" in
+    arn:aws:ecs:*) ;;
+    *) sc_die "$SC_E_VERIFY" "the graph count task did not start: $(clean_text "$reason")" ;;
+  esac
+  sc_info "task_arn=$task_arn"
+  while :; do
+    status="$(sc_retry_read_out aws ecs describe-tasks --cluster "$cluster" --tasks "$task_arn" --query 'tasks[0].lastStatus' --output text)"
+    sc_info "graph count status=$status elapsed=$((SECONDS - started))s"
+    [ "$status" != "STOPPED" ] || break
+    if [ $((SECONDS - started)) -ge "$wait_s" ]; then
+      sc_warn "the graph count task is STILL RUNNING and was NOT stopped: $task_arn"
+      sc_die "$SC_E_TIMEOUT" "the graph count task did not stop within ${wait_s}s"
+    fi
+    sleep "$POLL_S"
+  done
+  exit_code="$(sc_retry_read_out aws ecs describe-tasks --cluster "$cluster" --tasks "$task_arn" --query 'tasks[0].containers[0].exitCode' --output text)"
+  [ "$exit_code" = 0 ] || sc_die "$SC_E_VERIFY" "the graph count task exited with '$exit_code' (GraphCountMain: 5 refused (wrong scope, no pointer, an object with other content), 6 transient or timeout, see the loader log group): the restore is NOT verified"
+  printf '::check:: graph-count-task PASS exit=0 task=%s\n' "$task_arn"
+  sc_step count-download
+  mkdir -p "$(dirname "$dest")"
+  { [ ! -e "$dest" ] && [ ! -L "$dest" ]; } || sc_die "$SC_E_REFUSED" "$dest already exists (or is a symbolic link): nothing is overwritten (use --counts-out)"
+  sc_retry_read_out aws s3 cp "$uri" "$(sc_native_path "$dest")" >/dev/null || sc_die "$SC_E_FAIL" "could not download $uri"
+  [ -s "$dest" ] || sc_die "$SC_E_VERIFY" "the downloaded counts file is empty: $dest"
+  awk -F'\t' 'NF != 3 || ($1 != "node" && $1 != "edge") || $2 !~ /^[A-Za-z0-9_]{1,64}$/ || $3 !~ /^[0-9]{1,15}$/ { bad = 1 } END { exit bad }' "$dest" ||
+    sc_die "$SC_E_VERIFY" "the downloaded counts file is not kind<TAB>label<TAB>count lines: $dest"
+  printf '::check:: restored-counts-downloaded PASS lines=%s file=%s\n' "$(wc -l <"$dest" | tr -d '[:space:]')" "$dest"
+  sc_info "next: bash scripts/run-bounded-pipeline.sh verify-restored-graph --env $SC_ENV --load-report <S1 load-reports prefix> --restored-counts $dest"
+}
+
+# vr_expected_counts: stdin is a graph-load-report-v1 document (written by GraphLoaderMain under
+# graph/env=<env>/scope=<scope>/staging/load-reports/<run id>/<UTC time>.json); stdout is one line per label,
+# kind<TAB>label<TAB>(inRun - skippedByScope): what the graph holds after the load (storage report 71: `sent` is only the
+# delta against what the graph already held, so a rerun sends less; `inRun` is the decoded run before the scope filter,
+# `skippedByScope` what the filter left out). The report's kind `relationship` is read as `edge`. Works on the
+# pretty-printed and the compact layout (no jq); kind, label, inRun and skippedByScope occur only in metrics.labels,
+# in this order (kind, label, inRun, sent, skippedByScope).
+vr_expected_counts() {
+  tr '{},[]' '\n\n\n\n\n' | awk '
+    function num(x) { sub(/^[^:]*:[[:space:]]*/, "", x); gsub(/[[:space:]]/, "", x); return x + 0 }
+    /"kind"[[:space:]]*:/ { k = $0; sub(/^.*"kind"[[:space:]]*:[[:space:]]*"/, "", k); sub(/".*$/, "", k); if (k == "relationship") k = "edge"; next }
+    /"label"[[:space:]]*:/ { l = $0; sub(/^.*"label"[[:space:]]*:[[:space:]]*"/, "", l); sub(/".*$/, "", l); next }
+    /"inRun"[[:space:]]*:/ { n = num($0); next }
+    /"skippedByScope"[[:space:]]*:/ {
+      if (k != "" && l != "") printf "%s\t%s\t%.0f\n", k, l, n - num($0)
+      k = ""; l = ""; n = 0
+    }'
+}
+
+# do_verify_restored_graph: READ-ONLY. Phase 15 D-08 item 1: before any experiment starts in S2, the graph restored from
+# S1's final snapshot is compared with what S1's load recorded. Exit 0 = every label equal; exit 5 = a mismatch (then the
+# session falls back to (a): `start-loaders --loaders-attempt 2` reloads from S1's load manifests); exit 3 = an input
+# that cannot be trusted (nothing is compared).
+#   S1 recorded, by storage's GraphLoaderMain: the load report object
+#     s3://<curated>/graph/env=<env>/scope=<scope>/staging/load-reports/<run id>/<UTC time>.json
+#   (metrics.labels[]: kind node|relationship, label, inRun, sent, skippedByScope). The DynamoDB RunLedger holds only the
+#   load status and the run pointer, never counts; the Spark load-manifests/neptune.json holds table row counts
+#   (an upper bound: rows the loader skips by scope are not in the graph).
+#   Restored counts: --restored-counts FILE, tab separated `kind label count` (kind node|edge; # comments), made by a
+#   read-only count query against the restored cluster (Neptune is reachable only from the api and loader security
+#   groups, so it runs as a task or inside the api; see the report: it needs a storage-engineer program).
+do_verify_restored_graph() {
+  sc_step verify-restored-graph-args
+  [ "$SCOPE" = bounded ] || sc_die "$SC_E_REFUSED" "--scope is refused: only 'bounded' is provisioned in dev (contract C-2)"
+  [ -n "$LOAD_REPORT_ARG" ] && [ -n "$RESTORED_COUNTS_ARG" ] ||
+    sc_usage_error "verify-restored-graph needs --load-report (the S1 graph-load-report-v1 object: an s3:// URI of the report or of its load-reports/<run id>/ prefix, or a local file) and --restored-counts FILE (kind<TAB>label<TAB>count)"
+  [ -f "$RESTORED_COUNTS_ARG" ] && [ ! -L "$RESTORED_COUNTS_ARG" ] || sc_die "$SC_E_REFUSED" "--restored-counts is not a regular file: $RESTORED_COUNTS_ARG"
+  [ "$(wc -c <"$RESTORED_COUNTS_ARG" | tr -d '[:space:]')" -le 65536 ] || sc_die "$SC_E_REFUSED" "--restored-counts is larger than 64 KiB"
+  local restored
+  restored="$(sed -e 's/\r$//' -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' "$RESTORED_COUNTS_ARG")"
+  [ -n "$restored" ] || sc_die "$SC_E_REFUSED" "--restored-counts holds no counts: an empty file is never a match"
+  printf '%s\n' "$restored" | awk -F'\t' 'NF != 3 || ($1 != "node" && $1 != "edge") || $2 !~ /^[A-Za-z0-9_]{1,64}$/ || $3 !~ /^[0-9]{1,15}$/ { bad = 1 } END { exit bad }' ||
+    sc_die "$SC_E_REFUSED" "--restored-counts must hold only lines of three tab separated fields: node|edge, a label, a whole number"
+  printf '%s\n' "$restored" | awk -F'\t' 'seen[$1 FS $2]++ { dup = 1 } END { exit dup }' ||
+    sc_die "$SC_E_REFUSED" "--restored-counts names a label twice"
+
+  sc_step verify-restored-graph-read-report
+  local report="" uri="$LOAD_REPORT_ARG" bucket key listed
+  case "$uri" in
+    s3://*)
+      printf '%s' "$uri" | grep -Eq "^s3://[a-z0-9][a-z0-9.-]{2,62}/graph/env=${SC_ENV}/scope=${SCOPE}/staging/load-reports/[A-Za-z0-9_.:-]{1,128}/([0-9]{8}T[0-9]{6}Z\.json)?$" ||
+        sc_die "$SC_E_REFUSED" "--load-report must be s3://<curated>/graph/env=${SC_ENV}/scope=${SCOPE}/staging/load-reports/<run id>/ (or the <UTC time>.json object in it)"
+      case "$uri" in *..*) sc_die "$SC_E_REFUSED" "--load-report may not contain '..'" ;; esac
+      bucket="${uri#s3://}"
+      bucket="${bucket%%/*}"
+      key="${uri#s3://"$bucket"/}"
+      if [ "$SC_DRY_RUN" = 1 ]; then
+        case "$key" in */) sc_dry_print aws s3api list-objects-v2 --bucket "$bucket" --prefix "$key" --query 'sort_by(Contents,&Key)[-1].Key' --output text ;; esac
+        sc_dry_print aws s3 cp "$uri" -
+        sc_info "dry-run: nothing was read or compared"
+        return 0
+      fi
+      sc_require_tools aws timeout
+      sc_aws_identity
+      case "$key" in
+        */)
+          listed="$(sc_retry_read_out aws s3api list-objects-v2 --bucket "$bucket" --prefix "$key" --query 'sort_by(Contents,&Key)[-1].Key' --output text)"
+          listed="$(printf '%s' "$listed" | tr -d '[:space:]')"
+          { [ -n "$listed" ] && [ "$listed" != None ] && printf '%s' "$listed" | grep -Eq "^${key}[0-9]{8}T[0-9]{6}Z\.json$"; } ||
+            sc_die "$SC_E_REFUSED" "no load report object under $uri (S1's graph loader writes one per load that wrote anything): nothing to compare, so the restore is NOT verified"
+          uri="s3://${bucket}/${listed}"
+          sc_info "newest load report: $uri"
+          ;;
+      esac
+      report="$(sc_retry_read_out aws s3 cp "$uri" -)" || sc_die "$SC_E_REFUSED" "could not read $uri"
+      ;;
+    *)
+      [ -f "$uri" ] && [ ! -L "$uri" ] || sc_die "$SC_E_REFUSED" "--load-report is neither an s3:// URI nor a regular file: $uri"
+      [ "$(wc -c <"$uri" | tr -d '[:space:]')" -le 4194304 ] || sc_die "$SC_E_REFUSED" "--load-report is larger than 4 MiB"
+      report="$(cat "$uri")"
+      ;;
+  esac
+  [ "$SC_DRY_RUN" != 1 ] || { sc_info "dry-run: the report file is read, nothing is compared"; return 0; }
+  grep -Eq '"report"[[:space:]]*:[[:space:]]*"graph-load-report-v1"' <<<"$report" ||
+    sc_die "$SC_E_REFUSED" "the document is not a graph-load-report-v1"
+  { grep -Eq "\"environment\"[[:space:]]*:[[:space:]]*\"${SC_ENV}\"" <<<"$report" && grep -Eq "\"runScope\"[[:space:]]*:[[:space:]]*\"${SCOPE}\"" <<<"$report"; } ||
+    sc_die "$SC_E_REFUSED" "the load report is for another environment or scope than ${SC_ENV}/${SCOPE}"
+  if grep -Eq '"scopeReduced"[[:space:]]*:[[:space:]]*true' <<<"$report"; then
+    sc_warn "the S1 load had a REDUCED scope: the expected counts are inRun - skippedByScope per label (what the scope filter kept)"
+  fi
+  local expected
+  expected="$(vr_expected_counts <<<"$report")"
+  [ -n "$expected" ] || sc_die "$SC_E_REFUSED" "the load report has no metrics.labels[] with kind, label and sent: nothing to compare against"
+  printf '%s\n' "$expected" | awk -F'\t' '$1 != "node" && $1 != "edge" { bad = 1 } END { exit bad }' || sc_die "$SC_E_REFUSED" "the load report has a label of a kind other than node or edge"
+
+  sc_step verify-restored-graph-compare
+  local fails=0 kind label want got tot_want tot_got
+  while IFS=$'\t' read -r kind label want; do
+    [ -n "$kind" ] || continue
+    got="$(printf '%s\n' "$restored" | awk -F'\t' -v k="$kind" -v l="$label" '$1 == k && $2 == l { print $3 }')"
+    if [ -z "$got" ]; then
+      printf '::check:: restored-graph-count %s %s FAIL expected=%s restored=missing\n' "$kind" "$label" "$want"
+      fails=$((fails + 1))
+    elif [ "$got" = "$want" ]; then
+      printf '::check:: restored-graph-count %s %s PASS expected=%s restored=%s\n' "$kind" "$label" "$want" "$got"
+    else
+      printf '::check:: restored-graph-count %s %s FAIL expected=%s restored=%s\n' "$kind" "$label" "$want" "$got"
+      fails=$((fails + 1))
+    fi
+  done <<<"$expected"
+  while IFS=$'\t' read -r kind label got; do
+    [ -n "$kind" ] || continue
+    [ "$got" != 0 ] || continue
+    if ! printf '%s\n' "$expected" | awk -F'\t' -v k="$kind" -v l="$label" '$1 == k && $2 == l { f = 1 } END { exit !f }'; then
+      printf '::check:: restored-graph-count %s %s FAIL expected=none restored=%s (a label S1 did not load)\n' "$kind" "$label" "$got"
+      fails=$((fails + 1))
+    fi
+  done <<<"$restored"
+  for kind in node edge; do
+    tot_want="$(printf '%s\n' "$expected" | awk -F'\t' -v k="$kind" '$1 == k { s += $3 } END { printf "%.0f", s }')"
+    tot_got="$(printf '%s\n' "$restored" | awk -F'\t' -v k="$kind" '$1 == k { s += $3 } END { printf "%.0f", s }')"
+    if [ "$tot_want" = "$tot_got" ]; then
+      printf '::check:: restored-graph-total %s PASS expected=%s restored=%s\n' "$kind" "$tot_want" "$tot_got"
+    else
+      printf '::check:: restored-graph-total %s FAIL expected=%s restored=%s\n' "$kind" "$tot_want" "$tot_got"
+      fails=$((fails + 1))
+    fi
+  done
+  if [ "$fails" -gt 0 ]; then
+    sc_die "$SC_E_VERIFY" "the restored graph does not match S1's load metrics ($fails difference(s)): do NOT start any experiment on it. Fall back to (a): bash scripts/run-bounded-pipeline.sh start-loaders --loaders-attempt 2 (same prepared directory and --load-scope; the loads are idempotent upserts). Extra nodes or edges in the restored graph are reported to the human: no agent deletes graph data"
+  fi
+  printf '::check:: restored-graph-matches-s1-load-metrics PASS\n'
+}
+
 case "$SUBCOMMAND" in
+  verify-restored-graph) do_verify_restored_graph ;;
+  count-restored-graph) do_count_restored_graph ;;
+  enqueue) do_enqueue ;;
   prepare) do_prepare ;;
   start) do_start ;;
+  start-loaders) do_start_loaders ;;
   load-fixture-prepare) fx_prepare ;;
   load-fixture-start) fx_start ;;
 esac

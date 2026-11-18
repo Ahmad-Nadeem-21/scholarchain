@@ -28,6 +28,12 @@ variable "worker_service_name" {
   type        = string
 }
 
+variable "embedder_service_name" {
+  description = "embedder ECS service name (dashboard dimension). The stack always passes the real name; the default only keeps module tests that predate the embedder valid."
+  type        = string
+  default     = "embedder"
+}
+
 variable "alb_arn_suffix" {
   description = "Internal ALB ARN suffix."
   type        = string
@@ -85,9 +91,14 @@ variable "api_5xx_threshold" {
 }
 
 variable "api_latency_p95_seconds" {
-  description = "api p95 target response time bound in seconds. PROPOSED from the per-route timeouts; the human may tighten it."
+  description = "api p95 target response time bound in seconds (alarm on the ALB TargetResponseTime p95, 2 x 5 minutes). PROPOSED from the per-route timeouts; the human may tighten it."
   type        = number
   default     = 10
+
+  validation {
+    condition     = var.api_latency_p95_seconds > 0 && var.api_latency_p95_seconds <= 60
+    error_message = "api_latency_p95_seconds must be greater than 0 and at most 60 (a bounded latency threshold)."
+  }
 }
 
 variable "queue_age_seconds" {

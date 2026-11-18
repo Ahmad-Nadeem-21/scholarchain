@@ -89,3 +89,314 @@ Two questions to resolve before gate 1 (answer from the code; no new work unless
 Orchestrator findings (from the code, read-only):
 1. YES. Spark stores a bridge measure per window: the metrics table carries `bridgeScore` (and `otherCommunitiesConnected`, `coreness`) per researcher and window, and the temporal change table carries `fromBridgeScore`, `toBridgeScore` and `deltaBridgeScore` (modules/spark/src/main/scala/scholarchain/spark/pipeline/Temporal.scala:87, :140-142). The runtime reads the Structure group per window for TEMPORAL_COMPARISON (modules/rag/src/main/scala/scholarchain/rag/graph/CollaborationMetricsAgent.scala:124-129), but differences only the six collaboration measures (`Differenced`, :131-138), and the verifier has refused TEMPORAL with any other metric since Phase 9 (modules/rag/src/main/scala/scholarchain/rag/verify/ClaimVerifier.scala:393-402, DECLARATION_INCONSISTENT); rag-r2 aligned the v3 schema with that existing rule. Per this decision the fix is routed to rag-engineer (temporal BRIDGE accepted end to end) and the test to test-engineer. No Spark-side limitation is recorded.
 2. Dropped pair "no-path-exists into no-path-within-bounds": still covered at verifier level by modules/rag/src/test/scala/scholarchain/rag/verify/ClaimVerifierSpec.scala:279-293 (test "a search that only ran within bounds supports 'no path within bounds', never 'no path exists'": a NO_PATH_EXISTS claim citing a bounds-only search returns exactly NO_PATH_NOT_PROVEN; verifier rule at ClaimVerifier.scala:501-504). Dropped pair "component into community": no verifier-level test found (ClaimVerifierSpec.scala:146 covers bridge vs community evidence and :163 covers a community claim on community evidence; the DisplayPrecision m1 wrong cases are wrong sizes/IDs, not swapped types). Routed to test-engineer before gate 1.
+
+## D-03 (2026-11-12): change set 1 accepted, go for change set 2 (verbatim)
+
+CHANGE SET 1 ACCEPTED — GO FOR CHANGE SET 2
+
+Record this entire message verbatim in docs/agent-runs/phase-15/decisions.md (append with the Edit tool) as D-03 before dispatching any work.
+
+== HUMAN RESULTS ==
+- Gate 1: first run 1887/1888 (ServicesLogRedactionSpec failed under the full suite; isolated rerun 4/4 passed, .ops/redaction-rerun.log). Gate rerun PASS 1888/1888 plus all module suites green; markTestRun wrote the marker; verify-tests-ran: FRESH. Logs: .ops/gate.log, .ops/gate-rerun.log.
+- Commit: 6035903 (phase-15 change set 1). Checked: no secrets, tfvars change is the tracked dev file only (Neptune 2.5, EMR label, core count).
+- Spike 7 (Nova 2 Lite, spike-nova-v4): [PASS: D01 and TF01 reached SYNTHESIZE with schema-valid output | FAIL: <reason codes>]. Log: .ops/spike7.log.
+- Nova Pro spike: [PASS | FAIL: <reason codes> | not run: <reason>]. Log: .ops/spike-novapro.log.
+- EMR cleanup service-linked role: [created by me via CLI | already existed].
+- EMR release labels (read-only checks, 2026-11-12):
+  - emr-spark-8.0.0 ships Spark 4.0.2, Livy 0.8.0, JupyterEnterpriseGateway 2.6.0, AmazonCloudWatchAgent. NO Hadoop application.
+  - No general emr-8.x release exists: the list ends at emr-7.14.0, and emr-8.0.0 is rejected as invalid.
+  - emr-7.10.0 ships Hadoop 3.4.1 + Spark 3.5.5. emr-7.14.0 ships Hadoop 3.4.2 + Spark 3.5.8.
+
+== DECISIONS ON THE CHANGE SET 1 REPORT ==
+1a APPROVED: Step Functions role s3:GetObject on graph/env=dev/*/_pointers/* plus kms:Decrypt on the environment key with kms:ViaService = s3.
+1b APPROVED scoped to scalable-target/*. Fallback to Region-limited * only if apply returns AccessDenied, recorded as a deviation.
+1c APPROVED: EMR service SG 443 from master/core SGs only. Fallback to the VPC CIDR only if the S1 canary fails on 443.
+1d APPROVED: ops-read kms:Decrypt on the environment key with kms:ViaService = s3.us-east-1.amazonaws.com only.
+2 A-3 RATIFIED (effective after restart). Replace the inherited 50% gate: pause and report to me at USD 18 gross; hard stop at USD 22 gross. factory-engineer updates the A-3 text accordingly.
+3 Synthesis depth accepted provisionally. If claims carry evidenceIds[] (array of strings at depth 3), say so. Spike 7 is the arbiter; if it fails on depth or size, the next step is the Nova Pro fallback, not another schema rewrite.
+4 Mixed-researcher refusal ACCEPTED if it is a typed abstention with a reason code and is documented as a limitation. test-engineer adds a test proving the spec's representative query (top 10 by distinct coauthors in a topic since 2015, with team size and bridge metrics) plans successfully. The benchmark questions must not depend on mixed-researcher questions.
+5 REPLACED by item 11 (two-cluster EMR path).
+6 Spark settings: optional fields on v2 APPROVED.
+7 ORCID non-commercial licence ACCEPTED for this course project. Record it in the manifest; no ORCID records committed beyond the existing tiny samples; attribute ORCID in the report.
+8 Nested-subset enrichment filter: YES, change set 2, dataset-engineer.
+9 S1: the 10k run doubles as the canary (APPROVED). Stop rule (over USD 3.0 at end of the EMR phase -> reduced graph scope): APPROVED. S1 cap raised to USD 5.50; Phase 15 cap stays USD 9. Report the status of M10 (single-AZ endpoints) with a savings estimate.
+Six review minors: fold into change set 2.
+
+== 10. REDACTION TEST FLAKE ==
+test-engineer (change set 2): make ServicesLogRedactionSpec deterministic under parallel execution. Isolate its log capture per test (a unique logger/appender, or filtering by a per-test trace ID) so other suites' lines cannot enter it, and add a regression test proving foreign log lines are excluded. No production code changes. Identify from .ops/gate.log which test case failed and record it.
+
+== 11. EMR PATH CHANGE: TWO CLUSTERS (replaces decision 5) ==
+- Cluster H on emr-7.14.0 (Hadoop 3.4.2): Hadoop MapReduce stages, then the ER wrapper step, then terminate.
+- Cluster S on emr-spark-8.0.0 (Spark 4.0.2): SparkAnalytics, then terminate.
+- Both run sequentially in the same state-machine execution and share the run ID.
+Required in change set 2 (infra-engineer unless noted):
+a. State machine: two createCluster.sync / steps / terminateCluster.sync blocks, with the release label and node counts set per cluster. Both clusters get idle auto-termination. The settings that differ between 7.x and 8.x (security configuration, emr-service-cell01 endpoint, SG 443 rules, S3 gateway policy entries) apply only where each release needs them. Keep both labels as validated variables.
+b. All Hadoop and ER outputs go to S3, never HDFS, because cluster H is gone before Spark starts. hadoop-engineer and entity-resolution-engineer confirm the output roots with file:line.
+c. build-engineer: confirm that the bytecode target and Scala runtime of the Hadoop and ER jars run on EMR 7.14's default Java (17 unless configured otherwise). If the jars target a newer JVM, either configure EMR 7.14 to use that Java or retarget the jars. Report which, with evidence.
+d. Nested sizes: run 10k, 30k and 100k through cluster H, then all three through cluster S, so each cluster starts once.
+e. Re-estimate S1 with two cluster starts (expect about +USD 0.50-0.75 and +10-15 min) against the USD 5.50 cap. State which cut comes first if it does not fit (drop the 30k size, or the reduced graph scope).
+f. cleanup.sh and the running-work check cover both clusters.
+g. Update the tftest and fixture tests for two clusters; the 8.x-only pieces apply only to cluster S.
+h. Update package.sh and the run pointer/template so each cluster's steps reference the right jars under emr-code/.../jars/<sha>/.
+
+== CHANGE SET 2 SCOPE (GO NOW) ==
+1. Two-cluster EMR path (item 11).
+2. embedder ECS service reading SQS (third runtime service): storage-engineer entry point, build-engineer image, infra-engineer service. Step scaling on backlog from 0, max 4; scale in after 5 min with visible and in-flight both at 0, cooldown 300 s.
+3. api max 4 plus a p95 latency alarm.
+4. Dashboard widgets: EMR (units requested and running, containers pending, for both clusters), SQS (sent, deleted, in-flight, DLQ), ECS desired/running tasks per service. Container Insights on during experiments, or describe-services polling saved as raw evidence.
+5. Experiment manifests and tooling (experiment-engineer): A at 10k/30k/100k (M1, M3, M9 metrics); C, F, D, E for the single merged session S2; the load generator for D (1/5/10/25 concurrency, 50 requests per level); the demo-capture checklist (M7). Every result is labelled FIXTURE or REAL-DATA (M5).
+6. Nested-subset enrichment filter (dataset-engineer, decision 8).
+7. Redaction test flake fix (item 10), plus the decision 4 representative-query test.
+8. The six review minors, including the cleanup.sh --mode full running-work check and the error message for a malformed run pointer.
+9. Price table (M8): every unit price used, with its source, marked VERIFIED or UNVERIFIED, plus the S1 and S2 re-estimates using the measured USD 0.36/h session baseline and two cluster starts.
+
+One code-reviewer pass for change set 2. Gate 2 (sbt -batch check, foreground, idle machine) on Nov 13, run by me.
+
+== SCHEDULE ==
+- Nov 13: change set 2 build and review; gate 2; bootstrap plan, my review, then apply (budget, IAM incl. 1a-1d). Me: DBLP download, subset counts (send me the slice table), slice choice, API fetches, S3 uploads.
+- Nov 14: S1 = experiment A (10k canary, 30k, 100k on cluster H then cluster S), loaders, smoke with a real-data question. Phase 4/6/8 gate addenda (FIXTURE vs REAL-DATA).
+- Nov 15: merged session S2 = C, F, D, E with demo capture. Incident report (F).
+- Nov 16: buffer. Nov 17: Phase 15 freeze and close.
+- If usage limits hit: the critical path is the two-cluster EMR path, then the embedder, then experiment manifests. The dashboard and minors may slip to the morning of Nov 14 before S1.
+
+== STANDING RULES (unchanged) ==
+No AWS calls by agents; I run every AWS command in Git Bash. One code-reviewer pass per change set; only critical/major/security findings block. D-10 contract rerun if any wire format changes. One foreground gate per change set on an idle machine. Stop on usage limits. Append to decisions.md only with the Edit tool. Never commit between package.sh and plan.sh. Budget: USD 25 gross total, Phase 15 USD 9, S1 USD 5.50, S2 USD 5; never leave the stack up overnight.
+
+Report when change set 2 is ready for review, with the files changed per owner, the gate 2 command, and the exact AWS commands I must run (bootstrap plan first).
+
+Orchestrator note (not part of the verbatim message, D-03): the three bracketed HUMAN RESULTS items (spike 7, Nova Pro spike, EMR cleanup service-linked role) arrived with both alternatives still in the template; their actual outcomes are not recorded yet.
+
+## D-04 (2026-11-13): interim update — slice chosen, spike note (verbatim)
+
+INTERIM UPDATE (decisions on the change set 2 report are coming separately; I need you to re-post them first, see item 3).
+
+1. SLICE CHOSEN — dataset-engineer may start now (local Python only, no sbt).
+REAL-DATA count (datasets/.work/subset/slice-counts.json): ds-db-net-core-2015-2023, 128,344 works, DOI 96.9%, ORCID 68.2%, 2015-2023 (11,802 -> 17,348 per year).
+- Replace the dead prefix conf/disc with conf/wdag (DBLP's key prefix for DISC), recount that slice only, and freeze it as dblp-subset-v1 if it stays within 110-130k.
+- Then build the nested ~10k/~30k/~100k subsets from it, plus the nested-subset enrichment filter if it is ready.
+- Manifest: snapshot dblp-2026-11-01, sha256 0376ad019b216553faff0a14e1757b2d4c7a3b84c1beacf0511ef83695211b18, md5 18ad5db59592406ec74289975c4b44cb (matches the published value), DTD sha256 2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6.
+- Record that the slice is networking-dominated (top venues ICC, GLOBECOM, IoT-J, TWC). This goes in the limitations and must shape the benchmark question topics.
+- Report the exact commands I run next (build, API fetches, S3 uploads) with target paths.
+
+2. SPIKE NOTE. The first spike-7 run failed before reaching Bedrock: all 15 questions PLANNER_MODEL_FAILED, "credentials could not be resolved" (SdkClientException), 0 tokens. This is the known Phase 12 SSO issue. I am rerunning now with the runbook's export-credentials wrapper and will report the result. Do NOT run sbt for the next ~15 minutes.
+Backlog: either add software.amazon.awssdk:sso and ssooidc to the build (build-engineer, dependency-ledger change) or document the export-credentials wrapper in the README and runbook for every laptop-run live spec. I lean toward documenting the wrapper (no new dependency) unless adding the modules is trivial; tell me which you recommend.
+
+3. RE-POST the change set 2 decisions I still owe you: a compact numbered list, each with the options and your recommendation, plus a one-paragraph summary of change set 2 status (owners done, review verdict, gate 2 readiness). I lost the earlier report on my side.
+
+## D-05 (2026-11-13): spike 7 result, fold-in before gate 2 (verbatim)
+
+SPIKE 7 RESULT (rerun with export-credentials; .ops/spike7.log; tests/target/bedrock-spike/spike-2026-11-13T212306620674600Z.json):
+- calls=39, inputTokens=115876, outputTokens=5706, cost USD 0.0697, p50 1075 ms, p95 2900 ms, retries=22.
+- PLAN schemaValid 33/33 (the D-07 shape problem is fixed). SYNTHESIZE schemaValid 2/2; C01 and IF01 ANSWERED.
+- 10/15 ABSTAINED with PLANNER_OUTPUT_REJECTED: M01, D01, P01, P02, CM01, T01, TF01, S01, A01, U01 (I01 too, after throttling). Every attempt is plannerCodes=[PLAN_INVALID] with schemaValid=true, but planErrors=[] and planInvalidByPathCode={}, so the rejection rule is not recorded. R01/B01 = NO_EVIDENCE (fixture). I01 = PLANNER_MODEL_FAILED after ThrottlingException 429s.
+- Bedrock throttled at ~1 req/s (several 429s on U01 and I01).
+
+Interpretation: schema-valid v2 planner output is rejected deterministically by post-schema plan validation. That is a mismatch between query-planner-v4/output-v2 and PlannerOutput.decode or plan validation, not a Nova problem.
+
+FOLD INTO CHANGE SET 2 BEFORE GATE 2 (do not run sbt until I confirm my machine is idle; one gate covers both):
+1. rag-engineer: find which validation rule produces PLAN_INVALID for valid v2 replies. Make every PLAN_INVALID carry a specific code and JSON path (no free text from the model), and make the spike harness record them in planErrors and planInvalidByPathCode. If the spike report does not hold the raw planner replies, add opt-in capture of raw planner JSON to the gitignored spike report.
+2. rag-engineer + test-engineer: reproduce offline. Build v2 replies matching the prompt's own examples for D01, TF01, M01, P01, T01 and the spec's representative query, and make them plan successfully unless the question is a deliberate refusal (decision 4: mixed researchers). Fix whichever side is wrong: the prompt if it asks for something the validator forbids, the validator if it rejects what the prompt asks for. Regression tests pin both directions.
+3. After the fix, I rerun spike 7 (~USD 0.07). Pass: D01 and TF01 reach SYNTHESIZE.
+4. Throttling: the harness and the runtime treat 429 as retryable with backoff and jitter (verify; it may already). experiment-engineer: experiment D's concurrency levels must respect the Bedrock request quota I report from Service Quotas. Cap LLM concurrency in the load generator, and record throttles as a measured result rather than a failure.
+5. Backlog (from the first spike): either add software.amazon.awssdk:sso and ssooidc to the build, or document the export-credentials wrapper in the README and runbook for every laptop-run live spec. I lean toward documenting it; tell me your recommendation.
+
+SCHEDULE SHIFT: gate 2 runs after this fix (target Nov 14 morning). S1 moves to Nov 15, merged session S2 to Nov 16, Nov 17 buffer and Phase 15 close.
+
+Also re-post here, in one block: the change set 2 decisions 1-13 and the ORCID cap options A/B/C, each with your recommendation, so I can forward them for review.
+
+## D-06 (2026-11-14): Bedrock quotas fixed (verbatim)
+
+Both quotas are NOT adjustable via Service Quotas (Titan V2 L-26C560CE, Nova 2 Lite cross-region L-F06F1187, Adjustable=False). Treat 20 RPM (Nova 2 Lite) and 60 RPM (Titan V2) as fixed limits for the project and record them in docs/service-limits.md material for Phase 17.
+
+Orchestrator note (not part of the verbatim message): the human also gave the machine-idle GO for the fold-in test runs and set SCHOLARCHAIN_SPIKE_MAX_COST_USD=1.00 for the diagnostic spike (2026-11-14 message). Consequences recorded for the next decisions: at 20 RPM the experiment D in-flight cap is 1 (quota-bound regime at every level); at 60 RPM Titan v2 (one text per InvokeModel) about 11,000 vectors take about 3 h of embedding, which does not fit the S1 timeline as estimated (vectors 0.3 h).
+
+## D-07 (2026-11-14): decisions on change set 2 and the fold-in (verbatim)
+
+DECISIONS ON CHANGE SET 2 + FOLD-IN. Record verbatim in decisions.md (Edit tool, append) as D-07.
+
+1 Security: APPROVE items 1-7. Item 8 (S-cluster ListBucketMultipartUploads without a prefix condition): ACCEPT as is; record it as a known broad grant to revisit in Phase 17.
+2 Stop rule: (b) the USD 3.00 figure measures EMR cluster spend only. Record it in human-gate.md.
+3 Budget: (b) Phase 15 cap USD 10, pause point USD 19, hard stop stays USD 22 gross. D cut to 1/5/10 clients.
+4 + 15 AMENDED (vectors): the 60 RPM quota only rules out embedding at scale INSIDE a paid session. The vector loader needs only Bedrock, S3 Vectors and DynamoDB (public endpoints), so it runs from my laptop with the export-credentials wrapper at no stack cost.
+   - S1: option (a), ~1,000 prioritised vectors (benchmark and representative-query works), enough for the real-data smoke.
+   - After S1 teardown: I run the vector loader from my laptop, rate-limited to <=55 RPM, to embed the remaining capped summaries (~10k, ~3 h, ~USD 0.30). storage-engineer confirms it runs outside ECS/VPC from the run pointer, is resumable (skips by content hash) and gives me the exact command. It must reserve ~1,000 summaries (a deterministic hold-out, e.g. by key hash) that it does NOT embed.
+   - S2, experiment C: embeds the reserved ~1,000 live through the embedder (scale-out shown; report states throughput is quota-bound at ~52 RPM).
+   - Target: >=10k vectors total, meeting the original requirement. Do not record ">=10k unreachable" unless the laptop run actually fails.
+5 graph_windows = 2015-2018, 2019-2023, 2015-2023. APPROVED.
+6 Hadoop and ER defaults: APPROVED as proposed.
+7 AMENDED: (b) upload the DBLP subsets UNCOMPRESSED so experiment A shows multiple mappers and exercises split-boundary handling. First confirm, with file:line, that DblpXmlInputFormat's split-boundary tests cover uncompressed splits of the real record shape (entity declarations, multiline titles, records spanning the split point). If any gap exists, hadoop-engineer and test-engineer close it before gate 2. Keep the gz original in raw/ for provenance; the uncompressed subset goes under subset/. Report the uncompressed sizes and the expected mapper count per size.
+8 maxReceiveCount = 5, with the rate limit from 14.
+10 YES, add start-loaders to the human-only steps (ratified together with 13, after gate 2).
+11 Contract -v5 bump at Phase 15 close: APPROVED.
+12 Team-size "window not served" wording: defer to Phase 17. APPROVED.
+13 A-3 text: ratify after gate 2, together with 10.
+14 YES: storage-s7 token bucket (default off), 13/min per task, 4 tasks max. The ECS task-argument plan comes to me for review.
+16 C stop rule, F2 ack-only, E not overlapping C/F2: APPROVED. Recompute the D plan hash after 3 (1/5/10) and 4/15, then show it to me again.
+ORCID: C (all 11,354 iDs from the 10k subset, then fill to 20,000 in fixed hash order).
+
+OPEN QUESTION (answer before gate 2): session cleanup destroys Neptune. How does S2 get the graph: (a) reload from S1's load manifests (time, NCU and I/O cost, added to the S2 estimate), or (b) a Neptune snapshot at S1 teardown and restore in S2 (snapshot cost, restore time, IAM, untested risk)? Recommend one and include it in the re-estimated S2 cost.
+
+Guard over-block on ~/.claude/projects: route to factory-engineer as a backlog item (already on the backlog from earlier phases; needs ratification).
+
+Order after this: I run the diagnostic spike in the morning -> targeted planner fix -> code-reviewer re-check of the fold-in -> gate 2 (me) -> spike 7 rerun -> bootstrap plan/apply -> data build, fetches and uploads -> S1.
+
+Orchestrator notes (not part of the verbatim message):
+- Item 2: `human-gate.md` is a human decision record that no agent writes (docs/agents.md, human-owned paths). The orchestrator handed the human a line to paste.
+- Item 3 changes the A-3 figures recorded in docs/agents.md (Phase 15 cap USD 9 -> 10, pause point USD 18 -> 19). That is a constitutional text change for factory-engineer, bundled with items 10 and 13 for ratification after gate 2. Until then, agents keep to the figures already in docs/agents.md.
+- Backlog (factory-engineer): `guard-dangerous.sh` rule constitutional-file-write blocked the read-only `sed -n 2484p <session transcript under ~/.claude/projects/...jsonl> | grep -o ... | head -c 12000` (2026-11-14). The path is the user-level Claude directory, not the repository's `.claude/`. Not worked around; the Read tool was used instead.
+
+## D-08 (2026-11-14): decisions on reports 62-66 (verbatim)
+
+DECISIONS ON REPORTS 62-66. Record in decisions.md (Edit tool, append) as D-08.
+
+1 Neptune between sessions: (b) snapshot at S1 teardown, restore in S2; (a) reload from S1's load manifests as the fallback. tf-apply IAM addition APPROVED, scoped to snapshots and clusters with the scholarchain-dev prefix. Requirements:
+   - cleanup.sh SESSION mode must NOT delete the S1 snapshot. It appears in the cleanup inventory as a retained resource with a reason, and FULL cleanup lists it for deletion.
+   - The S2 plan includes the restore time and a check that the restored graph's node and edge counts match S1's load metrics before any experiment starts. On mismatch or restore failure, use fallback (a).
+   - Add snapshot storage to the cost table.
+2 Nova Pro: drop it from the S2 experiments. Keep it ONLY as the D-07 fallback, decided after the diagnostic spike: if Nova 2 Lite still cannot plan after the targeted fix, Nova Pro gets one spike (~USD 0.10) before S1, not during S2.
+3 Experiment A split size: 8 MiB. APPROVED. Report the expected mapper count per size (10k/30k/100k) in the S1 plan.
+4 raw/: keep both the full dump and the subset .gz files, for provenance. APPROVED.
+5 Fail fast on a missing dtd-path: YES.
+6 S1 hold-out: --holdout-modulus 11 in S1 as well. APPROVED.
+Priority list: rag-engineer runs the read-only check now. If summary IDs can be computed offline from work keys, build the list before S1, choosing real researchers in the slice who appear in the benchmark and representative-query topics. Otherwise make it a scripted S1 step between the Spark output and the vector load. Either way the list must exclude held-out keys.
+
+GO: the combined infra work order (embedder flags 13/min and maxReceiveCount 5; dtd-path and split.maxsize; template .xml.gz -> .xml; Neptune snapshot/restore; then a plan for me to review), rag-engineer's read-only check, and the experiment-engineer updates (D at 1/5/10 with its new hash, C hold-out at 52/min, the S1/S2 plans with the laptop step and the snapshot, the S2 cost table fix).
+Hold the code-reviewer re-check and gate 2 until the diagnostic spike's targeted planner fix is in, so one review and one gate cover everything.
+
+I am running the diagnostic spike now (machine idle). Do NOT run sbt until I report back, about 10 minutes.
+
+## D-09 (2026-11-16): decisions on reports 67-72 and schedule reset (verbatim)
+
+DECISIONS ON REPORTS 67-72 (record as D-09) + SCHEDULE RESET.
+
+Approvals:
+- Count role s3:PutObject on .../staging/restored-counts/* : APPROVED (security rule 3). Bootstrap neptune-restore IAM addition: APPROVED.
+- Priority-list placement: (a) storage, with the selection policy as proposed. Must exclude held-out keys. APPROVED.
+- S2 abort line USD 4.50: APPROVED.
+- Failed restore: CHANGED. There is no spare day. If the restore fails or the counts mismatch, reload from S1's load manifests in the same session (fallback a), provided projected S2 spend stays under USD 4.50; otherwise stop, clean up and report.
+- Phase 15 accounting: as recommended.
+- Manifests and plan hash: show them to me once with the final changes; I approve them before S1.
+
+SCOPE FREEZE (effective now): no new features, subcommands, roles or tooling beyond what is already written. From here on only (1) the targeted planner fix from the diagnostic spike, (2) fixes for failing tests or review findings, and (3) the run-day procedures. Anything else goes to the Phase 17 backlog.
+
+SCHEDULE (deadline Nov 25, 11 PM; two days lost):
+- Mon Nov 16: diagnostic spike (me) -> targeted planner fix -> tests (storage-s8, hadoop-h7, rag fix, full cross-module) -> ONE code-reviewer pass over the whole fold-in -> gate 2 (me) -> commit -> spike 7 rerun -> bootstrap plan/apply (me). In parallel (me): subset build uncompressed, API fetches, S3 uploads.
+- Tue Nov 17: S1. Overnight: laptop vector load.
+- Wed Nov 18: S2.
+- Thu Nov 19: Phase 15 close; Phase 16.
+- Nov 20-23: Phase 17. Nov 24-25: buffer.
+Prepare the S1 run sheet (start time, wall-clock limit, every command in order, stop rules, teardown) so it is ready the moment gate 2 passes.
+
+I am running the diagnostic spike now; do not run sbt until I report back.
+
+Orchestrator note (not part of the verbatim message): the priority-list program (storage, placement a) was approved in this same decision, so it is inside the scope freeze. Phase 15 accounting "as recommended" = Phase 15 spend counts S1, the laptop vector load and S2 (the USD 11.32 spent before S1 is outside the Phase 15 cap), per agent-report-69.
+
+## D-10 (2026-11-16): diagnostic spike result, targeted planner fix, A11, SSO check, data status (verbatim)
+
+DIAGNOSTIC SPIKE RESULT (spike-nova-v5-diag, EXIT=0; tests/target/bedrock-spike/spike-2026-11-16T063109177357500Z.json; raw replies in raw-2026-11-16T062557819281400Z/, local only):
+- calls=36, cost USD 0.057, PLAN schemaValid 33/33, SYNTHESIZE 3/3 schema-valid.
+- ANSWERED: D01, C01, IF01. U01 = CLARIFICATION_NEEDED. R01, B01 = NO_EVIDENCE (fixture).
+- ALL remaining rejections have ONE cause: planInvalidByPathCode = {"$.rankingMetric / RANKING_METRIC_NOT_FOR_OPERATIONS": 3} for M01, P01, P02, CM01, T01, TF01, S01, A01, I01 (every attempt).
+
+TARGETED FIX (rag-engineer; scope freeze applies, this fix only):
+- Confirm from the raw replies and the schema: rankingMetric is required and non-nullable in query-planner-output-v2, so Nova must fill it, and plan validation then rejects any value for a non-ranking operation.
+- Fix: for non-ranking operations, plan validation IGNORES rankingMetric (drop it from the QueryPlan) and records a normalization code in the plan audit, rather than rejecting. Ranking operations keep strict validation (a missing or invalid metric is still rejected). Optionally also add an explicit "NONE" enum value and a prompt instruction to use it for non-ranking operations; the decoder accepts NONE and treats any value as ignorable for non-ranking operations either way.
+- Apply the same check to resultLimit and any other operation-scoped field that is required in the schema but forbidden for some operations; list them with file:line.
+- Tests (test-engineer): replay the captured raw replies offline for the 9 rejected questions, which must all plan successfully; ranking operations with a missing or invalid metric are still rejected; the representative-query test still passes. v5 is uncommitted, so edit in place.
+Then: tests for storage-s8, hadoop-h7 and this fix -> the full cross-module suite -> ONE code-reviewer pass over the whole fold-in -> I run gate 2. sbt may run now; I am doing data fetches (no sbt) in parallel.
+
+A11 ACTION: APPROVED as proposed (text only, exp-x7): keep step 4.7, truncate the priority file to the first ~100 keys with its header, upload it as .../priority/<RUN ID>-short.txt, and pass that key to start-loaders; the overnight laptop load embeds the rest. Record it in the run sheet and recompute its hash.
+
+SSO ACCESS CHECK (human): caller ARN arn:aws:sts::529607358843:assumed-role/AWSReservedSSO_AdministratorAccess_2bba6f730bc64584/AhmadScholarChain (AdministratorAccess); s3 ls on s3://scholarchain-dev-bounded-curated-529607358843/graph/env=dev/ OK; PutObject to .../scope=bounded/staging/sso-check.txt OK; GetObject back OK (KMS encrypt/decrypt fine). No policy change needed. The 40-byte test object stays; list it as retained in the cleanup inventory.
+
+DATA STATUS: OpenAlex works complete (97,085 records, 96,902 found, 321 not found). OpenAlex authors stopped at the 150k max-records cap (531/1433 units); I am rerunning --stage authors with --max-records 300000. Crossref and ORCID are in progress. dataset-engineer: after the fetches, record the actual counts and found rates in the manifest; I will paste the final provenance lines.
+
+## D-11 (2026-11-17): update and decisions (verbatim; the human labelled this message "D-10", which was already used, so it is recorded as D-11)
+
+UPDATE + DECISIONS (record as D-10 in decisions.md, Edit tool, append)
+
+== DECISIONS ==
+1. Snapshot tag permission: (a) APPROVED (security approval, rule 3). Add rds:AddTagsToResource on cluster-snapshot:scholarchain-dev-* to the neptune-restore policy and include it in today's bootstrap apply.
+2. Backlog: m2, m4, n2, n3 -> Phase 17. CONFIRMED.
+
+== ORCID FETCH BLOCKER (dataset-engineer, Python only; scope-freeze exception: run-blocking fix) ==
+The fetch stops on the first deprecated record: https://pub.orcid.org/v3.0/0000-0001-5151-6929/record -> HTTP 301 "This account is deprecated. Please refer to account: https://orcid.org/0000-0002-5851-4261". Rerunning hits the same iD, so it cannot resume past it.
+Fix the ORCID path in fetch_enrichment:
+- Treat these as per-iD outcomes, not fatal errors:
+  - 301 (deprecated/merged): record the redirect target iD as metadata, but do NOT follow it or add it to the selection;
+  - 404 (not found);
+  - 409 (locked/deactivated).
+  Count them as found=false with an outcome code (DEPRECATED / NOT_FOUND / LOCKED) in the unit output and provenance, the same way not_found works for OpenAlex and Crossref.
+- Keep 429 and 5xx retryable with backoff; any other 4xx stays fatal.
+- Finished units stay resumable. No change to the selection (selected_ids_sha256 a7aafd895ccb84a880a940ab802fadb08b413695826abae27ca08059201a1296).
+- Self-tests for 301/404/409/429; run the dataset selftest suite.
+- Manifest: record that deprecated/merged iDs are excluded, not followed.
+This may run DURING gate 2 (Python only, no sbt, nothing CPU-heavy). Tell me when it is done; I rerun the same command.
+
+== DATA STATUS (REAL-DATA) ==
+- DBLP: snapshot dblp-2026-11-01 (md5 matches the published value; sha256 0376ad019b216553faff0a14e1757b2d4c7a3b84c1beacf0511ef83695211b18). Subset dblp-subset-v1 = ds-db-net-core-2015-2023 with conf/wdag, 128,800 works; nested n10000/n30000/n100000 built; uncompressed materialize running now.
+- OpenAlex works complete: 96,902 of 97,223 DOIs found (321 not found), units 974/974, sha256 fc2aad9787fd81d981fb54725e6a42da5474429284d5aa1d2721c4e09a31ff15.
+- OpenAlex authors complete: 143,202 records, units 1433/1433 (first run stopped at the 150k max-records cap; resumed with --stage authors --max-records 300000), sha256 665814e635c36ff075f65b4c12510e33053defb36b018b8bbbf5429bde52860b.
+- Crossref complete: 96,152 of 97,223 found (1,071 not found), units 1945/1945, sha256 fe692ea0092327557497d2f2d782f9950d0cb5e1aee38a41211e3449e025da40.
+- ORCID: selection 20,000 iDs (11,354 priority from n10000 + 8,646 hash fill, 59,159 available). Blocked on the fix above.
+- Pending after ORCID: filter-enrichment for the 3 sizes, then the S3 uploads. The DBLP uploads go after gate 2.
+
+== ORDER TODAY ==
+1. Me: gate 2 now (sbt -batch check, foreground, idle machine), then verify-tests-ran --check.
+2. Me: commit change set 2; then I confirm the hash table (run sheet aff9438f…, S2 e90d37c8…, A f7d2cf58…) against the commit SHA.
+3. Me: spike 7 rerun with spike-nova-v5-fix (USD 1.00 cap, 3500 ms pacing). Pass: D01 and TF01 ANSWERED, no PLANNER_OUTPUT_REJECTED.
+4. Me: bootstrap plan -> I paste the summary for review -> apply. Then the dev plan with --set-var keep_final_snapshot=true. Give me the exact commands for both, in run-sheet form, now.
+5. Me: ORCID rerun after your fix -> filter-enrichment -> the S3 uploads (DBLP + enrichment). Confirm the exact upload targets match what the S1 run sheet's pipeline template reads.
+6. S1 starts TODAY if the bootstrap apply is done by ~1 PM CST; otherwise S1 moves to Wed Nov 18 and S2 to Thu Nov 19. Once I confirm, fill in a concrete start time and latest-teardown time in the run sheet.
+
+Scope freeze stays in effect. Do not run sbt while my gate 2 is running.
+
+## D-12 (2026-11-17): gate 2 run 1, rerun, S1 date (verbatim)
+
+Gate 2 run 1: 1 failure, services.QuerySpec "504 TIMEOUT only when the request deadline is used up before the run is accepted" (QuerySpec.scala:256): taken.await(10s) false, "the server never took a deadline". This is the known load flake; the run took 65 min vs the usual ~23 because the machine was busy. Every other suite is green (crossModuleTests 1959/1959, storage 1730, rag 803, etc.). Isolated rerun: PASS (.ops/queryspec-rerun.log).
+I am rerunning gate 2 NOW on an idle machine. Do NOT run anything (no sbt, no fixture suite, no dataset work) until I report back.
+After it passes: full fixture suite (~40 min) -> I commit -> spike 7 rerun -> bootstrap plan/apply.
+Backlog (Phase 17, test-engineer): make this QuerySpec case deterministic, so its latch does not depend on machine load (it has failed a gate twice).
+Report the ORCID fix status.
+S1 moves to Wed Nov 18 ~9 AM; update the run sheet's start and latest-teardown times.
+
+Orchestrator note (not part of the verbatim message): QuerySpec is modules/services/src/test (service-engineer's test tree, docs/agents.md carve-out), so the Phase 17 backlog item is routed to service-engineer, not test-engineer. The run-sheet time update is held until the human reports that gate 2 finished, per "Do NOT run anything".
+
+## D-13 (2026-11-17): gate 2 passed, go for fixtures, S1 times (verbatim)
+
+Gate 2: PASS on rerun (idle machine, 36 min). services 203/203 (QuerySpec green), crossModuleTests 1959/1959, storage 1730/1730, rag 803/803, plus 168, 135 and the rest; markTestRun wrote the marker; verify-tests-ran: FRESH. Logs: .ops/gate2.log (run 1, QuerySpec load flake), .ops/queryspec-rerun.log (isolated 14/14), .ops/gate2-rerun.log (PASS).
+GO: run the full fixture suite now (~40 min). I will commit change set 2 only after it passes; give me the expected commit file list summary when it finishes.
+While it runs I do network-only work: the ORCID rerun if dataset-engineer's fix is done (tell me now, with the exact command if it changed), then filter-enrichment and the S3 uploads.
+Then, in run-sheet form: the spike 7 rerun command (spike-nova-v5-fix), the bootstrap plan command, and the dev plan command with --set-var keep_final_snapshot=true.
+S1: Wed Nov 18, start 09:00 CST, latest teardown start 15:00 CST. Update the run sheet.
+
+Orchestrator check (not part of the verbatim message, D-13): `bash .claude/hooks/verify-tests-ran.sh --check` printed "FRESH: .claude/.last-test-run is newer than every *.scala, *.sbt, and project/** source." rc=0 (2026-11-17).
+
+## D-14 (2026-11-17): data complete (verbatim)
+
+DATA COMPLETE (REAL-DATA) — all uploads done and verified.
+- ORCID complete: 19,911 of 20,000 found (89 not found: DEPRECATED 45, LOCKED 15, NO_PUBLIC_NAME 29), units 800/800, sha256 9bf97f49d632ad462217e2bfa6f15302fadf525eeb288ae20c51f9179cea4869. Retrieved 2026-11-16T07:27Z to 2026-11-17T23:03Z.
+- Enrichment snapshot_date E=2026-11-16 for all three sources (OpenAlex and Crossref fetched 2026-11-16 UTC; ORCID started then). Record ORCID's actual completion date in the manifest.
+- filter-enrichment run; all uploads done to s3://scholarchain-dev-raw-529607358843.
+- Verify:
+  subset/dblp/snapshot_date=2026-11-01/subset_rule=dblp-subset-v1/size=n10000/dblp-subset.xml   5,859,408 bytes
+  .../size=n30000/dblp-subset.xml   17,573,844 bytes
+  .../size=n100000/dblp-subset.xml  58,554,170 bytes
+  subset/openalex/snapshot_date=2026-11-16/ size= objects: 24; crossref: 12; orcid: 12.
+  Raw: raw/dblp/snapshot_date=2026-11-01/ (dump, DTD, sidecars) and raw/.../subset_rule=dblp-subset-v1/size=*/dblp-subset.xml.gz.
+- At split.maxsize 8 MiB, expect 1 / 3 / 8 mappers for n10000 / n30000 / n100000. experiment-engineer: record the expected vs observed mapper count per size in experiment A.
+- dataset-engineer: update the manifest with all counts, found rates, sha256s, retrieval dates and the ORCID outcome codes; validate-datasets.sh --strict must pass; include it in the change set 2 commit.
+- Confirm the S1 run sheet's pipeline-input parameters (DBLP input path, DTD path, ENRICH_*_PREFIX, SIZE) match these exact prefixes.
+
+STATUS REQUEST: has the full fixture suite passed? If yes, give me the commit check list and I commit change set 2 now; then the spike 7 rerun and the bootstrap plan commands in run-sheet form. S1 is Wed Nov 18, 09:00 CST.
+
+Orchestrator note (not part of the verbatim message): the Hadoop FileInputFormat rule (cut while remaining/split > 1.1; agent-reports 63 and 64) gives 1 / 2 / 7 mappers at 8 MiB for these sizes (n30000: 17,573,844 / 8,388,608 = 2.09 -> one cut, remainder ratio 1.09 <= 1.1 -> 2; n100000: 6 cuts, remainder 8,222,522 bytes ratio 0.98 -> 7); 1 / 3 / 8 is plain ceil. Both are recorded as expectations; the S1 launched-maps counter decides. Correction (agent-report-73 follow-up 4, exp-x8): plain ceil at 8 MiB is 1 / 3 / 7 (ratios 0.698, 2.095, 6.98); 1 / 3 / 8 results from a split of 8,000,000 bytes (decimal MB), under both the ceil and the 1.1 rule. The configured split is 8,388,608.
+
+## D-15 (2026-11-17): strict validation, ORCID requests, A12 (verbatim; the human labelled this message "D-11", which was already used, so it is recorded as D-15)
+
+DECISIONS (record as D-11):
+1. --strict: commit change set 2 with the non-strict PASS. dataset-engineer marks Semantic Scholar "not selected (D-01 decision 2)" now (text only). The remaining strict cleanup (65 UNVERIFIED primary-source reads + the journals/corr share in the full dump) moves to Phase 17 as a required task, and is listed in docs/limitations.md until done. Post the final manifest hash.
+2. ORCID 79,707 requests for 20,000 iDs: recorded as is. Phase 17 backlog: break down requests per outcome in the provenance (retries vs sections).
+3. A12: restate it in one line with your recommendation; I do not have it on my side.
+
+STATUS REQUEST before I commit: did the full fixture suite (all ~40 min) pass after the review-06 script fixes? Give me the result line. If it passed, post the final commit checklist (expected file groups, the three __pycache__ files excluded) and I commit immediately. Then I run spike 7 (v5-fix) and the bootstrap plan.

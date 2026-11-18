@@ -209,6 +209,50 @@ object DblpEntities:
       else i += 1
     result
 
+  /** True when the prologue in `head` has a DOCTYPE with an external identifier (`SYSTEM` or
+    * `PUBLIC`) and no internal subset: its entities can then come only from a configured DTD file.
+    * False for no DOCTYPE (root element or other content first), for a DOCTYPE with an internal
+    * subset, for a DOCTYPE with no external identifier, and when `head` ends before the DOCTYPE
+    * does (undecidable here; the mapper reports that case). The prologue is lexed as in
+    * `internalSubset`: comments and processing instructions are skipped, quoted literals are
+    * ignored.
+    */
+  def externalDoctypeWithoutSubset(head: Array[Byte]): Boolean =
+    val t = new String(head, ISO_8859_1)
+    var i = 0
+    var result: Option[Boolean] = None
+    while result.isEmpty do
+      if i >= t.length then result = Some(false)
+      else if t.startsWith("<?", i) then
+        i = after(t, "?>", i + 2); if i < 0 then result = Some(false)
+      else if t.startsWith("<!--", i) then
+        i = after(t, "-->", i + 4); if i < 0 then result = Some(false)
+      else if t.startsWith("<!DOCTYPE", i) then
+        var j = i + 9
+        var quote = 0.toChar
+        val outside = new StringBuilder
+        var done = false
+        while !done do
+          if j >= t.length then
+            result = Some(false); done = true
+          else
+            val c = t.charAt(j)
+            if quote != 0 then
+              (if c == quote then quote = 0.toChar
+            )
+            else if c == '"' || c == '\'' then
+              quote = c; outside.append(' ')
+            else if c == '[' then
+              result = Some(false); done = true
+            else if c == '>' then
+              val tokens = outside.toString.trim.split("\\s+").toVector.drop(1)
+              result = Some(tokens.exists(k => k == "SYSTEM" || k == "PUBLIC")); done = true
+            else outside.append(c)
+            j += 1
+      else if t.charAt(i) == '<' then result = Some(false)
+      else i += 1
+    result.get
+
   /** The internal subset of the DOCTYPE whose keyword ends at `from`. */
   private def doctype(
       t: String,

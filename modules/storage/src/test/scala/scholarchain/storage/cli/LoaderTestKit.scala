@@ -147,7 +147,8 @@ object LoaderTestKit:
       val rows: Either[String, GraphRowSource] = Left("no table reader in this test"),
       val vectorStore: Option[(InMemoryVectorStore, VectorIndexAdmin)] = None,
       val model: Option[DeterministicTextEmbedder] = None,
-      val objectsProblem: Option[Vector[String]] = None
+      val objectsProblem: Option[Vector[String]] = None,
+      val queueParts: Option[WorkQueueParts] = None
   ) extends LoaderAdapters:
     var built = 0
     var closed = 0
@@ -185,5 +186,10 @@ object LoaderTestKit:
     ): Either[Vector[String], TextEmbedder] =
       built += 1
       model.toRight(Vector("no embedder in this test"))
+    var queueSpec: Option[WorkQueueSpec] = None
+    override def workQueue(aws: AwsSettings, spec: WorkQueueSpec, t: Int) =
+      built += 1
+      queueSpec = Some(spec)
+      queueParts.toRight(Vector("no work queue in this test"))
     def tableReader() = rows
     def close(): Unit = closed += 1

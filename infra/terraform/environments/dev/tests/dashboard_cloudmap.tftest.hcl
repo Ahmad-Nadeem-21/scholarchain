@@ -56,6 +56,7 @@ run "dashboard_widgets_are_well_formed_metric_widgets" {
     cluster_name               = "scholarchain-dev-bounded"
     api_service_name           = "api"
     worker_service_name        = "embedding-worker"
+    embedder_service_name      = "scholarchain-dev-bounded-embedder"
     alb_arn_suffix             = "app/scholarchain-dev/0123456789abcdef"
     target_group_arn_suffix    = "targetgroup/scholarchain-dev-api/0123456789abcdef"
     queue_name                 = "scholarchain-dev-embedding"
@@ -72,8 +73,8 @@ run "dashboard_widgets_are_well_formed_metric_widgets" {
   }
 
   assert {
-    condition     = length(jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets) == 8
-    error_message = "The dashboard must keep its eight widgets."
+    condition     = length(jsondecode(aws_cloudwatch_dashboard.this.dashboard_body).widgets) == 14
+    error_message = "The dashboard must have its eight earlier widgets plus the six Phase 15 widgets (EMR units, EMR pending, queue, DLQ, ECS tasks, embedder CPU)."
   }
 
   assert {
@@ -156,23 +157,28 @@ run "cloud_map_api_service_declares_failure_threshold_one" {
   }
 
   variables {
-    cluster_name             = "scholarchain-dev-bounded"
-    region                   = "us-east-1"
-    vpc_id                   = "vpc-0123456789abcdef0"
-    app_subnet_ids           = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
-    api_security_group_id    = "sg-0123456789abcdef0"
-    worker_security_group_id = "sg-0123456789abcdef1"
-    repository_url           = "123456789012.dkr.ecr.us-east-1.amazonaws.com/scholarchain-dev-services"
-    image_tag                = "abcdef1"
-    execution_role_arn       = "arn:aws:iam::123456789012:role/scholarchain-dev-bounded-execution"
-    api_task_role_arn        = "arn:aws:iam::123456789012:role/scholarchain-dev-bounded-api"
-    worker_task_role_arn     = "arn:aws:iam::123456789012:role/scholarchain-dev-bounded-worker"
-    log_group_names          = { api = "/scholarchain/dev/api", embedding-worker = "/scholarchain/dev/worker", loader = "/scholarchain/dev/loader" }
-    queue_name               = "scholarchain-dev-embedding"
-    api_environment          = {}
-    worker_environment       = {}
-    loader_task_role_arns    = {}
-    loader_environment       = {}
+    cluster_name                        = "scholarchain-dev-bounded"
+    region                              = "us-east-1"
+    vpc_id                              = "vpc-0123456789abcdef0"
+    app_subnet_ids                      = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
+    api_security_group_id               = "sg-0123456789abcdef0"
+    worker_security_group_id            = "sg-0123456789abcdef1"
+    embedder_security_group_id          = "sg-0123456789abcdef1"
+    repository_url                      = "123456789012.dkr.ecr.us-east-1.amazonaws.com/scholarchain-dev-services"
+    image_tag                           = "abcdef1"
+    execution_role_arn                  = "arn:aws:iam::123456789012:role/scholarchain-dev-bounded-execution"
+    api_task_role_arn                   = "arn:aws:iam::123456789012:role/scholarchain-dev-bounded-api"
+    worker_task_role_arn                = "arn:aws:iam::123456789012:role/scholarchain-dev-bounded-worker"
+    embedder_task_role_arn              = "arn:aws:iam::123456789012:role/scholarchain-dev-bounded-embedder-task"
+    embedder_environment                = {}
+    embedder_visibility_timeout_seconds = 300
+    embedder_max_receive_count          = 3
+    log_group_names                     = { api = "/scholarchain/dev/api", embedding-worker = "/scholarchain/dev/worker", embedder = "/scholarchain/dev/embedder", loader = "/scholarchain/dev/loader" }
+    queue_name                          = "scholarchain-dev-embedding"
+    api_environment                     = {}
+    worker_environment                  = {}
+    loader_task_role_arns               = {}
+    loader_environment                  = {}
   }
 
   assert {

@@ -55,7 +55,8 @@
 #   pipeline  scripts/run-bounded-pipeline.sh prepare then start. Allowed: --snapshot, --config-version
 #             (both must equal the manifest's dataset_snapshot and config_version), --input-template,
 #             --approved-instances, --approved-cost-usd, --approval-ref (all six required),
-#             --param NAME=VALUE, --output-prefix and --size LABEL=RUN_ID (repeatable; 1 to 5 sizes), --loader-size LABEL, and the runner's token
+#             --param NAME=VALUE, --output-prefix and --size LABEL=RUN_ID (repeatable; 1 to 5 sizes), --loader-size LABEL, --phase emr|all (REQUIRED, no default; all = one execution;
+#             emr stops after the two EMR clusters and the human runs run-bounded-pipeline.sh start-loaders), and the runner's token
 #             template_sha256=<64 hex> (required). --input-template must be a repository-relative path
 #             of a file that is tracked by Git and equal to HEAD, and the sha256 of that file must equal
 #             template_sha256 (the template feeds the EMR step arguments, so it is approved content);
@@ -65,6 +66,11 @@
 #             --approved-bundle-sha256, --scope and every other flag.
 #   smoke     scripts/smoke-test.sh. Allowed: --poll-attempts N only (--base-url is refused: it would
 #             send the smoke token to another host).
+#   scaling-evidence  scripts/collect-scaling-evidence.sh: read-only samples of `aws ecs describe-services`
+#             (api, worker, embedder) and `aws application-autoscaling describe-scaling-activities`, saved as raw
+#             evidence in <evidence dir>/scaling-evidence-<n>/. Allowed: --duration-s N and --interval-s N only
+#             (the script bounds them: 15 to 14400 s, 15 to 300 s, at most 500 samples). Put it in its own
+#             manifest and run it next to the load or backlog step (a step blocks until it ends).
 #   verify    scripts/deploy.sh verify with no arguments (every --allow-*, --skip-*, --reports-dir,
 #             --plan-dir and --outputs-file override is refused).
 # Print the template checksum for the manifest with: sha256sum scripts/pipeline-input-template.json
@@ -277,12 +283,13 @@ STEP_ARGS=()
 STEP_TPL_SHA=()
 STEP_TPL_REL=()
 COST_SUM="0"
+EMR_PHASE_SEEN=0
 step_fail() { manifest_fail "step '$1': $2"; }
 for s in "${STEPS[@]}"; do
   kind="${s%% *}"
   rest=""
   [ "$s" = "$kind" ] || rest="${s#* }"
-  case "$kind" in pipeline | smoke | verify) ;; *) manifest_fail "unknown step kind '${kind:0:40}' (pipeline, smoke or verify)" ;; esac
+  case "$kind" in pipeline | smoke | verify | scaling-evidence) ;; *) manifest_fail "unknown step kind '${kind:0:40}' (pipeline, smoke, verify or scaling-evidence)" ;; esac
   args=()
   if [ -n "$rest" ]; then
     read -r -a args <<<"$rest"
@@ -297,7 +304,31 @@ for s in "${STEPS[@]}"; do
     verify)
       [ "${#args[@]}" -eq 0 ] || step_fail verify "takes no arguments ('${args[0]:0:40}' is not allowed: the allow-*, skip-*, reports-dir, plan-dir and outputs-file overrides are not available to a manifest)"
       ;;
+    scaling-evidence)
+      # Read-only sampler (scripts/collect-scaling-evidence.sh): only a bounded duration and interval.
+      declare -A sev_seen=()
+      i=0
+      while [ "$i" -lt "${#args[@]}" ]; do
+        t="${args[$i]}"
+        case "$t" in
+          --duration-s | --interval-s) ;;
+          *) step_fail scaling-evidence "'${t:0:40}' is not allowed (allowed: --duration-s N, --interval-s N)" ;;
+        esac
+        [ $((i + 1)) -lt "${#args[@]}" ] || step_fail scaling-evidence "$t needs a value"
+        v="${args[$((i + 1))]}"
+        [[ "$v" =~ ^[1-9][0-9]{1,4}$ ]] || step_fail scaling-evidence "$t needs a whole number (got '${v:0:20}')"
+        [ -z "${sev_seen[$t]+set}" ] || step_fail scaling-evidence "$t is given twice"
+        sev_seen[$t]=1
+        pass_args+=("$t" "$v")
+        i=$((i + 2))
+      done
+      unset sev_seen
+      ;;
     smoke)
+      # A smoke step needs the loaded data; after a `--phase emr` pipeline step of the same manifest the loaders
+      # have not run (the human starts them with start-loaders), so the combination is refused (review 03 M1).
+      [ "${EMR_PHASE_SEEN:-0}" != 1 ] ||
+        step_fail smoke "follows a pipeline step with --phase emr: the loaders have not run. Put the smoke step in a second manifest after the human ran start-loaders"
       if [ "${#args[@]}" -gt 0 ]; then
         { [ "${#args[@]}" -eq 2 ] && [ "${args[0]}" = "--poll-attempts" ] && [[ "${args[1]}" =~ ^[1-9][0-9]{0,2}$ ]]; } ||
           step_fail smoke "the only argument allowed is '--poll-attempts N' (N 1 to 999); '${args[0]:0:40}' is refused (--base-url would send the smoke token to another host)"
@@ -317,8 +348,8 @@ for s in "${STEPS[@]}"; do
             i=$((i + 1))
             continue
             ;;
-          --snapshot | --config-version | --input-template | --approved-instances | --approved-cost-usd | --approval-ref | --param | --output-prefix | --size | --loader-size) ;;
-          *) step_fail pipeline "'${t:0:40}' is not allowed (allowed: --snapshot --config-version --input-template --approved-instances --approved-cost-usd --approval-ref --param --output-prefix --size --loader-size and template_sha256=; the runner owns the subcommand, the environment, the outputs file, the timeout and the approvals)" ;;
+          --snapshot | --config-version | --input-template | --approved-instances | --approved-cost-usd | --approval-ref | --param | --output-prefix | --size | --loader-size | --phase) ;;
+          *) step_fail pipeline "'${t:0:40}' is not allowed (allowed: --snapshot --config-version --input-template --approved-instances --approved-cost-usd --approval-ref --param --output-prefix --size --loader-size --phase and template_sha256=; the runner owns the subcommand, the environment, the outputs file, the timeout and the approvals)" ;;
         esac
         [ $((i + 1)) -lt "${#args[@]}" ] || step_fail pipeline "$t needs a value"
         v="${args[$((i + 1))]}"
@@ -343,6 +374,9 @@ for s in "${STEPS[@]}"; do
               step_fail pipeline "--input-template must be a repository-relative path of [A-Za-z0-9._-] segments (no leading slash, no '..'); got '${v:0:60}'"
             tpl_rel="$v"
             ;;
+          --phase)
+            [[ "$v" =~ ^(emr|all)$ ]] || step_fail pipeline "--phase must be emr or all (got '${v:0:20}')"
+            ;;
           --approved-instances)
             [[ "$v" =~ ^[0-9]+$ ]] && [ "$v" -le "${M[max_emr_instances]}" ] ||
               sc_die "$SC_E_REFUSED" "step 'pipeline': --approved-instances $v exceeds max_emr_instances ${M[max_emr_instances]} (or is not a number)"
@@ -355,9 +389,13 @@ for s in "${STEPS[@]}"; do
         pass_args+=("$t" "$v")
         i=$((i + 2))
       done
-      for need in --snapshot --config-version --input-template --approved-instances --approved-cost-usd --approval-ref; do
+      for need in --snapshot --config-version --input-template --approved-instances --approved-cost-usd --approval-ref --phase; do
         [ -n "${seen[$need]+set}" ] || step_fail pipeline "needs $need"
       done
+      # --phase is REQUIRED (review 03 M1): there is no silent default. emr runs clusters H and S and stops; the
+      # human then runs `run-bounded-pipeline.sh start-loaders` (the prepared directory is in the run record) after
+      # reading the EMR-phase cost. all runs the loaders in the same execution (no stop-rule decision).
+      case " ${pass_args[*]} " in *" --phase emr "*) EMR_PHASE_SEEN=1 ;; esac
       [ -n "$tpl_sha" ] || step_fail pipeline "needs template_sha256=<sha256 of the --input-template file> (the human approves the template content with the manifest)"
       unset seen
       # The template feeds the EMR step arguments, so it is approved content: tracked, unmodified,
@@ -457,6 +495,9 @@ for i in "${!STEP_KINDS[@]}"; do
   case "$kind" in
     smoke)
       run_step_cmd "$n" smoke main bash scripts/smoke-test.sh --env "$SC_ENV" ${outputs_extra[@]+"${outputs_extra[@]}"} ${args[@]+"${args[@]}"} ${common_extra[@]+"${common_extra[@]}"} || rc=$?
+      ;;
+    scaling-evidence)
+      run_step_cmd "$n" scaling-evidence main bash scripts/collect-scaling-evidence.sh --env "$SC_ENV" ${outputs_extra[@]+"${outputs_extra[@]}"} --out-dir "$EVID/scaling-evidence-$n" ${args[@]+"${args[@]}"} ${common_extra[@]+"${common_extra[@]}"} || rc=$?
       ;;
     verify)
       run_step_cmd "$n" verify main bash scripts/deploy.sh verify --env "$SC_ENV" ${outputs_extra[@]+"${outputs_extra[@]}"} ${args[@]+"${args[@]}"} ${common_extra[@]+"${common_extra[@]}"} || rc=$?

@@ -28,10 +28,12 @@ class ServicesLogRedactionSpec extends AnyFunSuite with BeforeAndAfterAll:
     rig.close()
     LogCapture.assertClean()
 
-  private def accessLines(ids: Set[String]): Vector[ujson.Value] =
-    LogCapture.captured.flatMap(l => Try(ujson.read(l)).toOption).filter { j =>
-      j.obj.get("event").exists(_.str == "access") && j.obj.get("requestId").exists(r => ids(r.str))
-    }
+  /** This test's access lines only: filtered by its own unique request IDs, so lines other suites
+    * write to the same logger in parallel can never enter the count; and waited for (bounded),
+    * because the server logs the access line after it has written the response.
+    */
+  private def accessLines(ids: Set[String], expected: Int): Vector[ujson.Value] =
+    LogCapture.awaitEvent(ids, "access", expected)
 
   test("the capture sees the real access log: one JSON line per request, in the fixed field set") {
     val ids = (1 to 10).map(i => f"log-cnt-$tag-$i%02d").toSet
@@ -39,7 +41,7 @@ class ServicesLogRedactionSpec extends AnyFunSuite with BeforeAndAfterAll:
       val r = Api.get(rig.base, "/healthz", None, Map("X-Request-Id" -> id))
       assert(r.status == 200)
     }
-    val lines = accessLines(ids)
+    val lines = accessLines(ids, ids.size)
     assert(lines.size == ids.size, s"${lines.size} access lines for ${ids.size} requests")
     assert(lines.map(_("requestId").str).toSet == ids)
     val allowed = Set(
@@ -61,7 +63,7 @@ class ServicesLogRedactionSpec extends AnyFunSuite with BeforeAndAfterAll:
   ) {
     val id = s"log-num-$tag"
     Api.get(rig.base, "/healthz", None, Map("X-Request-Id" -> id))
-    val line = accessLines(Set(id)).head
+    val line = accessLines(Set(id), 1).head
     assert(line("durationMs").isInstanceOf[ujson.Num], s"durationMs is ${line("durationMs")}")
     assert(line("status").isInstanceOf[ujson.Num])
   }
@@ -187,7 +189,7 @@ class ServicesLogRedactionSpec extends AnyFunSuite with BeforeAndAfterAll:
     assert(!r500.body.contains(boom) && !r500.body.contains("IllegalState"), r500.body)
     LogCapture.register(boom)
 
-    val mine = accessLines(ids.toSet)
+    val mine = accessLines(ids.toSet, ids.size)
     assert(mine.size == ids.size, s"${mine.size} access lines for ${ids.size} requests")
     val secrets = LogCapture.registered
     assert(
@@ -236,4 +238,69 @@ class ServicesLogRedactionSpec extends AnyFunSuite with BeforeAndAfterAll:
     assert(hit.size == 1 && hit.head._1.contains(s"Bearer $planted"), hit.toString)
     // and the pure check does not fire on clean text
     assert(LogCapture.leaks(Vector("""{"event":"access"}"""), Vector(planted)).isEmpty)
+  }
+
+  test(
+    "D-03 item 10: lines written by other suites through the same logger never enter this test's view"
+  ) {
+    val mineId = s"log-own-$tag"
+    val foreignId = s"log-foreign-$tag"
+    val logger = LoggerFactory.getLogger("scholarchain.services")
+    // a foreign suite's access line, planted through the real logger with another request ID
+    logger.info(
+      ujson.write(ujson.Obj(
+        "event" -> "access",
+        "requestId" -> foreignId,
+        "status" -> ujson.Num(200)
+      ))
+    )
+    assert(Api.get(rig.base, "/healthz", None, Map("X-Request-Id" -> mineId)).status == 200)
+    assert(
+      LogCapture.captured.exists(_.contains(foreignId)),
+      "the planted line is captured globally"
+    )
+    val mine = accessLines(Set(mineId), 1)
+    assert(mine.size == 1 && mine.head("requestId").str == mineId, mine.toString)
+    assert(accessLines(Set(mineId), 1).forall(_("requestId").str != foreignId))
+    assert(LogCapture.forRequests(Set(foreignId)).size == 1)
+    assert(LogCapture.forRequests(Set(mineId)).forall(!_.toString.contains(foreignId)))
+  }
+
+  test("D-03 item 10: install() returns only once the appender is attached, from any thread") {
+    val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+    val results =
+      try
+        val futures = (1 to 8).map { i =>
+          pool.submit(new java.util.concurrent.Callable[Boolean]:
+            def call(): Boolean =
+              LogCapture.install()
+              val marker = s"install-race-$tag-$i"
+              LoggerFactory.getLogger("scholarchain.services").info(marker)
+              LogCapture.captured.contains(marker))
+        }
+        futures.map(_.get(30, java.util.concurrent.TimeUnit.SECONDS).booleanValue)
+      finally pool.shutdownNow()
+    assert(results.forall(identity), results.toString)
+  }
+
+  test(
+    "D-03 item 10: a line logged AFTER the reply (as the server does) is waited for; a line that never comes is reported as missing, not invented"
+  ) {
+    val id = s"log-late-$tag"
+    val late = new Thread(() =>
+      Thread.sleep(300)
+      LoggerFactory.getLogger("scholarchain.services").info(
+        ujson.write(ujson.Obj("event" -> "access", "requestId" -> id, "status" -> ujson.Num(200)))
+      )
+    )
+    late.start()
+    // nothing yet: the reply has "been seen" but the line is not logged
+    assert(LogCapture.forRequests(Set(id)).isEmpty)
+    val got = LogCapture.awaitEvent(Set(id), "access", 1)
+    late.join()
+    assert(got.size == 1 && got.head("requestId").str == id, got.toString)
+    // a line that is never logged: the wait ends at the timeout and reports 0, so a lost line is
+    // still a test failure
+    val never = LogCapture.awaitEvent(Set(s"log-never-$tag"), "access", 1, timeoutMs = 200L)
+    assert(never.isEmpty)
   }

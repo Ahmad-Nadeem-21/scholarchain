@@ -20,6 +20,8 @@ import scholarchain.rag.retrieval.SemanticRetriever
 import scholarchain.rag.runtime.{PortRefresher, RefreshOutcome, RuntimeHealth, VectorSession}
 import scholarchain.rag.semantic.{SemanticContextAgent, SemanticContextBounds}
 import scholarchain.services.auth.ApiKeyVerifier
+import scholarchain.rag.evaluation.{EvaluationBounds, RetrievalEvaluator}
+import scholarchain.services.evaluation.{EvaluationRoute, EvaluationService}
 import scholarchain.services.evidence.EvidenceRoute
 import scholarchain.services.explain.{ExplainRoute, ExplainService}
 import scholarchain.services.graph.{
@@ -209,6 +211,10 @@ object ServiceComposition:
       )
       semanticBounds <- SemanticContextBounds.fromRag(config.rag)
       pinned <- PinnedQueryEmbedder.of(ports.embedder, configured).left.map(e => Vector(e.message))
+      evalBounds <- EvaluationBounds.fromLimits(runtimeLimits).flatMap { b =>
+        // the evaluation never outlasts one request
+        EvaluationBounds.of(b.maxK, math.min(b.deadlineMs, svc.requestTimeoutMs.toLong))
+      }
       health = new RuntimeHealth()
       refresher <- PortRefresher
         .of(
@@ -228,12 +234,13 @@ object ServiceComposition:
         clock.nanoTime
       )
       val metrics = new Metrics()
+      val builder = new EvidenceBuilderAgent(runtimeLimits, config.rag)
       val pipeline = new QueryPipeline(
         planner,
         synthesis,
         refresher,
         semantic,
-        new EvidenceBuilderAgent(runtimeLimits, config.rag),
+        builder,
         runtimeLimits,
         PipelineStores(ports.dynamo, ports.objects, ledger, keys),
         new ObjectStoreAnswerArchive(ports.objects, keys),
@@ -297,7 +304,25 @@ object ServiceComposition:
         new GraphNodeRoute(graphReader, graphBounds),
         new GraphNeighborsRoute(graphReader, graphBounds),
         new ExplainRoute(new ExplainService(reads, judge))
-      )
+      ) ++ Option.when(config.services.evaluationEnabled) {
+        // Read-only: the planner, graph provider, semantic agent and builder the pipeline uses.
+        // No store, synthesis model or write port is passed. Not registered when off (404).
+        new EvaluationRoute(
+          new EvaluationService(
+            new RetrievalEvaluator(
+              planner,
+              refresher,
+              semantic,
+              builder,
+              runtimeLimits,
+              ports.snapshot,
+              evalBounds,
+              clock.nanoTime
+            )
+          ),
+          serviceLimits
+        )
+      }
       val server =
         new ApiServer(routes, ports.apiKeys, svc, serviceLimits, clock, ids, metrics, log)
       new ServiceComposition(

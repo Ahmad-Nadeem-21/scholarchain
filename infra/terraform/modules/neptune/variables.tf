@@ -19,8 +19,19 @@ variable "permissions_boundary_arn" {
 }
 
 variable "skip_final_snapshot" {
-  description = "Skip the final Neptune snapshot on deletion. True in dev (session teardown leaves no snapshot behind; phase-11 D-04 m5), false in staging (a unique final snapshot is kept)."
+  description = "Skip the final Neptune snapshot on deletion. The stack passes !(protect_stateful || keep_final_snapshot): true in dev by default (session teardown leaves no snapshot behind; phase-11 D-04 m5), false in staging (a unique final snapshot is kept) and false in a dev S1 session deployed with keep_final_snapshot = true (Phase 15 D-08 item 1). The value is read from STATE at destroy time, so it must be right in the plan that creates the cluster."
   type        = bool
+}
+
+variable "snapshot_identifier" {
+  description = "Restore the cluster from this Neptune cluster snapshot (name or ARN) instead of creating an empty one (Phase 15 D-08 item 1: S2 restores the final snapshot S1's session teardown kept). Null (default) creates an empty cluster. Must be a scholarchain-<env>- snapshot of this environment's cluster, encrypted with kms_key_arn. skip_final_snapshot is decided separately by the stack (keep_final_snapshot)."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.snapshot_identifier == null ? true : can(regex("^(arn:aws:rds:[a-z0-9-]+:[0-9]{12}:cluster-snapshot:)?scholarchain-(dev|staging)-[a-z0-9-]{1,200}$", var.snapshot_identifier))
+    error_message = "snapshot_identifier must be null or the name (or ARN) of a scholarchain-<env>- Neptune cluster snapshot."
+  }
 }
 
 variable "data_subnet_ids" {

@@ -90,14 +90,20 @@ class Phase13LoaderPinsContractSpec extends AnyFunSuite:
     )
   }
 
-  test("storage main declares exactly the three loader entry points, all in the cli package") {
+  test(
+    "storage main declares exactly the seven entry points (three loaders, the embedder worker, the enqueue mode, the graph count task (storage-s8) and the priority-keys task (storage-s9)), all in the cli package"
+  ) {
     import scala.jdk.CollectionConverters.*
     val mains = SourceScan.scalaFiles(storageMain)
       .filter(p => SourceScan.code(SourceScan.read(p), blankStrings = true).contains("def main("))
       .map(rel)
     assert(
       mains == Vector(
+        "modules/storage/src/main/scala/scholarchain/storage/cli/EmbedderMain.scala",
+        "modules/storage/src/main/scala/scholarchain/storage/cli/EnqueueMain.scala",
+        "modules/storage/src/main/scala/scholarchain/storage/cli/GraphCountMain.scala",
         "modules/storage/src/main/scala/scholarchain/storage/cli/GraphLoaderMain.scala",
+        "modules/storage/src/main/scala/scholarchain/storage/cli/PriorityKeysMain.scala",
         "modules/storage/src/main/scala/scholarchain/storage/cli/RunLoaderMain.scala",
         "modules/storage/src/main/scala/scholarchain/storage/cli/VectorLoaderMain.scala"
       ),
@@ -121,11 +127,15 @@ class Phase13LoaderPinsContractSpec extends AnyFunSuite:
   }
 
   test(
-    "only the cli package's LoaderOut and the three mains touch System.out / System.err / exit"
+    "only the cli package's LoaderOut and the seven mains touch System.out / System.err / exit"
   ) {
     val allowed = Set(
       "LoaderCommon.scala",
+      "EmbedderMain.scala",
+      "EnqueueMain.scala",
+      "GraphCountMain.scala",
       "GraphLoaderMain.scala",
+      "PriorityKeysMain.scala",
       "RunLoaderMain.scala",
       "VectorLoaderMain.scala"
     )

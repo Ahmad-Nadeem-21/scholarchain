@@ -39,6 +39,10 @@ object RequiresAws extends Tag("scholarchain.RequiresAws")
   * the first call returned a `ValidationException` on the disabled-thinking field,
   * `SCHOLARCHAIN_SPIKE_THINKING_FALLBACK=1` for ONE re-run with `disableThinking = false`.
   *
+  * Optional diagnostic: `SCHOLARCHAIN_SPIKE_CAPTURE_RAW=1` (default off) also writes each planner
+  * attempt's raw reply (the tool-use JSON only, cut at 20000 characters) with its question id,
+  * attempt number and path codes to `tests/target/bedrock-spike/raw-<time>/<id>-attempt<n>.json`.
+  *
   * The report is written to `tests/target/bedrock-spike/spike-<time>.json`, which is build output
   * and gitignored (`target/`). It holds answer text, so it stays local.
   */
@@ -73,7 +77,11 @@ class BedrockSpikeLiveBase(
         BedrockSpike.spikeSet,
         println,
         credentialSource = live.credentialSource,
-        region = live.region
+        region = live.region,
+        capture =
+          if BedrockSpike.captureRawOn(env) then
+            Some(BedrockSpike.RawCapture.under(BedrockSpike.reportDir))
+          else None
       )
       val file = BedrockSpike.write(result, BedrockSpike.reportDir)
       println(

@@ -70,6 +70,9 @@ object ServicesAuthMode:
   * @param snapshotLabel
   *   the served snapshot-set label (`services.snapshot_label`), validated by
   *   [[scholarchain.core.ids.SnapshotLabel.parseSet]]; required by the services profile only
+  * @param evaluationEnabled
+  *   `services.evaluation_enabled` (env `SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED`): registers the
+  *   retrieval-evaluation route; default false
   */
 final case class ServicesSettings(
     httpPort: Int,
@@ -93,7 +96,8 @@ final case class ServicesSettings(
     authMode: ServicesAuthMode,
     authSecretArn: String,
     neptuneReaderRoleArn: String,
-    snapshotLabel: String
+    snapshotLabel: String,
+    evaluationEnabled: Boolean
 )
 
 /** Buckets and table prefix of the data plane that a runtime (not a batch job) uses. Unlike
@@ -401,6 +405,15 @@ object ProfileSettings:
             s"(env ${ConfigContract.byName(ConfigContract.ServicesSnapshotLabelKey).envVar})"
         )
       }
+    // Phase 15 change set 2: exactly lowercase true or false; the message never echoes the value.
+    val evalKey = ConfigContract.ServicesEvaluationEnabledKey
+    val evalText = r.str(evalKey)
+    r.check(
+      evalText.isEmpty || evalText == "true" || evalText == "false",
+      evalKey,
+      "must be exactly true or false, lowercase " +
+        s"(env ${ConfigContract.byName(evalKey).envVar})"
+    )
     r.check(
       v.get("stores.neptune_writer_role_arn").forall(_.trim.isEmpty),
       "stores.neptune_writer_role_arn",
@@ -457,6 +470,7 @@ object ProfileSettings:
         mode.get,
         secret,
         reader,
-        snapshotText
+        snapshotText,
+        evalText == "true"
       )
     )

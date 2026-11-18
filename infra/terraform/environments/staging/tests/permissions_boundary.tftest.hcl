@@ -34,10 +34,10 @@ run "every_staging_role_carries_the_boundary" {
 
   assert {
     condition = toset(keys(output.role_permissions_boundaries)) == toset([
-      "execution", "api", "worker", "graph_loader", "run_loader", "vector_loader", "deploy",
-      "emr_service", "emr_ec2", "pipeline_states", "vpc_flow_logs", "neptune_bulk_load",
+      "execution", "api", "worker", "embedder", "graph_loader", "run_loader", "vector_loader", "graph_count", "deploy",
+      "emr_service", "emr_ec2", "emr_ec2_s", "pipeline_states", "vpc_flow_logs", "neptune_bulk_load",
     ])
-    error_message = "The staging stack has exactly these 12 IAM roles (with deploy principals, no demo access). Add a new role to its module's role_permissions_boundaries output and to this list."
+    error_message = "The staging stack has exactly these 14 IAM roles (with deploy principals, no demo access). Add a new role to its module's role_permissions_boundaries output and to this list."
   }
 
   assert {

@@ -223,6 +223,13 @@ case "$sub" in
     "api": "arn:aws:iam::111122223333:role/scholarchain-dev-bounded-api",
     "deploy": null
   },
+  "emr_log_uri": "s3://scholarchain-dev-bounded-artifact-111122223333/logs/env=dev/scope=bounded/emr/",
+  "graph_windows": "2015-2018,2019-2023,2015-2023",
+  "enqueue_task_definition_family": "scholarchain-dev-bounded-enqueue",
+  "enqueue_container_name": "enqueue",
+  "graph_count_task_definition_family": "scholarchain-dev-bounded-graph-count",
+  "graph_count_container_name": "graph-count",
+  "embedder_service_name": "scholarchain-dev-bounded-embedder",
   "worker_service_name": "scholarchain-dev-bounded-embedding-worker"
 }
 EOF

@@ -644,8 +644,6 @@ class SynthesisReplyAdversarialSpec extends AnyFunSuite:
     ),
     "researcherNames as a stringified array" ->
       planOk.replaceFirst("\"researcherNames\":\\[[^\\]]*\\]", "\"researcherNames\":\"[]\""),
-    "a ranking metric on a path operation" ->
-      planOk.replace("\"rankingMetric\":null", "\"rankingMetric\":\"PUBLICATION_COUNT\""),
     "a result limit on a path operation" ->
       planOk.replace("\"resultLimit\":null", "\"resultLimit\":5")
   )
@@ -675,6 +673,24 @@ class SynthesisReplyAdversarialSpec extends AnyFunSuite:
           )
         case other => fail(s"the planner reply was accepted: ${other.getClass.getSimpleName}")
     }
+  }
+
+  test(
+    "M. planner reply (a ranking metric on a path operation) is planned with the metric dropped (rag-r10, D-10), not refused"
+  ) {
+    val o = Phase9Pipeline.run(
+      Phase9Benchmark.spec(entry("P01")).copy(
+        queryId = "q-tb-plan-stray-metric",
+        plannerReply =
+          planOk.replace("\"rankingMetric\":null", "\"rankingMetric\":\"PUBLICATION_COUNT\""),
+        claims = _ => Vector.empty
+      )
+    )
+    assert(o.rig.models.plannerRequests.size == 1, "the stray metric must not cost a retry")
+    o.result match
+      case ab: PipelineResult.Abstained =>
+        assert(ab.abstention.reasonCode != "PLANNER_OUTPUT_REJECTED", ab.abstention.reasonCode)
+      case _ => ()
   }
 
   test("CONTROL M: the benign planner reply of the same question is planned and answered") {

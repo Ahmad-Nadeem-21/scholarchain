@@ -240,6 +240,46 @@ class ThrottleBackoffSpec extends AnyFunSuite:
     assert(ThrottlePolicy.Default.baseMs <= ThrottlePolicy.Default.capMs)
   }
 
+  test("a 429 sequence then success: the caller loop reaches success and the counters show it") {
+    val clock = new FakeThrottleClock(0.999999)
+    val c = new Scripted(Seq(Some(throttle), Some(generic429), None))
+    val p = portOf(c, clock, ThrottlePolicy.Default)
+    val results = (1 to 3).map(_ => p.complete(Request))
+    assert(results.take(2).forall(isTransient) && results(2).isRight)
+    assert(clock.sleeps == Vector(1000L, 2000L))
+    assert(p.throttleStats == ThrottleStats(2L, 2L, 3000L, 0L))
+    assert(p.throttleStats.line ==
+      "throttles=2 backoffWaits=2 backoffWaitedMs=3000 backoffRefused=0")
+  }
+
+  test("exhaustion: every attempt throttled ends as the typed Transient, counted, and bounded") {
+    val clock = new FakeThrottleClock(0.999999)
+    val policy = ThrottlePolicy.of(1000L, 8000L, 3000L, 30000L).toOption.get
+    val c = new Scripted(Seq.fill(10)(Some(throttle)))
+    val p = portOf(c, clock, policy)
+    val results = (1 to 5).map(_ => p.complete(Request))
+    assert(results.forall(isTransient))
+    // waits of 1000 and 2000 fit the total cap 3000; the 4000 wait does not: no wire call
+    assert(c.calls.get == 3)
+    assert(results.drop(3).forall(_.left.toOption.get.message == ThrottleGate.NoBudget))
+    val s = p.throttleStats
+    assert(s.throttles == 3L && s.waits == 2L && s.waitedMs == 3000L && s.refused == 2L)
+    assert(clock.sleeps.sum <= 2 * policy.totalCapMs)
+  }
+
+  test("the Titan embedder counts throttles") {
+    val clock = new FakeThrottleClock(0.0)
+    val wire = new FakeInvokeWire
+    wire.failNext(FakeInvokeWire.throttled)
+    val e = TitanTextEmbedder
+      .fromWire(TitanFixtures.modelOf(), wire, gate = clock.gate())
+      .toOption
+      .get
+    e.embed("x")
+    e.embed("x")
+    assert(e.throttleStats == ThrottleStats(1L, 1L, 500L, 0L))
+  }
+
   test("fromConfig refuses a missing gate") {
     assert(BedrockLlmPort.fromConfig(Settings, new Scripted(Seq.empty), Limits, None, true, null)
       .isLeft)

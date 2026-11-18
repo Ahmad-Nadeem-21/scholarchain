@@ -186,6 +186,14 @@ object ConfigContract:
     */
   val Phase15Keys: Vector[String] = GraphLoadContract.AllKeys
 
+  /** Key that enables the services retrieval-evaluation route (Phase 15 change set 2). Boolean,
+    * exactly lowercase `true` or `false`; the reference default is `false`.
+    */
+  val ServicesEvaluationEnabledKey: String = "services.evaluation_enabled"
+
+  /** Phase 15 change set 2 keys, appended after the Phase 15 graph-load keys. */
+  val Phase15ServicesKeys: Vector[String] = Vector(ServicesEvaluationEnabledKey)
+
   /** Keys whose reference value may be non-null. `storage.graph_load_reduced_window` is the one
     * Phase 15 key that stays null (absent means the latest window).
     */
@@ -193,7 +201,8 @@ object ConfigContract:
     Set(VersionKey, "environment", "run.scope", MaxWindowsKey, VectorMaxRejectsKey) ++
       (RuntimeKeyCeilings ++ RagKeyCeilings).map(_._1) ++
       ServicesIntBounds.map(_._1) + ServicesAuthModeKey ++
-      GraphLoadContract.AllKeys.filterNot(_ == GraphLoadContract.ReducedWindow)
+      GraphLoadContract.AllKeys.filterNot(_ == GraphLoadContract.ReducedWindow) +
+      ServicesEvaluationEnabledKey
 
   val keys: Vector[Key] = Vector(
     Key("environment", "SCHOLARCHAIN_ENV", true, "dev or staging"),
@@ -581,8 +590,15 @@ object ConfigContract:
       false,
       "SQS dead-letter queue URL of the embedding queue (optional; embedding worker and loader); deploy-time"
     )
-  ) ++ GraphLoadContract.specs.map((name, env, desc) => Key(name, env, false, desc))
-  // ^ Phase 15, additive (config_version stays 1). Appended last.
+  ) ++ GraphLoadContract.specs.map((name, env, desc) => Key(name, env, false, desc)) :+
+    // Phase 15 change set 2, additive (config_version stays 1). Appended last.
+    Key(
+      ServicesEvaluationEnabledKey,
+      "SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED",
+      false,
+      "enables POST /v1/evaluation/retrieval, true or false (lowercase); default false (services profile)"
+    )
+  // ^ Phase 15 graph-load keys, additive (config_version stays 1).
 
   val byName: Map[String, Key] = keys.map(k => k.name -> k).toMap
 

@@ -27,3 +27,13 @@ output "dlq_name" {
   description = "Dead-letter queue name."
   value       = aws_sqs_queue.dlq.name
 }
+
+output "visibility_timeout_seconds" {
+  description = "Work queue visibility timeout in seconds (the embedder must be started with the same value)."
+  value       = aws_sqs_queue.work.visibility_timeout_seconds
+}
+
+output "max_receive_count" {
+  description = "Redrive maxReceiveCount of the work queue (the embedder must be started with the same value)."
+  value       = var.max_receive_count
+}

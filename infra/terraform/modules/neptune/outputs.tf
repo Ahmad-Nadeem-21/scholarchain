@@ -43,6 +43,11 @@ output "skip_final_snapshot" {
   value       = aws_neptune_cluster.this.skip_final_snapshot
 }
 
+output "snapshot_identifier" {
+  description = "The cluster snapshot the cluster is restored from (null: an empty cluster; Phase 15 D-08 item 1)."
+  value       = aws_neptune_cluster.this.snapshot_identifier
+}
+
 output "engine_version" {
   description = "The pinned Neptune engine version."
   value       = aws_neptune_cluster.this.engine_version

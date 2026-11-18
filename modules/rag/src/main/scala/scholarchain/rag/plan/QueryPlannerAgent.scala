@@ -36,11 +36,16 @@ final case class UnsupportedOperation(operation: QueryOperation, reason: String)
   * @param contextOnly
   *   operations that only select descriptive context (TOPIC_FILTER): they never change a graph
   *   metric or a path
+  * @param openWindows
+  *   periods the question started without an end ("since 2015") whose end year CODE took from the
+  *   served windows; the answer states them
   */
 final case class PlannedQuery(
     plan: QueryPlan,
     unsupported: Vector[UnsupportedOperation],
-    contextOnly: Vector[QueryOperation]
+    contextOnly: Vector[QueryOperation],
+    openWindows: Vector[OpenWindow] = Vector.empty,
+    normalizations: Vector[Normalization] = Vector.empty
 )
 
 /** Why no plan was produced. The pipeline turns each into an abstaining answer. */
@@ -78,13 +83,23 @@ object PlannerFailure:
         _.code.wire
       ).distinct.mkString(", ")
 
+    /** The closed `path / SPECIFIC_CODE` keys of the last reply's rejections (see
+      * [[Rejection.pathCode]]): fixed wires and code-built paths, never model text. A harness
+      * counts these to see which rule refused a schema-valid reply.
+      */
+    def pathCodes: Vector[String] = rejections.map(_.pathCode).distinct
+
 /** What one model call did, for the stage audit and for tests. */
 final case class PlannerCall(
     attempt: Int,
     latencyMs: Long,
     usage: Option[TokenUsage],
-    outcome: PlannerCall.Outcome
-)
+    outcome: PlannerCall.Outcome,
+    rejections: Vector[Rejection] = Vector.empty,
+    normalizations: Vector[Normalization] = Vector.empty
+):
+  /** `path / SPECIFIC_CODE` keys of this call's refusals (empty for an accepted call). */
+  def pathCodes: Vector[String] = rejections.map(_.pathCode).distinct
 
 object PlannerCall:
   enum Outcome:
@@ -144,7 +159,12 @@ final class QueryPlannerAgent private (
       )
     ).map(user => (spec.system, user))
 
-  def plan(queryId: String, question: String, run: RunContext): PlannerResult =
+  def plan(
+      queryId: String,
+      question: String,
+      run: RunContext,
+      servedWindows: Vector[String] = Vector.empty
+  ): PlannerResult =
     val start = nanoTime()
     val calls = Vector.newBuilder[PlannerCall]
     var made = 0
@@ -236,13 +256,15 @@ final class QueryPlannerAgent private (
                       )
                       result = Some(Left(PlannerFailure.ModelFailed(e, made)))
                     case Right(response) =>
-                      accept(response, queryId, question, run) match
+                      accept(response, queryId, question, run, servedWindows) match
                         case Right(planned) =>
                           calls += PlannerCall(
                             attempt,
                             ms,
                             response.usage,
-                            PlannerCall.Outcome.Accepted
+                            PlannerCall.Outcome.Accepted,
+                            Vector.empty,
+                            planned.normalizations
                           )
                           result = Some(Right(planned))
                         case Left(rejections) =>
@@ -250,7 +272,8 @@ final class QueryPlannerAgent private (
                             attempt,
                             ms,
                             response.usage,
-                            PlannerCall.Outcome.Rejected(rejections.map(_.code).distinct)
+                            PlannerCall.Outcome.Rejected(rejections.map(_.code).distinct),
+                            rejections
                           )
                           lastRejections = rejections
                           lastError = None
@@ -272,43 +295,85 @@ final class QueryPlannerAgent private (
       response: LlmResponse,
       queryId: String,
       question: String,
-      run: RunContext
+      run: RunContext,
+      servedWindows: Vector[String]
   ): Either[Vector[Rejection], PlannedQuery] =
     if response.truncated then
       Left(Vector(Rejection(RejectionCode.Truncated, "the reply reached the output token bound")))
     else if response.text.trim.isEmpty then
       // no tool call came back (the port returns empty text then): refused as NOT_JSON, never repaired
       Left(Vector(Rejection(RejectionCode.NotJson, "the reply is empty")))
-    else
-      for
-        json <- StrictJson.parse(response.text.trim).left.map { e =>
-          val code = e.code match
-            case "duplicate-key" => RejectionCode.DuplicateKey
-            case "truncated" => RejectionCode.Truncated
-            case _ => RejectionCode.NotJson
-          Vector(Rejection(code, s"${e.code} at ${e.offset}"))
-        }
-        _ <- schemaRejections(json)
-        out <- PlannerOutput.decode(json)
-        plan <- QueryPlanMapper.map(
-          out,
-          question,
-          queryId,
-          run,
-          limits,
-          spec.version,
-          llm.model.modelVersion
-        )
-      yield
-        val institutions =
-          plan.operations.contains(QueryOperation.InstitutionFilter) || plan.institutions.nonEmpty
-        PlannedQuery(
-          plan,
-          if institutions then
-            Vector(UnsupportedOperation(QueryOperation.InstitutionFilter, InstitutionReason))
-          else Vector.empty,
-          plan.operations.filter(_ == QueryOperation.TopicFilter)
-        )
+    else validated(response.text.trim, queryId, question, run, servedWindows)
+
+  /** Validates a PRECOMPUTED plan reply (a `query-planner-output-v2` JSON document) exactly like a
+    * model reply: strict parse, closed output schema (so the operations allowlist), decode, the
+    * core plan validator, the runtime bounds, and the grounding of every name, year, topic, venue
+    * and institution in `question`. No model call is made. Used by the retrieval evaluation, which
+    * runs a benchmark question on a scripted plan so that planner variance is out of the
+    * measurement. The text is data: it is never repaired, and it is bounded by
+    * `runtime.prompt_budget_chars`.
+    */
+  def planFromReply(
+      replyJson: String,
+      queryId: String,
+      question: String,
+      run: RunContext,
+      servedWindows: Vector[String] = Vector.empty
+  ): Either[Vector[Rejection], PlannedQuery] =
+    def bad(m: String) = Left(Vector(Rejection.plan(PlanRule.InvalidInput, m, "$")))
+    if queryId == null || queryId.trim.isEmpty then bad("the query ID is blank")
+    else if question == null || question.trim.isEmpty then bad("the question is blank")
+    else if run == null || run.runId == null || run.snapshot == null then
+      bad("the run context is missing")
+    else if replyJson == null || replyJson.trim.isEmpty then
+      Left(Vector(Rejection(RejectionCode.NotJson, "the plan is empty")))
+    else if replyJson.length > limits.runtime.promptBudgetChars then
+      Left(Vector(Rejection(
+        RejectionCode.SchemaViolation,
+        s"the plan has ${replyJson.length} characters, the bound is ${limits.runtime.promptBudgetChars}"
+      )))
+    else validated(replyJson.trim, queryId, question, run, servedWindows)
+
+  private def validated(
+      text: String,
+      queryId: String,
+      question: String,
+      run: RunContext,
+      servedWindows: Vector[String]
+  ): Either[Vector[Rejection], PlannedQuery] =
+    for
+      json <- StrictJson.parse(text).left.map { e =>
+        val code = e.code match
+          case "duplicate-key" => RejectionCode.DuplicateKey
+          case "truncated" => RejectionCode.Truncated
+          case _ => RejectionCode.NotJson
+        Vector(Rejection.of(code, s"${e.code} at ${e.offset}", "$"))
+      }
+      _ <- schemaRejections(json)
+      out <- PlannerOutput.decode(json)
+      mapped <- QueryPlanMapper.mapResolved(
+        out,
+        question,
+        queryId,
+        run,
+        limits,
+        spec.version,
+        llm.model.modelVersion,
+        servedWindows
+      )
+    yield
+      val (plan, opens) = mapped
+      val institutions =
+        plan.operations.contains(QueryOperation.InstitutionFilter) || plan.institutions.nonEmpty
+      PlannedQuery(
+        plan,
+        if institutions then
+          Vector(UnsupportedOperation(QueryOperation.InstitutionFilter, InstitutionReason))
+        else Vector.empty,
+        plan.operations.filter(_ == QueryOperation.TopicFilter),
+        opens,
+        out.normalizations
+      )
 
   private def schemaRejections(json: ujson.Value): Either[Vector[Rejection], Unit] =
     val vs = SchemaCheck.check(spec.compiledSchema, json)
@@ -321,7 +386,11 @@ final class QueryPlannerAgent private (
             (v.path.startsWith("$.operations") || v.path.endsWith(".operation"))
           then RejectionCode.OperationNotAllowed
           else RejectionCode.SchemaViolation
-        Rejection(code, s"${v.path}: ${v.keyword}")
+        // an unknown or odd key is model text: its path is never reported, only the object's
+        val path =
+          if v.keyword == "additionalProperties" || v.keyword == "control-character" then "$"
+          else v.path
+        Rejection.of(code, s"${v.path}: ${v.keyword}", path)
       })
 end QueryPlannerAgent
 

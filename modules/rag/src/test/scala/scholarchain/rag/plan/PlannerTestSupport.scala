@@ -77,7 +77,7 @@ object PlannerTestSupport:
 
   lazy val fixtures: FixtureFile =
     val in = getClass.getClassLoader
-      .getResourceAsStream("scholarchain/rag/planner/query-planner-v4.fixtures.json")
+      .getResourceAsStream("scholarchain/rag/planner/query-planner-v5.fixtures.json")
     val text = new String(in.readAllBytes(), UTF_8)
     in.close()
     val j = ujson.read(text)

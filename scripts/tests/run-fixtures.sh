@@ -95,7 +95,7 @@ done
 
 R="$T/repo"
 mkdir -p "$R/scripts/lib" "$R/infra/terraform/environments/dev" "$R/infra/terraform/environments/staging" "$R/.claude/hooks"
-for s in plan.sh deploy.sh package.sh smoke-test.sh rollback.sh run-bounded-pipeline.sh cleanup.sh run-experiment.sh archive-evidence.sh check.sh; do
+for s in plan.sh deploy.sh package.sh smoke-test.sh rollback.sh run-bounded-pipeline.sh cleanup.sh run-experiment.sh archive-evidence.sh check.sh collect-scaling-evidence.sh; do
   cp "$SCRIPTS/$s" "$R/scripts/$s"
 done
 cp "$SCRIPTS/pipeline-input-template.json" "$R/scripts/pipeline-input-template.json"
@@ -137,11 +137,11 @@ reset_state() {
   : >"$STUB_LOG"
   rm -rf "${STUB_STATE_DIR:?}"
   mkdir -p "$STUB_STATE_DIR"
-  unset STUB_GIT_DIRTY STUB_PLAN_VARIANT STUB_IAM_MISSING STUB_ALARMS STUB_DESIRED STUB_TD_WRONG_IMAGE \
+  unset STUB_GIT_DIRTY STUB_PLAN_VARIANT STUB_IAM_MISSING STUB_ALARMS STUB_DESIRED STUB_EMBEDDER_DESIRED STUB_EMBEDDER_RUNNING STUB_TD_WRONG_IMAGE \
     STUB_ECR_EXISTS STUB_S3_EXISTS_SHA STUB_CHECK_RC STUB_ABSTAIN STUB_APPLY_FAIL STUB_GIT_SHA_OVERRIDE \
     STUB_FAIL STUB_PKG_MANIFEST STUB_STATE_SESSION_AFTER STUB_STATE_EMPTY STUB_DESTROY_VARIANT STUB_ZONES STUB_VPCS_NONE \
     STUB_KMS_STATE STUB_KMS_DELETION STUB_LOGGROUPS STUB_NEPTUNE STUB_SNAPSHOTS STUB_EMR STUB_SECRETS STUB_BUCKETS_EMPTY STUB_EMR_STATE STUB_EMR_GATE STUB_SFN_RUNNING STUB_SFN_LIST_FAIL STUB_SFN_GONE \
-    STUB_DELETE_ERRORS STUB_SFN_STATUS STUB_START_FAIL STUB_ECR_REPO STUB_GIT_HOOK STUB_LOADER_RUNNING STUB_RUNTASK_FAIL STUB_LOADER_STATUS STUB_EXIT_RUN STUB_EXIT_GRAPH STUB_EXIT_VECTOR STUB_LISTED_KEYS STUB_GIT_UNTRACKED STUB_GIT_MODIFIED STUB_GIT_UNTRACKED_MATCH STUB_GIT_MODIFIED_MATCH STUB_AWS_HOOK STUB_GIT_IGNORED STUB_GRAPH_NODE STUB_GRAPH_NEIGHBORS STUB_GRAPH_NEIGHBORS_STATUS STUB_GRAPH_PAGED STUB_GRAPH_ENDLESS SCHOLARCHAIN_SMOKE_NODE_ID SCHOLARCHAIN_SMOKE_WINDOW SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS || true
+    STUB_DELETE_ERRORS STUB_SFN_STATUS STUB_START_FAIL STUB_ECR_REPO STUB_GIT_HOOK STUB_LOADER_RUNNING STUB_RUNTASK_FAIL STUB_LOADER_STATUS STUB_EXIT_RUN STUB_EXIT_GRAPH STUB_EXIT_VECTOR STUB_EXIT_ENQUEUE STUB_EXIT_COUNT STUB_LISTED_KEYS STUB_S3_CP_FILE STUB_GIT_UNTRACKED STUB_GIT_MODIFIED STUB_GIT_UNTRACKED_MATCH STUB_GIT_MODIFIED_MATCH STUB_AWS_HOOK STUB_GIT_IGNORED STUB_GRAPH_NODE STUB_GRAPH_NEIGHBORS STUB_GRAPH_NEIGHBORS_STATUS STUB_GRAPH_PAGED STUB_GRAPH_ENDLESS SCHOLARCHAIN_SMOKE_NODE_ID SCHOLARCHAIN_SMOKE_WINDOW SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS || true
   export STUB_GIT_SHA="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
@@ -201,7 +201,7 @@ mk_symlink() { # mk_symlink <target> <link>: 0 only when a real symbolic link wa
 skip_ok() { ok "$1 (SKIPPED: this platform cannot create symbolic links)"; }
 
 echo "== A. syntax, help, line endings"
-for s in plan deploy package smoke-test rollback run-bounded-pipeline cleanup run-experiment archive-evidence check; do
+for s in plan deploy package smoke-test rollback run-bounded-pipeline cleanup run-experiment archive-evidence check collect-scaling-evidence; do
   if bash -n "$SCRIPTS/$s.sh"; then ok "bash -n $s.sh"; else bad "bash -n $s.sh"; fi
   reset_state
   run "help-$s" 0 bash "scripts/$s.sh" --help
@@ -231,6 +231,19 @@ no_tool_calls "plan-real-staging-no-calls"
 reset_state
 run plan-bad-env 2 bash scripts/plan.sh --env prod
 run plan-bad-arg 2 bash scripts/plan.sh --apply
+# Phase 15 D-03: one allowlisted variable may be set on the command line (the S2 plan turns Container Insights on).
+reset_state
+run plan-set-var-container-insights-dry-run 0 bash scripts/plan.sh --dry-run --set-var container_insights=true
+has "plan-set-var-passes-the-variable" '::dry-run:: terraform .*plan .*-var container_insights=true'
+hasnt "plan-set-var-no-apply-command" '::dry-run:: .*(apply|destroy)'
+no_tool_calls "plan-set-var-dry-run-no-calls"
+run plan-set-var-services-evaluation-dry-run 0 bash scripts/plan.sh --dry-run --set-var services_evaluation_enabled=true
+has "plan-set-var-services-evaluation-passed" '::dry-run:: terraform .*plan .*-var services_evaluation_enabled=true'
+run plan-set-var-services-evaluation-bad-value-refused 2 bash scripts/plan.sh --dry-run --set-var services_evaluation_enabled=yes
+run plan-set-var-other-name-refused 2 bash scripts/plan.sh --dry-run --set-var neptune_max_ncu=16
+run plan-set-var-bad-value-refused 2 bash scripts/plan.sh --dry-run --set-var container_insights=maybe
+run plan-set-var-destroy-flag-refused 2 bash scripts/plan.sh --dry-run --set-var -destroy
+run plan-set-var-needs-a-value 2 bash scripts/plan.sh --dry-run --set-var
 
 echo "== C. plan.sh real run against stubs"
 reset_state
@@ -419,6 +432,27 @@ REP="$(ls "$R"/reports/deployments/dev-aaaaaaaaaaaa-*.md 2>/dev/null || echo /no
 has "verify-release-record-digest" '"image_digest": "sha256:0123456789abcdef' "$REL"
 has "verify-release-record-commit" "\"commit\": \"$SHA\"" "$REL"
 has "verify-release-record-taskdef" '"api": "scholarchain-dev-bounded-api:7"' "$REL"
+# Phase 15 D-03 (infra-b1 request): the embedder (min 0, scales from zero) is verified; desired 0 and running 0 is stable.
+has "verify-ok-embedder-zero-is-stable" '::check:: embedder-ecs-desired-running PASS'
+has "verify-ok-embedder-taskdef-image" '::check:: embedder-taskdef-image PASS'
+has "verify-release-record-embedder-taskdef" '"embedder": "scholarchain-dev-bounded-embedder:7"' "$REL"
+rm -rf "$R/reports"
+reset_verify
+STUB_EMBEDDER_DESIRED=1 run verify-embedder-scaled-out-passes 0 bash scripts/deploy.sh verify --plan-dir "$GOOD_DIR"
+has "verify-embedder-scaled-out-checks-digest" '::check:: embedder-running-task-digest PASS'
+rm -rf "$R/reports"
+reset_verify
+STUB_EMBEDDER_DESIRED=0 STUB_EMBEDDER_RUNNING=1 run verify-embedder-running-at-desired-zero-fails 5 bash scripts/deploy.sh verify --plan-dir "$GOOD_DIR"
+has "verify-embedder-running-at-desired-zero-check" '::check:: embedder-ecs-desired-running FAIL'
+rm -rf "$R/reports"
+reset_verify
+cp "$PLAN_OPS/outputs.json" "$T/outputs-with-embedder.bak"
+sed -i '/"embedder_service_name"/d' "$PLAN_OPS/outputs.json"
+run verify-outputs-without-embedder-refused 3 bash scripts/deploy.sh verify --plan-dir "$GOOD_DIR"
+has "verify-outputs-without-embedder-message" 'lacks .*embedder_service_name'
+cp "$T/outputs-with-embedder.bak" "$PLAN_OPS/outputs.json"
+rm -rf "$R/reports"
+reset_verify
 hasnt "verify-release-no-account-id" '111122223333' "$REL"
 hasnt "verify-report-no-account-id" '111122223333' "$REP"
 if grep -E '^aws ' "$STUB_LOG" | grep -Evq '^aws (sts get-caller-identity|ecr describe-images|ecs wait services-stable|ecs describe-services|ecs describe-task-definition|ecs list-tasks|ecs describe-tasks|cloudwatch describe-alarms)'; then
@@ -723,7 +757,7 @@ reset_state
 run pipeline-package-setup 0 bash scripts/package.sh
 PKG_MANIFEST="$R/.ops/dev/package-aaaaaaaaaaaa/package-manifest.env"
 cat >"$R/tpl.json" <<'EOF'
-{"runId":"{{PIPELINE_RUN_ID}}","sizes":[{"hadoop":{"args":["hadoop-jar","{{HADOOP_JAR}}","--snapshot","{{SNAPSHOT}}"]},
+{"runId":"{{PIPELINE_RUN_ID}}","phase":"{{PHASE}}","sizes":[{"hadoop":{"args":["hadoop-jar","{{HADOOP_JAR}}","--snapshot","{{SNAPSHOT}}"]},
  "spark":{"args":["spark-submit","{{SPARK_JAR}}","--scope","{{SCOPE}}","--config","{{CONFIG_VERSION}}"]}}],
  "loaders":{"graph":{"command":["load","--instances","{{APPROVED_INSTANCES}}"]},"run":{"command":["r"]},"vector":{"command":["v"]}}}
 EOF
@@ -884,6 +918,10 @@ has "pipeline-evidence-execution-arn" '^execution_arn=arn:aws:states:us-east-1:1
 has "pipeline-evidence-approved-scale" '^approved_instances=5$' "$EV"
 has "pipeline-evidence-approval-ref" '^approval_ref=phase-12/human-gate\.md#pipeline$' "$EV"
 has "pipeline-evidence-jar-recorded" '^jar=[0-9a-f]{64} s3://' "$EV"
+# hadoop-engineer h2: the step logs (the Hadoop counters) of cluster H and cluster S are copied next to the evidence.
+has "pipeline-emr-logs-copied-h" '^aws s3 cp --recursive --only-show-errors s3://scholarchain-dev-bounded-artifact-111122223333/logs/env=dev/scope=bounded/emr/j-HHHH1111AAAA/steps/' "$STUB_LOG"
+has "pipeline-emr-logs-copied-s" '^aws s3 cp --recursive --only-show-errors .*/j-SSSS2222BBBB/steps/' "$STUB_LOG"
+has "pipeline-evidence-emr-log-clusters" '^emr_step_logs_copied_clusters=j-HHHH1111AAAA j-SSSS2222BBBB$' "$EV"
 has "pipeline-evidence-run-dir" '^run_dir=s3://scholarchain-dev-bounded-curated-111122223333/graph/run=run_v1_abc/$' "$EV"
 [ "$(grep -c '^aws stepfunctions start-execution' "$STUB_LOG")" -eq 1 ] && ok "pipeline-start-one-start-call" || bad "pipeline-start-one-start-call"
 if grep -E '^aws ' "$STUB_LOG" | grep -Evq '^aws (sts get-caller-identity|stepfunctions (start-execution|describe-execution)|s3 ls|s3 cp|s3api put-object|s3api head-object)'; then
@@ -910,7 +948,7 @@ unset SCHOLARCHAIN_POLL_INTERVAL_S
 echo "== J2. run-bounded-pipeline.sh: --param, deployed maximum, committed template, Windows input path (phase-12 D-03)"
 sleep 1
 cat >"$R/tpl-param.json" <<'EOF'
-{"runId":"{{PIPELINE_RUN_ID}}","sizes":[{"hadoop":{"args":["x","{{HADOOP_REDUCERS}}","s3://{{CURATED_BUCKET}}/{{RAW_BUCKET}}/{{ARTIFACT_BUCKET}}"]},
+{"runId":"{{PIPELINE_RUN_ID}}","phase":"{{PHASE}}","sizes":[{"hadoop":{"args":["x","{{HADOOP_REDUCERS}}","s3://{{CURATED_BUCKET}}/{{RAW_BUCKET}}/{{ARTIFACT_BUCKET}}"]},
  "spark":{"args":["{{SPARK_SETTINGS_URI}}"]}}],
  "loaders":{"graph":{"command":{{LOADER_GRAPH_COMMAND_JSON}}},"run":{"command":["r"]},"vector":{"command":["v"]}}}
 EOF
@@ -988,7 +1026,8 @@ for kv in "RAW_SUBSET_PREFIX=$RAWB/subset/dblp/snapshot_date=2026-11-01/subset_r
   HADOOP_INTERMEDIATE_CODEC=org.apache.hadoop.io.compress.DefaultCodec \
   HADOOP_REDUCERS=2 HADOOP_DBLP_RECORD_ELEMENTS=article,inproceedings HADOOP_DBLP_SELECTED_TYPES=article,inproceedings HADOOP_DBLP_MAX_RECORD_BYTES=65536 \
   HADOOP_DBLP_MAX_PROLOGUE_BYTES=65536 HADOOP_MAX_TEAM_SIZE=50 HADOOP_MAX_BLOCK_SIZE=50 HADOOP_MAX_IDENTIFIER_GROUP_SIZE=50 \
-  HADOOP_BLOCKING_KEY_FAMILIES=mention-normalized-name,work-doi ER_DECIDED_AT=2026-11-14T00:00:00Z ER_POLICY=er-policy-v2; do TPL_PARAMS+=(--param "$kv"); done
+  HADOOP_BLOCKING_KEY_FAMILIES=mention-normalized-name,work-doi ER_DECIDED_AT=2026-11-14T00:00:00Z ER_POLICY=er-policy-v2 \
+  GRAPH_WINDOWS=2015-2018,2019-2023,2015-2023; do TPL_PARAMS+=(--param "$kv"); done
 reset_state
 STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-committed-template-prepare-real 0 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}"
 CT_DIR="$(ls -d "$R"/.ops/dev/pipeline-dev-* | tail -n 1)"
@@ -999,7 +1038,7 @@ has "pipeline-sizes-expanded-two-entries" '"label":"10k".*"label":"30k"' "$T/ct-
 [ "$(grep -o '"label"' "$T/ct-flat.json" | wc -l | tr -d '[:space:]')" = 2 ] && ok "pipeline-sizes-exactly-two-entries" || bad "pipeline-sizes-exactly-two-entries"
 has "pipeline-sizes-comma-between-entries-only" '\}\},\{"label":"30k".*\}\}\],"graphRun"' "$T/ct-flat.json"
 has "pipeline-size-run-ids-distinct" 'run-id=run:v1:aaaaaaaa.*run-id=run:v1:bbbbbbbb' "$T/ct-flat.json"
-has "pipeline-size-input-layout-size-prefix" 'input\.dblp-xml=s3://scholarchain-dev-raw-111122223333/subset/dblp/snapshot_date=2026-11-01/subset_rule=dblp-subset-v1/size=10k/dblp-subset\.xml\.gz' "$T/ct-flat.json"
+has "pipeline-size-input-layout-size-prefix" 'input\.dblp-xml=s3://scholarchain-dev-raw-111122223333/subset/dblp/snapshot_date=2026-11-01/subset_rule=dblp-subset-v1/size=10k/dblp-subset\.xml",' "$T/ct-flat.json"
 has "pipeline-size-dtd-path-raw-dblp" 'dblp\.dtd-path=s3://scholarchain-dev-raw-111122223333/raw/dblp/snapshot_date=2026-11-01/dblp\.dtd' "$T/ct-flat.json"
 has "pipeline-enrichment-file-names" 'openalex-works=[^"]*openalex-works\.jsonl\.gz.*orcid-records=[^"]*orcid-records\.jsonl\.gz' "$T/ct-flat.json"
 has "pipeline-stage-list-has-source-normalize" '"dblp-extract","source-normalize","identifier-keys","blocking","match-candidates","team-pairs"\]' "$T/ct-flat.json"
@@ -1014,6 +1053,233 @@ has "pipeline-graph-run-pointer-input" '"graphRun":\{"bucket":"scholarchain-dev-
 hasnt "pipeline-no-graph-output-root-in-input" '"--output-root"' "$T/ct-flat.json"
 hasnt "pipeline-no-loader-command-in-input" '"command"' "$T/ct-flat.json"
 has "pipeline-spark-class" '"scholarchain\.spark\.SparkAnalytics"' "$T/ct-flat.json"
+# Phase 15 D-03: per-size enrichment inputs (dataset-engineer d2), uncompressed Hadoop output (ER reads text),
+# the ER heap argument, and every Hadoop/ER path is an s3:// URI (cluster H is gone before Spark: no HDFS).
+has "pipeline-enrichment-per-size-openalex-works" 'input\.openalex-works=[^"]*/size=10k/openalex-works\.jsonl\.gz' "$T/ct-flat.json"
+has "pipeline-enrichment-per-size-orcid-second-size" 'input\.orcid-records=[^"]*/size=30k/orcid-records\.jsonl\.gz' "$T/ct-flat.json"
+has "pipeline-hadoop-output-compression-off" '"-D","mapreduce\.output\.fileoutputformat\.compress=false"' "$T/ct-flat.json"
+has "pipeline-er-heap-argument-last" '"1","8g"\]' "$T/ct-flat.json"
+hasnt "pipeline-no-hdfs-uri-in-input" 'hdfs:' "$T/ct-flat.json"
+hasnt "pipeline-no-schemeless-hadoop-path" 'output-root=[^s"]' "$T/ct-flat.json"
+# Validated defaults when the three Hadoop blocking parameters are not given.
+TPL_NODEF=()
+for kv in "${TPL_PARAMS[@]}"; do
+  case "$kv" in
+    --param) continue ;;
+    HADOOP_MAX_TEAM_SIZE=* | HADOOP_MAX_BLOCK_SIZE=* | HADOOP_BLOCKING_KEY_FAMILIES=*) continue ;;
+    HADOOP_INTERMEDIATE_CODEC=* | HADOOP_REDUCERS=* | HADOOP_DBLP_RECORD_ELEMENTS=* | HADOOP_DBLP_SELECTED_TYPES=*) continue ;;
+    HADOOP_DBLP_MAX_RECORD_BYTES=* | HADOOP_DBLP_MAX_PROLOGUE_BYTES=* | HADOOP_MAX_IDENTIFIER_GROUP_SIZE=*) continue ;;
+  esac
+  TPL_NODEF+=(--param "$kv")
+done
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-hadoop-er-defaults-prepare 0 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_NODEF[@]}"
+DEF_DIR="$(ls -d "$R"/.ops/dev/pipeline-dev-* | tail -n 1)"
+has "pipeline-default-block-size-in-bundle" '^param=HADOOP_MAX_BLOCK_SIZE=50$' "$DEF_DIR/approved-bundle.txt"
+has "pipeline-default-key-families-in-bundle" '^param=HADOOP_BLOCKING_KEY_FAMILIES=mention-normalized-name,work-doi$' "$DEF_DIR/approved-bundle.txt"
+has "pipeline-default-er-heap-in-bundle" '^param=ER_HEAP=8g$' "$DEF_DIR/approved-bundle.txt"
+has "pipeline-default-codec-in-bundle" '^param=HADOOP_INTERMEDIATE_CODEC=org.apache.hadoop.io.compress.DefaultCodec$' "$DEF_DIR/approved-bundle.txt"
+has "pipeline-default-reducers-in-bundle" '^param=HADOOP_REDUCERS=4$' "$DEF_DIR/approved-bundle.txt"
+has "pipeline-default-record-elements-in-bundle" '^param=HADOOP_DBLP_RECORD_ELEMENTS=article,inproceedings,proceedings,book,incollection,phdthesis,mastersthesis,www,data$' "$DEF_DIR/approved-bundle.txt"
+has "pipeline-default-selected-types-in-bundle" '^param=HADOOP_DBLP_SELECTED_TYPES=article,inproceedings$' "$DEF_DIR/approved-bundle.txt"
+has "pipeline-default-max-record-bytes-in-bundle" '^param=HADOOP_DBLP_MAX_RECORD_BYTES=1048576$' "$DEF_DIR/approved-bundle.txt"
+has "pipeline-default-prologue-in-bundle" '^param=HADOOP_DBLP_MAX_PROLOGUE_BYTES=65536$' "$DEF_DIR/approved-bundle.txt"
+has "pipeline-default-identifier-group-in-bundle" '^param=HADOOP_MAX_IDENTIFIER_GROUP_SIZE=100$' "$DEF_DIR/approved-bundle.txt"
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-selected-type-not-in-record-elements-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_NODEF[@]}" --param HADOOP_DBLP_SELECTED_TYPES=article,thesis
+has "pipeline-selected-type-message" "'thesis' is not in HADOOP_DBLP_RECORD_ELEMENTS"
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-prologue-below-dtd-size-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_NODEF[@]}" --param HADOOP_DBLP_MAX_PROLOGUE_BYTES=13133
+has "pipeline-prologue-message" 'from 13134'
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-reducers-zero-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_NODEF[@]}" --param HADOOP_REDUCERS=0
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-duplicate-element-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_NODEF[@]}" --param HADOOP_DBLP_RECORD_ELEMENTS=article,article,inproceedings
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-er-heap-above-ceiling-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --param ER_HEAP=12g
+has "pipeline-er-heap-refusal-message" 'ER_HEAP must be 4g to 10g'
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-unknown-key-family-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_NODEF[@]}" --param HADOOP_BLOCKING_KEY_FAMILIES=mention-normalized-name,nope
+has "pipeline-unknown-key-family-message" "unknown family 'nope'"
+# Review 03 m1: a template without the phase key is refused before anything is approved.
+sed 's/"phase":"{{PHASE}}",//' "$R/tpl.json" >"$R/tpl-nophase.json"
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-template-without-phase-refused 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/tpl-nophase.json}"
+has "pipeline-template-without-phase-message" 'does not carry'
+# Phase 15 D-03 (rag-engineer report 40): the served graph windows are a required, validated Spark parameter and
+# must equal the windows the api serves (outputs graph_windows). Overlapping windows are accepted.
+has "pipeline-spark-graph-windows-env" 'spark\.yarn\.appMasterEnv\.SCHOLARCHAIN_GRAPH_WINDOWS=2015-2018,2019-2023,2015-2023' "$T/ct-flat.json"
+TPL_NOGW=()
+for kv in "${TPL_PARAMS[@]}"; do
+  case "$kv" in --param | GRAPH_WINDOWS=*) continue ;; esac
+  TPL_NOGW+=(--param "$kv")
+done
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-graph-windows-required 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_NOGW[@]}"
+has "pipeline-graph-windows-required-message" 'unknown placeholder.*GRAPH_WINDOWS'
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-graph-windows-reversed-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_NOGW[@]}" --param GRAPH_WINDOWS=2019-2015
+has "pipeline-graph-windows-reversed-message" 'start year after its end year'
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-graph-windows-duplicate-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_NOGW[@]}" --param GRAPH_WINDOWS=2015-2018,2015-2018
+has "pipeline-graph-windows-duplicate-message" 'is given twice'
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-graph-windows-malformed-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_NOGW[@]}" --param GRAPH_WINDOWS=2015
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-graph-windows-differ-from-served-refused 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_NOGW[@]}" --param GRAPH_WINDOWS=2015-2023
+has "pipeline-graph-windows-differ-message" 'differs from the windows the api serves'
+# Phase 15 D-03: the phases, the stop rule and start-loaders. The committed-template directory ($CT_DIR) is a
+# phase emr bundle (the default) with a graphRun pointer.
+CT_REL="${CT_DIR#"$R"/}"
+CT_BUNDLE="$(awk 'NR == 1 { print $1 }' <(sha256sum "$CT_DIR/approved-bundle.txt"))"
+has "pipeline-bundle-phase-emr-by-default" '^phase=emr$' "$CT_DIR/approved-bundle.txt"
+has "pipeline-input-carries-the-phase" '"phase": "emr"' "$CT_DIR/input.json"
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-prepare-bad-phase-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --phase loaders
+has "pipeline-prepare-bad-phase-message" '--phase must be emr'
+LA=(start-loaders --prepared-dir "$CT_REL" --approved-bundle-sha256 "$CT_BUNDLE")
+# Before any EMR phase: no evidence file in the directory.
+reset_state
+run pipeline-loaders-without-emr-evidence-refused 3 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full
+has "pipeline-loaders-without-emr-evidence-message" "run 'start' first"
+no_tool_calls "pipeline-loaders-without-emr-evidence-no-calls"
+# The EMR phase: clusters H and S, then it ends (the stub reports SUCCEEDED).
+reset_state
+run pipeline-emr-phase-start-real 0 bash scripts/run-bounded-pipeline.sh start --prepared-dir "$CT_REL" --approved-bundle-sha256 "$CT_BUNDLE"
+has "pipeline-emr-phase-evidence-status" '^status=SUCCEEDED$' "$CT_DIR/pipeline-evidence.env"
+has "pipeline-emr-phase-evidence-phase" '^phase=emr$' "$CT_DIR/pipeline-evidence.env"
+# Stop rule: full above USD 3.00 is refused before any call; a missing cost is a usage error.
+reset_state
+run pipeline-loaders-no-cost-usage-error 2 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --load-scope full
+reset_state
+run pipeline-loaders-full-above-stop-rule-refused 3 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 3.01 --load-scope full
+has "pipeline-loaders-stop-rule-message" 'above the USD 3.00 stop rule'
+no_tool_calls "pipeline-loaders-stop-rule-no-calls"
+reset_state
+run pipeline-loaders-reduced-needs-window 2 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 3.01 --load-scope reduced
+reset_state
+run pipeline-loaders-bad-cost-definition 2 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full --emr-cost-definition guess
+reset_state
+run pipeline-loaders-window-without-reduced 2 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full --reduced-window 2015-2020
+reset_state
+run pipeline-loaders-wrong-checksum 4 bash scripts/run-bounded-pipeline.sh start-loaders --prepared-dir "$CT_REL" --approved-bundle-sha256 "$(printf '0%.0s' $(seq 1 64))" --emr-phase-cost-usd 2.00 --load-scope full
+reset_state
+STUB_GIT_DIRTY=1 run pipeline-loaders-dirty-refused 3 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full
+run pipeline-loaders-staging-real-refused 3 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --env staging --emr-phase-cost-usd 2.00 --load-scope full
+reset_state
+run pipeline-loaders-dry-run 0 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full --dry-run
+has "pipeline-loaders-dry-run-command" '::dry-run:: aws stepfunctions start-execution .*--name dev-aaaaaaaaaaaa-.*-loaders-1'
+# Full at the rule (USD 3.00) is allowed; the real start sends ONE loaders-only input.
+reset_state
+run pipeline-loaders-full-at-stop-rule-real 0 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 3.00 --load-scope full
+LE="$CT_DIR/loaders-evidence-1.env"
+has "pipeline-loaders-evidence-status" '^status=SUCCEEDED$' "$LE"
+has "pipeline-loaders-evidence-scope" '^load_scope=full$' "$LE"
+has "pipeline-loaders-evidence-cost-definition-default" '^emr_cost_definition=unspecified$' "$LE"
+has "pipeline-loaders-evidence-cost" '^emr_phase_cost_usd=3.00$' "$LE"
+has "pipeline-loaders-evidence-bundle" "^bundle_sha256=$CT_BUNDLE\$" "$LE"
+has "pipeline-loaders-input-phase" '"phase": "loaders"' "$CT_DIR/loaders-input-1.json"
+has "pipeline-loaders-input-pointer" '"pointerKey": "graph/env=dev/scope=bounded/size=30k/_pointers/' "$CT_DIR/loaders-input-1.json"
+hasnt "pipeline-loaders-input-has-no-sizes" '"sizes"' "$CT_DIR/loaders-input-1.json"
+[ "$(grep -c '^aws stepfunctions start-execution' "$STUB_LOG")" -eq 1 ] && ok "pipeline-loaders-one-start-call" || bad "pipeline-loaders-one-start-call"
+if grep -Eq 'stop-execution|ecs |emr ' "$STUB_LOG"; then bad "pipeline-loaders-never-stops-or-touches-services"; else ok "pipeline-loaders-never-stops-or-touches-services"; fi
+# Review 03 m2: the same attempt is never reused, so its input and evidence are never overwritten.
+reset_state
+run pipeline-loaders-attempt-reuse-refused 3 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full
+has "pipeline-loaders-attempt-reuse-message" 'already has an input or evidence file'
+no_tool_calls "pipeline-loaders-attempt-reuse-no-calls"
+# Reduced scope after an expensive EMR phase, second attempt.
+reset_state
+run pipeline-loaders-reduced-real 0 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 4.20 --load-scope reduced --reduced-window 2015-2020 --loaders-attempt 2 --emr-cost-definition session_cumulative
+has "pipeline-loaders-reduced-input-scope" 'LOAD_SCOPE", *"Value": *"reduced"' "$CT_DIR/loaders-input-2.json"
+has "pipeline-loaders-reduced-input-window" 'REDUCED_WINDOW", *"Value": *"2015-2020"' "$CT_DIR/loaders-input-2.json"
+has "pipeline-loaders-reduced-evidence-cost-definition" '^emr_cost_definition=session_cumulative$' "$CT_DIR/loaders-evidence-2.env"
+has "pipeline-loaders-reduced-evidence-window" '^reduced_window=2015-2020$' "$CT_DIR/loaders-evidence-2.env"
+# infra-a6 (Phase 15 D-07 items 4 and 15): the S1 priority list reaches the vector loader as loaders.vector.onlyKeysUri.
+# Without the flag the input has no vector block and the run warns what the loader will do; the stub accepts one start.
+has "pipeline-loaders-without-allowlist-has-no-vector-block" '"loaders": \{ "graph": \{ "environment": \[[^]]*\] \} \}' "$CT_DIR/loaders-input-2.json"
+VKEYS="s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/staging/priority/s1-keys.txt"
+reset_state
+run pipeline-loaders-vector-allowlist-other-bucket-refused 3 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full --loaders-attempt 4 --vector-only-keys-uri "s3://other-bucket/graph/env=dev/scope=bounded/staging/priority/s1-keys.txt"
+has "pipeline-loaders-vector-allowlist-other-bucket-message" '--vector-only-keys-uri must be s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/'
+if grep -Eq 'start-execution' "$STUB_LOG"; then bad "pipeline-loaders-vector-allowlist-refusal-starts-nothing"; else ok "pipeline-loaders-vector-allowlist-refusal-starts-nothing"; fi
+reset_state
+run pipeline-loaders-vector-allowlist-outside-graph-prefix-refused 3 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full --loaders-attempt 4 --vector-only-keys-uri "s3://scholarchain-dev-bounded-curated-111122223333/semantic-context/env=dev/summaries/keys.txt"
+reset_state
+run pipeline-loaders-vector-allowlist-dotdot-refused 3 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full --loaders-attempt 4 --vector-only-keys-uri "s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/../x/keys.txt"
+reset_state
+run pipeline-loaders-vector-allowlist-not-txt-refused 3 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full --loaders-attempt 4 --vector-only-keys-uri "s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/staging/priority/s1-keys.json"
+reset_state
+run pipeline-loaders-vector-allowlist-real 0 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full --loaders-attempt 4 --vector-only-keys-uri "$VKEYS"
+has "pipeline-loaders-vector-allowlist-check" '::check:: vector-allowlist-uri-in-graph-prefix PASS'
+has "pipeline-loaders-vector-allowlist-in-input" "\"vector\": \\{ \"onlyKeysUri\": \"$VKEYS\" \\}" "$CT_DIR/loaders-input-4.json"
+tr -d '[:space:]' <"$CT_DIR/loaders-input-4.json" >"$T/li4-flat.json"
+has "pipeline-loaders-vector-allowlist-input-shape" '"loaders":\{"graph":\{"environment":\[[^]]*\]\},"vector":\{"onlyKeysUri":"s3://[^"]*\.txt"\}\}\}$' "$T/li4-flat.json"
+[ "$(grep -c '^aws stepfunctions start-execution' "$STUB_LOG")" -eq 1 ] && ok "pipeline-loaders-vector-allowlist-one-start-call" || bad "pipeline-loaders-vector-allowlist-one-start-call"
+reset_state
+run pipeline-loaders-vector-no-allowlist-warns 0 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full --loaders-attempt 5
+has "pipeline-loaders-vector-no-allowlist-warning" 'no --vector-only-keys-uri: the in-pipeline vector loader will try to embed every summary outside the hold-out'
+# A failed EMR phase blocks the loaders: the evidence status is read from the directory, not from the operator.
+reset_state
+STUB_SFN_STATUS=FAILED run pipeline-emr-phase-failed 5 bash scripts/run-bounded-pipeline.sh start --prepared-dir "$CT_REL" --approved-bundle-sha256 "$CT_BUNDLE"
+reset_state
+run pipeline-loaders-after-failed-emr-phase-refused 3 bash scripts/run-bounded-pipeline.sh "${LA[@]}" --emr-phase-cost-usd 2.00 --load-scope full --loaders-attempt 3
+has "pipeline-loaders-after-failed-emr-phase-message" 'EMR phase did not complete'
+no_tool_calls "pipeline-loaders-after-failed-emr-phase-no-calls"
+# Phase 15 D-03 (storage-engineer report 37): the experiment C enqueue task. Print mode makes no AWS call; --execute is the human's step.
+ENQ_RUN="s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/run=run_v1_abc123"
+reset_state
+run enqueue-needs-run-dir-and-max-items 2 bash scripts/run-bounded-pipeline.sh enqueue --env dev
+run enqueue-max-items-zero-refused 2 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 0 --holdout-modulus 11
+run enqueue-max-items-above-cap-refused 2 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 20001 --holdout-modulus 11
+run enqueue-max-items-not-a-number-refused 2 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 5k --holdout-modulus 11
+run enqueue-run-dir-of-another-bucket-refused 3 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir s3://other-bucket/graph/env=dev/scope=bounded/run=r1 --max-items 5000 --holdout-modulus 11
+run enqueue-run-dir-with-dotdot-refused 3 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/run=../x" --max-items 5000 --holdout-modulus 11
+reset_state
+run enqueue-print-mode 0 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN/" --max-items 5000 --holdout-modulus 11
+has "enqueue-print-mode-command" '::command:: aws ecs run-task --cluster scholarchain-dev-bounded --task-definition scholarchain-dev-bounded-enqueue .*"--output-root","s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/run=run_v1_abc123","--max-items","5000","--holdout-modulus","11"'
+has "enqueue-print-mode-says-nothing-ran" 'nothing was run'
+no_tool_calls "enqueue-print-mode-no-aws-call"
+reset_state
+run enqueue-ignore-stored-flag 0 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 20000 --holdout-modulus 11 --ignore-stored
+has "enqueue-ignore-stored-in-command" '"--max-items","20000","--holdout-modulus","11","--ignore-stored"'
+reset_state
+run enqueue-execute-dry-run-runs-nothing 0 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 5000 --holdout-modulus 11 --execute --dry-run
+no_tool_calls "enqueue-execute-dry-run-no-aws-call"
+reset_state
+run enqueue-execute-real 0 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 5000 --holdout-modulus 11 --execute
+has "enqueue-execute-real-pass" '::check:: enqueue-task PASS exit=0'
+[ "$(grep -c '^aws ecs run-task' "$STUB_LOG")" -eq 1 ] && ok "enqueue-execute-one-run-task" || bad "enqueue-execute-one-run-task"
+if grep -Eq 'stop-task|stop-execution|delete|terminate|put-object|send-message' "$STUB_LOG"; then bad "enqueue-execute-no-other-write"; else ok "enqueue-execute-no-other-write"; fi
+reset_state
+STUB_EXIT_ENQUEUE=1 run enqueue-execute-task-fails 5 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 5000 --holdout-modulus 11 --execute
+run enqueue-staging-real-refused 3 bash scripts/run-bounded-pipeline.sh enqueue --env staging --run-dir "$ENQ_RUN" --max-items 5000 --holdout-modulus 11 --execute
+# Phase 15 D-03 (infra-b1 request): the read-only scaling-evidence sampler.
+reset_state
+run scaling-evidence-dry-run 0 bash scripts/collect-scaling-evidence.sh --env dev --dry-run
+has "scaling-evidence-dry-run-services" '::dry-run:: aws ecs describe-services --cluster scholarchain-dev-bounded --services scholarchain-dev-bounded-api scholarchain-dev-bounded-embedding-worker scholarchain-dev-bounded-embedder'
+has "scaling-evidence-dry-run-activities" '::dry-run:: aws application-autoscaling describe-scaling-activities --service-namespace ecs'
+no_tool_calls "scaling-evidence-dry-run-no-calls"
+run scaling-evidence-duration-too-short 2 bash scripts/collect-scaling-evidence.sh --env dev --dry-run --duration-s 5
+SCHOLARCHAIN_TEST_FAST_POLL=0 run scaling-evidence-interval-too-short 2 bash scripts/collect-scaling-evidence.sh --env dev --dry-run --duration-s 60 --interval-s 5
+run scaling-evidence-too-many-samples 2 bash scripts/collect-scaling-evidence.sh --env dev --dry-run --duration-s 14400 --interval-s 15
+run scaling-evidence-out-dir-outside-ops 3 bash scripts/collect-scaling-evidence.sh --env dev --out-dir /tmp/x
+run scaling-evidence-out-dir-dotdot 3 bash scripts/collect-scaling-evidence.sh --env dev --out-dir .ops/dev/../x
+run scaling-evidence-staging-real-refused 3 bash scripts/collect-scaling-evidence.sh --env staging
+reset_state
+run scaling-evidence-real 0 bash scripts/collect-scaling-evidence.sh --env dev --out-dir .ops/dev/scaling-evidence-test --duration-s 15 --interval-s 15
+SE="$R/.ops/dev/scaling-evidence-test"
+[ "$(grep -c $'\tOK\t' "$SE/index.tsv")" -eq 2 ] && ok "scaling-evidence-two-samples-ok" || bad "scaling-evidence-two-samples-ok"
+[ -f "$SE/sample-001-ecs-describe-services.json" ] && [ -f "$SE/sample-002-scaling-activities.json" ] && ok "scaling-evidence-raw-files-saved" || bad "scaling-evidence-raw-files-saved"
+has "scaling-evidence-meta-no-failures" '^failed_samples=0$' "$SE/meta.env"
+has "scaling-evidence-stub-calls-the-three-services" '^aws ecs describe-services --cluster scholarchain-dev-bounded --services scholarchain-dev-bounded-api scholarchain-dev-bounded-embedding-worker scholarchain-dev-bounded-embedder' "$STUB_LOG"
+if grep -E '^aws ' "$STUB_LOG" | grep -Evq '^aws (sts get-caller-identity|ecs describe-services|application-autoscaling describe-scaling-activities)'; then bad "scaling-evidence-read-only-calls"; else ok "scaling-evidence-read-only-calls"; fi
+# Review 03 m8: the first line of a failure is kept in index.tsv.
+reset_state
+STUB_FAIL=application-autoscaling run scaling-evidence-failure-recorded 5 bash scripts/collect-scaling-evidence.sh --env dev --out-dir .ops/dev/scaling-evidence-fail --duration-s 15 --interval-s 15
+has "scaling-evidence-failure-keeps-the-error-line" 'FAILED.*activities: An error occurred \(AccessDenied\)' "$R/.ops/dev/scaling-evidence-fail/index.tsv"
+reset_state
+run scaling-evidence-existing-out-dir-not-overwritten 3 bash scripts/collect-scaling-evidence.sh --env dev --out-dir .ops/dev/scaling-evidence-test --duration-s 15 --interval-s 15
 hasnt "pipeline-committed-template-no-placeholder-left" '\{\{' "$CT_DIR/input.json"
 has "pipeline-bundle-records-sizes" '^size=10k run:v1:aaaaaaaa$' "$CT_DIR/approved-bundle.txt"
 has "pipeline-bundle-records-loader-size" '^loader_size=30k$' "$CT_DIR/approved-bundle.txt"
@@ -1711,9 +1977,23 @@ mk_variant clients-above-100 's/^max_concurrent_clients=.*/max_concurrent_client
 mk_variant unknown-step-kind 's/^step=smoke.*/step=terraform apply/' 'unknown step kind'
 mk_variant step-token-injection 's/^step=smoke.*/step=smoke --poll-attempts 5;rm/' 'outside the allowed set'
 mk_variant step-apply-token 's/^step=smoke.*/step=verify apply/' 'is not allowed'
+# Phase 15 D-03: the read-only scaling-evidence step kind (a positive allowlist of two bounded numbers).
+mk_variant scaling-evidence-out-dir-token 's/^step=smoke.*/step=scaling-evidence --out-dir other/' 'is not allowed'
+mk_variant scaling-evidence-not-a-number 's/^step=smoke.*/step=scaling-evidence --duration-s abc/' 'whole number'
+mk_variant scaling-evidence-given-twice 's/^step=smoke.*/step=scaling-evidence --interval-s 30 --interval-s 60/' 'given twice'
+write_manifest "$R/$EXPM" 's/^step=smoke.*/step=scaling-evidence --duration-s 60 --interval-s 15/'
+reset_state
+run experiment-scaling-evidence-dry-run 0 bash scripts/run-experiment.sh --manifest "$EXPM" --dry-run
+has "experiment-scaling-evidence-dry-run-command" '::exec:: bash scripts/collect-scaling-evidence.sh --env dev .*--duration-s 60 --interval-s 15 --dry-run'
+no_tool_calls "experiment-scaling-evidence-dry-run-no-calls"
+write_manifest "$R/$EXPM"
 TPLSHA="$(sha256sum "$R/tpl.json" | awk '{print $1}')"
-P_BASE="--snapshot dblp-2026-10 --config-version cfg-v1 --input-template tpl.json --approved-instances 5 --approved-cost-usd 4.50 --size n1=run:v1:aaaaaaaa --approval-ref docs/agent-runs/phase-15/human-gate.md#exp-one"
+P_BASE="--snapshot dblp-2026-10 --config-version cfg-v1 --input-template tpl.json --approved-instances 5 --approved-cost-usd 4.50 --size n1=run:v1:aaaaaaaa --approval-ref docs/agent-runs/phase-15/human-gate.md#exp-one --phase all"
 P_STEP="step=pipeline template_sha256=$TPLSHA $P_BASE"
+mk_variant pipeline-phase-bad-value "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/--phase all/--phase loaders}|" 'must be emr or all'
+# Review 03 M1: --phase is required on every pipeline step, and a smoke step may not follow a --phase emr step.
+mk_variant pipeline-phase-required "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/ --phase all/}|" 'needs --phase'
+mk_variant pipeline-phase-emr-then-smoke "s|^step=smoke.*|step=pipeline template_sha256=$TPLSHA ${P_BASE/--phase all/--phase emr}\nstep=smoke|" 'follows a pipeline step with --phase emr'
 mk_variant step-dry-run-token 's/^step=smoke.*/step=smoke --dry-run/' 'the only argument allowed'
 mk_variant step-env-override 's/^step=smoke.*/step=smoke --env staging/' 'the only argument allowed'
 # 13-I2-R1 M2: positive allowlists; nothing outside them reaches a script.
@@ -1795,7 +2075,7 @@ EXP_SHA3="$(sha256sum "$R/$EXPM" | awk '{print $1}')"
 reset_state
 run experiment-pipeline-step-dry-run 0 bash scripts/run-experiment.sh --manifest "$EXPM" --approved-manifest-sha256 "$EXP_SHA3" --dry-run
 has "experiment-pipeline-dry-run-prepare" '::exec:: bash scripts/run-bounded-pipeline.sh prepare --env dev --snapshot dblp-2026-10'
-has "experiment-pipeline-dry-run-flag" 'approval-ref docs/agent-runs/phase-15/human-gate.md#exp-one --dry-run'
+has "experiment-pipeline-dry-run-flag" 'approval-ref docs/agent-runs/phase-15/human-gate.md#exp-one --phase all --dry-run'
 hasnt "experiment-pipeline-template-token-not-passed-on" '::exec:: .*template_sha256'
 has "experiment-pipeline-template-check" "::check:: pipeline-template-tracked-unmodified-and-approved PASS template=tpl.json sha256=$TPLSHA"
 no_tool_calls "experiment-pipeline-dry-run-no-calls"
@@ -1828,6 +2108,30 @@ has "archive-dry-run-lists-plan-checksum" '::dry-run:: copy .*plan\.sha256'
 hasnt "archive-dry-run-never-lists-plan-files" 'plan\.tfplan|plan\.txt|plan\.log|tfstate'
 no_tool_calls "archive-dry-run-no-calls"
 [ ! -e "$R/.ops/evidence" ] && ok "archive-dry-run-writes-nothing" || bad "archive-dry-run-writes-nothing"
+# Phase 15 D-03: the EMR step logs of both clusters and the loaders evidence are archived with the pipeline evidence.
+mkdir -p "$CT_DIR/emr-logs/j-HHHH1111AAAA/steps/s-AAAA1111"
+printf "x
+" >"$CT_DIR/loaders-evidence-1.env"
+printf 'report
+' | gzip >"$CT_DIR/emr-logs/j-HHHH1111AAAA/steps/s-AAAA1111/stdout.gz"
+reset_state
+run archive-dry-run-with-emr-logs 0 bash scripts/archive-evidence.sh --dry-run
+has "archive-dry-run-lists-emr-step-logs" '::dry-run:: copy .*emr-logs/j-HHHH1111AAAA/steps/s-AAAA1111/stdout\.gz'
+has "archive-dry-run-lists-loaders-evidence" '::dry-run:: copy .*loaders-evidence-1'
+# Review 04 finding 1: a gzipped step log is decompressed before the credential scan; an undecompressable .gz is refused.
+mkdir -p "$CT_DIR/emr-logs/j-HHHH1111AAAA/steps/s-BBBB2222"
+printf 'key AKIAIOSFODNN7EXAMPLE leaked
+' | gzip >"$CT_DIR/emr-logs/j-HHHH1111AAAA/steps/s-BBBB2222/stderr.gz"
+reset_state
+run archive-gzipped-credential-refused 3 bash scripts/archive-evidence.sh
+has "archive-gzipped-credential-names-the-file" 'credential pattern found in .*s-BBBB2222/stderr\.gz'
+hasnt "archive-gzipped-credential-never-prints-the-key" 'AKIAIOSFODNN7EXAMPLE'
+printf 'not gzip data
+' >"$CT_DIR/emr-logs/j-HHHH1111AAAA/steps/s-BBBB2222/stderr.gz"
+reset_state
+run archive-undecompressable-gz-refused 3 bash scripts/archive-evidence.sh
+has "archive-undecompressable-gz-names-the-file" 'credential pattern found in .*s-BBBB2222/stderr\.gz'
+rm -rf "$CT_DIR/emr-logs/j-HHHH1111AAAA/steps/s-BBBB2222"
 run archive-staging-real-refused 3 bash scripts/archive-evidence.sh --env staging
 printf 'key AKIAIOSFODNN7EXAMPLE leaked\n' >"$R/.ops/dev/smoke-leaky.txt"
 reset_state
@@ -2041,6 +2345,12 @@ has "er-step-stops-with-a-clear-message" 'no works files'
 run er-step-output-uri-double-slash 2 bash er-step.sh "${ER_OK[@]}" 's3://bkt/o//x/' 1
 has "er-step-double-slash-message" 'output uri may not contain'
 run er-step-output-uri-dotdot 2 bash er-step.sh "${ER_OK[@]}" 's3://bkt/o/../x/' 1
+# Phase 15 D-03: the optional 10th argument is the ER heap, 4g to 10g (default 8g).
+run er-step-heap-valid-reaches-the-copy 4 bash er-step.sh "${ER_OK[@]}" s3://bkt/curated/env=dev/scope=bounded/run=run_v1_a/entity-resolution/ 1 8g
+run er-step-heap-above-ceiling-refused 2 bash er-step.sh "${ER_OK[@]}" s3://bkt/curated/env=dev/scope=bounded/run=run_v1_a/entity-resolution/ 1 12g
+has "er-step-heap-refusal-message" 'bad ER heap'
+run er-step-heap-not-a-size-refused 2 bash er-step.sh "${ER_OK[@]}" s3://bkt/curated/env=dev/scope=bounded/run=run_v1_a/entity-resolution/ 1 '8g;id'
+run er-step-eleven-arguments-refused 2 bash er-step.sh "${ER_OK[@]}" s3://bkt/curated/env=dev/scope=bounded/run=run_v1_a/entity-resolution/ 1 8g extra
 echo "== M. Phase 15 change set 1 / infra-i2 (FIXTURE: stubs only): json readers, ER step arguments, cleanup EMR checks and gate"
 reset_state
 # 8a: sc_json_get reads pretty-printed and compact outputs; sc_json_pretty makes two-space JSON.
@@ -2096,7 +2406,20 @@ reset_state
 STUB_FAIL=emr run cleanup-gate-emr-listing-denied-refused 3 bash -c "$GATE_PRE gate_no_running_work"
 has "cleanup-gate-emr-denied-message" 'could not list the EMR clusters'
 reset_state
-run cleanup-gate-full-mode-skipped 0 bash -c "$GATE_PRE MODE=full; gate_no_running_work"
+run cleanup-gate-full-mode-clean-passes 0 bash -c "$GATE_PRE MODE=full; gate_no_running_work"
+has "cleanup-gate-full-mode-runs-the-check" 'no-running-emr-cluster-or-pipeline-execution PASS'
+# Review 02 minor 2: the gate is NOT skipped in full mode any more.
+reset_state
+STUB_EMR_GATE=$'j-RUN1	RUNNING	scholarchain-dev-bounded-pipeline-h' run cleanup-gate-full-mode-refuses-a-running-cluster 3 bash -c "$GATE_PRE MODE=full; gate_no_running_work"
+has "cleanup-gate-full-mode-names-the-cluster" 'j-RUN1'
+reset_state
+STUB_SFN_RUNNING='dev-cccc-1' run cleanup-gate-full-mode-refuses-a-running-execution 3 bash -c "$GATE_PRE MODE=full; gate_no_running_work"
+# Two clusters (Phase 15 D-03 item 11): H (-pipeline-h) and S (-pipeline-s) are both found, by name.
+reset_state
+STUB_EMR_GATE=$'j-HHH1	RUNNING	scholarchain-dev-bounded-pipeline-h
+j-SSS1	STARTING	scholarchain-dev-bounded-pipeline-s' run cleanup-gate-two-clusters-refused 3 bash -c "$GATE_PRE gate_no_running_work"
+has "cleanup-gate-names-cluster-h" 'scholarchain-dev-bounded-pipeline-h'
+has "cleanup-gate-names-cluster-s" 'scholarchain-dev-bounded-pipeline-s'
 # The gate runs where the caller can read it: inventory (ops-read) and apply (tf-cleanup), not plan.
 reset_state
 STUB_EMR_GATE=$'j-RUN1	RUNNING' run cleanup-inventory-before-refused-while-a-cluster-runs 3 bash scripts/cleanup.sh inventory
@@ -2120,13 +2443,401 @@ has "smoke-readiness-loop-uses-curl-f" 'curl -fsS --connect-timeout 2' "$R/scrip
 # 8b: plan.sh refuses a HEAD that is not the packaged commit.
 has "plan-checks-the-packaged-commit" 'is not the commit that scripts/package.sh packaged' "$R/scripts/plan.sh"
 
+echo "== P. Phase 15 infra-a6 (FIXTURE: stubs only): split size and DTD, Neptune snapshot, restored-graph verify, enqueue hold-out, plan.sh variables"
+# --- the dblp-extract step: uncompressed input, split.maxsize (default 8 MiB), dtd-path (derived from the raw prefix).
+has "a6-template-input-is-uncompressed" 'input\.dblp-xml=s3://scholarchain-dev-raw-111122223333/subset/dblp/snapshot_date=2026-11-01/subset_rule=dblp-subset-v1/size=30k/dblp-subset\.xml",' "$T/ct-flat.json"
+hasnt "a6-template-no-gz-dblp-input" 'dblp-subset\.xml\.gz' "$T/ct-flat.json"
+has "a6-template-split-maxsize-default" '"-D","mapreduce\.input\.fileinputformat\.split\.maxsize=8388608","-D","scholarchain\.hadoop\.input\.dblp-xml=' "$T/ct-flat.json"
+[ "$(grep -o 'fileinputformat\.split\.maxsize=8388608' "$T/ct-flat.json" | wc -l | tr -d '[:space:]')" = 2 ] && ok "a6-template-split-maxsize-once-per-size" || bad "a6-template-split-maxsize-once-per-size"
+has "a6-template-dtd-path-once-per-size" 'dblp\.dtd-path=s3://scholarchain-dev-raw-111122223333/raw/dblp/snapshot_date=2026-11-01/dblp\.dtd".*dblp\.dtd-path=s3://scholarchain-dev-raw-111122223333/raw/dblp/snapshot_date=2026-11-01/dblp\.dtd"' "$T/ct-flat.json"
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run a6-prepare-split-size-override 0 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --param HADOOP_SPLIT_MAX_SIZE=4194304
+A6_DIR="$(ls -d "$R"/.ops/dev/pipeline-dev-* | tail -n 1)"
+tr -d '[:space:]' <"$A6_DIR/input.json" >"$T/a6-flat.json"
+has "a6-split-size-override-in-input" 'split\.maxsize=4194304' "$T/a6-flat.json"
+has "a6-split-size-override-in-bundle" '^param=HADOOP_SPLIT_MAX_SIZE=4194304$' "$A6_DIR/approved-bundle.txt"
+for v in 1000 1048575 134217729 8MiB 0 -1; do
+  reset_state
+  STUB_PKG_MANIFEST="$PKG_MANIFEST" run "a6-split-size-$v-refused" 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --param "HADOOP_SPLIT_MAX_SIZE=$v"
+done
+has "a6-split-size-refusal-message" 'HADOOP_SPLIT_MAX_SIZE must be a whole number of bytes from 1048576'
+# Fail fast: a template whose dblp-extract arguments carry no dtd-path is refused before the bundle exists.
+sed '/dblp\.dtd-path=/d' "$R/scripts/pipeline-input-template.json" >"$R/scripts/tpl-nodtd.json"
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run a6-prepare-without-dtd-path-refused 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/tpl-nodtd.json}" "${TPL_PARAMS[@]}"
+has "a6-prepare-without-dtd-path-message" 'every size that reads a DBLP file needs -D scholarchain\.hadoop\.dblp\.dtd-path=<s3 URI of dblp\.dtd> \(2 DBLP inputs, 0 dtd-path arguments\)'
+sed 's|dblp\.dtd-path={{RAW_DBLP_PREFIX}}dblp\.dtd|dblp.dtd-path={{RAW_DBLP_PREFIX}}dblp.txt|' "$R/scripts/pipeline-input-template.json" >"$R/scripts/tpl-baddtd.json"
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run a6-prepare-dtd-path-not-a-dtd-file-refused 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/tpl-baddtd.json}" "${TPL_PARAMS[@]}"
+sed 's|dblp\.dtd-path={{RAW_DBLP_PREFIX}}dblp\.dtd|dblp.dtd-path=file:///tmp/dblp.dtd|' "$R/scripts/pipeline-input-template.json" >"$R/scripts/tpl-localdtd.json"
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run a6-prepare-dtd-path-not-s3-refused 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/tpl-localdtd.json}" "${TPL_PARAMS[@]}"
+rm -f "$R/scripts/tpl-nodtd.json" "$R/scripts/tpl-baddtd.json" "$R/scripts/tpl-localdtd.json"
+
+# --- enqueue: the hold-out modulus is required; --only-holdout is experiment C.
+reset_state
+run a6-enqueue-without-modulus-refused 2 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 5000
+has "a6-enqueue-without-modulus-message" 'enqueue needs --holdout-modulus N'
+run a6-enqueue-only-holdout-without-modulus-refused 2 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 5000 --only-holdout
+for v in 1 0 1001 x11 11.5; do
+  run "a6-enqueue-modulus-$v-refused" 2 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 5000 --holdout-modulus "$v"
+done
+reset_state
+run a6-enqueue-s1-excludes-holdout 0 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 5000 --holdout-modulus 11
+has "a6-enqueue-s1-command-modulus-only" '"--max-items","5000","--holdout-modulus","11"\]'
+hasnt "a6-enqueue-s1-command-has-no-only-holdout" 'only-holdout"'
+no_tool_calls "a6-enqueue-s1-print-mode-no-calls"
+run a6-enqueue-experiment-c-only-holdout 0 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 5000 --holdout-modulus 11 --only-holdout
+has "a6-enqueue-c-command" '"--max-items","5000","--holdout-modulus","11","--only-holdout"\]'
+has "a6-enqueue-c-rerun-hint-keeps-the-flags" '--holdout-modulus 11 --only-holdout --execute'
+run a6-enqueue-c-with-ignore-stored 0 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 5000 --holdout-modulus 11 --only-holdout --ignore-stored
+has "a6-enqueue-c-ignore-stored-order" '"--holdout-modulus","11","--only-holdout","--ignore-stored"\]'
+reset_state
+run a6-enqueue-c-execute 0 bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir "$ENQ_RUN" --max-items 5000 --holdout-modulus 11 --only-holdout --execute
+has "a6-enqueue-c-execute-overrides-recorded" '"--holdout-modulus","11","--only-holdout"' "$STUB_STATE_DIR/runtask-overrides.txt"
+
+# --- plan.sh: the two Neptune variables are allowlisted, nothing else is.
+reset_state
+run a6-plan-set-var-keep-final-snapshot 0 bash scripts/plan.sh --dry-run --set-var keep_final_snapshot=true
+has "a6-plan-keep-final-snapshot-passed" '::dry-run:: terraform .*plan .*-var keep_final_snapshot=true'
+no_tool_calls "a6-plan-keep-final-snapshot-dry-run-no-calls"
+run a6-plan-set-var-keep-final-snapshot-bad-value 2 bash scripts/plan.sh --dry-run --set-var keep_final_snapshot=yes
+run a6-plan-set-var-snapshot-identifier 0 bash scripts/plan.sh --dry-run --set-var neptune_snapshot_identifier=scholarchain-dev-bounded-graph-final-20261115093000
+has "a6-plan-snapshot-identifier-passed" '::dry-run:: terraform .*plan .*-var neptune_snapshot_identifier=scholarchain-dev-bounded-graph-final-20261115093000'
+hasnt "a6-plan-snapshot-identifier-no-apply" '::dry-run:: .*(apply|destroy)'
+run a6-plan-both-neptune-variables 0 bash scripts/plan.sh --dry-run --set-var keep_final_snapshot=false --set-var neptune_snapshot_identifier=scholarchain-dev-bounded-graph-final-20261115093000
+for v in "neptune_snapshot_identifier=arn:aws:rds:us-east-1:111122223333:cluster-snapshot:scholarchain-dev-x" "neptune_snapshot_identifier=scholarchain-staging-bounded-graph-final-1" \
+  "neptune_snapshot_identifier=other-snapshot" "neptune_snapshot_identifier=scholarchain-dev-Upper" "neptune_snapshot_identifier=" "neptune_snapshot_identifier=scholarchain-dev-x;rm" \
+  "skip_final_snapshot=true" "protect_stateful=true"; do
+  run "a6-plan-set-var-refused-${v%%=*}-$(printf '%s' "${v#*=}" | cksum | cut -d' ' -f1)" 2 bash scripts/plan.sh --dry-run --set-var "$v"
+done
+
+# --- verify-restored-graph: the S1 load report against the restored counts (read only).
+mk_report() { # mk_report <file> <layout pretty|compact> <env> [node-researcher] [edge-coauthor]
+  local f="$1" layout="$2" envn="$3" nr="${4:-1200}" ec="${5:-3400}"
+  if [ "$layout" = pretty ]; then
+    cat >"$f" <<EOF
+{
+  "report": "graph-load-report-v1",
+  "environment": "$envn",
+  "runScope": "bounded",
+  "windows": [
+    "2015-2018",
+    "2015-2023"
+  ],
+  "pointerGeneration": 1,
+  "metrics": {
+    "event": "graph-load-metrics",
+    "runId": "run:v1:aaaaaaaa",
+    "mode": "bulk",
+    "loadScope": "full",
+    "scopeReduced": false,
+    "recordsPerJob": 100000,
+    "tableRows": {
+      "nodes/researchers": $nr,
+      "edges/coauthor": $ec
+    },
+    "labels": [
+      {
+        "kind": "node",
+        "label": "Researcher",
+        "inRun": $nr,
+        "sent": $nr,
+        "skippedByScope": 0
+      },
+      {
+        "kind": "node",
+        "label": "Work",
+        "inRun": 5000,
+        "sent": 5000,
+        "skippedByScope": 0
+      },
+      {
+        "kind": "edge",
+        "label": "COAUTHORED_WITH",
+        "inRun": $ec,
+        "sent": $ec,
+        "skippedByScope": 0
+      },
+      {
+        "kind": "edge",
+        "label": "AUTHORED",
+        "inRun": 9000,
+        "sent": 8000,
+        "skippedByScope": 1000
+      }
+    ],
+    "bulkLoadJobs": {
+      "count": 2,
+      "failed": 0,
+      "perJob": [
+        {
+          "batchId": "b1",
+          "records": 100000,
+          "durationMillis": 1.0E7,
+          "polls": 3,
+          "outcome": "LOAD_COMPLETED"
+        }
+      ]
+    }
+  }
+}
+EOF
+  else
+    printf '{"report":"graph-load-report-v1","environment":"%s","runScope":"bounded","metrics":{"labels":[{"kind":"node","label":"Researcher","inRun":%s,"sent":%s,"skippedByScope":0},{"kind":"node","label":"Work","inRun":5000,"sent":5000.0,"skippedByScope":0},{"kind":"edge","label":"COAUTHORED_WITH","inRun":%s,"sent":%s,"skippedByScope":0},{"kind":"edge","label":"AUTHORED","inRun":9000,"sent":8.0E3,"skippedByScope":1000}],"bulkLoadJobs":{"count":1,"perJob":[{"batchId":"b1","records":1}]}}}\n' "$envn" "$nr" "$nr" "$ec" "$ec" >"$f"
+  fi
+}
+mk_counts() { # mk_counts <file> [researcher] [work] [coauthor] [authored]
+  printf '# restored counts\nnode\tResearcher\t%s\nnode\tWork\t%s\nedge\tCOAUTHORED_WITH\t%s\nedge\tAUTHORED\t%s\n' "${2:-1200}" "${3:-5000}" "${4:-3400}" "${5:-8000}" >"$1"
+}
+mk_report "$T/rep-pretty.json" pretty dev
+mk_report "$T/rep-compact.json" compact dev
+mk_report "$T/rep-staging.json" pretty staging
+mk_counts "$T/counts-ok.tsv"
+VR=(bash scripts/run-bounded-pipeline.sh verify-restored-graph --env dev)
+reset_state
+run a6-verify-match-pretty 0 "${VR[@]}" --load-report "$T/rep-pretty.json" --restored-counts "$T/counts-ok.tsv"
+has "a6-verify-match-label-pass" '::check:: restored-graph-count node Researcher PASS expected=1200 restored=1200'
+has "a6-verify-match-skipped-by-scope-is-not-expected" '::check:: restored-graph-count edge AUTHORED PASS expected=8000 restored=8000'
+has "a6-verify-match-total-nodes" '::check:: restored-graph-total node PASS expected=6200 restored=6200'
+has "a6-verify-match-total-edges" '::check:: restored-graph-total edge PASS expected=11400 restored=11400'
+has "a6-verify-match-final-check" '::check:: restored-graph-matches-s1-load-metrics PASS'
+no_tool_calls "a6-verify-local-report-makes-no-cloud-call"
+reset_state
+run a6-verify-match-compact-layout-and-float-numbers 0 "${VR[@]}" --load-report "$T/rep-compact.json" --restored-counts "$T/counts-ok.tsv"
+has "a6-verify-compact-float-sent-read" '::check:: restored-graph-count edge AUTHORED PASS expected=8000 restored=8000'
+has "a6-verify-compact-float-whole-read" '::check:: restored-graph-count node Work PASS expected=5000 restored=5000'
+# infra-a7 (storage report 71): the expected count is inRun - skippedByScope, never `sent`; the report writes kind `relationship`.
+printf '{"report":"graph-load-report-v1","environment":"dev","runScope":"bounded","metrics":{"labels":[{"kind":"node","label":"Researcher","inRun":1200,"sent":0,"skippedByScope":0},{"kind":"node","label":"Work","inRun":5000,"sent":300,"skippedByScope":0},{"kind":"relationship","label":"COAUTHORED_WITH","inRun":3400,"sent":0,"skippedByScope":0},{"kind":"relationship","label":"AUTHORED","inRun":9000,"sent":10,"skippedByScope":1000}]}}
+' >"$T/rep-rerun.json"
+reset_state
+run a7-verify-rerun-sent-below-inrun-uses-inrun 0 "${VR[@]}" --load-report "$T/rep-rerun.json" --restored-counts "$T/counts-ok.tsv"
+has "a7-verify-rerun-node-from-inrun" '::check:: restored-graph-count node Researcher PASS expected=1200 restored=1200'
+has "a7-verify-relationship-is-edge" '::check:: restored-graph-count edge COAUTHORED_WITH PASS expected=3400 restored=3400'
+has "a7-verify-skipped-by-scope-subtracted" '::check:: restored-graph-count edge AUTHORED PASS expected=8000 restored=8000'
+has "a7-verify-total-edges-from-inrun" '::check:: restored-graph-total edge PASS expected=11400 restored=11400'
+mk_counts "$T/counts-zero.tsv" 0 0 0 0
+run a7-verify-sent-value-is-not-the-expectation 5 "${VR[@]}" --load-report "$T/rep-rerun.json" --restored-counts "$T/counts-zero.tsv"
+sed 's/"kind": "edge"/"kind": "relationship"/' "$T/rep-pretty.json" >"$T/rep-pretty-rel.json"
+run a7-verify-pretty-relationship-layout 0 "${VR[@]}" --load-report "$T/rep-pretty-rel.json" --restored-counts "$T/counts-ok.tsv"
+# A difference in one label, a missing label, an extra label, and an empty graph are each refused with exit 5.
+mk_counts "$T/counts-less.tsv" 1199
+run a6-verify-one-label-differs 5 "${VR[@]}" --load-report "$T/rep-pretty.json" --restored-counts "$T/counts-less.tsv"
+has "a6-verify-differs-names-the-label" '::check:: restored-graph-count node Researcher FAIL expected=1200 restored=1199'
+has "a6-verify-differs-total-fails" '::check:: restored-graph-total node FAIL expected=6200 restored=6199'
+has "a6-verify-differs-falls-back-to-reload" 'Fall back to \(a\): bash scripts/run-bounded-pipeline.sh start-loaders --loaders-attempt 2'
+hasnt "a6-verify-differs-no-final-pass" 'restored-graph-matches-s1-load-metrics PASS'
+printf 'node\tResearcher\t1200\nnode\tWork\t5000\nedge\tCOAUTHORED_WITH\t3400\n' >"$T/counts-missing.tsv"
+run a6-verify-label-missing 5 "${VR[@]}" --load-report "$T/rep-pretty.json" --restored-counts "$T/counts-missing.tsv"
+has "a6-verify-missing-label-line" '::check:: restored-graph-count edge AUTHORED FAIL expected=8000 restored=missing'
+mk_counts "$T/counts-extra.tsv"
+printf 'node\tVenue\t12\n' >>"$T/counts-extra.tsv"
+run a6-verify-extra-label 5 "${VR[@]}" --load-report "$T/rep-pretty.json" --restored-counts "$T/counts-extra.tsv"
+has "a6-verify-extra-label-line" '::check:: restored-graph-count node Venue FAIL expected=none restored=12'
+mk_counts "$T/counts-empty-graph.tsv" 0 0 0 0
+run a6-verify-empty-restored-graph 5 "${VR[@]}" --load-report "$T/rep-pretty.json" --restored-counts "$T/counts-empty-graph.tsv"
+# Inputs that cannot be trusted are refused (exit 3 or 2) and nothing is compared.
+: >"$T/counts-blank.tsv"
+printf '# only a comment\n' >"$T/counts-comment.tsv"
+run a6-verify-empty-counts-file-refused 3 "${VR[@]}" --load-report "$T/rep-pretty.json" --restored-counts "$T/counts-blank.tsv"
+run a6-verify-comment-only-counts-refused 3 "${VR[@]}" --load-report "$T/rep-pretty.json" --restored-counts "$T/counts-comment.tsv"
+printf 'node\tResearcher\tmany\n' >"$T/counts-bad-number.tsv"
+run a6-verify-non-numeric-count-refused 3 "${VR[@]}" --load-report "$T/rep-pretty.json" --restored-counts "$T/counts-bad-number.tsv"
+printf 'vertex\tResearcher\t1\n' >"$T/counts-bad-kind.tsv"
+run a6-verify-unknown-kind-refused 3 "${VR[@]}" --load-report "$T/rep-pretty.json" --restored-counts "$T/counts-bad-kind.tsv"
+printf 'node\tResearcher\t1\nnode\tResearcher\t2\n' >"$T/counts-dup.tsv"
+run a6-verify-duplicate-label-refused 3 "${VR[@]}" --load-report "$T/rep-pretty.json" --restored-counts "$T/counts-dup.tsv"
+run a6-verify-report-of-another-environment-refused 3 "${VR[@]}" --load-report "$T/rep-staging.json" --restored-counts "$T/counts-ok.tsv"
+printf '{"report":"something-else","environment":"dev","runScope":"bounded"}\n' >"$T/rep-wrong.json"
+run a6-verify-not-a-load-report-refused 3 "${VR[@]}" --load-report "$T/rep-wrong.json" --restored-counts "$T/counts-ok.tsv"
+printf '{"report":"graph-load-report-v1","environment":"dev","runScope":"bounded","metrics":{"labels":[]}}\n' >"$T/rep-nolabels.json"
+run a6-verify-report-without-labels-refused 3 "${VR[@]}" --load-report "$T/rep-nolabels.json" --restored-counts "$T/counts-ok.tsv"
+run a6-verify-missing-report-file-refused 3 "${VR[@]}" --load-report "$T/nope.json" --restored-counts "$T/counts-ok.tsv"
+run a6-verify-missing-counts-file-refused 3 "${VR[@]}" --load-report "$T/rep-pretty.json" --restored-counts "$T/nope.tsv"
+run a6-verify-needs-both-arguments 2 "${VR[@]}" --load-report "$T/rep-pretty.json"
+run a6-verify-staging-real-refused 3 bash scripts/run-bounded-pipeline.sh verify-restored-graph --env staging --load-report "$T/rep-pretty.json" --restored-counts "$T/counts-ok.tsv"
+# The S3 forms: the newest object of the load-reports prefix (read only: list, then one copy to stdout).
+REPPFX="s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/staging/load-reports/run:v1:aaaaaaaa/"
+reset_state
+STUB_LISTED_KEYS="graph/env=dev/scope=bounded/staging/load-reports/run:v1:aaaaaaaa/20261115T093000Z.json" STUB_S3_CP_FILE="$T/rep-pretty.json" \
+  run a6-verify-s3-prefix-match 0 "${VR[@]}" --load-report "$REPPFX" --restored-counts "$T/counts-ok.tsv"
+has "a6-verify-s3-prefix-newest-object" 'newest load report: s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/staging/load-reports/run:v1:aaaaaaaa/20261115T093000Z\.json'
+has "a6-verify-s3-prefix-lists" '^aws s3api list-objects-v2 --bucket scholarchain-dev-bounded-curated-111122223333 --prefix graph/env=dev/scope=bounded/staging/load-reports/run:v1:aaaaaaaa/ ' "$STUB_LOG"
+has "a6-verify-s3-copies-to-stdout" '^aws s3 cp s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/staging/load-reports/run:v1:aaaaaaaa/20261115T093000Z\.json -$' "$STUB_LOG"
+if grep -E '^aws ' "$STUB_LOG" | grep -Evq '^aws (sts get-caller-identity|s3api list-objects-v2|s3 cp [^ ]+ -$)'; then bad "a6-verify-s3-only-read-calls" "$(grep -E '^aws ' "$STUB_LOG" | head -n 5 | tr '\n' ';')"; else ok "a6-verify-s3-only-read-calls"; fi
+if grep -Eq 'put-object|delete|terminate|start-execution|run-task|restore|create-db' "$STUB_LOG"; then bad "a6-verify-s3-no-write-call"; else ok "a6-verify-s3-no-write-call"; fi
+reset_state
+STUB_LISTED_KEYS="graph/env=dev/scope=bounded/staging/load-reports/run:v1:aaaaaaaa/20261115T093000Z.json" STUB_S3_CP_FILE="$T/rep-pretty.json" \
+  run a6-verify-s3-exact-object-match 0 "${VR[@]}" --load-report "${REPPFX}20261115T093000Z.json" --restored-counts "$T/counts-ok.tsv"
+hasnt "a6-verify-s3-exact-object-does-not-list" '^aws s3api list-objects-v2' "$STUB_LOG"
+reset_state
+STUB_LISTED_KEYS="None" STUB_S3_CP_FILE="$T/rep-pretty.json" run a6-verify-s3-no-report-object-refused 3 "${VR[@]}" --load-report "$REPPFX" --restored-counts "$T/counts-ok.tsv"
+has "a6-verify-s3-no-report-message" 'the restore is NOT verified'
+reset_state
+STUB_LISTED_KEYS="graph/env=dev/scope=bounded/staging/load-reports/run:v1:aaaaaaaa/20261115T093000Z.json" STUB_S3_CP_FILE="$T/rep-pretty.json" \
+  run a6-verify-s3-mismatch 5 "${VR[@]}" --load-report "$REPPFX" --restored-counts "$T/counts-less.tsv"
+for u in "s3://other/graph/env=dev/scope=bounded/staging/load-reports/r/" "s3://scholarchain-dev-bounded-curated-111122223333/graph/env=staging/scope=bounded/staging/load-reports/r/" \
+  "s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/staging/load-reports/../x/" "s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/run=r/load-manifests/neptune.json"; do
+  reset_state
+  run "a6-verify-s3-uri-refused-$(printf '%s' "$u" | cksum | cut -d' ' -f1)" 3 "${VR[@]}" --load-report "$u" --restored-counts "$T/counts-ok.tsv"
+done
+reset_state
+run a6-verify-s3-dry-run 0 "${VR[@]}" --load-report "$REPPFX" --restored-counts "$T/counts-ok.tsv" --dry-run
+has "a6-verify-s3-dry-run-prints-the-read" '::dry-run:: aws s3 cp s3://scholarchain-dev-bounded-curated-111122223333/.*/load-reports/run:v1:aaaaaaaa/ -'
+no_tool_calls "a6-verify-s3-dry-run-no-calls"
+
+# --- count-restored-graph (infra-a7): the one-off read-only GraphCountMain task, then the counts download.
+CNT_RUN="run:v1:aaaaaaaa"
+CNT_URI="s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/staging/restored-counts/run:v1:aaaaaaaa.tsv"
+mk_counts "$T/counts-dl.tsv"
+printf 'node\tResearcher\t1200\nnode\tWork\t5000\nedge\tCOAUTHORED_WITH\t3400\nedge\tAUTHORED\t8000\n' >"$T/counts-dl.tsv"
+reset_state
+run a7-count-needs-run-id 2 bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev
+run a7-count-bad-run-id-refused 2 bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id 'a/b'
+run a7-count-dotdot-run-id-refused 2 bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id 'a..b'
+run a7-count-staging-real-refused 3 bash scripts/run-bounded-pipeline.sh count-restored-graph --env staging --run-id "$CNT_RUN"
+run a7-count-dry-run 0 bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id "$CNT_RUN" --dry-run
+has "a7-count-dry-run-command" '::command:: aws ecs run-task --cluster scholarchain-dev-bounded --task-definition scholarchain-dev-bounded-graph-count .*"name":"graph-count","command":\["--output","s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/staging/restored-counts/run:v1:aaaaaaaa-[0-9]{8}T[0-9]{6}Z\.tsv"\]'
+has "a7-count-dry-run-uses-the-loader-security-group" '"securityGroups":\["sg-'
+hasnt "a7-count-never-passes-a-writer-or-bulk-role" 'WRITER_ROLE|BULK_LOAD'
+no_tool_calls "a7-count-dry-run-no-calls"
+rm -f "$R"/.ops/dev/restored-counts-run_v1_aaaaaaaa-*.tsv
+reset_state
+STUB_S3_CP_FILE="$T/counts-dl.tsv" run a7-count-real 0 bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id "$CNT_RUN"
+has "a7-count-real-task-passed" '::check:: graph-count-task PASS exit=0'
+has "a7-count-real-downloaded" '::check:: restored-counts-downloaded PASS lines=4 file=.ops/dev/restored-counts-run_v1_aaaaaaaa-[0-9]{8}T[0-9]{6}Z\.tsv'
+CNT_DL="$(ls "$R"/.ops/dev/restored-counts-run_v1_aaaaaaaa-*.tsv | head -n 1)"
+[ -s "$CNT_DL" ] && ok "a7-count-real-file-written" || bad "a7-count-real-file-written"
+[ "$(grep -c '^aws ecs run-task' "$STUB_LOG")" -eq 1 ] && ok "a7-count-one-run-task" || bad "a7-count-one-run-task"
+has "a7-count-downloads-the-counts-object" "^aws s3 cp ${CNT_URI%.tsv}-[0-9]{8}T[0-9]{6}Z\.tsv " "$STUB_LOG"
+if grep -Eq 'stop-task|stop-execution|delete|terminate|put-object|send-message|start-execution' "$STUB_LOG"; then bad "a7-count-no-other-write"; else ok "a7-count-no-other-write"; fi
+has "a7-count-overrides-recorded" '"command":\["--output","s3://' "$STUB_STATE_DIR/runtask-overrides.txt"
+reset_state
+STUB_S3_CP_FILE="$T/counts-dl.tsv" run a7-count-never-overwrites-the-download 3 bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id "$CNT_RUN" --counts-out "$CNT_DL"
+has "a7-count-overwrite-message" 'nothing is overwritten'
+hasnt "a7-count-existing-destination-starts-no-task" '^aws ecs run-task' "$STUB_LOG"
+if mk_symlink "$T/nowhere-at-all" "$R/.ops/dev/dangling.tsv"; then
+  reset_state
+  STUB_S3_CP_FILE="$T/counts-dl.tsv" run a7-count-dangling-symlink-destination-refused 3 bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id "$CNT_RUN" --counts-out .ops/dev/dangling.tsv
+  has "a7-count-dangling-symlink-message" 'symbolic link'
+  hasnt "a7-count-dangling-symlink-starts-no-task" '^aws ecs run-task' "$STUB_LOG"
+  rm -f "$R/.ops/dev/dangling.tsv"
+else
+  skip_ok "a7-count-dangling-symlink-destination-refused"
+fi
+# review-06 minor 1: the scope reaches an S3 URI and a JSON document, so only 'bounded' is accepted (exit 3, before anything is built).
+for sc in 'full' 'bounded/x/..' 'bounded","--max-total-seconds","3600' 'Bounded' ''; do
+  reset_state
+  run "a7-count-scope-refused-$(printf '%s' "$sc" | cksum | cut -d' ' -f1)" 3 bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id "$CNT_RUN" --scope "$sc" --dry-run
+  has "a7-count-scope-refusal-message-$(printf '%s' "$sc" | cksum | cut -d' ' -f1)" "only 'bounded' is provisioned"
+  hasnt "a7-count-scope-refused-builds-no-command-$(printf '%s' "$sc" | cksum | cut -d' ' -f1)" '::command::'
+  no_tool_calls "a7-count-scope-refused-no-calls-$(printf '%s' "$sc" | cksum | cut -d' ' -f1)"
+  reset_state
+  run "a7-verify-scope-refused-$(printf '%s' "$sc" | cksum | cut -d' ' -f1)" 3 "${VR[@]}" --scope "$sc" --load-report "$T/rep-pretty.json" --restored-counts "$T/counts-ok.tsv"
+  has "a7-verify-scope-refusal-message-$(printf '%s' "$sc" | cksum | cut -d' ' -f1)" "only 'bounded' is provisioned"
+  no_tool_calls "a7-verify-scope-refused-no-calls-$(printf '%s' "$sc" | cksum | cut -d' ' -f1)"
+done
+# review m1: a rerun for the SAME run ID writes a NEW key (the role cannot settle a 412 without s3:GetObject).
+sleep 1
+reset_state
+STUB_S3_CP_FILE="$T/counts-dl.tsv" run a7-count-rerun-same-run-id-uses-a-new-key 0 bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id "$CNT_RUN"
+KEY2="$(grep -o 'restored-counts/run:v1:aaaaaaaa-[0-9TZ]*\.tsv' "$STUB_STATE_DIR/runtask-overrides.txt" | head -n 1)"
+[ -n "$KEY2" ] && [ "$(ls "$R"/.ops/dev/restored-counts-run_v1_aaaaaaaa-*.tsv | wc -l | tr -d '[:space:]')" = 2 ] && ok "a7-count-rerun-second-file-and-key" || bad "a7-count-rerun-second-file-and-key" "key=$KEY2"
+has "a7-count-rerun-downloads-exactly-that-key" "^aws s3 cp s3://scholarchain-dev-bounded-curated-111122223333/graph/env=dev/scope=bounded/staging/$KEY2 " "$STUB_LOG"
+reset_state
+STUB_EXIT_COUNT=5 STUB_S3_CP_FILE="$T/counts-dl.tsv" run a7-count-task-refused-exit-5 5 bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id "${CNT_RUN}x" --counts-out .ops/dev/c2.tsv
+has "a7-count-task-failure-says-not-verified" 'the restore is NOT verified'
+[ ! -e "$R/.ops/dev/c2.tsv" ] && ok "a7-count-failed-task-downloads-nothing" || bad "a7-count-failed-task-downloads-nothing"
+reset_state
+STUB_RUNTASK_FAIL=1 run a7-count-task-does-not-start 5 bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id "${CNT_RUN}y" --counts-out .ops/dev/c3.tsv
+printf 'node\tResearcher\tmany\n' >"$T/counts-dl-bad.tsv"
+reset_state
+STUB_S3_CP_FILE="$T/counts-dl-bad.tsv" run a7-count-malformed-download-refused 5 bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id "${CNT_RUN}z" --counts-out .ops/dev/c4.tsv
+# the downloaded file feeds verify-restored-graph directly.
+reset_state
+run a7-count-output-feeds-verify 0 "${VR[@]}" --load-report "$T/rep-rerun.json" --restored-counts "$CNT_DL"
+
+# --- cleanup.sh: the final Neptune snapshot is retained by a session teardown and listed for deletion by a full cleanup.
+SNAPID="scholarchain-dev-bounded-graph-final-20261115093000"
+SNAPARN="arn:aws:rds:us-east-1:111122223333:cluster-snapshot:$SNAPID"
+mk_tagged() { # mk_tagged [extra ARN...]: the stub's default tagged resources plus the arguments
+  printf '%s\t' arn:aws:s3:::scholarchain-dev-raw-111122223333 arn:aws:s3:::scholarchain-dev-bounded-curated-111122223333 \
+    arn:aws:s3:::scholarchain-dev-bounded-artifact-111122223333 arn:aws:kms:us-east-1:111122223333:key/key-1111 \
+    arn:aws:dynamodb:us-east-1:111122223333:table/scholarchain-dev-run-ledger \
+    arn:aws:iam::111122223333:role/scholarchain-dev-tf-apply arn:aws:iam::111122223333:role/scholarchain-dev-tf-cleanup \
+    arn:aws:iam::111122223333:policy/scholarchain-dev-stack-boundary arn:aws:budgets::111122223333:budget/scholarchain-project-budget "$@" >"$STUB_STATE_DIR/tagged.txt"
+  printf '\n' >>"$STUB_STATE_DIR/tagged.txt"
+}
+mk_tagged_min() { # mk_tagged_min [extra ARN...]: the after-state of a full cleanup (bootstrap identities, a pending-deletion key) plus the arguments
+  printf '%s\t' arn:aws:iam::111122223333:role/scholarchain-dev-tf-apply arn:aws:iam::111122223333:role/scholarchain-dev-tf-cleanup \
+    arn:aws:iam::111122223333:policy/scholarchain-dev-stack-boundary arn:aws:budgets::111122223333:budget/scholarchain-project-budget \
+    arn:aws:kms:us-east-1:111122223333:key/key-1111 "$@" >"$STUB_STATE_DIR/tagged.txt"
+  printf '\n' >>"$STUB_STATE_DIR/tagged.txt"
+}
+reset_state
+mk_tagged "$SNAPARN"
+STUB_SNAPSHOTS="$SNAPID\tmanual\tavailable" cl_new_session a6-cleanup-inventory-with-final-snapshot
+has "a6-cleanup-inventory-lists-the-snapshot" "^snapshot"$'\t'"$SNAPID"$'\t'"type=manual status=available\$" "$R/$SESS/before-inventory.tsv"
+has "a6-cleanup-inventory-tags-list-the-snapshot-arn" "^tagged"$'\t'"$SNAPARN	?$" "$R/$SESS/before-inventory.tsv"
+reset_state
+run a6-cleanup-plan-session-retains-the-snapshot 0 bash scripts/cleanup.sh plan --mode session --session-dir "$SESS"
+has "a6-cleanup-plan-session-retained-line" "::retained:: snapshot $SNAPID \\| kept by a session teardown, never deleted by it"
+hasnt "a6-cleanup-plan-session-lists-no-deletion" '::delete-listed::'
+has "a6-cleanup-plan-session-manifest-records-it" "^neptune_final_snapshots=$SNAPID\$" "$R/$SESS/plan-session/plan-manifest.env"
+hasnt "a6-cleanup-plan-session-never-deletes-a-snapshot" 'delete-db-cluster-snapshot' "$STUB_LOG"
+reset_state
+run a6-cleanup-plan-full-lists-the-snapshot-for-deletion 0 bash scripts/cleanup.sh plan --mode full --session-dir "$SESS"
+has "a6-cleanup-plan-full-delete-listed-line" "::delete-listed:: snapshot $SNAPID \\| NOT removed by this plan"
+hasnt "a6-cleanup-plan-full-retained-line-absent" '::retained::'
+has "a6-cleanup-plan-full-manifest-records-it" "^neptune_final_snapshots=$SNAPID\$" "$R/$SESS/plan-full/plan-manifest.env"
+hasnt "a6-cleanup-plan-full-never-deletes-a-snapshot" 'delete-db-cluster-snapshot' "$STUB_LOG"
+# After a session teardown the snapshot remains: REMAINS with a reason, no UNEXPECTED, exit 0 (not 5).
+reset_state
+mk_tagged "$SNAPARN"
+STUB_SNAPSHOTS="$SNAPID\tmanual\tavailable" STUB_STATE_SESSION_AFTER=1 STUB_VPCS_NONE=1 run a6-cleanup-report-session-keeps-the-snapshot 0 bash scripts/cleanup.sh report --mode session --session-dir "$SESS"
+has "a6-cleanup-report-session-remains-snapshot" "REMAINS +snapshot $SNAPID \\| retained by design: the final Neptune snapshot of a session teardown, kept for the next session to restore"
+has "a6-cleanup-report-session-remains-snapshot-arn" "REMAINS +tagged $SNAPARN \\| retained by design: the final Neptune snapshot"
+hasnt "a6-cleanup-report-session-snapshot-not-unexpected" 'UNEXPECTED +(snapshot|tagged arn:aws:rds)'
+has "a6-cleanup-report-session-no-unexpected-count" 'UNEXPECTED=0'
+if grep -E '^aws ' "$STUB_LOG" | grep -Evq "$CL_AWS_READ"; then bad "a6-cleanup-report-session-only-read-calls"; else ok "a6-cleanup-report-session-only-read-calls"; fi
+# After a FULL cleanup it is still there (the destroy cannot delete it): UNEXPECTED, exit 5, with the human step named.
+reset_state
+mk_tagged_min "$SNAPARN"
+STUB_SNAPSHOTS="$SNAPID\tmanual\tavailable" STUB_STATE_EMPTY=1 STUB_VPCS_NONE=1 STUB_ECR_REPO=0 STUB_KMS_STATE=PendingDeletion STUB_KMS_DELETION=2026-12-03T00:00:00+00:00 \
+  run a6-cleanup-report-full-flags-the-snapshot 5 bash scripts/cleanup.sh report --mode full --session-dir "$SESS"
+has "a6-cleanup-report-full-snapshot-unexpected" "UNEXPECTED +snapshot $SNAPID \\| the final Neptune snapshot is not in the Terraform state, so the full teardown does not delete it"
+# ... unless the human deleted it (then it is REMOVED) or named it.
+reset_state
+mk_tagged_min
+STUB_STATE_EMPTY=1 STUB_VPCS_NONE=1 STUB_ECR_REPO=0 STUB_KMS_STATE=PendingDeletion STUB_KMS_DELETION=2026-12-03T00:00:00+00:00 \
+  run a6-cleanup-report-full-snapshot-deleted-by-the-human 0 bash scripts/cleanup.sh report --mode full --session-dir "$SESS"
+has "a6-cleanup-report-full-snapshot-removed" "REMOVED +snapshot $SNAPID"
+reset_state
+mk_tagged_min "$SNAPARN"
+STUB_SNAPSHOTS="$SNAPID\tmanual\tavailable" STUB_STATE_EMPTY=1 STUB_VPCS_NONE=1 STUB_ECR_REPO=0 STUB_KMS_STATE=PendingDeletion STUB_KMS_DELETION=2026-12-03T00:00:00+00:00 \
+  run a6-cleanup-report-full-snapshot-accepted 0 bash scripts/cleanup.sh report --mode full --session-dir "$SESS" --accept-remaining "$SNAPID" --accept-remaining "$SNAPARN"
+has "a6-cleanup-report-full-snapshot-accepted-line" "REMAINS +snapshot $SNAPID \\| accepted by the operator"
+# Only a MANUAL snapshot with the final-snapshot name is expected; anything else is still a leftover.
+reset_state
+mk_tagged
+STUB_SNAPSHOTS="rds:scholarchain-dev-bounded-graph-2026-11-15-09-30\tautomated\tavailable\nscholarchain-dev-other\tmanual\tavailable" cl_new_session a6-cleanup-inventory-other-snapshots
+reset_state
+STUB_SNAPSHOTS="rds:scholarchain-dev-bounded-graph-2026-11-15-09-30\tautomated\tavailable\nscholarchain-dev-other\tmanual\tavailable" STUB_STATE_SESSION_AFTER=1 STUB_VPCS_NONE=1 \
+  run a6-cleanup-report-session-other-snapshots-unexpected 5 bash scripts/cleanup.sh report --mode session --session-dir "$SESS"
+has "a6-cleanup-report-session-automated-snapshot-unexpected" 'UNEXPECTED +snapshot rds:scholarchain-dev-bounded-graph-2026-11-15-09-30 \| a Neptune snapshot that is not a manual final snapshot'
+has "a6-cleanup-report-session-other-manual-snapshot-unexpected" 'UNEXPECTED +snapshot scholarchain-dev-other \| a Neptune snapshot that is not a manual final snapshot'
+reset_state
+run a6-cleanup-plan-other-snapshots 0 bash scripts/cleanup.sh plan --mode session --session-dir "$SESS"
+hasnt "a6-cleanup-plan-other-snapshots-not-listed-as-retained" '::retained::'
+has "a6-cleanup-plan-other-snapshots-manifest-none" '^neptune_final_snapshots=none$' "$R/$SESS/plan-session/plan-manifest.env"
+
 echo "== H. shellcheck"
 SC_BIN="${SHELLCHECK_BIN:-shellcheck}"
 if command -v "$SC_BIN" >/dev/null 2>&1; then
   # Warnings and errors fail the suite. The info and style classes (SC2015 for the idiomatic
   # `[ test ] && ok || bad`, SC2012 for ls on known names, SC2016) are reported by
   # a manual run with -S style, and are not enforced here.
-  if "$SC_BIN" -x -S warning -P "$SCRIPTS" "$SCRIPTS/lib/common.sh" "$SCRIPTS/lib/cleanup-lib.sh" "$SCRIPTS/lib/fixture-load-lib.sh" "$SCRIPTS/run-experiment.sh" "$SCRIPTS/archive-evidence.sh" "$SCRIPTS/check.sh" "$SCRIPTS/plan.sh" "$SCRIPTS/deploy.sh" "$SCRIPTS/package.sh" "$SCRIPTS/smoke-test.sh" "$SCRIPTS/rollback.sh" "$SCRIPTS/run-bounded-pipeline.sh" "$SCRIPTS/cleanup.sh" "$SCRIPTS/../infra/terraform/modules/emr/files/er-step.sh" "$HERE/run-fixtures.sh" "$HERE"/stubs/*; then
+  if "$SC_BIN" -x -S warning -P "$SCRIPTS" "$SCRIPTS/lib/common.sh" "$SCRIPTS/lib/cleanup-lib.sh" "$SCRIPTS/lib/fixture-load-lib.sh" "$SCRIPTS/run-experiment.sh" "$SCRIPTS/collect-scaling-evidence.sh" "$SCRIPTS/archive-evidence.sh" "$SCRIPTS/check.sh" "$SCRIPTS/plan.sh" "$SCRIPTS/deploy.sh" "$SCRIPTS/package.sh" "$SCRIPTS/smoke-test.sh" "$SCRIPTS/rollback.sh" "$SCRIPTS/run-bounded-pipeline.sh" "$SCRIPTS/cleanup.sh" "$SCRIPTS/../infra/terraform/modules/emr/files/er-step.sh" "$HERE/run-fixtures.sh" "$HERE"/stubs/*; then
     ok "shellcheck clean"
   else
     bad "shellcheck" "findings above"
@@ -2145,3 +2856,4 @@ if [ "$FAIL" -gt 0 ]; then
   printf 'failed cases:\n%s' "$FAILED_NAMES"
   exit 1
 fi
+

@@ -542,6 +542,8 @@ final case class RunSpec(
     env: Map[String, String] = Map.empty,
     dep: () => Phase9Vectors.Dep = () => Phase9Vectors.standard,
     portWrap: GraphReadPort => GraphReadPort = identity,
+    // the loaded graph the run reads (default: windows 2020-2021 and 2022-2023)
+    graph: () => Phase9Graph.GraphFixture = () => Phase9Graph.default,
     // T-B: another semantic agent over the deployment (a wrapped port, another query model)
     semantic: Option[(
         Phase9Vectors.Dep,
@@ -581,9 +583,10 @@ final class Phase9Rig(spec: RunSpec, synthesis: LlmPort, plannerLlm: Option[LlmP
   val objects = new InMemoryObjectStore(Set("sc-test-raw", "sc-test-curated", "sc-test-artifacts"))
 
   /** The graph executor of this query: it keeps every rendered query it received. */
-  val graphExecutor: InMemoryGraphQueryExecutor = Phase9Graph.executor()
+  private val graphFixture = spec.graph()
+  val graphExecutor: InMemoryGraphQueryExecutor = graphFixture.executor()
   val dep: Phase9Vectors.Dep = spec.dep()
-  private val real = Phase9Graph.port(graphExecutor)
+  private val real = graphFixture.port(graphExecutor)
   private val graphSession = GraphSession(
     spec.portWrap(real),
     real.pointer.runId,
@@ -600,7 +603,7 @@ final class Phase9Rig(spec: RunSpec, synthesis: LlmPort, plannerLlm: Option[LlmP
     lim,
     PipelineStores(dynamo, objects, ledger, keys),
     new ObjectStoreAnswerArchive(objects, keys),
-    Phase9Graph.runContext.snapshot,
+    graphFixture.runContext.snapshot,
     PipelineClock(() => Phase9Rig.Now, stepClock())
   )
 

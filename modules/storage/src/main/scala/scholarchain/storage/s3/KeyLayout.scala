@@ -310,3 +310,11 @@ private final class RuntimeKeyLayout(
 
 private object RuntimeKeyLayout:
   val NoRawBucket: String = "runtime-has-no-raw-bucket"
+
+object KeyLayout:
+  /** The key prefix of every summary text object of an environment: what [[KeyLayout.summaryText]]
+    * puts keys under (`semantic-context/env=<env>/summaries/`). A consumer that holds only the
+    * curated bucket name (the embedder) uses it to refuse a `textRef` that points anywhere else.
+    */
+  def summaryTextPrefix(environment: DeploymentEnvironment): String =
+    s"${StorageZone.SemanticContext.wire}/env=${environment.wire}/summaries/"

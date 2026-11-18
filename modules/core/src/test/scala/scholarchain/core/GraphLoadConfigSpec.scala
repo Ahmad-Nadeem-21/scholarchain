@@ -40,7 +40,13 @@ class GraphLoadConfigSpec extends AnyFunSuite:
       val key = ConfigContract.byName(k)
       assert(key.envVar == env && !key.required, k)
     }
-    assert(ConfigContract.keys.map(_.name).takeRight(11) == ConfigContract.Phase15Keys)
+    // the services evaluation key (change set 2) is appended after the graph-load keys
+    assert(
+      ConfigContract.keys
+        .map(_.name)
+        .dropRight(ConfigContract.Phase15ServicesKeys.size)
+        .takeRight(11) == ConfigContract.Phase15Keys
+    )
     assert(ConfigContract.SupportedVersions == Set(1))
   }
 

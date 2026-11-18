@@ -1,0 +1,33 @@
+{
+  "description": "The retrieval-evaluation route is off unless SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED is exactly true. When it is off the route is not registered, so the path answers the 404 NOT_FOUND of any unknown path (never a 403 that would say the route exists).",
+  "request": {
+    "method": "POST",
+    "path": "/v1/evaluation/retrieval",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "Content-Type": "application/json",
+      "X-Request-Id": "example-req-0201",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    },
+    "body": {
+      "question": "Compare the communities of Alda Quorvane and Sered Vask between 2015 and 2019.",
+      "modes": ["GRAPH_ONLY"],
+      "k": 5
+    }
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "X-Request-Id": "example-req-0201",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "No such resource.",
+        "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "requestId": "example-req-0201"
+      }
+    }
+  }
+}

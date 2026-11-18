@@ -123,7 +123,7 @@ variable "s3_aws_write_arns" {
 }
 
 variable "emr8_service_endpoint" {
-  description = "EMR8-SPECIFIC. Create the EMR service interface endpoint (aws.api.<region>.emr-service-cell01) that EMR 8.0.0+ / emr-spark-8.0.0+ clusters in private subnets need, with the 443 rules on the EMR security groups and the EMR instance-data buckets in the S3 gateway endpoint policy. Set true exactly when the EMR release label is emr-spark-8.x. Adds interface-endpoint hourly cost per endpoint_az_count AZ."
+  description = "EMR8-SPECIFIC. Create the EMR service interface endpoint (aws.api.<region>.emr-service-cell01) that EMR 8.0.0+ / emr-spark-8.0.0+ clusters in private subnets need, with the 443 rules on the EMR security groups and the EMR instance-data buckets in the S3 gateway endpoint policy. Set true exactly when cluster S (the Spark cluster) uses an emr-spark-8.x release label (always, since spark_release_label is validated emr-spark-8.x). The endpoint, the 443 rules and the bucket entries are VPC-level: cluster H (emr-7.x) shares the security groups but has no use for them. Adds interface-endpoint hourly cost per endpoint_az_count AZ."
   type        = bool
   default     = false
 }

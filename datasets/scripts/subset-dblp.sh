@@ -17,7 +17,11 @@ usage() {
 Usage:
   subset-dblp.sh count --in DUMP --label FIXTURE|REAL-DATA [options]
   subset-dblp.sh build --in DUMP --rule RULE.yaml --label FIXTURE|REAL-DATA [options]
+  subset-dblp.sh materialize --dir BUILD_DIR
 
+materialize: offline; writes <size>/dblp-subset.xml (uncompressed, byte-identical across runs) from
+  each <size>/dblp-subset.xml.gz of an existing build and records sha256 and bytes of both in
+  build-manifest.json. build does this itself; use materialize for a build made before D-07.
 count options:
   --slices FILE...       Candidate rule files (default: every datasets/subsets/*.yaml with
                          kind: candidate-slice)
@@ -40,18 +44,19 @@ EOF
 
 mode="${1:-}"
 case "$mode" in
-  count|build) shift ;;
+  count|build|materialize) shift ;;
   -h|--help) usage; exit 0 ;;
   *) usage >&2; die "First argument must be count or build." ;;
 esac
 
-inp="" label="" out="" out_dir="" rule="" sizes="" seed="" limit="" progress="" tmin="" tmax=""
+inp="" label="" out="" out_dir="" rule="" sizes="" seed="" limit="" progress="" tmin="" tmax="" bdir=""
 unbounded=0
 slices=()
 need_val() { [[ $# -ge 2 && -n "$2" ]] || die "Option $1 needs a value."; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --in) need_val "$@"; inp="$2"; shift 2 ;;
+    --dir) need_val "$@"; bdir="$2"; shift 2 ;;
     --label) need_val "$@"; label="$2"; shift 2 ;;
     --out) need_val "$@"; out="$2"; shift 2 ;;
     --out-dir) need_val "$@"; out_dir="$2"; shift 2 ;;
@@ -71,6 +76,15 @@ while [[ $# -gt 0 ]]; do
     *) usage >&2; die "Unknown argument: $1" ;;
   esac
 done
+
+if [[ "$mode" == materialize ]]; then
+  [[ -n "$bdir" && -d "$bdir" ]] || die "--dir must name an existing build output directory."
+  bdir="$(abs_path "$bdir")"
+  refuse_samples_dir "$bdir"
+  py="$(find_python)"
+  log "mode: materialize   dir: $bdir"
+  exec "$py" "$DATASET_SCRIPTS_DIR/lib/subset_dblp.py" materialize --dir "$bdir"
+fi
 
 [[ -n "$inp" && -f "$inp" ]] || die "--in must name an existing DBLP dump (plain or .gz)."
 case "$label" in FIXTURE|REAL-DATA) ;; *) die "--label must be FIXTURE or REAL-DATA." ;; esac

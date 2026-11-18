@@ -421,7 +421,7 @@ class QueryPlannerAgentSpec extends AnyFunSuite:
     val usage = r.calls.head.usage.get
     assert(au.inputTokens == Some(usage.inputTokens) && au.outputTokens == Some(usage.outputTokens))
     assert(au.modelId == Some("test-planner") && au.modelVersion == Some("v1"))
-    assert(au.promptVersion == Some("query-planner-v4"))
+    assert(au.promptVersion == Some("query-planner-v5"))
     assert(au.outputSchemaVersion == Some("query-planner-output-v2"))
   }
 

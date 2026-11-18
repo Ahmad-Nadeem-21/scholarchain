@@ -57,13 +57,13 @@ class AnswerSynthesisAgentSpec extends AnyFunSuite:
 
   test("the prompt and its schema are versioned and pinned to the manifest hash") {
     val a = agent(newLlm())
-    assert(a.promptVersion == "answer-synthesis-v5")
+    assert(a.promptVersion == "answer-synthesis-v6")
     assert(a.outputSchemaVersion == "answer-synthesis-output-v3")
     val spec = PlannerTestSupport.library.get("answer-synthesis").get
     // a changed prompt or schema without a new version and manifest changes this hash
     assert(
       spec.promptSha256 ==
-        "sha256:66279951d8f51cfd7bdb5697527724307c49dd9942be4a6594abde93e82e9b16",
+        "sha256:772dfe89e3b5580af2c2ab2303ef7b2bb62eff90eac457dda29f4c68431294a0",
       spec.promptSha256
     )
     assert(spec.placeholders == Set(
@@ -274,7 +274,7 @@ class AnswerSynthesisAgentSpec extends AnyFunSuite:
     val au = r.audit
     assert(au.stage == QueryStage.Synthesize && au.retryCount == 0)
     assert(au.modelId.contains("test-synth") && au.modelVersion.contains("v1"))
-    assert(au.promptVersion.contains("answer-synthesis-v5"))
+    assert(au.promptVersion.contains("answer-synthesis-v6"))
     assert(au.outputSchemaVersion.contains("answer-synthesis-output-v3"))
     val usage = r.attempts.head.usage.get
     assert(

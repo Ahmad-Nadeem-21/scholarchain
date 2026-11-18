@@ -24,12 +24,17 @@ import scholarchain.tests.support.*
 class ServicesContractSpec extends AnyFunSuite with BeforeAndAfterAll:
   private val rig = new ServicesRig()
   private val mismatched = new ServicesRig(vectorModel = Some(ServicesRig.OtherEmbedModel))
+
+  /** The same service with the retrieval-evaluation route switched on (default: off). */
+  private val evalRig =
+    new ServicesRig(env = Map("SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED" -> "true"))
   private val examplesDir: Path =
     MrFixture.repoRoot.resolve("modules/services/src/test/resources/examples")
 
   override def afterAll(): Unit =
     rig.close()
     mismatched.close()
+    evalRig.close()
     LogCapture.assertClean()
 
   private def example(name: String): ujson.Value =
@@ -64,6 +69,35 @@ class ServicesContractSpec extends AnyFunSuite with BeforeAndAfterAll:
       assert(rig.faultyDynamo.injected >= 1, "no update fault was injected")
     finally rig.faultyDynamo.clearFaults()
     Api.get(rig.base, s"/v1/jobs/${jobIdOf(k)}", Some(SvcKeys.Alice), Tp)
+
+  private def evalBody(modes: Seq[String], k: ujson.Value, plan: Option[ujson.Value] = None) =
+    val o = ujson.Obj(
+      "question" -> SvcQuestions.Ok,
+      "modes" -> ujson.Arr.from(modes.map(ujson.Str(_))),
+      "k" -> k
+    )
+    plan.foreach(p => o("plan") = p)
+    o
+
+  /** A scripted planner-output-v2 plan over this rig's fixture people (no planner model call). */
+  private def evalPlan: ujson.Value =
+    Phase9Support.reply(
+      Seq("COMMUNITY_COMPARISON", "SEMANTIC_EXPLANATION"),
+      Seq("Alice Arden", "Bruno Brandt"),
+      Seq((2020, 2021))
+    )
+
+  private def evalPost(r: ServicesRig, b: ujson.Value): Reply =
+    Api.send(
+      r.base,
+      "POST",
+      "/v1/evaluation/retrieval",
+      Map(
+        "Content-Type" -> "application/json",
+        "Authorization" -> s"Bearer ${SvcKeys.Alice}"
+      ) ++ Tp,
+      Some(ujson.write(b).getBytes(UTF_8))
+    )
 
   /** The live reply for each example, produced from this rig's own state. */
   private def produce(name: String): Reply = name match
@@ -141,6 +175,12 @@ class ServicesContractSpec extends AnyFunSuite with BeforeAndAfterAll:
         Some(SvcKeys.Alice),
         Tp
       )
+    case "evaluation-disabled" =>
+      evalPost(rig, evalBody(Seq("GRAPH_ONLY"), ujson.Num(5)))
+    case "evaluation-retrieval-invalid-k" =>
+      evalPost(evalRig, evalBody(Seq("GRAPH_ONLY", "FUSED"), ujson.Num(101)))
+    case "evaluation-retrieval-fused" =>
+      evalPost(evalRig, evalBody(Seq("FUSED"), ujson.Num(5), Some(evalPlan)))
     case other => fail(s"no live case for example $other")
 
   private val ExampleNames: Vector[String] =
@@ -151,7 +191,7 @@ class ServicesContractSpec extends AnyFunSuite with BeforeAndAfterAll:
     finally s.close()
 
   test("every example file has a live case (a new example without a case fails here)") {
-    assert(ExampleNames.size >= 22, ExampleNames.toString)
+    assert(ExampleNames.size >= 25, ExampleNames.toString)
     val covered = Vector(
       "healthz",
       "readyz-ready",
@@ -174,7 +214,10 @@ class ServicesContractSpec extends AnyFunSuite with BeforeAndAfterAll:
       "explain-not-found",
       "graph-node",
       "graph-neighbors-page",
-      "graph-neighbors-invalid-cursor"
+      "graph-neighbors-invalid-cursor",
+      "evaluation-disabled",
+      "evaluation-retrieval-invalid-k",
+      "evaluation-retrieval-fused"
     ).sorted
     assert(ExampleNames == covered, s"examples $ExampleNames, covered $covered")
   }

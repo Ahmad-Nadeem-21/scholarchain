@@ -141,6 +141,14 @@ resource "aws_neptune_cluster" "this" {
   storage_encrypted = true
   kms_key_arn       = var.kms_key_arn
 
+  # Phase 15 D-08 item 1: S2 restores the graph from the final snapshot that S1's teardown kept
+  # (null = a new empty cluster, the default). The snapshot must be encrypted with kms_key_arn
+  # (the same environment key, which must not be in a deletion window) and its engine version must be
+  # at most var.engine_version. Only used at creation: set it in the plan that CREATES the cluster
+  # and keep the same value for the life of that cluster (UNVERIFIED: that the provider ignores a
+  # later change; read the plan before any apply that touches it).
+  snapshot_identifier = var.snapshot_identifier
+
   backup_retention_period = var.backup_retention_days
   copy_tags_to_snapshot   = true
   deletion_protection     = var.deletion_protection

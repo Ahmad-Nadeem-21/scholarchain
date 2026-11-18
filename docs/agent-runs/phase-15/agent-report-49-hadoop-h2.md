@@ -1,0 +1,32 @@
+# Agent report 49: hadoop-engineer, work order hadoop-h2 (Phase 15, change set 2: S1 Hadoop parameter defaults, counters location)
+
+The orchestrator archived this final report from the subagent hand-back (lightly condensed).
+
+STATUS: COMPLETE (read-only analysis and recommendation; no files written, no sbt, no AWS, no git writes). EMR 7.14 contents UNVERIFIED from this machine.
+
+## Recommended defaults (keys prefixed `scholarchain.hadoop.`)
+| Template param | -D key | S1 value | Validation (file:line) |
+|---|---|---|---|
+| HADOOP_INTERMEDIATE_CODEC | intermediate-codec | org.apache.hadoop.io.compress.DefaultCodec | non-empty hygiene-clean string (Settings.scala:121, `str` :50-57); set as mapreduce.map.output.compress.codec with compress=true (JobSupport.scala:113-114); class not checked at read time (bad class fails tasks at runtime); `none` invalid |
+| HADOOP_REDUCERS | reducers.<job> for dblp-extract, source-normalize, identifier-keys, blocking, match-candidates, team-pairs | 4 | positive ASCII-digit integer (Settings.scala:66-72); read at DblpExtractJob.scala:204, SourceNormalizeJob.scala:93, IdentifierKeysJob.scala:208, BlockingJob.scala:351, MatchCandidateJob.scala:251, TeamPairJob.scala:212; practical 1-8 |
+| HADOOP_DBLP_RECORD_ELEMENTS | dblp.record-elements | article,inproceedings,proceedings,book,incollection,phdthesis,mastersthesis,www,data | comma list, non-empty, no duplicates (Settings.scala:82-88); each `[A-Za-z]+` (DblpXmlInputFormat.scala:25-30) |
+| HADOOP_DBLP_SELECTED_TYPES | dblp.selected-types | article,inproceedings | same list rules (Settings.scala:82-88; DblpExtractJob.scala:45, :206); no cross-check with record-elements (a type missing there silently never matches) |
+| HADOOP_DBLP_MAX_RECORD_BYTES | dblp.max-record-bytes | 1048576 | positive int (DblpXmlInputFormat.scala:31); longer records cut then rejected RECORD_TOO_LARGE (DblpExtractJob.scala:142, :148-151) |
+| HADOOP_DBLP_MAX_PROLOGUE_BYTES | dblp.max-prologue-bytes | 65536 | positive int (DblpXmlInputFormat.scala:32); must be >= 13134 (DTD size; DblpEntities.scala:165-168) |
+| HADOOP_MAX_IDENTIFIER_GROUP_SIZE | identifiers.max-group-size | 100 | positive int (IdentifierKeysJob.scala:202, :211); sensible 2-~10000 |
+Record elements, selected types, max-record-bytes, max-prologue-bytes and max-group-size are digested into `_RUN_INPUTS.json` (RunInputs.scala:66-75) and must stay identical for a run ID (else refusal, :149-155); codec and reducers are not digested (:34-36; reducer-count independence tested).
+
+## Justification
+DefaultCodec: hadoop-common, pure Java, no native dependence, used by the pipeline fixture (testkit/PipelineFixture.scala:53); shuffle tens of MB at most; Snappy/Lz4 not confirmed on EMR 7.14. Reducers 4: two core m5.xlarge (4 vCPU, 16 GiB each) fit one wave beside the AM; same value for all sizes; lazy output (JobSupport.scala:122); > 8 only adds startup cost. Record elements: scanner starts a record only for listed names (DblpRecordScanner.scala:150); listing the full DBLP set (same as PipelineFixture.scala:45-46) makes other types counted UNSUPPORTED_RECORD_TYPE rejects (DblpNormalizer.scala:50-55). Selected types: match the subset; the year filter is done when the subset is built; www/person are person records (DblpNormalizer.scala:77). Max record bytes 1 MiB (fixture 65536, PipelineFixture.scala:56; buffer grows only to the bound, DblpRecordScanner.scala:299-303). Max prologue 65536 (5x the DTD; every mapper reads it in setup, DblpExtractJob.scala:86-98; also bounds the file's own prologue, fail-closed). Group cap 100 (oversize groups reported without members, IdentifierKeysJob.scala:136-141; BoundedGroup keeps cap+1; OVERSIZE_BLOCKS per job at :137).
+
+## Findings for the experiment
+1. The template input is `dblp-subset.xml.gz` (pipeline-input-template.json:17); gzip is unsplittable (DblpXmlInputFormat.scala:56-57), so DBLP extract runs on one mapper at every size, and the `.jsonl.gz` enrichment inputs are single-mapper too: Hadoop wall-clock will scale with input size, not map parallelism. State it in the A interpretation, or use uncompressed subset files for a map-scaling claim (infra and dataset decision).
+2. `mapreduce.output.fileoutputformat.compress=false` already set (template :13).
+3. Changing digested settings for an existing run ID makes HadoopPipeline refuse; use a new run ID.
+
+## Counters after an EMR run
+No counters file in S3 (`_RUN_INPUTS.json` holds inputs, snapshots, settings digest, RunInputs.scala:38-45; `JobSupport.run` reads counters into memory, :136-138). Available in the step logs under the cluster LogUri (infra/terraform/modules/emr/outputs.tf:51; standard path `<LogUri>/<cluster-id>/steps/<step-id>/{stdout,stderr,syslog}.gz`): (1) the pipeline report JSON printed to stdout (HadoopPipeline.scala:144, built :119-132): array of `{job, outputDir, skipped, counters{...}}` (scholarchain group; names in modules/hadoop/README.md "Counters" from line 158) — best M1 source; (2) the Hadoop client counter dump from `waitForCompletion(true)` (JobSupport.scala:134) in stderr/syslog with framework counters (map/reduce records, shuffle bytes). Caveats: a skipped job (already `_SUCCESS`) reports skipped=true with empty counters (JobSupport.scala:140-141), so counters live only in the logs of the step that ran it; match-candidates may be synthetic zeros (EMPTY_INPUT_STAGES=1, MatchCandidateJob.scala:230-236). Reject counts also derivable from S3 reject outputs as a cross-check.
+Proposal (not implemented): `<job output dir>/_COUNTERS.json` (schema hadoop-job-counters-v1) written in JobSupport.run (~15 lines + test), hidden from downstream reads, readable on skip; needs a crash-window design (guard JobSupport.scala:90-98 treating `_SUCCESS` without `_COUNTERS.json` as writable, or an output-committer hook). Cheaper alternative: the collector copies the step stdout from LogUri and parses the JSON array (acceptable for S1 if logs are retained until archived).
+
+## Assumptions / risks
+EMR 7.14 ships Hadoop 3.4.x with DefaultCodec (UNVERIFIED); subset UTF-8 DBLP with dblp.dtd separate; subset holds only article and inproceedings; m5.xlarge nominal figures; values are engineering judgements, not run on real data. Risks: gzip single mapper; counters only in EMR step logs; silent mismatch between selected-types and record-elements; wrong codec fails at task runtime. Before the first real EMR run: a local or small smoke with these exact -D values.

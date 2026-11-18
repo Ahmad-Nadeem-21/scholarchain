@@ -161,3 +161,5 @@ services:
   # A stale hint (e.g. a window not served) triggers a port reopen; 5 s allows at most 12 reopens a
   # minute, so a burst of such questions cannot cause a reopen storm. Must be <= port_refresh_interval_ms.
   stale_refresh_min_gap_ms: 5000          # SCHOLARCHAIN_SERVICES_STALE_REFRESH_MIN_GAP_MS, [0, 3600000], <= port_refresh_interval_ms
+  # Phase 15 change set 2. Registers POST /v1/evaluation/retrieval; off by default (404 when off).
+  evaluation_enabled: false               # SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED (true, false; lowercase)

@@ -98,6 +98,49 @@ run "emr_module_refuses_an_unknown_instance_type" {
   expect_failures = [terraform_data.capacity_ceiling]
 }
 
+# Phase 15 D-07 item 7 and D-08 item 5: the Hadoop step reads the DTD (raw/dblp/snapshot_date=<D>/dblp.dtd) and the
+# uncompressed subset (subset/dblp/...). Both keys are under the raw bucket, and the cluster H instance role
+# (the one that runs the dblp-extract mappers) may read every object of it (GetObject, no write, no delete) and list it.
+run "cluster_h_role_reads_the_dtd_and_the_uncompressed_subset_from_the_raw_bucket" {
+  command = plan
+
+  module {
+    source = "../../modules/emr"
+  }
+
+  variables {
+    name_prefix              = "scholarchain-dev-bounded"
+    environment              = "dev"
+    run_scope                = "bounded"
+    region                   = "us-east-1"
+    kms_key_arn              = "arn:aws:kms:us-east-1:123456789012:key/00000000-0000-0000-0000-000000000000"
+    raw_bucket_arn           = "arn:aws:s3:::scholarchain-dev-raw"
+    curated_bucket_arn       = "arn:aws:s3:::scholarchain-dev-curated"
+    artifact_bucket_arn      = "arn:aws:s3:::scholarchain-dev-artifacts"
+    artifact_bucket_name     = "scholarchain-dev-artifacts"
+    permissions_boundary_arn = "arn:aws:iam::123456789012:policy/scholarchain-dev-stack-boundary"
+  }
+
+  assert {
+    condition = anytrue([
+      for s in data.aws_iam_policy_document.ec2.statement :
+      s.sid == "ReadRaw" && s.actions == toset(["s3:GetObject"]) && s.resources == toset(["arn:aws:s3:::scholarchain-dev-raw/*"])
+    ])
+    error_message = "The cluster H instance role reads any object of the raw bucket (the DTD under raw/dblp/, the subset under subset/dblp/), read only."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in data.aws_iam_policy_document.ec2.statement :
+      s.sid == "ListRawBucket" && contains(s.actions, "s3:ListBucket") && s.resources == toset(["arn:aws:s3:::scholarchain-dev-raw"])
+      ]) && !anytrue([
+      for s in data.aws_iam_policy_document.ec2.statement :
+      length([for r in s.resources : r if strcontains(r, "scholarchain-dev-raw")]) > 0 && anytrue([for a in s.actions : a == "s3:PutObject" || startswith(a, "s3:Delete")])
+    ])
+    error_message = "The raw bucket is listable and never writable or deletable by the cluster H instance role."
+  }
+}
+
 run "emr_module_refuses_five_instances_of_four_vcpus_under_a_sixteen_vcpu_ceiling" {
   command = plan
 

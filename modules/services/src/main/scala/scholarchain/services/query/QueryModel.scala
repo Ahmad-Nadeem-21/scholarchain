@@ -61,7 +61,7 @@ object QueryInput:
         case Some(_) => bad("mode must be a string.")
     yield QueryInput(question, mode)
 
-  private def decode(body: Array[Byte]): Either[ApiFailure, String] =
+  private[services] def decode(body: Array[Byte]): Either[ApiFailure, String] =
     try
       Right(
         UTF_8.newDecoder()
@@ -72,7 +72,7 @@ object QueryInput:
       )
     catch case _: CharacterCodingException => Left(ApiFailure.of(ApiError.InvalidJson))
 
-  private def checkQuestion(q: String, limits: ServiceLimits): Either[ApiFailure, Unit] =
+  private[services] def checkQuestion(q: String, limits: ServiceLimits): Either[ApiFailure, Unit] =
     if q.trim.isEmpty || q.length > limits.maxQuestionChars then
       bad(s"question must be 1 to ${limits.maxQuestionChars} characters.")
     else if q.exists(c => (c < ' ' && c != '\n' && c != '\t') || c == 0x7f) then

@@ -244,6 +244,28 @@ cl_session_target() { # is this state address inside a session teardown module?
   return 1
 }
 
+# cl_is_final_snapshot <id> <detail>: the final Neptune snapshot kept by an S1 session teardown (modules/neptune names it
+# <cluster identifier>-final-<UTC time>, the cluster identifier being scholarchain-<env>-<scope>-graph; type manual).
+cl_is_final_snapshot() {
+  case "$1" in
+    "scholarchain-$SC_ENV-"*"-graph-final-"[0-9]*) ;;
+    *) return 1 ;;
+  esac
+  case "$2" in
+    "type=manual "*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# cl_final_snapshots <inventory file>: "<id><TAB><detail>" of every final Neptune snapshot in an inventory.
+cl_final_snapshots() {
+  local kind id detail
+  while IFS=$'\t' read -r kind id detail; do
+    [ "$kind" = snapshot ] || continue
+    if cl_is_final_snapshot "$id" "$detail"; then printf '%s\t%s\n' "$id" "$detail"; fi
+  done <"$1"
+}
+
 CL_CLASS=""
 CL_REASON=""
 declare -A CL_AFTER=()
@@ -304,6 +326,18 @@ cl_classify() {
         arn:aws:secretsmanager:*)
           if [ "${CL_SECRETS_ALL_PENDING:-0}" = 1 ]; then
             CL_CLASS=EXPECTED CL_REASON="secret scheduled for deletion"
+            return 0
+          fi
+          ;;
+        arn:aws:rds:*:cluster-snapshot:*)
+          # The final snapshot carries the cluster's tags (copy_tags_to_snapshot), so the tag index lists it too.
+          d="${CL_AFTER["snapshot|${id##*:}"]:-}"
+          if cl_is_final_snapshot "${id##*:}" "$d"; then
+            if [ "$mode" = session ]; then
+              CL_CLASS=EXPECTED CL_REASON="retained by design: the final Neptune snapshot of a session teardown, kept for the next session to restore (Phase 15 D-08 item 1)"
+            else
+              CL_REASON="the final Neptune snapshot is not in the Terraform state, so the full teardown does not delete it: delete it with the human command printed by 'plan --mode full', or name it with --accept-remaining"
+            fi
             return 0
           fi
           ;;
@@ -376,7 +410,22 @@ cl_classify() {
         *) CL_REASON="EMR cluster is not terminated ($detail)" ;;
       esac
       ;;
-    neptune | snapshot | emr | vpc) CL_REASON="a billing or network resource ($kind) is still present" ;;
+    snapshot)
+      # Phase 15 D-08 item 1: the final Neptune snapshot that an S1 session teardown takes (the cluster was created with
+      # keep_final_snapshot = true), kept for the next session to restore. It is not in the Terraform state, so no
+      # teardown of any mode deletes it. Only a MANUAL snapshot named <cluster identifier>-final-<UTC time> is expected.
+      if cl_is_final_snapshot "$id" "$detail"; then
+        if [ "$mode" = session ]; then
+          CL_CLASS=EXPECTED
+          CL_REASON="retained by design: the final Neptune snapshot of a session teardown, kept for the next session to restore (Phase 15 D-08 item 1); a session teardown never deletes it and a full cleanup lists it for deletion ($detail)"
+        else
+          CL_REASON="the final Neptune snapshot is not in the Terraform state, so the full teardown does not delete it: delete it with the human command printed by 'plan --mode full', or name it with --accept-remaining ($detail)"
+        fi
+      else
+        CL_REASON="a Neptune snapshot that is not a manual final snapshot of this environment's graph is still present ($detail)"
+      fi
+      ;;
+    neptune | emr | vpc) CL_REASON="a billing or network resource ($kind) is still present" ;;
   esac
   return 0
 }

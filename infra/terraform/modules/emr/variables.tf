@@ -48,14 +48,36 @@ variable "permissions_boundary_arn" {
   type        = string
 }
 
-variable "release_label" {
-  description = "EMR release label, pinned: emr-7.x.y, or emr-spark-8.x.y (EMR8-SPECIFIC: the AWS runtime for Apache Spark 8.x, Spark 4 / Scala 2.13, which the Spark 4.0.0 job jar needs; Phase 15 D-01 item 5). The 8.x labels switch on the EMR service endpoint, a security configuration without the EMRFS S3 block, Applications=[Spark] and the extra multipart-upload permissions. If the human's label check fails, set this back to an emr-7.x label (the 8.x pieces switch off with it)."
+variable "hadoop_release_label" {
+  description = "Release label of cluster H (Hadoop MapReduce stages and the entity-resolution wrapper step), pinned: emr-7.x.y only. emr-7.14.0 ships Hadoop 3.4.2 and Spark 3.5.8 (human's read-only check, Phase 15 D-03). The emr-spark-8.x labels ship NO Hadoop application and are refused here."
   type        = string
-  default     = "emr-7.10.0"
+  default     = "emr-7.14.0"
 
   validation {
-    condition     = can(regex("^(emr-7\\.[0-9]+\\.[0-9]+|emr-spark-8\\.[0-9]+\\.[0-9]+)$", var.release_label))
-    error_message = "release_label must be emr-7.x.y (for example emr-7.10.0) or emr-spark-8.x.y (for example emr-spark-8.0.0)."
+    condition     = can(regex("^emr-7\\.[0-9]+\\.[0-9]+$", var.hadoop_release_label))
+    error_message = "hadoop_release_label must be emr-7.x.y (for example emr-7.14.0): cluster H runs the Hadoop stages, and emr-spark-8.x has no Hadoop application."
+  }
+}
+
+variable "spark_release_label" {
+  description = "EMR8-SPECIFIC. Release label of cluster S (SparkAnalytics only), pinned: emr-spark-8.x.y only. emr-spark-8.0.0 ships Spark 4.0.2 (Scala 2.13), Livy, Jupyter Enterprise Gateway and the CloudWatch agent, and NO Hadoop application (human's read-only check, Phase 15 D-03). Every 8.x-only piece (security configuration without the EMRFS block, Applications=[Spark], the multipart-upload grants, the EMR service endpoint in modules/network) applies to cluster S only."
+  type        = string
+  default     = "emr-spark-8.0.0"
+
+  validation {
+    condition     = can(regex("^emr-spark-8\\.[0-9]+\\.[0-9]+$", var.spark_release_label))
+    error_message = "spark_release_label must be emr-spark-8.x.y (for example emr-spark-8.0.0): cluster S runs the Spark 4 job jar."
+  }
+}
+
+variable "hadoop_java_home" {
+  description = "Optional JAVA_HOME for cluster H (for example /usr/lib/jvm/jre-21), applied as the hadoop-env/export classification so the MapReduce JVMs use it. Empty (default) = the EMR 7.14 default Java (17 unless configured otherwise). Set it only if the Hadoop and ER jars target a newer JVM than 17 (build-engineer's Phase 15 D-03 item 11c finding); the path is UNVERIFIED until the canary. The ER step's `java` is the primary node's PATH default, which this setting does not change."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.hadoop_java_home == "" || can(regex("^/usr/lib/jvm/[A-Za-z0-9._-]{1,64}$", var.hadoop_java_home))
+    error_message = "hadoop_java_home must be empty or a path of the form /usr/lib/jvm/<name> (letters, digits, dot, underscore, hyphen)."
   }
 }
 
@@ -65,19 +87,30 @@ variable "instance_type" {
   default     = "m5.xlarge"
 }
 
-variable "core_instance_count" {
-  description = "Initial core node count."
+variable "hadoop_core_instance_count" {
+  description = "Initial core node count of cluster H."
   type        = number
-  default     = 1
+  default     = 2
 
   validation {
-    condition     = var.core_instance_count >= 1 && var.core_instance_count <= 2
-    error_message = "core_instance_count must be 1 or 2."
+    condition     = var.hadoop_core_instance_count >= 1 && var.hadoop_core_instance_count <= 2
+    error_message = "hadoop_core_instance_count must be 1 or 2."
+  }
+}
+
+variable "spark_core_instance_count" {
+  description = "Initial core node count of cluster S."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.spark_core_instance_count >= 1 && var.spark_core_instance_count <= 2
+    error_message = "spark_core_instance_count must be 1 or 2."
   }
 }
 
 variable "max_total_instances" {
-  description = "Hard ceiling on all EMR instances (primary + core). 5 is the approved ceiling (docs/agents.md escalation rule 6); raising it is a human gate. Default 5: with the 64 vCPU On-Demand Standard quota (phase-13 D-02 item 15) 5 x 4 vCPUs = 20 vCPUs fits. Quota fallback (a 16 vCPU quota): max_total_instances = 4 and max_vcpus = 16."
+  description = "Hard ceiling on all EMR instances of EACH cluster (primary + core; the clusters run one after the other, never together). 5 is the approved ceiling (docs/agents.md escalation rule 6); raising it is a human gate. Default 5: with the 64 vCPU On-Demand Standard quota (phase-13 D-02 item 15) 5 x 4 vCPUs = 20 vCPUs fits. Quota fallback (a 16 vCPU quota): max_total_instances = 4 and max_vcpus = 16."
   type        = number
   default     = 5
 

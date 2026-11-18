@@ -49,7 +49,15 @@ case "$svc $op" in
     ;;
   "ecs describe-services")
     desired="${STUB_DESIRED:-2}"
-    printf 'arn:aws:ecs:us-east-1:111122223333:task-definition/%s:7\t%s\t%s\tCOMPLETED\n' "$service_name" "$desired" "$desired"
+    running="$desired"
+    # The embedder scales from zero by design (Phase 15 D-03): desired 0 unless the test says otherwise.
+    case "$service_name" in
+      *embedder*)
+        desired="${STUB_EMBEDDER_DESIRED:-0}"
+        running="${STUB_EMBEDDER_RUNNING:-$desired}"
+        ;;
+    esac
+    printf 'arn:aws:ecs:us-east-1:111122223333:task-definition/%s:7\t%s\t%s\tCOMPLETED\n' "$service_name" "$desired" "$running"
     ;;
   "ecs describe-task-definition")
     if [ "${STUB_TD_WRONG_IMAGE:-0}" = 1 ]; then
@@ -77,6 +85,8 @@ case "$svc $op" in
       prev="$a"
     done
     role="$(grep -o '"name":"[a-z]*-loader"' "$ovr" 2>/dev/null | sed -e 's/"name":"//; s/-loader"//' | head -n 1)"
+    if [ -z "$role" ] && grep -q '"name":"enqueue"' "$ovr" 2>/dev/null; then role=enqueue; fi
+    if [ -z "$role" ] && grep -q '"name":"graph-count"' "$ovr" 2>/dev/null; then role=count; fi
     cat "$ovr" >>"${STUB_STATE_DIR:?}/runtask-overrides.txt" 2>/dev/null || true
     if [ "${STUB_RUNTASK_FAIL:-0}" = 1 ]; then
       printf 'None\tRESOURCE:FARGATE\n'
@@ -93,6 +103,8 @@ case "$svc $op" in
           run) echo "${STUB_EXIT_RUN:-0}" ;;
           graph) echo "${STUB_EXIT_GRAPH:-0}" ;;
           vector) echo "${STUB_EXIT_VECTOR:-0}" ;;
+          enqueue) echo "${STUB_EXIT_ENQUEUE:-0}" ;;
+          count) echo "${STUB_EXIT_COUNT:-0}" ;;
           *) echo "None" ;;
         esac
         ;;
@@ -153,7 +165,12 @@ case "$svc $op" in
       exit 254
     fi
     ;;
-  "s3 cp") ;;
+  "s3 cp")
+    # Test hook (infra-a6): `aws s3 cp <uri> -` answers with the file STUB_S3_CP_FILE (a load report); any other copy is silent.
+    if [ "${!#}" = "-" ] && [ -n "${STUB_S3_CP_FILE:-}" ]; then cat "$STUB_S3_CP_FILE"; fi
+    # infra-a7: a download (`aws s3 cp s3://... <local file>`) writes the file STUB_S3_CP_FILE there.
+    if [ "${!#}" != "-" ] && [ -n "${STUB_S3_CP_FILE:-}" ] && case "$3" in s3://*) true ;; *) false ;; esac; then cp "$STUB_S3_CP_FILE" "${!#}"; fi
+    ;;
   "s3 ls")
     case "$*" in
       *--summarize*)
@@ -213,9 +230,9 @@ case "$svc $op" in
     echo "arn:aws:states:us-east-1:111122223333:stateMachine:scholarchain-dev-bounded-pipeline"
     ;;
   "emr list-clusters")
-    # The running-work gate asks for [Id,Status.State]; the inventory for [Id,Name,Status.State].
+    # The running-work gate asks for [Id,Status.State,Name]; the inventory for [Id,Name,Status.State].
     case "$*" in
-      *"[Id,Status.State]"*) if [ -n "${STUB_EMR_GATE:-}" ]; then printf '%b\n' "$STUB_EMR_GATE"; fi ;;
+      *"[Id,Status.State,Name]"*) if [ -n "${STUB_EMR_GATE:-}" ]; then printf '%b\n' "$STUB_EMR_GATE"; fi ;;
       *) if [ -n "${STUB_EMR:-}" ]; then printf '%b\n' "$STUB_EMR"; fi ;;
     esac
     ;;
@@ -276,6 +293,7 @@ case "$svc $op" in
   "stepfunctions describe-execution")
     case "$*" in
       *"--query status"*) echo "${STUB_SFN_STATUS:-SUCCEEDED}" ;;
+      *"--query output"*) echo '{"clusterH":{"ClusterId":"j-HHHH1111AAAA"},"clusterS":{"ClusterId":"j-SSSS2222BBBB"}}' ;;
       *"--query startDate"*) echo "2026-11-03T10:00:00+00:00" ;;
       *"--query stopDate"*) echo "2026-11-03T11:00:00+00:00" ;;
       *"--query error"*) echo "ScholarChainPipelineFailed" ;;

@@ -190,6 +190,7 @@ class State:
                         return status, json.loads(body.decode("utf-8")), hdrs
                     except (UnicodeDecodeError, json.JSONDecodeError) as e:
                         raise FetchError(f"{redact(url)}: HTTP 200 but the body is not JSON ({e})")
+                hdrs["X-Body-Snippet"] = body[:2000].decode("utf-8", "replace")  # untrusted text, for callers that parse it
                 return status, None, hdrs
             retryable = status == 0 or status == 429 or status >= 500
             last = f"HTTP {status}" if status else "network error"
@@ -302,6 +303,8 @@ def assemble(root: str, name: str, store: Store, n_units: int, dedup_key, label:
     n = 0
     found: set[str] = set()
     status_counts: dict[str, int] = {}
+    outcomes: dict[str, int] = {}
+    redirects: dict[str, str] = {}
     reqs = 0
     cost = 0.0
     firsts = []
@@ -321,6 +324,9 @@ def assemble(root: str, name: str, store: Store, n_units: int, dedup_key, label:
                 body += line.encode("utf-8") + b"\n"
                 n += 1
         found.update(m.get("found", []))
+        for o, c in (m.get("outcomes") or {}).items():
+            outcomes[o] = outcomes.get(o, 0) + c
+        redirects.update(m.get("redirect_targets") or {})
         for s, c in m.get("status_counts", {}).items():
             status_counts[s] = status_counts.get(s, 0) + c
         reqs += m.get("requests", 0)
@@ -352,6 +358,8 @@ def assemble(root: str, name: str, store: Store, n_units: int, dedup_key, label:
         "input_list": input_list, "ids_requested_in_done_units": requested_total,
         "ids_found": len(found), "ids_not_found": requested_total - len(found),
         "sha256": sha, "bytes": len(data),
+        **({"outcome_counts": dict(sorted(outcomes.items())),
+            "redirect_targets_metadata_only": dict(sorted(redirects.items()))} if outcomes or redirects else {}),
         "script": "datasets/scripts/fetch-enrichment.sh", "script_version": SCRIPT_VERSION,
     }
     atomic_write(path + ".sha256", f"{sha}  {os.path.basename(path)}\n".encode())
@@ -659,7 +667,69 @@ def trim_orcid(rec: dict) -> dict | None:
     return out
 
 
-def orcid_stage(st: State, root: str, ids: list[str], list_sha: str, a) -> dict:
+ORCID_FILL_SCHEME = "orcid-fill-hash-v1"
+
+
+def orcid_fill_rank(orcid_id: str) -> int:
+    """Fixed fill order key (D-07, option C): first 8 bytes (big endian) of
+    sha256('orcid-fill-hash-v1' 0x1f <iD as in orcids.txt, upper-case, with hyphens>)."""
+    d = hashlib.sha256(f"{ORCID_FILL_SCHEME}{orcid_id}".encode("utf-8")).digest()
+    return int.from_bytes(d[:8], "big")
+
+
+def select_orcids(all_ids: list[str], priority_ids: list[str] | None, cap: int) -> tuple[list[str], dict]:
+    """Option C. Without a priority list: the first `cap` iDs in sorted order (the old rule, option A).
+    With one: every priority iD that is in all_ids (sorted) first, then the remaining iDs in
+    ascending (orcid_fill_rank, iD) order, until `cap` iDs. Pure function of its inputs: no
+    randomness, no clock, independent of file order. Returns (ordered selection, info)."""
+    if priority_ids is None:
+        sel = list(all_ids[:cap])
+        return sel, {"rule": "first-n-sorted", "cap": cap, "selected": len(sel)}
+    in_all = set(all_ids)
+    prio = sorted(i for i in set(priority_ids) if i in in_all)
+    missing = len(set(priority_ids)) - len(prio)
+    pset = set(prio)
+    if len(prio) >= cap:
+        sel = prio[:cap]
+        fill: list[str] = []
+    else:
+        rest = sorted((i for i in all_ids if i not in pset), key=lambda i: (orcid_fill_rank(i), i))
+        fill = rest[: cap - len(prio)]
+        sel = prio + fill
+    return sel, {"rule": "priority-then-hash-fill", "fill_hash": ORCID_FILL_SCHEME,
+                 "fill_key": "sha256(fill_hash + 0x1f + iD)[0:8] big-endian integer, ascending, ties by iD",
+                 "cap": cap, "priority_count": len(prio), "priority_not_in_list": missing,
+                 "fill_count": len(fill), "selected": len(sel), "available": len(all_ids)}
+
+
+def orcid_checksum_ok(i: str) -> bool:
+    """ISO 7064 11,2 check character of an ORCID iD (hyphens ignored, X = 10)."""
+    d = i.replace("-", "")
+    if len(d) != 16:
+        return False
+    t = 0
+    for ch in d[:15]:
+        if not ch.isdigit():
+            return False
+        t = (t + int(ch)) * 2
+    r = (12 - t % 11) % 11
+    return d[15] == ("X" if r == 10 else str(r))
+
+
+_ORCID_IN_TEXT = re.compile(r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]")
+
+
+def redirect_target(hdrs: dict) -> str:
+    """The merged-into iD named by a 301 (Location header, else body). Untrusted text: only a
+    syntactically valid iD with a correct check character is returned, else 'INVALID'. Metadata only."""
+    for src in (hdrs.get("Location") or hdrs.get("location") or "", hdrs.get("X-Body-Snippet") or ""):
+        m = _ORCID_IN_TEXT.search(src)
+        if m:
+            return m.group(0) if orcid_checksum_ok(m.group(0)) else "INVALID"
+    return "INVALID"
+
+
+def orcid_stage(st: State, root: str, ids: list[str], list_sha: str, a, selection: dict | None = None) -> dict:
     params = {"endpoint": "/{iD}/record", "accept": "application/json", "unit_size": a.batch_size,
               "retained": "orcid-identifier, person.name, activities-summary.employments (org name, dates)"}
     store = Store(root, "records", params)
@@ -669,11 +739,18 @@ def orcid_stage(st: State, root: str, ids: list[str], list_sha: str, a) -> dict:
         reqs0 = st.requests
         lines, found = [], []
         statuses: dict[str, int] = {}
+        outcomes: dict[str, int] = {}
+        redirects: dict[str, str] = {}
         no_name = 0
+        codes = {301: "DEPRECATED", 404: "NOT_FOUND", 409: "LOCKED"}
         for i in unit:
-            status, j, _ = st.get(f"{a.base_url}/{i}/record", accept_statuses=(200, 404, 409))
+            # 301 is never followed (_NoRedirect); it is a per-iD outcome, like 404 and 409.
+            status, j, hd = st.get(f"{a.base_url}/{i}/record", accept_statuses=(200, 301, 404, 409))
             if status != 200:
                 statuses[str(status)] = statuses.get(str(status), 0) + 1
+                outcomes[codes[status]] = outcomes.get(codes[status], 0) + 1
+                if status == 301:
+                    redirects[i] = redirect_target(hd)
                 continue
             t = trim_orcid(j) if isinstance(j, dict) else None
             if t is None:
@@ -683,15 +760,20 @@ def orcid_stage(st: State, root: str, ids: list[str], list_sha: str, a) -> dict:
             found.append(i)
         if no_name:
             statuses["200_no_public_name_dropped"] = no_name
-        return lines, {"found": found, "requested_ids": [], "status_counts": statuses,
-                       "requests": st.requests - reqs0}
+            outcomes["NO_PUBLIC_NAME"] = no_name
+        meta = {"found": found, "requested_ids": [], "status_counts": statuses, "outcomes": outcomes,
+                "requests": st.requests - reqs0}
+        if redirects:
+            meta["redirect_targets"] = redirects
+        return lines, meta
 
     run_units(st, store, units, work, a.workers)
     info = {"dataset": "orcid", "endpoint": f"{a.base_url}/{{iD}}/record", "parameters": params,
             "tracks_cost": False, "list_unmatched": False,
             "credentials": {"api_key_used": "Authorization" in st.headers, "mailto_used": False}}
     return assemble(root, "orcid-records", store, len(units), lambda r: r["orcid-identifier"]["path"], a.label, st,
-                    info, {"file": "orcids.txt", "count": len(ids), "sha256": list_sha})
+                    info, dict({"file": "orcids.txt", "count": len(ids), "sha256": list_sha},
+                               **({"selection": selection} if selection else {})))
 
 
 # ------------------------------------------------------------------------------ cli
@@ -714,6 +796,9 @@ def main() -> int:
     ap.add_argument("--stage", choices=["works", "authors", "all"], default="all", help="openalex only")
     ap.add_argument("--base-url", default=None)
     ap.add_argument("--max-records", type=int, default=None)
+    ap.add_argument("--orcid-priority-list", default=None,
+                    help="orcid only: orcids.txt whose iDs are fetched first (option C: the 10k subset's list); "
+                         "the rest of the --max-records cap is filled in fixed hash order")
     ap.add_argument("--max-requests", type=int, default=None)
     ap.add_argument("--max-cost-usd", type=float, default=None, help="openalex: stop at this reported cost")
     ap.add_argument("--max-authors", type=int, default=300000, help="openalex authors stage cap")
@@ -766,8 +851,19 @@ def main() -> int:
     if not os.path.isfile(list_path):
         raise SystemExit(f"{list_path}: not found (run subset-dblp.sh build first)")
     items, list_sha = read_list(list_path, ORCID_ID_RE if a.source == "orcid" else re.compile(r"^10\.\S+/\S+$"))
+    selection = None
     if a.source == "orcid":
-        items = items[: a.max_records]
+        prio = None
+        if a.orcid_priority_list:
+            if not os.path.isfile(a.orcid_priority_list):
+                raise SystemExit(f"--orcid-priority-list: not found: {a.orcid_priority_list}")
+            prio, prio_sha = read_list(a.orcid_priority_list, ORCID_ID_RE)
+        items, selection = select_orcids(items, prio, a.max_records)
+        if prio is not None:
+            selection["priority_list_sha256"] = prio_sha
+        selection["selected_ids_sha256"] = sha256_bytes("\n".join(items).encode("utf-8"))
+    elif a.orcid_priority_list:
+        raise SystemExit("--orcid-priority-list applies to the orcid source only")
 
     if a.source == "openalex":
         headers, _ = oa_headers()
@@ -793,6 +889,8 @@ def main() -> int:
         if a.source == "openalex":
             print("plan authors: author IDs are known only after the works stage; about 1.5 authors per work "
                   "is typical, so expect roughly 1.5x the works requests (UNVERIFIED estimate)")
+        if selection:
+            print("selection: " + json.dumps(selection, sort_keys=True))
         print("dry run: no network access, nothing written")
         return 0
 
@@ -808,7 +906,7 @@ def main() -> int:
         elif a.source == "crossref":
             results.append(crossref_stage(st, root, items, list_sha, a))
         else:
-            results.append(orcid_stage(st, root, items, list_sha, a))
+            results.append(orcid_stage(st, root, items, list_sha, a, selection))
     except FetchError as e:
         print(f"[fetch_enrichment] ERROR: {e}\nresume by rerunning the same command (finished units are kept)",
               file=sys.stderr)
@@ -817,6 +915,10 @@ def main() -> int:
         print(f"{p['file']}: records={p['records']} found={p['ids_found']} not_found={p['ids_not_found']} "
               f"units={p['units_done']}/{p['units_total']} complete={p['complete']} "
               f"{'written' if p['_changed'] else 'unchanged'} sha256={p['sha256']}")
+    for p in results:
+        if p.get("outcome_counts"):
+            print(f"{p['file']}: outcomes " + " ".join(f"{k}={v}" for k, v in p["outcome_counts"].items())
+                  + f"; found={p['ids_found']} not_found={p['ids_not_found']}")
     print(f"requests this run: {st.requests}  units fetched: {st.fetched_units}  units resumed from disk: "
           f"{st.resumed_units}  stop: {st.stop_reason or 'none'}")
     return 0

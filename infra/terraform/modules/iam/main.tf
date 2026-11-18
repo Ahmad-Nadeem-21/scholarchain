@@ -339,6 +339,80 @@ resource "aws_iam_role_policy" "worker" {
 }
 
 # ---------------------------------------------------------------------------------------------
+# 7.2b Embedder role (ECS task role of the `embedder` service; Phase 15 D-01 item 9, D-03 change
+# set 2). The third independently deployable runtime service: it drains the embedding work queue
+# (scales from 0 on backlog), embeds with Titan and writes vectors. Tightened to the interfaces in
+# storage report 37: queue consume, summary text read, Titan, key, and four S3 Vectors actions. No
+# Delete* action (except consuming its own queue messages), no S3 write, no ListBucket, no wildcard
+# resource on a store, no queue Send, no DLQ access, no graph, no DynamoDB.
+# ---------------------------------------------------------------------------------------------
+
+data "aws_iam_policy_document" "embedder" {
+  statement {
+    sid    = "ConsumeEmbeddingQueue"
+    effect = "Allow"
+    actions = [
+      "sqs:ReceiveMessage",
+      "sqs:DeleteMessage",
+      "sqs:ChangeMessageVisibility",
+      "sqs:GetQueueAttributes",
+    ]
+    resources = [var.queue_arn]
+  }
+
+  # Exactly what EmbedderMain uses (storage report 37): put vectors, and read back the stored vector
+  # and the index metadata/tags for its per-message decision. No ListVectors, no QueryVectors.
+  statement {
+    sid    = "VectorsPutAndRead"
+    effect = "Allow"
+    actions = [
+      "s3vectors:GetIndex",
+      "s3vectors:PutVectors",
+      "s3vectors:GetVectors",
+      "s3vectors:ListTagsForResource",
+    ]
+    resources = local.index_arns
+  }
+
+  # Reads the summary text by exact key (no listing): AccessDenied on a missing key fails closed.
+  # The embedder writes nothing to S3 and touches no DynamoDB table.
+  statement {
+    sid       = "ReadSummaryTexts"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["${local.curated_summaries}/*"]
+  }
+
+  # Titan embeddings: InvokeModel ONLY, on the configured embedding model (var.embedding_model_id).
+  statement {
+    sid       = "InvokeEmbeddingModel"
+    effect    = "Allow"
+    actions   = ["bedrock:InvokeModel"]
+    resources = [local.embedding_model_arn]
+  }
+
+  statement {
+    sid       = "EnvironmentKeyUse"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    resources = [var.kms_key_arn]
+  }
+}
+
+resource "aws_iam_role" "embedder" {
+  name                 = "${var.name_prefix}-embedder-task"
+  description          = "Embedder service: consume the queue, read summary texts, embed with Titan, put vectors (no S3 write; Phase 15 D-03)"
+  assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_assume.json
+  permissions_boundary = var.permissions_boundary_arn
+}
+
+resource "aws_iam_role_policy" "embedder" {
+  name   = "embedder"
+  role   = aws_iam_role.embedder.id
+  policy = data.aws_iam_policy_document.embedder.json
+}
+
+# ---------------------------------------------------------------------------------------------
 # 7.3 Loader roles (ECS one-off tasks, C-7). Three roles, none with a Delete* action.
 # ---------------------------------------------------------------------------------------------
 
@@ -579,6 +653,51 @@ data "aws_iam_policy_document" "vector_loader" {
   }
 }
 
+# Graph count task (Phase 15 infra-a7, storage report 71; escalation rule 3 security change). GraphCountMain is a
+# ONE-OFF read-only task the S2 session runs after the Neptune restore (scripts/run-bounded-pipeline.sh
+# count-restored-graph). A dedicated role instead of the api role: the api role also writes evidence bundles and session
+# tables and reads secrets-adjacent markers, none of which a count needs, and the count needs one write the api must
+# never have. Exactly: read-only graph queries (neptune-db:ReadDataViaQuery, the api's own grant), the key, and
+# s3:PutObject on the restored-counts prefix of the curated graph prefix (the --output object, a conditional put that
+# never overwrites). The role holds no s3:GetObject, so a put onto an EXISTING key (HTTP 412) cannot be settled as a
+# same-content no-op: every attempt writes a NEW key (count-restored-graph appends the attempt's UTC time). No other S3 action, no Delete, no DynamoDB, no queue, no graph write.
+# UNVERIFIED: that the run-pointer and scope reads of ExecutorGraphReadPort need nothing else (they are graph reads).
+data "aws_iam_policy_document" "graph_count" {
+  statement {
+    sid       = "GraphReadOnly"
+    effect    = "Allow"
+    actions   = ["neptune-db:ReadDataViaQuery"]
+    resources = [local.neptune_data_arn]
+  }
+
+  statement {
+    sid       = "PutRestoredCountsOnly"
+    effect    = "Allow"
+    actions   = ["s3:PutObject"]
+    resources = ["${local.curated_graph}/staging/restored-counts/*"]
+  }
+
+  statement {
+    sid       = "EnvironmentKeyUse"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+    resources = [var.kms_key_arn]
+  }
+}
+
+resource "aws_iam_role" "graph_count" {
+  name                 = "${var.name_prefix}-graph-count-task"
+  description          = "Graph count one-off task: read-only graph counts, one S3 prefix to write the result"
+  assume_role_policy   = data.aws_iam_policy_document.ecs_tasks_assume.json
+  permissions_boundary = var.permissions_boundary_arn
+}
+
+resource "aws_iam_role_policy" "graph_count" {
+  name   = "graph-count"
+  role   = aws_iam_role.graph_count.id
+  policy = data.aws_iam_policy_document.graph_count.json
+}
+
 resource "aws_iam_role" "vector_loader" {
   name                 = "${var.name_prefix}-vector-loader-task"
   description          = "Vector loader: put vectors into the five indexes, enqueue and embed (contract 7.3)"
@@ -601,7 +720,7 @@ resource "aws_iam_role_policy" "vector_loader_ledger" {
 # ---------------------------------------------------------------------------------------------
 # 7.5 Application deployment role. Distinct from every runtime role. Assumed only by principals
 # the human lists in var.deploy_trusted_principal_arns (the approved scripts run under them).
-# Scope: push to the services repository, update the two ECS services and register task
+# Scope: push to the services repository, update the ECS services (api, embedding-worker, embedder) and register task
 # definitions, run the three loader tasks, read logs. It cannot delete anything and it cannot
 # change IAM. The identity that applies Terraform is managed by the human outside this stack.
 # ---------------------------------------------------------------------------------------------
@@ -692,9 +811,11 @@ data "aws_iam_policy_document" "deploy" {
       aws_iam_role.execution.arn,
       aws_iam_role.api.arn,
       aws_iam_role.worker.arn,
+      aws_iam_role.embedder.arn,
       aws_iam_role.graph_loader.arn,
       aws_iam_role.run_loader.arn,
       aws_iam_role.vector_loader.arn,
+      aws_iam_role.graph_count.arn,
     ]
     condition {
       test     = "StringEquals"

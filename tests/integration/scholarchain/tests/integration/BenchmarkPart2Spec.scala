@@ -47,7 +47,7 @@ class BenchmarkPart2Spec extends AnyFunSuite:
     }
     assert(
       Phase9Support.library.get("answer-synthesis").get.promptSha256 ==
-        "sha256:66279951d8f51cfd7bdb5697527724307c49dd9942be4a6594abde93e82e9b16"
+        "sha256:772dfe89e3b5580af2c2ab2303ef7b2bb62eff90eac457dda29f4c68431294a0"
     )
   }
 

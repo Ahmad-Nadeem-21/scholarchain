@@ -337,6 +337,11 @@ object SvcQuestions:
   val UnknownName =
     "Compare the communities of Nobody Known and Bruno Brandt between 2020 and 2021."
 
+  /** Two researchers' different operations in one question: the flat plan cannot say it (D-07). */
+  val Mixed: String =
+    "Who are the direct coauthors of Alice Arden between 2020 and 2021, and is there a path " +
+      "between Alice Arden and Gus Gale?"
+
   def named(names: String*): String =
     s"Compare the communities of [[${names.mkString("|")}]] between 2020 and 2021."
 
@@ -365,15 +370,18 @@ object SvcQuestions:
   def plannerReply(request: LlmRequest): String =
     val p = request.prompt
     val w = Seq((2020, 2021))
-    Marker.findFirstMatchIn(p) match
-      case Some(m) =>
-        plan(Seq("COMMUNITY_COMPARISON"), m.group(1).split("\\|", -1).toSeq, w)
-      case None =>
-        if p.contains("Institute Zorblax") then
-          plan(Seq("INSTITUTION_FILTER"), institutions = Seq("Institute Zorblax"))
-        else if p.contains("Nobody Known") then
-          plan(Seq("COMMUNITY_COMPARISON"), Seq("Nobody Known", "Bruno Brandt"), w)
-        else plan(Seq("COMMUNITY_COMPARISON"), Seq("Alice Arden", "Bruno Brandt"), w)
+    if p.contains(Mixed) then
+      plan(Seq("DIRECT_COAUTHORS", "SHORTEST_PATH"), Seq("Alice Arden", "Gus Gale"), w)
+    else
+      Marker.findFirstMatchIn(p) match
+        case Some(m) =>
+          plan(Seq("COMMUNITY_COMPARISON"), m.group(1).split("\\|", -1).toSeq, w)
+        case None =>
+          if p.contains("Institute Zorblax") then
+            plan(Seq("INSTITUTION_FILTER"), institutions = Seq("Institute Zorblax"))
+          else if p.contains("Nobody Known") then
+            plan(Seq("COMMUNITY_COMPARISON"), Seq("Nobody Known", "Bruno Brandt"), w)
+          else plan(Seq("COMMUNITY_COMPARISON"), Seq("Alice Arden", "Bruno Brandt"), w)
 
   private def graphLines(prompt: String): Vector[ujson.Value] =
     val block =

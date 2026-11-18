@@ -153,8 +153,13 @@ locals {
   arn_emr_clusters  = "arn:${local.partition}:elasticmapreduce:${var.region}:${local.account_id}:cluster/*"
   arn_log_groups    = ["arn:${local.partition}:logs:${var.region}:${local.account_id}:log-group:/scholarchain/${local.env}/*", "arn:${local.partition}:logs:${var.region}:${local.account_id}:log-group:/aws/vendedlogs/states/${local.prefix}-*"]
   arn_log_group_all = [for a in local.arn_log_groups : "${a}:*"]
-  arn_alarms        = ["arn:${local.partition}:cloudwatch:${var.region}:${local.account_id}:alarm:${local.prefix}-*", "arn:${local.partition}:cloudwatch:${var.region}:${local.account_id}:alarm:TargetTracking-service/${local.prefix}-*"]
-  arn_dashboards    = "arn:${local.partition}:cloudwatch::${local.account_id}:dashboard/${local.prefix}-*"
+  # ECS Container Insights performance log group of this environment's clusters (Phase 15 D-03).
+  arn_insights_log_groups = [
+    "arn:${local.partition}:logs:${var.region}:${local.account_id}:log-group:/aws/ecs/containerinsights/${local.prefix}-*",
+    "arn:${local.partition}:logs:${var.region}:${local.account_id}:log-group:/aws/ecs/containerinsights/${local.prefix}-*:*",
+  ]
+  arn_alarms     = ["arn:${local.partition}:cloudwatch:${var.region}:${local.account_id}:alarm:${local.prefix}-*", "arn:${local.partition}:cloudwatch:${var.region}:${local.account_id}:alarm:TargetTracking-service/${local.prefix}-*"]
+  arn_dashboards = "arn:${local.partition}:cloudwatch::${local.account_id}:dashboard/${local.prefix}-*"
 
   # Job output prefixes (phase-11 D-04 M4): the only places the stack roles may delete objects.
   job_output_object_arns = [
@@ -719,19 +724,23 @@ locals {
     # EMR cluster, step and container logs only (approved, D-01 item 12): EMR writes
     # <LogUri><cluster id>/..., and the log URI is logs/env=<env>/scope=<scope>/emr/. The prefix
     # j-* (cluster ids) keeps the Spark checkpoints (.../emr/checkpoints/) and every other object of
-    # logs/ out of reach (review 01 minor 7). The objects are SSE-KMS with the environment key:
-    # reading them ALSO needs kms:Decrypt, which this role does not hold. That is a security decision
-    # for the human; if approved, this statement is needed on the ops-read observe part:
-    #   { Sid "DecryptEmrLogsViaS3", Effect Allow, Action ["kms:Decrypt"],
-    #     Resource [<environment key ARN>] with Condition
-    #     StringEquals aws:ResourceTag/Environment = <env> and kms:ViaService = s3.<region>.amazonaws.com }
-    # (the key ARN is a stack output, so the human adds it after the first apply, or the statement
-    # uses the tag-scoped key ARN pattern of the other roles).
+    # logs/ out of reach (review 01 minor 7).
     {
       Sid      = "ReadEmrLogs"
       Effect   = "Allow"
       Action   = ["s3:GetObject"]
       Resource = ["arn:${local.partition}:s3:::${local.prefix}-*/logs/env=${local.env}/scope=*/emr/j-*"]
+    },
+    # The log objects are SSE-KMS with the environment key, so reading them also needs kms:Decrypt
+    # (approved, Phase 15 D-03 decision 1d). Decrypt only through S3 in this Region (the key cannot be
+    # used for a direct kms:Decrypt call, nor for SQS, DynamoDB or any other service) and only on
+    # keys tagged with this environment (the tag-scoped key pattern of the other roles).
+    {
+      Sid       = "DecryptEmrLogsViaS3"
+      Effect    = "Allow"
+      Action    = ["kms:Decrypt"]
+      Resource  = [local.arn_key]
+      Condition = { StringEquals = { "aws:ResourceTag/Environment" = local.env, "kms:ViaService" = "s3.${var.region}.amazonaws.com" } }
     },
   ]
 
@@ -1528,6 +1537,43 @@ locals {
   # Authorize/Revoke/ModifySecurityGroupRules, CreateTags, PutObject on emr-code/ with the tagged
   # environment key). Replacing an interface endpoint needs ec2:DeleteVpcEndpoints, which stays
   # cleanup-only: change such an endpoint by destroy through the cleanup path, not by replacement.
+  # Phase 15 D-08 item 1 (human-approved, escalation rule 3): S2 restores the graph from the snapshot that
+  # S1's session teardown kept (modules/neptune snapshot_identifier -> RestoreDBClusterFromSnapshot). Its own
+  # managed policy part, because the network-compute part is at its size estimate limit. Restore is
+  # authorized against the new cluster, the source cluster snapshot, the subnet group and the cluster
+  # parameter group, all name-scoped to this environment (scholarchain-<env>-*); the two describe actions
+  # read the snapshot and its attributes, which the provider checks first. The KMS actions for the
+  # encrypted snapshot are already in ManageKeysOfThisEnvironment (tag-scoped to this environment's key).
+  # No snapshot is ever created, copied, shared or deleted by this role (CreateDBClusterSnapshot and
+  # DeleteDBClusterSnapshot stay with the cleanup role).
+  # https://docs.aws.amazon.com/neptune/latest/userguide/backup-restore-restore-snapshot.html
+  apply_restore_statements = [
+    {
+      Sid    = "NeptuneRestoreFromSnapshotOfThisEnvironment"
+      Effect = "Allow"
+      Action = [
+        "rds:RestoreDBClusterFromSnapshot",
+        "rds:DescribeDBClusterSnapshots",
+        "rds:DescribeDBClusterSnapshotAttributes",
+      ]
+      Resource = [
+        local.arn_rds_cluster,
+        local.arn_rds_cluster_snp,
+        local.arn_rds_subgrp,
+        local.arn_rds_cluster_pg,
+      ]
+    },
+    # D-11 decision 1 (security approval, rule 3): RestoreDBClusterFromSnapshot with tags is authorized for
+    # rds:AddTagsToResource on the SOURCE cluster snapshot as well as on the new cluster (the new cluster is already
+    # covered by NeptuneThroughRds). Only this one action, only this environment's cluster snapshots.
+    {
+      Sid      = "TagSourceSnapshotOfThisEnvironment"
+      Effect   = "Allow"
+      Action   = ["rds:AddTagsToResource"]
+      Resource = [local.arn_rds_cluster_snp]
+    },
+  ]
+
   apply_lifecycle_statements = [
     {
       Sid       = "EmrSecurityConfigurationReplacementNoResourceLevelSupport"
@@ -1725,11 +1771,15 @@ locals {
         local.arn_rds_cluster_snp,
       ]
     },
+    # Phase 15 D-03: the stack owns the ECS Container Insights performance log group of its cluster
+    # (/aws/ecs/containerinsights/<cluster>/performance, modules/ecs) when Container Insights is
+    # enabled for an experiment session; it is deleted with the stack, and only this environment's
+    # cluster names match.
     {
       Sid      = "LogGroupsOfThisEnvironment"
       Effect   = "Allow"
       Action   = ["logs:DeleteLogGroup", "logs:DeleteLogStream", "logs:DeleteRetentionPolicy", "logs:DisassociateKmsKey"]
-      Resource = concat(local.arn_log_groups, local.arn_log_group_all)
+      Resource = concat(local.arn_log_groups, local.arn_log_group_all, local.arn_insights_log_groups)
     },
     {
       Sid      = "AlarmsOfThisEnvironment"
@@ -1979,6 +2029,7 @@ locals {
     data            = data.aws_iam_policy_document.apply_data.json
     iam-scoped      = local.apply_iam_policy
     lifecycle       = jsonencode({ Version = "2012-10-17", Statement = local.apply_lifecycle_statements })
+    neptune-restore = jsonencode({ Version = "2012-10-17", Statement = local.apply_restore_statements })
   }
   cleanup_policies = {
     refresh-read   = data.aws_iam_policy_document.refresh_read_with_state.json

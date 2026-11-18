@@ -427,7 +427,10 @@ aws_text() {
 }
 
 verify_service() {
-  local label="$1" service="$2"
+  # verify_service <label> <service> [zero_ok]: zero_ok=1 for a service that scales from zero by design
+  # (the embedder, min 0): desired 0 with running 0 is stable and passes without --allow-zero-tasks, and
+  # the task definition image is still checked; a nonzero running count at desired 0 fails.
+  local label="$1" service="$2" zero_ok="${3:-0}"
   local line td desired running rollout
   aws_text line "arn:aws:ecs:${SC_REGION}:<account-id>:task-definition/dry-run-family:1 1 1 COMPLETED" \
     ecs describe-services --cluster "$CLUSTER" --services "$service" \
@@ -457,6 +460,21 @@ verify_service() {
     fi
   fi
 
+  if [ "${desired:-0}" = "0" ] && [ "$zero_ok" = 1 ]; then
+    if [ "${running:-0}" = "0" ]; then
+      check_pass "$label-ecs-desired-running" "desired=0 running=0 (scales from zero by design)"
+    else
+      check_fail "$label-ecs-desired-running" "desired=0 but running=$running"
+    fi
+    local zimages
+    aws_text zimages "${REPO_URL}:${M_IMAGE_TAG}" ecs describe-task-definition --task-definition "$td"       --query 'taskDefinition.containerDefinitions[].image' --output text
+    if [ "$zimages" = "${REPO_URL}:${M_IMAGE_TAG}" ]; then
+      check_pass "$label-taskdef-image" "image tag is the plan commit"
+    else
+      check_fail "$label-taskdef-image" "a container image is not ${REPO_NAME}:${M_IMAGE_TAG}"
+    fi
+    return 0
+  fi
   if [ "${desired:-0}" = "0" ]; then
     if [ "$ALLOW_ZERO" = 1 ]; then
       check_pass "$label-ecs-desired-running" "scaled to zero (allowed)"
@@ -523,17 +541,19 @@ do_verify() {
   load_manifest "$PLAN_DIR/plan-manifest.env"
   local outputs="$OUTPUTS_FILE_ARG"
   [ -n "$outputs" ] || outputs="$OPS/$SC_ENV/outputs.json"
-  CLUSTER="<ecs-cluster>" API_SVC="<api-service>" WORKER_SVC="<worker-service>" REPO_URL="<account-id>.dkr.ecr.${SC_REGION}.amazonaws.com/scholarchain-${SC_ENV}-services"
+  CLUSTER="<ecs-cluster>" API_SVC="<api-service>" WORKER_SVC="<worker-service>" EMB_SVC="<embedder-service>" REPO_URL="<account-id>.dkr.ecr.${SC_REGION}.amazonaws.com/scholarchain-${SC_ENV}-services"
   if [ -f "$outputs" ]; then
     CLUSTER="$(sc_json_get "$outputs" ecs_cluster_name)"
     API_SVC="$(sc_json_get "$outputs" api_service_name)"
     WORKER_SVC="$(sc_json_get "$outputs" worker_service_name)"
+    EMB_SVC="$(sc_json_get "$outputs" embedder_service_name)"
     REPO_URL="$(sc_json_get "$outputs" ecr_repository_url)"
-    [ -n "$CLUSTER" ] && [ -n "$API_SVC" ] && [ -n "$WORKER_SVC" ] && [ -n "$REPO_URL" ] ||
-      sc_die "$SC_E_REFUSED" "the outputs file $outputs lacks ecs_cluster_name, api_service_name, worker_service_name or ecr_repository_url"
+    [ -n "$CLUSTER" ] && [ -n "$API_SVC" ] && [ -n "$WORKER_SVC" ] && [ -n "$EMB_SVC" ] && [ -n "$REPO_URL" ] ||
+      sc_die "$SC_E_REFUSED" "the outputs file $outputs lacks ecs_cluster_name, api_service_name, worker_service_name, embedder_service_name or ecr_repository_url (apply the Terraform version that outputs them)"
     sc_safe_token "ecs_cluster_name" "$CLUSTER"
     sc_safe_token "api_service_name" "$API_SVC"
     sc_safe_token "worker_service_name" "$WORKER_SVC"
+    sc_safe_token "embedder_service_name" "$EMB_SVC"
     sc_safe_token "ecr_repository_url" "$REPO_URL"
   elif [ "$SC_DRY_RUN" = 1 ]; then
     sc_warn "dry-run: outputs file $outputs not found; using placeholders"
@@ -541,7 +561,7 @@ do_verify() {
     sc_die "$SC_E_REFUSED" "outputs file $outputs not found (written by deploy.sh apply; or pass --outputs-file)"
   fi
   REPO_NAME="${REPO_URL#*/}"
-  sc_info "cluster=$CLUSTER api=$API_SVC worker=$WORKER_SVC repository=$REPO_NAME image_tag=$M_IMAGE_TAG"
+  sc_info "cluster=$CLUSTER api=$API_SVC worker=$WORKER_SVC embedder=$EMB_SVC repository=$REPO_NAME image_tag=$M_IMAGE_TAG"
 
   sc_step identity
   sc_aws_identity
@@ -583,6 +603,8 @@ do_verify() {
   verify_service api "$API_SVC"
   sc_step ecs-worker
   verify_service worker "$WORKER_SVC"
+  sc_step ecs-embedder
+  verify_service embedder "$EMB_SVC" 1
 
   sc_step alarms
   local alarms=""
@@ -612,14 +634,15 @@ do_verify() {
     sc_info "dry-run: would write $release_file (only when every check passes) and $report_file"
   else
     mkdir -p "$REPORTS_DIR/releases" "$REPORTS_DIR/deployments"
-    local api_td worker_td
+    local api_td worker_td emb_td
     api_td="$(printf '%s\n' "$TASKDEFS" | tr ' ' '\n' | sed -n 's/^api=//p')"
     worker_td="$(printf '%s\n' "$TASKDEFS" | tr ' ' '\n' | sed -n 's/^worker=//p')"
+    emb_td="$(printf '%s\n' "$TASKDEFS" | tr ' ' '\n' | sed -n 's/^embedder=//p')"
     {
       printf '# Deployment report: %s %s\n\n' "$SC_ENV" "$sha12"
       printf -- '- status: %s\n- verified_utc: %s\n- environment: %s\n- region: %s\n' "$status" "$(sc_utc_iso)" "$SC_ENV" "$SC_REGION"
       printf -- '- commit: %s\n- image: %s:%s\n- image_digest: %s\n' "$M_COMMIT" "$REPO_NAME" "$M_IMAGE_TAG" "$IMAGE_DIGEST"
-      printf -- '- task_definitions: api=%s worker=%s\n' "${api_td:-none}" "${worker_td:-none}"
+      printf -- '- task_definitions: api=%s worker=%s embedder=%s\n' "${api_td:-none}" "${worker_td:-none}" "${emb_td:-none}"
       printf -- '- plan_sha256: %s\n- plan_dir: %s\n' "$M_PLAN_SHA" "$PLAN_DIR"
       printf -- '- purpose: %s\n' "${M_PURPOSE:-deploy}"
       if [ "$M_PURPOSE" = "rollback" ]; then printf -- '- rolled_back_from_tag: %s\n' "$M_RB_FROM"; fi
@@ -637,7 +660,7 @@ do_verify() {
         printf '  "image_tag": "%s",\n' "$M_IMAGE_TAG"
         printf '  "image_repository": "%s",\n' "$REPO_NAME"
         printf '  "image_digest": "%s",\n' "$IMAGE_DIGEST"
-        printf '  "task_definitions": { "api": "%s", "worker": "%s" },\n' "${api_td:-}" "${worker_td:-}"
+        printf '  "task_definitions": { "api": "%s", "worker": "%s", "embedder": "%s" },\n' "${api_td:-}" "${worker_td:-}" "${emb_td:-}"
         if [ "$M_PURPOSE" = "rollback" ]; then
           printf '  "rolled_back_from_tag": "%s",\n' "$M_RB_FROM"
         fi

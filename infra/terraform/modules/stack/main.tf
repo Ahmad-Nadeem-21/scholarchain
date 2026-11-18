@@ -47,9 +47,20 @@ locals {
     SCHOLARCHAIN_EMBEDDING_QUEUE_URL       = module.messaging.queue_url
   }
 
+  # The served graph windows (core key graph.windows, env SCHOLARCHAIN_GRAPH_WINDOWS; the reference value is null).
+  # One variable feeds the api, the worker, the embedder and the loaders; the Spark job gets the SAME string from
+  # the pipeline input (scripts/run-bounded-pipeline.sh compares them against the output graph_windows).
+  # Empty = not set here (extra_environment may still carry it).
+  graph_windows_environment = var.graph_windows == "" ? {} : { SCHOLARCHAIN_GRAPH_WINDOWS = var.graph_windows }
+
+  # The embedder gets the worker environment (same queue, same stores). One local, used by the module call and by
+  # the evaluation_flag_by_service output, so a future divergence is visible in the output and its tftest.
+  embedder_environment = local.worker_environment
+
   api_environment = merge(
     var.extra_environment,
     local.common_environment,
+    local.graph_windows_environment,
     {
       SCHOLARCHAIN_NEPTUNE_ENDPOINT        = "${module.neptune.reader_endpoint}:${module.neptune.port}"
       SCHOLARCHAIN_NEPTUNE_READER_ROLE_ARN = module.iam.api_task_role_arn
@@ -61,6 +72,9 @@ locals {
       SCHOLARCHAIN_HTTP_PORT               = tostring(var.http_port)
       # The served snapshot (core key services.snapshot_label; phase-12 D-05 item 1). api only.
       SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL = var.snapshot_label
+      # Retrieval-evaluation route (core key services.evaluation_enabled; Phase 15 D-03). api only, exactly
+      # "true" or "false". False in every normal deployment; the human turns it on for the S2 experiment-E plan.
+      SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED = tostring(var.services_evaluation_enabled)
     },
   )
 
@@ -69,15 +83,27 @@ locals {
   worker_environment = merge(
     var.extra_environment,
     local.common_environment,
+    local.graph_windows_environment,
     {
       SCHOLARCHAIN_EMBEDDING_DLQ_URL = module.messaging.dlq_url
     },
   )
 
+  # The graph count task (GraphCountMain, storage report 71): exactly six entries, reader endpoint, NO writer role.
+  graph_count_environment = {
+    SCHOLARCHAIN_ENV                     = var.environment
+    SCHOLARCHAIN_RUN_SCOPE               = var.run_scope
+    SCHOLARCHAIN_AWS_REGION              = var.region
+    SCHOLARCHAIN_AWS_ACCOUNT_ID          = local.account_id
+    SCHOLARCHAIN_NEPTUNE_ENDPOINT        = "${module.neptune.reader_endpoint}:${module.neptune.port}"
+    SCHOLARCHAIN_NEPTUNE_READER_ROLE_ARN = module.iam.graph_count_role_arn
+  }
+
   # Loaders use the cluster (writer) endpoint and the separate writer credential reference.
   loader_environment = merge(
     var.extra_environment,
     local.common_environment,
+    local.graph_windows_environment,
     {
       SCHOLARCHAIN_NEPTUNE_ENDPOINT        = "${module.neptune.cluster_endpoint}:${module.neptune.port}"
       SCHOLARCHAIN_NEPTUNE_WRITER_ROLE_ARN = module.iam.graph_loader_role_arn
@@ -119,7 +145,7 @@ module "network" {
   endpoint_az_count        = var.endpoint_az_count
   enable_demo_access       = var.enable_demo_access
 
-  emr8_service_endpoint = startswith(var.emr_release_label, "emr-spark-8.") # EMR8-SPECIFIC
+  emr8_service_endpoint = startswith(var.emr_spark_release_label, "emr-spark-8.") # EMR8-SPECIFIC: cluster S only needs it; VPC-level, shared SGs
 }
 
 module "data_lake" {
@@ -156,8 +182,9 @@ module "s3_vectors" {
 module "messaging" {
   source = "../messaging"
 
-  name_prefix = local.name_prefix
-  kms_key_arn = module.kms.key_arn
+  name_prefix       = local.name_prefix
+  kms_key_arn       = module.kms.key_arn
+  max_receive_count = var.embedding_max_receive_count
 }
 
 module "ecr" {
@@ -200,8 +227,10 @@ module "neptune" {
   deletion_protection = var.deletion_protection
 
   permissions_boundary_arn = var.permissions_boundary_arn
-  # dev skips the final snapshot, staging keeps one (phase-11 D-04 m5).
-  skip_final_snapshot = !var.protect_stateful
+  # dev skips the final snapshot, staging keeps one (phase-11 D-04 m5). Phase 15 D-08 item 1: a dev S1 session
+  # deployed with keep_final_snapshot = true keeps one too, for S2 to restore (neptune_snapshot_identifier).
+  skip_final_snapshot = !(var.protect_stateful || var.keep_final_snapshot)
+  snapshot_identifier = var.neptune_snapshot_identifier
 }
 
 module "observability" {
@@ -270,23 +299,35 @@ module "ecs" {
   app_subnet_ids           = module.network.app_subnet_ids
   api_security_group_id    = module.network.sg_api_id
   worker_security_group_id = module.network.sg_worker_id
-  repository_url           = module.ecr.repository_url
-  image_tag                = var.image_tag
-  execution_role_arn       = module.iam.execution_role_arn
-  api_task_role_arn        = module.iam.api_task_role_arn
-  worker_task_role_arn     = module.iam.worker_task_role_arn
-  log_group_names          = module.observability.log_group_names
-  queue_name               = module.messaging.queue_name
-  api_environment          = local.api_environment
-  worker_environment       = local.worker_environment
-  http_port                = var.http_port
-  api_min_tasks            = var.api_min_tasks
-  api_max_tasks            = var.api_max_tasks
-  worker_min_tasks         = var.worker_min_tasks
-  worker_max_tasks         = var.worker_max_tasks
-  api_command              = var.api_command
-  worker_command           = var.worker_command
-  api_target_group_arn     = module.alb.target_group_arn
+  # The embedder reuses the worker security group (same endpoint and S3 egress, no ingress).
+  embedder_security_group_id = module.network.sg_worker_id
+  repository_url             = module.ecr.repository_url
+  image_tag                  = var.image_tag
+  execution_role_arn         = module.iam.execution_role_arn
+  api_task_role_arn          = module.iam.api_task_role_arn
+  worker_task_role_arn       = module.iam.worker_task_role_arn
+  # Phase 15 D-03 change set 2: the embedder service (third runtime service), max 4, step scaling.
+  embedder_task_role_arn = module.iam.embedder_task_role_arn
+  embedder_environment   = local.embedder_environment
+  # The queue contract the embedder checks at startup, from the messaging module (one source).
+  embedder_visibility_timeout_seconds = module.messaging.visibility_timeout_seconds
+  embedder_max_receive_count          = module.messaging.max_receive_count
+  embedder_max_tasks                  = var.embedder_max_tasks
+  embedder_max_requests_per_minute    = var.embedder_max_requests_per_minute
+  container_insights                  = var.container_insights
+  worker_backlog_scaling_enabled      = var.worker_backlog_scaling_enabled
+  log_group_names                     = module.observability.log_group_names
+  queue_name                          = module.messaging.queue_name
+  api_environment                     = local.api_environment
+  worker_environment                  = local.worker_environment
+  http_port                           = var.http_port
+  api_min_tasks                       = var.api_min_tasks
+  api_max_tasks                       = var.api_max_tasks
+  worker_min_tasks                    = var.worker_min_tasks
+  worker_max_tasks                    = var.worker_max_tasks
+  api_command                         = var.api_command
+  worker_command                      = var.worker_command
+  api_target_group_arn                = module.alb.target_group_arn
 
   loader_task_role_arns = {
     graph  = module.iam.graph_loader_role_arn
@@ -295,26 +336,34 @@ module "ecs" {
   }
   loader_environment = local.loader_environment
   loader_commands    = var.loader_commands
+
+  # Phase 15 infra-a7: the one-off read-only graph count task (reader endpoint, its own read role, no writer role).
+  graph_count_enabled       = true
+  graph_count_task_role_arn = module.iam.graph_count_role_arn
+  graph_count_environment   = local.graph_count_environment
 }
 
 module "emr" {
   source = "../emr"
 
-  name_prefix              = local.name_prefix
-  environment              = var.environment
-  permissions_boundary_arn = var.permissions_boundary_arn
-  run_scope                = var.run_scope
-  region                   = var.region
-  kms_key_arn              = module.kms.key_arn
-  raw_bucket_arn           = module.data_lake.raw_bucket_arn
-  curated_bucket_arn       = module.data_lake.curated_bucket_arn
-  artifact_bucket_arn      = module.data_lake.artifact_bucket_arn
-  artifact_bucket_name     = module.data_lake.artifact_bucket_name
-  release_label            = var.emr_release_label
-  instance_type            = var.emr_instance_type
-  core_instance_count      = var.emr_core_instance_count
-  max_total_instances      = var.emr_max_total_instances
-  max_vcpus                = var.emr_max_vcpus
+  name_prefix                = local.name_prefix
+  environment                = var.environment
+  permissions_boundary_arn   = var.permissions_boundary_arn
+  run_scope                  = var.run_scope
+  region                     = var.region
+  kms_key_arn                = module.kms.key_arn
+  raw_bucket_arn             = module.data_lake.raw_bucket_arn
+  curated_bucket_arn         = module.data_lake.curated_bucket_arn
+  artifact_bucket_arn        = module.data_lake.artifact_bucket_arn
+  artifact_bucket_name       = module.data_lake.artifact_bucket_name
+  hadoop_release_label       = var.emr_hadoop_release_label
+  spark_release_label        = var.emr_spark_release_label
+  hadoop_java_home           = var.emr_hadoop_java_home
+  hadoop_core_instance_count = var.emr_hadoop_core_instance_count
+  spark_core_instance_count  = var.emr_spark_core_instance_count
+  instance_type              = var.emr_instance_type
+  max_total_instances        = var.emr_max_total_instances
+  max_vcpus                  = var.emr_max_vcpus
 
   allow_adjudication_bedrock        = var.allow_adjudication_bedrock
   adjudication_inference_profile_id = var.adjudication_inference_profile_id
@@ -332,18 +381,28 @@ module "pipeline" {
   required_tags            = var.required_tags
 
   emr = {
-    release_label               = module.emr.release_label
-    instance_type               = module.emr.instance_type
-    core_instance_count         = module.emr.core_instance_count
-    max_total_instances         = module.emr.max_total_instances
-    idle_timeout_seconds        = module.emr.idle_timeout_seconds
-    service_role_arn            = module.emr.service_role_arn
-    service_role_name           = module.emr.service_role_name
+    instance_type        = module.emr.instance_type
+    max_total_instances  = module.emr.max_total_instances
+    idle_timeout_seconds = module.emr.idle_timeout_seconds
+    service_role_arn     = module.emr.service_role_arn
+    service_role_name    = module.emr.service_role_name
+    bootstrap_script_uri = module.emr.bootstrap_script_uri
+    log_uri              = module.emr.log_uri
+  }
+  emr_hadoop = {
+    release_label               = module.emr.hadoop_release_label
+    core_instance_count         = module.emr.hadoop_core_instance_count
     ec2_role_arn                = module.emr.ec2_role_arn
     instance_profile_name       = module.emr.instance_profile_name
     security_configuration_name = module.emr.security_configuration_name
-    bootstrap_script_uri        = module.emr.bootstrap_script_uri
-    log_uri                     = module.emr.log_uri
+    java_home                   = module.emr.hadoop_java_home
+  }
+  emr_spark = {
+    release_label               = module.emr.spark_release_label
+    core_instance_count         = module.emr.spark_core_instance_count
+    ec2_role_arn                = module.emr.spark_ec2_role_arn
+    instance_profile_name       = module.emr.spark_instance_profile_name
+    security_configuration_name = module.emr.spark_security_configuration_name
   }
   curated_bucket_arn            = module.data_lake.curated_bucket_arn
   kms_key_arn                   = module.kms.key_arn
@@ -362,6 +421,9 @@ module "pipeline" {
   loader_task_definition_families = module.ecs.loader_task_definition_families
   loader_container_names          = module.ecs.loader_container_names
   log_group_arn                   = module.observability.pipeline_log_group_arn
+
+  vector_max_requests_per_minute = var.vector_max_requests_per_minute
+  vector_holdout_modulus         = var.vector_holdout_modulus
 }
 
 module "monitoring" {
@@ -373,6 +435,7 @@ module "monitoring" {
   cluster_name               = module.ecs.cluster_name
   api_service_name           = module.ecs.api_service_name
   worker_service_name        = module.ecs.worker_service_name
+  embedder_service_name      = module.ecs.embedder_service_name
   alb_arn_suffix             = module.alb.alb_arn_suffix
   target_group_arn_suffix    = module.alb.target_group_arn_suffix
   queue_name                 = module.messaging.queue_name

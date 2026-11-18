@@ -1,0 +1,263 @@
+# Experiment A manifest (design record). Owner: experiment-engineer. Authored 2026-11-12, work order exp-x1.
+# STATUS: DRAFT - NOT APPROVED, NOT RUN. Nothing here has touched AWS.
+# Label rule (M5): every result derived from this manifest is labelled REAL-DATA when it comes from the
+# DBLP subset run on AWS, and FIXTURE when it comes from the tools' offline self-tests. The files under
+# experiments/A/tests/ are FIXTURE only and must never be quoted as a result.
+#
+# Files that describe this experiment (exp-x2 split, review finding M1):
+#   experiments/A/manifest.yaml                        this design record (hypothesis, metrics, stop rules, evidence)
+#   experiments/exp-a-emr/exp-a-emr.manifest           part 1: pipeline --phase emr (clusters H then S, NO loaders, NO smoke)
+#   experiments/A/commands-s1.txt                      part 2: HUMAN steps: record the EMR-phase cost, then
+#                                                      run-bounded-pipeline.sh start-loaders with the scope the stop rule allows
+#   experiments/exp-a-smoke/exp-a-smoke.manifest       part 3: smoke with a real-data question, after the loaders finished
+# (run-experiment.sh requires experiments/<id>/<file>.manifest with <id> = [a-z0-9][a-z0-9-]{2,60}, so the
+#  runnable files cannot live in a directory called "A"). The human approves the sha256 of each runnable
+#  file; this YAML is the stated intent and must agree with them (the collector checks the sizes and run IDs).
+#
+# Placeholders: TBD-<owner> marks an interface that is not final. None is invented. Resolve every one
+# before the human approves the manifest checksum.
+
+schema: scholarchain-experiment-design/v1
+experiment_id: A
+runnable_manifests: [experiments/exp-a-emr/exp-a-emr.manifest, experiments/exp-a-smoke/exp-a-smoke.manifest]
+human_steps_file: experiments/A/commands-s1.txt
+title: "Hadoop and Spark baseline at three dataset sizes (cluster H then cluster S), with loaders and a real-data smoke question"
+spec_reference: "docs/course-spec.md Phase 15 Experiment A (B dropped by D-01 M1)"
+decisions: [D-01 M1, D-01 M3, D-01 M5, D-01 M9, D-03 item 9, D-03 item 11]
+session: S1
+session_limits:
+  wall_clock_hours_max: 6          # D-01
+  cost_cap_usd: 5.50               # D-03 item 9 (Phase 15 cap USD 9, per-session cap USD 5 raised to 5.50 for S1)
+  environment: dev
+  region: us-east-1
+approval:
+  human_approval_ref: "TBD-human"  # docs/agent-runs/phase-15/human-gate.md#<anchor>; the human writes it
+  approved_manifest_sha256: "TBD-human (one per runnable manifest: exp-a-emr and exp-a-smoke)"   # printed by: bash scripts/run-experiment.sh --manifest <file> --dry-run
+  budgets_alerts_confirmed_active: "TBD-human"   # escalation rule 6: no session before this is confirmed
+
+hypothesis: >
+  H1 (scaling with size): for the nested DBLP subsets n10000 < n30000 < n100000, wall-clock time per
+  pipeline stage and shuffle volume grow roughly linearly with works (within a factor of 2 of linear),
+  and no stage fails at n100000 on the bounded cluster sizes (cluster H and cluster S, each at most the
+  deployed maximum of 5 instances). Null: some stage grows super-linearly (>2x linear) or fails.
+  H2 (graph volume): the COAUTHORED_WITH edge count grows faster than works (team-size pairs), so the
+  per-window edge counts at n100000 decide whether the 1M-edge scale question (D-01 item 17) is open.
+  H3 (retrieval correctness): for the known-neighbour researchers in run/known-neighbours.json, the live
+  graph neighbours endpoint returns the same top coauthors and joint counts as the Spark output
+  (expected 100 percent set agreement for coauthors within the listed top-K; any disagreement is a
+  finding, not noise, because both come from the same run).
+  Expected result (prediction recorded before the run, to be compared, not tuned): see expected_result.
+
+independent_variables:
+  dataset_size: [n10000, n30000, n100000]        # nested subsets from dataset-engineer's dblp-subset-v1 tool
+  cluster: [H (emr-7.14.0, Hadoop 3.4.2 + ER wrapper step), S (emr-spark-8.0.0, Spark 4.0.2)]
+fixed_variables:
+  dataset_snapshot: "TBD-human"        # e.g. dblp-YYYY-MM; equals dataset_snapshot in the runnable manifest
+  subset_rule: dblp-subset-v1
+  slice_choice: "TBD-human"            # D-01 decision 3: the human chooses the venue slice
+  enrichment: "OpenAlex + Crossref + ORCID via public APIs (terms decision, D-01 decision 2; ORCID non-commercial licence, D-03 item 7); fetch dates TBD-human"
+  config_version: "TBD-human"          # equals config_version in the runnable manifest
+  er: "deterministic policy er-policy-v2 (ER_POLICY), Bedrock adjudication OFF (limitation, D-01 decision 6)"
+  semantic_caps: "paper 4000, researcher-profile 3500, community 1500, topic 1000, collaboration-path 1000 (same at every size; spark-k1)"
+  spark_known_neighbours: 10         # known-neighbours.json
+  spark_emit_run_stats: true
+  export_part_limits: "records 50000, target 16777216 B, hard 67108864 B (spark-k1; the run measures them)"
+  loader_size: n100000               # loaders run once, for the largest size (D-01 M1, scope item above)
+  graph_load_scope: full             # becomes 'reduced' only through the D-03 item 9 rule below
+  max_emr_instances: 5               # per cluster; equals the deployed maximum (run-experiment.sh enforces <= 5)
+  emr_cluster_h_release: emr-7.14.0
+  emr_cluster_s_release: emr-spark-8.0.0
+  emr_cluster_h_node_counts: "primary + core 1..2 (validated variable emr_hadoop_core_instance_count), managed scaling <= 4 core, ceiling 5 instances / 20 vCPU per cluster (infra-a1, report 45); the deployed value is read from the stack outputs by the human"
+  emr_cluster_s_node_counts: "same bounds (emr_spark_core_instance_count); the clusters never run together"
+  graph_windows: "TBD-human; proposed 2015-2018,2019-2023,2015-2023 (overlapping windows are accepted). GRAPH_WINDOWS must equal the api's served windows (stack output graph_windows; prepare refuses a difference) and must contain a window that starts at the 'since' year and ends at the last served year, because the planner resolves 'since 2015' to one served window (rag-r5)"
+  hadoop_blocking_defaults: "HADOOP_MAX_BLOCK_SIZE 50, HADOOP_MAX_TEAM_SIZE 50, HADOOP_BLOCKING_KEY_FAMILIES mention-normalized-name,work-doi, ER_HEAP 8g: PROPOSED defaults, listed explicitly in the manifest; the human confirms or changes them before approval"
+  neptune_dev_ncu: "min 1, max 2.5 (D-01 decision 1)"
+  max_concurrent_clients: 0
+
+execution_order:
+  1: "deploy stack (human; scripts/deploy.sh apply is human-only)"
+  2: "PART 1, EMR phase: scripts/run-experiment.sh --manifest experiments/exp-a-emr/exp-a-emr.manifest (pipeline --phase emr: prepare + start chained by the runner). Cluster H runs n10000, n30000, n100000 (Hadoop stages then ER wrapper step each) and terminates; cluster S runs Spark for the same sizes and terminates; the execution ENDS at EmrPhaseDone. No loaders, no smoke."
+  3: "canary: n10000 is the first size on both clusters and doubles as the canary (D-03 item 9); a failure on H fails the Map, terminates H, and S is never created"
+  4: "PART 2, human stop-rule step (experiments/A/commands-s1.txt sections 2-3): export describe-cluster and list-steps for H and S, run experiments/A/tools/emr_phase_cost.py (prints BOTH cost definitions), the human states which definition applies and the figure, then run-bounded-pipeline.sh start-loaders --prepared-dir D --approved-bundle-sha256 S --emr-phase-cost-usd X [--emr-cost-definition emr_clusters_only|session_cumulative, recorded in the loaders evidence] --load-scope full|reduced [--reduced-window YYYY-YYYY]. The script refuses full scope when X > 3.00. The loaders (graph, run, vectors) run once for n100000 from the Spark run pointer."
+  5: "PART 3, smoke: scripts/run-experiment.sh --manifest experiments/exp-a-smoke/exp-a-smoke.manifest after the loaders finished (SCHOLARCHAIN_SMOKE_QUESTION set by the human)"
+  6: "retrieval probe (M3) against the API after the loaders: experiments/A/tools/neighbour_probe.py (human runs; reads API URL and token from env)"
+  7: "human downloads raw files (experiments/common/cw_export_commands.txt, experiments/A/commands-s1.txt section 5) into experiments/A/raw/S1/ and runs sha256sum (immutable from then on)"
+  8: "collector: python experiments/A/tools/collect_a.py --raw experiments/A/raw/S1 --out experiments/A/derived/S1"
+  9: "human tears down the same day (scripts/cleanup.sh; human-only apply step)"
+
+metrics:
+  M1_per_stage_per_size:
+    records_in_out_rejected:
+      hadoop: "scholarchain counter group per job: INPUT_RECORDS, ACCEPTED_RECORDS, REJECTED_RECORDS, DUPLICATE_RECORDS, CONFLICT_RECORDS, OVERSIZE_BLOCKS, OVERSIZE_AUTHOR_TEAMS, EMITTED_PAIRS, PAIRS_WRITTEN"
+      er: "entity-resolution/summary.json (accepted/rejected/unresolved/conflict decision counts; keys read leniently, see collector)"
+      spark: "run/run-stats.json nodeCounts, edgeCounts, summaries.perType (before/after/capped-out)"
+    duration_per_stage: "EMR step start/end from list-steps export (Hadoop jobs, ER step, Spark step) and cluster provisioning from describe-cluster export; Spark stage sums from run-stats.json stageDurations"
+    shuffle: "run/run-metrics.json stageMetrics: shuffleReadBytes, shuffleWriteBytes, shuffleRecords*"
+    task_counts: "run/run-metrics.json stageMetrics.stages and .tasks (Spark); Hadoop map/reduce task counters from the job counters TBD-hadoop-engineer"
+    failures: "EMR step state FAILED/CANCELLED, Spark task failures (run-metrics.json), Hadoop failed task attempts; kept, never filtered"
+  M9_edges:
+    coauthored_with_total: "run-stats.json coauthoredWith.edgeRows (rows in edges/coauthor, one per window and pair; what Neptune holds)"
+    coauthored_with_distinct_pairs: "run-stats.json coauthoredWith.distinctResearcherPairs"
+    coauthored_with_per_window: "run-stats.json coauthoredWith.perWindow[].edgeRows, jointPublicationsSum, activeResearchers"
+  vectors: "vector-loader load manifest: vectors written per index and per document type; Spark summaries.totalAfterCap is the expected count (target >= 10,000, cap about 11,000; D-01 decisions 7)"
+  cost: "estimated from instance-hours x verified unit prices (M8 table; all UNVERIFIED until the human confirms) and, after the invoice, Cost Explorer for the session day tagged by Environment; both are reported and labelled ESTIMATE or MEASURED"
+  neptune_load: "graph loader duration, records loaded, Neptune NCU (CloudWatch export), load errors"
+  M3_retrieval_correctness:
+    method: >
+      For each researcher in run/known-neighbours.json of the n100000 run (10 researchers x windows), the
+      probe calls GET /v1/graph/nodes/{researcherId}/neighbors?window=YYYY-YYYY&limit=K (K = summaryTopK
+      of the run, default 5) and saves each response. The collector compares, offline, the returned
+      neighbours (nodeId and jointPublicationCount) with expected topCoauthors, reports exact set match,
+      Jaccard, joint-count agreement and whether truncation explains differences. Topic and community
+      expectations (topTopics, communityId, communitySize) are compared against the vector/query
+      results saved by the probe in retrieval/semantic-probes.jsonl (query text = the profile summary
+      topic names; expected hit = profileSummaryId present in the returned source pointers).
+    expected_inputs: [run/known-neighbours.json, retrieval/neighbour-responses.jsonl, retrieval/semantic-probes.jsonl]
+    label: REAL-DATA when both inputs come from AWS; the selftest in experiments/A/tests is FIXTURE
+  real_data_smoke_question: "scripts/smoke-test.sh with a real-data question; the abstention.reasonCode is printed; question text and answer saved as raw (TBD-human supplies the question; it must be answerable from the n100000 graph)"
+
+procedure:
+  - "Confirm the commit is clean, the manifest is committed, package.sh built jars from this commit (human)."
+  - "Dry-run: bash scripts/run-experiment.sh --manifest experiments/exp-a-emr/exp-a-emr.manifest --dry-run (prints manifest_sha256). Human approves that checksum together with estimated_cost_usd and states the stop-rule cost definition. The exact commands of all three parts are in experiments/A/commands-s1.txt."
+  - "Start: bash scripts/run-experiment.sh --manifest ... --approved-manifest-sha256 <sha> (no other flags changed). The runner chains prepare and start with --phase emr; no tuning during the run. Then the human stop-rule step and start-loaders, then the smoke manifest (commands-s1.txt)."
+  - "While running: the human polls (read-only) EMR steps and CloudWatch per experiments/common/cw_export_commands.txt section POLL and records UTC start/end of each phase in experiments/A/raw/<session-id>/timeline.txt (append-only, one line per event, UTC ISO-8601)."
+  - "After completion or abort: copy run-record.env, manifest-copy.manifest and step logs from $SCHOLARCHAIN_OPS_DIR/dev/experiments/<id>-<sha12>-<UTC>/ into raw/<session-id>/runner/; copy run/run-stats.json, run/run-metrics.json, run/known-neighbours.json per size (the bundle's run-files/ directory); copy ER summary.json and Hadoop counters per size; export EMR step lists; sha256sum everything into SHA256SUMS."
+  - "Never edit a raw file. A wrong or incomplete collection is a new run directory with a note in the report."
+  - "Failures: keep the failed run directory, its logs and its cost; report it with the same tables (failed stages show status FAILED)."
+
+expected_result:
+  note: "Prediction written before any run; it is not tuned afterwards."
+  duration: "infra's S1 plan assumed EMR create + n10000 0.2 h, n30000 0.4 h, n100000 0.6 h, plus 1.5 h of EMR create and Spark (UNVERIFIED), infra-a1 timeline (report 45): EMR phase 0:30-3:30 for both clusters, H create 0.2 h + work 1.0 h + terminate 0.05 h, S create 0.2 h + work 1.5 h + terminate 0.05 h (UNVERIFIED split)"
+  scaling: "stage time ratio n30000/n10000 between 2 and 6; n100000/n30000 between 2 and 6 (linear is 3 and 3.3)"
+  failures: "none expected; ER on the primary node at n100000 is the highest risk (memory, -Xmx6g; entity-resolution-engineer's expected candidate count TBD-entity-resolution-engineer)"
+  edges: "COAUTHORED_WITH rows grow super-linearly in works; the n100000 total decides whether the 1M-edge question is open (value not predicted)"
+  vectors: "about 10-12k vectors in total at every size (caps are the same at all sizes)"
+  retrieval: "100 percent top-K agreement for neighbours; semantic probes hit the expected profile summary in the top 5"
+
+d07_d08_s1_recompute_exp_x6:     # 2026-11-14, D-06, D-07 items 4 and 7, D-08. Supersedes the exp-x5 block (it showed ~10k vectors do not fit a 6 h S1 at 60/min). No limit or approval was changed here.
+  vectors_in_s1: >
+    S1 embeds only ~1,000 PRIORITISED vectors (benchmark and representative-query works, enough for the real-data smoke) with
+    --holdout-modulus 11 (D-08 item 6), so the hold-out is never embedded in S1. The priority list is a step marked TBD pending
+    rag-engineer r9 (read-only check: can summary IDs be computed offline from work keys; if yes the list is built before S1, otherwise it is a
+    scripted step between the Spark output and the vector load); either way the list excludes held-out keys (--only-keys-file, at most 5,000 keys).
+    Time at the Titan quota: 1,000 embeds = 18.2 min at 55/min, 16.7 min at 60/min, 20.8 min at 48/min, against the 0.3 h = 18 min slot
+    (fits to within +3 min; at 55/min +0.2 min). The S1 in-process loader needs a request budget below 60/min (TBD-infra-engineer: start-loaders argument; storage-s7
+    gives --max-requests-per-minute to VectorLoaderMain). No other Titan caller may run during the vector step (smoke and probe run after it).
+  experiment_a_split_size:
+    split_maxsize: "8 MiB (D-08 item 3), subsets uploaded UNCOMPRESSED (D-07 item 7, dataset-d5)"
+    label: "COMPUTED from the FileInputFormat split rule (split size = 8 MiB, last split may reach 1.1 x split size), NOT MEASURED. Verify in S1 from the Hadoop job counter for launched map tasks / the job's number of splits and report computed versus measured"
+    expected_mappers: {n10000: 1, n30000: 2, n100000: 7, full_128800_works_not_run_in_A: 9}   # the FileInputFormat rule below; see mapper_record
+    mapper_record: >
+      exp-x8 (the human expected 1/3/8). Two readings are recorded, NEITHER is chosen; the observed launched-maps counter decides.
+      Split size 8 MiB = 8,388,608 bytes (HADOOP_SPLIT_MAX_SIZE default, the value in the approved bundle). Sizes in bytes n10000 5,859,408; n30000 17,573,844; n100000 58,554,170; full 75,416,343.
+      (R) "expected by Hadoop FileInputFormat rule (1/2/7)": cut a split while remaining/split > 1.1 (SPLIT_SLOP), the tail may reach 1.1 x split: n30000 remaining after one cut 9,185,236 / 8,388,608 = 1.095 <= 1.1, so 2 splits; n100000 remaining after six cuts 8,222,522 = 0.98 split, so 7; full 9 (agent-report-63, -64).
+      (C) "plain ceil": ceil(size / 8,388,608) = 1 / 3 / 7 (full 9) for 5,859,408 / 17,573,844 / 58,554,170 (ratios 0.698, 2.095, 6.98). NOTE: plain ceil at 8 MiB gives 7 for n100000, not 8. A count of 1/3/8 arises with a split of 8,000,000 bytes (8 MB decimal), for which both ceil and the rule give 1/3/8 (ratios 0.732, 2.197, 7.319; full 10).
+      Rows to fill in S1 (observed = the Hadoop launched-maps counter TOTAL_LAUNCHED_MAPS, or the number of splits, of the dblp-extract step, from the job counters; also record the split size actually in the job configuration):
+        n10000: rule 1, plain ceil 1, observed TBD-S1
+        n30000: rule 2, plain ceil 3, observed TBD-S1
+        n100000: rule 7, plain ceil 7, observed TBD-S1
+    uncompressed_xml_bytes: {n10000: 5859408, n30000: 17573844, n100000: 58554170, full: 75416343}
+    other_split_sizes_for_context: "128 MiB 1/1/1/1; 32 MiB 1/1/2/3; 16 MiB 1/1/4/5; 4 MiB 2/5/14/18 (n10000/n30000/n100000/full, dataset-d5)"
+    effect_on_H1: "H1 (stage time scaling n30000/n10000, n100000/n30000) now compares 1, 2 and 7 parse mappers: the parse stage can scale with data size; the ratio prediction (2-6) is unchanged but the mapper count is reported next to each time; n10000 with one mapper is the single-mapper baseline"
+  s1_cleanup_and_snapshot: >
+    S1 ends in SESSION-mode cleanup with keep_final_snapshot (D-08 item 1): the Neptune final snapshot is created at teardown (+about 0.1 h = 6 min,
+    infra-a5), the snapshot is retained (cleanup.sh SESSION mode must not delete it and lists it as retained with a reason; FULL cleanup lists it for deletion).
+    Timeline: teardown done 5:30 -> about 5:36, inside the 5:50 limit (14 min margin); the latest teardown start T0 + 5:10 is unchanged.
+    The S1 load metrics (node and edge counts, VolumeBytesUsed, Neptune I/O, load duration) are recorded as the reference for the S2 count-verification gate.
+  s1_priority_step_exp_x7: >
+    D-08/D-09 add a scripted priority-list step on the laptop between Spark COMPLETE and start-loaders (about 10-15 min, 10-min program bound,
+    command filled in from storage-s9 (report 74, PriorityKeysMain, output priority/<RUN KEY>.txt (run ID with ':' replaced by '_')); the keys file is uploaded and passed as --vector-only-keys-uri). Computed S1 timeline with it (run sheet
+    experiments/S1/run-sheet.md): loaders 3:45-5:05, smoke to 5:20, SESSION cleanup with the final snapshot to 5:46. That is 10 min past the latest teardown start
+    (T0 + 5:10) and 4 min inside the T0 + 5:50 limit. Estimated session cost 5.37-5.49 against the 5.50 cap (5.28-5.40 + 0.09 for the 15 min). No limit changed here.
+  s1_cost_effect: "+0.1 h x 0.36 = +0.04 USD baseline; session estimate 5.24-5.36 becomes 5.28-5.40 against the 5.50 cap (margin 0.10-0.22). Snapshot storage (about 4 GB x 0.021 USD/GB-month, UNVERIFIED) is carried in the S2 cost table"
+  laptop_vector_step:
+    when: "after S1 teardown and the snapshot; the human runs it from the laptop with the export-credentials wrapper; no stack cost; command text and environment in agent-report-66 (storage-s7), no secret in this file"
+    what: "VectorLoaderMain --max-requests-per-minute 55 --holdout-modulus 11 over the S1 run output root: embeds every capped summary not yet stored and not held out; resumable (same key, model and metadata skipped); exit 0 done, 6 transient fault outlasted retries (rerun is safe), 5 refused"
+    count: "T = capped total about 11,000: laptop embeds T - T/11 - about 1,000 (already embedded in S1) = about 9,000"
+    time_at_55_per_min: "9,000 embeds = 163.6 min = 2.73 h; the upper bound counted by storage-s7, 10,000 embeds, = 181.8 min = 3.03 h (about 3.0 h); at 60/min 2.5-2.8 h"
+    cost: "Titan about USD 0.04-0.20 (price UNVERIFIED), counted against gross and the Phase 15 cap, no Fargate or Neptune cost"
+    exclusivity: "NO other Titan caller in parallel: 55/min leaves 5/min of the 60 quota. The laptop load must be finished before S2 (C needs 52/min) and must not overlap any smoke, probe, E, or manual query that embeds"
+    target: "index after the laptop load = T - T/11 about 10,000 (borderline at T = 11,000, exactly 10,000), after C = T about 11,000 >= 10,000 (D-07 item 4: do not record >=10k unreachable unless the laptop run fails). If the capped total is below about 11,000 the pre-C count is below 10,000; the S1 report states T and the exact counts"
+    risks: "session credentials from the export-credentials wrapper may expire during a 2.7-3 h run (rerun resumes; a crash loses at most one put batch, 500 vectors, about 9 min); laptop sleep; one embedding throttled after 4 attempts aborts with exit 6"
+
+cost:
+  basis: "infra-i2 estimate (agent-report-14): about USD 4.88 for a 5.1 h session (single cluster). All unit prices UNVERIFIED (M8)."
+  two_cluster_delta: "infra-a1 (report 45): +0.36 USD and +0.4 h versus one cluster. Risk: managed scaling to 5 nodes for more than about 0.4 h of the Spark phase exceeds 5.50 (about 5.60 for 0.75 h at 5 nodes). Cuts in order: reduced graph scope (saves about 0.5 h, 0.25-0.3 USD), then drop n30000 (about 0.65 USD); exception: drop n30000 first if the 10k canary on H runs over twice its estimate."
+  session_total_estimate_usd: "about 5.24 (at 5:30) to 5.36 (at the 5:50 wall-clock limit), cap 5.50; margin 0.14-0.26 (infra-a1; prices and run times UNVERIFIED)"
+  runnable_manifest_estimated_cost_usd: {exp-a-emr: 3.60, exp-a-smoke: 0.10}   # PROVISIONAL, the human sets final values
+  runnable_manifest_cost_note: >
+    run-experiment.sh refuses estimated_cost_usd above 5.00 (run cost guard). The manifest estimate covers
+    the steps it runs (pipeline and smoke) plus the session baseline hours during them; deploy and
+    teardown hours and the Route 53 zone are outside the manifest and count toward the USD 5.50 session cap.
+    PROVISIONAL: the human sets the final value.
+  cumulative_gates: "pause and report at USD 18 gross, hard stop at USD 22 gross (D-03 item 2); Phase 15 cap USD 9; project hard limit USD 25 gross"
+  m8_prices: "infra-i2 table; confirm before approval"
+
+session_plan:
+  start_time_utc: "TBD-human (T0 = 09:00 CST on Wed 2026-11-18, D-13; the human writes the UTC equivalent)"
+  latest_teardown_start_utc: "D-13: 15:00 CST = start + 6h00m (the human's figure); cost-driven binding start no later than start + 5h37m = 14:37 CST (projected total 5.50 against the 5.50 cap; at 15:00 it would be 5.64, run sheet experiments/S1/run-sheet.md). Earlier infra-a1 text, superseded: start + 5h10m (infra-a1 timeline: deploy to 0:30; EMR 0:30-3:30; stop-rule check 3:30; loaders and vectors to 4:50; smoke to 5:05; teardown done 5:30; wall-clock limit T0+5:50)"
+  wall_clock_limit_hours: 6
+  teardown_same_day: true
+  never_overnight: true
+
+stop_conditions:
+  - id: STOP-CANARY
+    rule: "n10000 on cluster H or S fails, or takes more than 2x its estimate: stop the run (human StopExecution), report FAILED, do not continue to larger sizes. A failure is not edited out."
+  - id: STOP-SIZE-OVERRUN
+    rule: "any size running longer than twice its estimate: cut that size (infra-i2)."
+  - id: STOP-EMR-COST
+    rule: "D-03 item 9: if the measured figure is above USD 3.0 at the end of the EMR phase (both clusters terminated), do not load the full graph: run start-loaders with --load-scope reduced --reduced-window YYYY-YYYY (one window, no non-DBLP author-mention nodes) and record 'reduced Neptune graph' as a limitation."
+    mechanism: >
+      Implemented by infra-a1 (report 45). The EMR phase is a separate execution (prepare --phase emr; start runs H then S and ends
+      at EmrPhaseDone). The human then runs run-bounded-pipeline.sh start-loaders with --emr-phase-cost-usd X. The script refuses
+      --load-scope full above USD 3.00 and records scope, window and X in loaders-evidence-N. It starts only if pipeline-evidence.env
+      of that prepared directory shows the EMR phase SUCCEEDED, and the state machine refuses without a COMPLETE run pointer.
+      Evidence files: run-record.env of exp-a-emr (prepared dir and bundle checksum), pipeline-evidence.env, loaders-input-N.json,
+      loaders-evidence-N, experiments/A/raw/S1/cost/emr-phase-cost.json.
+    open_decision_human: >
+      WHICH figure X is compared with USD 3.00: (a) cumulative session spend (baseline + Route 53 + EMR; about 3.4-3.9, reduced scope
+      likely) or (b) EMR clusters only (about 2.2, full scope likely). The script only compares the number it is given. The human
+      states the definition in human-gate.md before approving the exp-a-emr manifest. emr_phase_cost.py prints both.
+  - id: STOP-CLUSTER-LEFT-RUNNING
+    rule: "any EMR cluster still active at session start + 3h30m: the human terminates it through the approved path; reported."
+  - id: STOP-SESSION-COST
+    rule: "estimated session spend would exceed USD 5.50: stop and escalate (escalation rule 6)."
+  - id: STOP-GROSS
+    rule: "cumulative gross USD 18 pause and report; USD 22 hard stop."
+  - id: STOP-WALLCLOCK
+    rule: "6 h wall-clock limit; teardown start no later than the latest teardown start time."
+  - id: STOP-NO-TUNING
+    rule: "no production code, configuration, prompt or threshold change during the run. A change means a new run ID and a new manifest."
+
+teardown: >
+  Same day, by the human: scripts/cleanup.sh inventory then plan then apply (apply is human-only).
+  Verify no EMR cluster is active and no execution is running. Evidence needed for grading is kept.
+
+reduction_disclosures: "gold 168 pairs, vectors up to 10-12k, 100k works instead of full DBLP, ER deterministic only (D-01). The report states original requirements, actual sizes, reasons and costs."
+
+evidence:
+  raw_root: experiments/A/raw/<session-id>/
+  layout:
+    - "METADATA.json (commit SHA, dataset snapshot, config version, resource limits, start/end UTC, Region, run IDs, label REAL-DATA; template: experiments/common/metadata.template.json)"
+    - "SHA256SUMS (sha256sum of every raw file, created immediately after collection)"
+    - "timeline.txt (UTC events)"
+    - "runner/run-record.env, runner/manifest-copy.manifest, runner/step-*.log"
+    - "sizes/<label>/run-stats.json, run-metrics.json, known-neighbours.json, er-summary.json"
+    - "sizes/<label>/hadoop-counters/<stage>.txt   (source TBD-hadoop-engineer)"
+    - "emr/list-steps-<cluster>.json, emr/describe-cluster-<cluster>.json (read-only exports)"
+    - "loaders/*.json (load manifests / loader logs from the loader tasks)"
+    - "retrieval/neighbour-responses.jsonl, retrieval/semantic-probes.jsonl"
+    - "smoke/smoke-output.txt"
+    - "cloudwatch/*.json (get-metric-data exports; experiments/common/cw_export_commands.txt)"
+    - "cost/cost-explorer-*.json (human export after the invoice)"
+  derived_root: experiments/A/derived/<session-id>/   # regenerated by experiments/A/tools/collect_a.py only
+report_file: experiments/A/report/A-report.md        # written from derived tables by documentation-engineer in Phase 16; not authored here
+collector: experiments/A/tools/collect_a.py
+selftest: experiments/A/tests/test_collect_a.py       # FIXTURE
+open_placeholders:
+  - "TBD-human: dataset_snapshot, config_version, slice choice, approval refs and the sha256 of exp-a-emr and exp-a-smoke, the three run IDs, curated bucket (three --output-prefix values), RAW_SUBSET_PREFIX, RAW_DBLP_PREFIX, ENRICH_OPENALEX/CROSSREF/ORCID_PREFIX, SNAPSHOT_OPENALEX/CROSSREF/ORCID, ER_DECIDED_AT, GRAPH_WINDOWS (proposed 2015-2018,2019-2023,2015-2023), template_sha256 (sha256sum scripts/pipeline-input-template.json), start time, SCHOLARCHAIN_SMOKE_QUESTION, the stop-rule cost DEFINITION (open decision), the reduced window if the reduced scope applies"
+  - "Hadoop params: the validated defaults of prepare (hadoop-h2 report 49, infra-a2 report 51) are written explicitly in exp-a-emr: HADOOP_INTERMEDIATE_CODEC=org.apache.hadoop.io.compress.DefaultCodec, HADOOP_REDUCERS=4, HADOOP_DBLP_RECORD_ELEMENTS=article,inproceedings,proceedings,book,incollection,phdthesis,mastersthesis,www,data, HADOOP_DBLP_SELECTED_TYPES=article,inproceedings, HADOOP_DBLP_MAX_RECORD_BYTES=1048576, HADOOP_DBLP_MAX_PROLOGUE_BYTES=65536, HADOOP_MAX_IDENTIFIER_GROUP_SIZE=100. They are PROPOSED engineering judgements, not run on real data: the human confirms them; hadoop-engineer advises a small local smoke with these exact values first. Hadoop counters are only in the EMR step logs (report 49)."
+  - "CONFIRM-OR-DEFAULT (proposed defaults, written explicitly in exp-a-emr): HADOOP_MAX_BLOCK_SIZE 50, HADOOP_MAX_TEAM_SIZE 50, HADOOP_BLOCKING_KEY_FAMILIES mention-normalized-name,work-doi, ER_HEAP 8g"
+  - "TBD-entity-resolution-engineer: ER_POLICY confirmation (er-policy-v2), keys of er-summary.json, expected candidate count"
+  - "UNVERIFIED until the S1 canary (infra-a1): Spark-only 8.x cluster running spark-submit via command-runner.jar; Hadoop custom-JAR steps on emr-7.14.0 with Applications=[Hadoop] only; SG-sourced 443 rule; StringToJson catchability in ParseRunPointer"
+  - "Follow-up for infra-engineer (review M1, not needed by the split manifests): run-experiment.sh should require --phase on every pipeline step (or default to emr) and refuse a manifest whose phase-emr pipeline step is followed by a smoke step"

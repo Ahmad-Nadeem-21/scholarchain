@@ -140,7 +140,7 @@ object FakeGraph:
         TestSupport.RunId,
         RecordKind.QueryPlan.current,
         None,
-        Some("query-planner-v4"),
+        Some("query-planner-v5"),
         Some("v1"),
         None
       )

@@ -37,6 +37,7 @@ class EmbeddingQueueLoadSpec extends AnyFunSuite:
     def receive(max: Int) = inner.receive(max)
     def ack(r: ReceiptHandle) = inner.ack(r)
     def release(r: ReceiptHandle) = inner.release(r)
+    def changeLease(r: ReceiptHandle, t: java.time.Duration) = inner.changeLease(r, t)
     def depth = inner.depth
     def deadLetters(max: Int) = inner.deadLetters(max)
 

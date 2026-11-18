@@ -1,0 +1,133 @@
+# Experiment D manifest: query load. Owner: experiment-engineer. DRAFT - NOT APPROVED, NOT RUN (2026-11-12, exp-x1; amended 2026-11-13, exp-x4: Bedrock quota cap and throttle measurement, D-05 item 4; amended 2026-11-14, exp-x5: quota fixed at 20 rpm (D-06), query-start pacing; amended exp-x6: levels 1/5/10 (D-07 item 3), Nova Pro removed (D-08 item 2)).
+# Label (M5): REAL-DATA when run against the dev stack with the real-data graph; FIXTURE for the offline self-test.
+# TBD-<owner> marks an interface that is not final; none is invented. Session plan: experiments/S2/session.yaml.
+# The machine-read part of this manifest is load-tests/plans/D-plan.json. load-tests/tests/test_query_load.py
+# fails if the levels or requests_per_level below differ from that plan.
+
+schema: scholarchain-experiment-design/v1
+experiment_id: D
+title: "Query load: POST /v1/query at 1, 5 and 10 offered concurrent clients, 50 requests per level, paced to the 20 requests/min Bedrock quota"
+spec_reference: "docs/course-spec.md Phase 15 Experiment D; scaling table rows 'Graph retriever', 'Rank and synthesis services', 'DynamoDB'"
+decisions: [D-01 decision 11, D-01 decision 10, D-01 M2, D-01 M5, D-06, D-07 item 3, D-08 item 2]
+session: S2 (third)
+environment: dev
+region: us-east-1
+approval:
+  human_approval_ref: "TBD-human"
+  approved_manifest_sha256: "TBD-human"
+  approved_plan_sha256: "TBD-human"        # sha256sum load-tests/plans/D-plan.json
+
+load_plan:
+  plan_file: load-tests/plans/D-plan.json
+  generator: load-tests/query_load.py
+  levels: [1, 5, 10]
+  requests_per_level: 50
+  mode: sync                  # POST /v1/query mode sync; a 202 is followed by GET /v1/jobs/{jobId}/result polling
+  total_requests: 150
+  closed_loop: true           # each client sends its next request when the previous one has finished
+  pause_between_levels_s: 30
+  # exp-x4 (D-05 item 4): Bedrock request quota. Spike 7 saw throttling at about 1 request/s.
+  bedrock_rpm_quota: 20                # Nova 2 Lite cross-region, L-F06F1187, FIXED (not adjustable), D-06 2026-11-14
+  max_query_starts_per_min_derived: 5  # floor(quota_utilisation x quota / llm_calls_per_query) = floor(0.8 x 20 / 3) = floor(5.33) = 5; plan max_query_starts_per_min is null (use the derived value); load-tests/tests/test_query_load.py checks it
+  llm_calls_per_query: 3               # spike 7: about 3 model calls per query (planner, synthesis, retries excluded)
+  mean_query_latency_s: 4.5            # planning assumption: 3 calls x about 1.4 s mean (spike 7 p50 1.075 s, p95 2.9 s per call); replace with the S2 measured level-1 mean in a new manifest if wanted
+  quota_utilisation: 0.8               # share of the quota the capped load may use; the rest is headroom for retries and the other S2 experiments
+  llm_concurrency_formula: >
+    The model call rate of a closed loop is clients x llm_calls_per_query / mean_query_latency_s per second
+    (x 60 per minute). The levels are validated against the quota: required_rpm(level) = level x calls x 60 / latency
+    (level 10: 10 x 3 x 60 / 4.5 = 400 rpm; the generator ceiling of 25 clients, 1000 rpm, is not used). A level with required_rpm above the quota is flagged quota_bound in
+    run-meta.json (its clients are 'offered' load only; the cap holds them back). The in-flight cap is
+    max(1, floor(quota_utilisation x quota x latency / (60 x calls))), or max_inflight_llm if the plan sets it
+    (refused if it implies more than the quota). At 20 rpm the cap is max(1, floor(0.8 x 20 x 4.5 / 180) = 0) = 1, but one
+    in-flight query of 3 calls per 4.5 s is 40 calls/min, twice the quota, so a concurrency cap cannot hold the quota.
+    Query STARTS are therefore also paced across all clients (fixed inter-arrival, one start every 60 / 5 = 12 s):
+    max_query_starts_per_min = floor(quota_utilisation x quota / calls) = 5, implied 5 x 3 = 15 model calls/min = 75
+    percent of the quota (the other 25 percent is headroom for service-side retries). The generator refuses a plan
+    whose implied rate min(cap x calls x 60 / latency, starts x calls) exceeds the quota (also an explicit
+    max_query_starts_per_min above the derived value if it crosses the quota: 7 x 3 = 21 > 20, 6 passes). Hard ceiling stays 25 clients. Examples: quota 600 rpm -> cap 12
+    (levels 1/5/10 all uncapped); quota 60 rpm (about spike 7) -> cap 1 (every level runs one query
+    at a time, so the levels differ only in offered load and queue time, not in service concurrency).
+  query_start_pacing: "enforced by load-tests/query_load.py: one shared fixed-inter-arrival clock for all clients; paced_wait_ms is recorded per request, separately from cap_wait_ms and from total_ms; the levels 1/5/10 stay as OFFERED load (client count) and every level is quota_bound (even level 1: 1 x 3 x 60 / 4.5 = 40 rpm is above 20; levels 5 and 10 offer 200 and 400 rpm)"
+  llm_inflight_cap: "enforced by load-tests/query_load.py; clients above the cap wait on the client (cap_wait_ms recorded per request, excluded from total_ms); max in-flight observed is recorded per level"
+  request_timeout_s: 90                # storage-engineer s5: per-call backoff 0.5-1, 1-2, 2-4, 4-8 s (capped), per-call wait cap 10 s, planner deadline 30 s; synthesis deadline assumed 30 s (unconfirmed). The client timeout must exceed 30 + 30 s; the generator refuses a plan where it does not (planner_deadline_s 30, synthesis_deadline_s 30 in the plan)
+  retries_note: "mean_query_latency_s 4.5 is the unthrottled typical value. Under throttling a query can take up to the deadline sum (60 s) and the service itself retries, so real model calls per query exceed llm_calls_per_query; quota_utilisation 0.8 is the headroom for that. Level-1 measured latency is not used to retune the cap during the run."
+  throttle_classification: "a request is throttled if its final HTTP status is in throttle_statuses (default 429, 503), or its error.code is in throttle_error_codes, or its abstention reasonCode is in throttle_reason_codes (default PLANNER_MODEL_FAILED, TBD-storage-engineer confirms the exact code). throttle_class = http_status | error_code | abstention_reason. The deployed api exposes no throttle counter (storage-engineer s5), so PLANNER_MODEL_FAILED (planner retries exhausted on 429, or the gate NoBudget refusal) is only a throttle CANDIDATE: it is counted as throttle-attributable only when the CloudWatch AWS/Bedrock InvocationThrottles sum of that level window (analyze_d.py --bedrock-json) is above 0, otherwise it is reported as an error (DEMOTED_ in failure_codes). HTTP 429/503 are throttles directly. The live stop rules treat candidates as throttles (bounded by the 80 percent throttle-rate stop); the final table is the corrected one. The synthesis-path failure code is not confirmed (TBD-storage-engineer)."
+  hard_maxima: "25 concurrent clients and 50 requests per level are enforced by the generator; the plan cannot exceed them"
+  questions: "experiments/D/questions-d-v1.json - TBD-human: a versioned list of {id, question} on the REAL-DATA graph. Law 8: the questions are versioned and not generated by the prompt under evaluation without independent review. They must plan successfully (no mixed-researcher questions, D-03 decision 4)."
+  idempotency: "one fresh Idempotency-Key per request (never reused inside D); the key is not written to the raw file, only a 12-hex SHA-256 prefix"
+  secrets: "SCHOLARCHAIN_API_URL and SCHOLARCHAIN_API_TOKEN come from the environment at run time; the generator refuses to write a line that contains the token"
+  tracing: "each request sends X-Request-Id and a W3C traceparent; the response IDs are recorded and compared"
+
+justification_vs_spec: >
+  The spec's example levels are 1/10/50/100 'adjusted for budget'. The human reduced them (D-01 decision 11) to
+  1/5/10/25 with 50 requests per level, and D-07 item 3 cut the top level, leaving 1/5/10 (150 requests). Reasons:
+  (1) every request makes about 3 Bedrock calls (planner, synthesis, retries excluded), so 150 requests are about 450
+  calls, and the whole session is capped at USD 5 (spike 7 measured USD 0.0697 for 39 calls = about USD 0.0018 per call); (2) the api service maximum is 4 tasks (D-01 decision 10), so
+  concurrency above 25 would saturate a bounded service and mostly measure queueing and throttling rather than
+  scaling; (3) Neptune dev is capped at 2.5 NCU. At the 20 requests/min Nova quota (D-06) no level can exceed 5 queries/min anyway, so
+  25, 50 and 100 clients are not run and the report says so (limitation).
+
+hypothesis: >
+  H1: p95 latency rises with concurrency because model latency dominates and Neptune/DynamoDB are lightly
+  loaded; throughput (requests/s) rises from level 1 to level 10 and flattens or falls by level 25 when LLM
+  or Bedrock throttling becomes the bottleneck. H2: the api service scales out (desired tasks above its
+  minimum) at level 10 and scales in after the load ends; the p95 latency alarm may fire at level 10 (both quota-limited, see expected_result).
+  H3: the non-throttle error rate stays at or below 5 percent at every level; errors, if any, are typed API errors, not crashes. Throttles (429/503, PLANNER_MODEL_FAILED after 429) are measured per level (count and rate) and are not errors. Null: errors above 20 percent (stop condition), or no scale-out at any level.
+
+metrics:
+  client_side_raw: "requests.jsonl: per request UTC start/end, first status, final status, first_latency_ms, total_ms (to final answer), polls, outcome (ANSWERED/ABSTAINED), abstention reason code, error class, sent and returned request/trace IDs"
+  client_side_derived: "per level: n, ok, error rate (non-200 final or exceptions, classified throttles EXCLUDED), throttle count and rate (by throttle_class), max in-flight observed vs cap, cap wait, quota_bound flag, p50/p95/p99 of total_ms (nearest-rank; n=50 makes p99 equal to the 2nd-largest value, stated in the table), mean, max, throughput = ok requests / level wall time, abstention rate, 202 share. Latency percentiles and throughput use ok requests that are not throttled; throttled requests are counted, not dropped"
+  server_side_cloudwatch: "ALB RequestCount, HTTPCode_Target_2XX/4XX/5XX, TargetResponseTime p50/p95/p99, api ECS CPU/Memory, desired/running/pending tasks (Container Insights or describe-services polling), Neptune ServerlessDatabaseCapacity / NCUUtilization / CPUUtilization and query-latency metric (name TBD-human after list-metrics), DynamoDB consumed capacity / ThrottledRequests / ConditionalCheckFailedRequests / SuccessfulRequestLatency, S3 Vectors query duration (application metric TBD-service-engineer), Bedrock Invocations / InvocationLatency / InvocationThrottles (compare with the client throttle count) / token counts, application latency histograms if exported (TBD-service-engineer)"
+  scaling_events: "application-autoscaling describe-scaling-activities for the api service, alarm state history for the p95 latency alarm"
+  throttle_measurement: "two sources: (a) api responses per level (HTTP 429/503, PLANNER_MODEL_FAILED abstentions, any 5xx) from requests.jsonl; (b) CloudWatch AWS/Bedrock InvocationThrottles by ModelId over each level window (exported in the bedrock group; names UNVERIFIED until the LIST step)"
+  generators: [experiments/D/tools/analyze_d.py, experiments/common/summarize_cw.py]
+
+procedure:
+  - "Preconditions: S1 graph loaded; api at its minimum task count; polling started; METADATA.json written; clock check done; token and URL exported by the human (never written to a file)."
+  - "Warm-up: the human sends 3 manual queries (not part of the data; saved as raw warmup/)."
+  - "bedrock_rpm_quota is fixed at 20 (D-06); the plan sha256 recorded for approval is in the exp-x6 report. The generator refuses a REAL-DATA run whose plan has neither quota nor cap/pacing, or whose implied call rate exceeds the quota (exit 2). llm_limits in run-meta.json records the derivation."
+  - "python load-tests/query_load.py run --plan load-tests/plans/D-plan.json --out experiments/D/raw/S2/load --label REAL-DATA   (the human runs it; exit 0 completed, exit 4 stop condition fired, output kept either way)"
+  - "After the last level keep polling for 10 minutes to observe scale-in."
+  - "Export CloudWatch (experiments/common/cw_export_commands.txt, section EXPORT; the bedrock group with the model IDs is required), checksum raw files, run analyze_d.py with --bedrock-json."
+  - "Failures are kept: an aborted level appears in the table with its partial counts and the abort reason."
+expected_result:
+  note: "Prediction recorded before the run, not tuned afterwards."
+  latency: "service latency (total_ms, excludes waits) about 4-6 s at every level, because at most one query is in flight; client-side wait (paced_wait_ms) grows with the client count: with 5 starts/min and N clients each client waits about N x 12 s for its next slot, so level 10 end-to-end time is about 2 minutes per request (10 x 12 s), level 5 about 1 minute, level 1 about 12 s. Latency growth is client-side queueing, not service degradation (that is the finding)"
+  throughput: "about 5 queries/min (0.083 req/s) at EVERY level, set by the pacing; each level of 50 requests takes about 10 minutes (49 x 12 s = 9.8 min plus the last request), so D takes about 3 x 10 + 2 x 0.5 = 31 minutes (no pause after the last level) plus about 10 minutes of scale-in observation = 41 minutes, inside the 60 minute box"
+  scaling: "NOT expected: the api sees about 5 queries/min and 1 in flight, far below the 60 percent CPU target at any level, so no scale-out. 'No scale-out because the quota-bound load never exceeds the target' is the finding for H2, not a failure of the scaling policy. Offered load of 10 clients is held in the client, not on the service"
+  regime: "D MEASURES A QUOTA-BOUND REGIME: with Nova 2 Lite at a fixed 20 requests/min, throughput is about 5 queries/min at every level and the concurrency levels differ only in client-side queueing. H1 (p95 rises with concurrency) holds only for end-to-end time including the client wait, not for service time. H2 (api scale-out) is expected NOT to occur. Both are reported as quota-limited findings. A concurrency/scaling experiment on the api would need a quota that D-06 says cannot be raised (or a scripted-plan route without model calls: TBD-human, not part of D)"
+  errors: "non-throttle error rate 0-5 percent. Throttle rate is a measured result, not a pass/fail: with the in-flight cap respecting the quota it is expected to be low (0-10 percent) at every level; without headroom (quota near 60 rpm) throttles from retries inside the service are likely at all levels"
+  throughput_under_cap: "superseded by the 20 rpm pacing above (cap 1 and 5 starts/min): throughput about 5 queries/min at every level"
+  note_on_numbers: "order-of-magnitude guesses; no measurement of this system exists yet"
+
+cost:
+  estimate_usd: 0.85     # 150 requests x 3 calls x USD 0.00179 per call (spike 7 measured: 0.0697 USD / 39 calls, Nova 2 Lite, FIXTURE-sized sample) = 0.81, plus Fargate api tasks and ALB LCU (small). With 25 percent retry headroom 1.0 (= the cap). Part of the S2 total.
+  llm_spend_cap_usd: 1.0
+  llm_cost_per_call_usd_estimate: 0.0054     # NAME KEPT, MEANING IS PER REQUEST: 3 calls x 0.00179 (spike 7 measured per call). 150 x 0.0054 = 0.81 < the 1.0 cap, which stops at request 185
+  note: "the generator stops when requests sent x llm_cost_per_call_usd_estimate would exceed llm_spend_cap_usd (an upper-bound proxy: it counts requests, not real token use). Real spend comes from Bedrock token metrics afterwards."
+stop_conditions:
+  - "error rate above 20 percent after at least 10 requests of a level, EXCLUDING classified throttles (they are reported, not stopped on): the generator aborts the run (exit 4), the remaining levels are not run, the data is kept and reported"
+  - "throttle rate above 80 percent (plan stop.max_throttle_rate) after at least 10 requests of a level: abort (exit 4), data kept; this prevents an outage answering 503 from being measured as 'throttling' for the whole run"
+  - "estimated LLM spend above llm_spend_cap_usd: the generator aborts (exit 4)"
+  - "session actual spend at USD 4.0 or gross USD 18/22: session stop rules"
+  - "api desired count above 4, or any unexpected resource: stop and report"
+  - "Nova Pro is not part of S2 (D-08 item 2); it is only the D-07 fallback spike before S1, outside this manifest"
+  - "D hard time box 60 minutes (timeline_plan 2:30-3:30); expected 41 minutes"
+teardown: "None specific. The api scales in by itself; the stack is torn down by the human at the end of S2 (never overnight)."
+
+evidence:
+  raw_root: experiments/D/raw/S2/
+  files:
+    - "METADATA.json, SHA256SUMS, timeline.txt"
+    - "load/requests.jsonl, load/run-meta.json (query_load.py)"
+    - "warmup/*.json"
+    - "ecs-poll/describe-services-<UTC>.jsonl, scaling/describe-scaling-activities.json, alarms/describe-alarm-history.json"
+    - "cloudwatch/alb-*.json, ecs-*.json, neptune-*.json, dynamodb-*.json, bedrock-*.json (period 60 s)"
+    - "dashboard/ screenshots"
+  derived_root: experiments/D/derived/S2/     # analyze_d.py output only
+report_file: experiments/D/report/D-report.md
+open_placeholders:
+  - "bedrock_rpm_quota 20 is fixed (D-06). TBD-storage-engineer: exact error or reasonCode for a throttled model call (default list in the plan: PLANNER_MODEL_FAILED)"
+  - "TBD-human: questions-d-v1.json (versioned, independently reviewed), approvals, verified per-call price of Nova 2 Lite (0.00179 is a spike 7 measurement)"
+  - "Resolved by infra-b1 (report 36): api service name from the stack output api_service_name (pattern scholarchain-dev-bounded-api), p95 alarm scholarchain-dev-bounded-api-latency-p95 (ALB TargetResponseTime p95, 2 x 300 s, threshold 10 s PROPOSED), api max 4 with CPU target tracking 60 percent, dashboard scholarchain-dev-bounded-overview, Container Insights optional (plan.sh --set-var container_insights=true; polling and the scaling-evidence manifest experiments/exp-s2-scaling otherwise)"
+  - "Still open: application-level metric names for S3 Vectors query duration and Neptune query duration (not CloudWatch metrics today; the api access log is the source if the service exposes it - TBD-service-engineer)"

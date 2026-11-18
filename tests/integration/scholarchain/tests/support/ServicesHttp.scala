@@ -26,31 +26,82 @@ final case class Reply(status: Int, headers: Map[String, List[String]], body: St
 /** The shared record of every secret-like value a test sent: an API key, an Idempotency-Key, a
   * question. The service logs of the whole suite are checked against it (law 7: they are data).
   */
+/** One recorded log event: the formatted message and, if the call passed a Throwable, its stack. */
+final case class CapturedEvent(line: String, thrown: Option[String])
+
 object LogCapture:
-  private val lines = new ConcurrentLinkedQueue[String]()
+  private val events = new ConcurrentLinkedQueue[CapturedEvent]()
   private val sentinels = new ConcurrentLinkedQueue[String]()
-  private val installed = new java.util.concurrent.atomic.AtomicBoolean(false)
 
-  /** Attaches a recording appender to the logger the service logs through
-    * (`scholarchain.services`). Safe to call again.
+  /** The one-time installation. A `lazy val` initialiser is run by exactly one thread while every
+    * other caller BLOCKS until it has finished, so no suite sends traffic before the appender is
+    * attached (the earlier `compareAndSet` let a second caller return while the first was still
+    * wiring the appender). The logging configuration is mutated here and nowhere else, so it is
+    * never reconfigured while another suite is logging.
     */
-  def install(): Unit =
-    if installed.compareAndSet(false, true) then
-      Configurator.setLevel("scholarchain.services", Level.INFO)
-      val ctx = LogManager.getContext(false).asInstanceOf[LoggerContext]
-      val app = new AbstractAppender("svc-capture", null, null, true, Property.EMPTY_ARRAY):
-        def append(e: LogEvent): Unit =
-          lines.add(e.getMessage.getFormattedMessage)
-          ()
-      app.start()
-      val cfg = ctx.getConfiguration
-      cfg.addAppender(app)
-      val lc = cfg.getLoggerConfig("scholarchain.services")
-      lc.addAppender(app, Level.INFO, null)
-      lc.setAdditive(false)
-      ctx.updateLoggers()
+  private lazy val installedOnce: Unit =
+    Configurator.setLevel("scholarchain.services", Level.INFO)
+    val ctx = LogManager.getContext(false).asInstanceOf[LoggerContext]
+    val app = new AbstractAppender("svc-capture", null, null, true, Property.EMPTY_ARRAY):
+      def append(e: LogEvent): Unit =
+        val t = Option(e.getThrown).map { th =>
+          val sw = new java.io.StringWriter
+          th.printStackTrace(new java.io.PrintWriter(sw))
+          sw.toString
+        }
+        events.add(CapturedEvent(e.getMessage.getFormattedMessage, t))
+        ()
+    app.start()
+    val cfg = ctx.getConfiguration
+    cfg.addAppender(app)
+    val lc = cfg.getLoggerConfig("scholarchain.services")
+    lc.addAppender(app, Level.INFO, null)
+    lc.setAdditive(false)
+    ctx.updateLoggers()
 
-  def captured: Vector[String] = lines.asScala.toVector
+  /** Attaches the recording appender to the logger the service logs through
+    * (`scholarchain.services`). Safe to call from any thread, any number of times; returns only
+    * once the appender is attached.
+    */
+  def install(): Unit = installedOnce
+
+  def captured: Vector[String] = events.asScala.toVector.map(_.line)
+
+  /** Every event with its Throwable text (for specs that check what the logger was handed). */
+  def capturedEvents: Vector[CapturedEvent] = events.asScala.toVector
+
+  /** The captured lines that belong to one test: JSON objects whose `requestId` is in `ids`. Lines
+    * written by other suites running in parallel in the same JVM carry other request IDs and are
+    * excluded, so a per-test count or check cannot be disturbed by them.
+    */
+  def forRequests(ids: Set[String]): Vector[ujson.Value] =
+    captured.flatMap(l => Try(ujson.read(l)).toOption).filter { j =>
+      j.objOpt.exists(_.get("requestId").exists(r => r.strOpt.exists(ids)))
+    }
+
+  /** This test's lines of one event, waiting (bounded) until `expected` of them are there.
+    *
+    * Why a wait: the server writes the access line AFTER it has written the response
+    * (`ApiServer.scala` `write(...)` at line 152, then `log.access(...)` at line 155), so a client
+    * can see the reply before the line is in the log. Gate 1 (`.ops/gate.log`, 4254-4256) saw "9
+    * access lines for 10 requests" under full-suite load: line 02 had not been logged yet when the
+    * count was taken. Polling until the expected count is reached (or `timeoutMs` passes, then
+    * returning what is there so the caller's assertion reports the real count) removes the race
+    * without weakening the assertion.
+    */
+  def awaitEvent(
+      ids: Set[String],
+      event: String,
+      expected: Int,
+      timeoutMs: Long = 10000L
+  ): Vector[ujson.Value] =
+    val deadline = System.nanoTime() + timeoutMs * 1000000L
+    def mine = forRequests(ids).filter(_.obj.get("event").exists(_.strOpt.contains(event)))
+    var found = mine
+    while found.size < expected && System.nanoTime() < deadline do
+      Thread.sleep(10)
+      found = mine
+    found
 
   /** Registers a value that must never reach a log line. Short values are ignored (a 4-character
     * token would match by chance).

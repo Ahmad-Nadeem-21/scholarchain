@@ -97,7 +97,7 @@ class QueryPipelineSpec extends AnyFunSuite:
     assert(a.answer.verificationStatus == VS.Verified, a.verification.toString)
     assert(a.answer.claims.size == 5 && a.answer.claims.forall(_.verificationStatus == VS.Verified))
     assert(a.answer.claims.forall(_.evidenceIds.nonEmpty))
-    assert(a.answer.provenance.promptVersion.contains("answer-synthesis-v5"))
+    assert(a.answer.provenance.promptVersion.contains("answer-synthesis-v6"))
     assert(a.answer.provenance.modelVersion.contains("v1"))
     assert(a.answer.summary.contains(
       "distinct coauthor count (C, collaboration breadth) is 3 in window 2015-2019"
@@ -155,11 +155,11 @@ class QueryPipelineSpec extends AnyFunSuite:
       au.stages.map(_.stage) == Vector(QS.Resolve, QS.Plan, QS.Retrieve, QS.Synthesize, QS.Verify)
     )
     val byStage = au.stages.map(s => s.stage -> s).toMap
-    assert(byStage(QS.Plan).promptVersion.contains("query-planner-v4"))
+    assert(byStage(QS.Plan).promptVersion.contains("query-planner-v5"))
     assert(
       byStage(QS.Plan).inputTokens.isDefined && byStage(QS.Plan).modelId.contains("test-planner")
     )
-    assert(byStage(QS.Synthesize).promptVersion.contains("answer-synthesis-v5"))
+    assert(byStage(QS.Synthesize).promptVersion.contains("answer-synthesis-v6"))
     assert(byStage(QS.Synthesize).outputSchemaVersion.contains("answer-synthesis-output-v3"))
     assert(byStage(QS.Synthesize).modelId.contains("test-synth") && byStage(
       QS.Synthesize
@@ -171,7 +171,7 @@ class QueryPipelineSpec extends AnyFunSuite:
     assert(au.answerHash.contains(QuerySessions.answerHash(a.answer)))
     assert(au.abstentionReason.isEmpty)
     assert(au.provenance.promptVersion.contains(
-      "answer-synthesis-v5"
+      "answer-synthesis-v6"
     ) && au.provenance.modelVersion.contains("v1"))
   }
 
@@ -354,7 +354,7 @@ class QueryPipelineSpec extends AnyFunSuite:
     assert(!a.answer.summary.contains("No path exists"))
     assert(a.answer.claims.size == 1 && a.answer.claims.head.evidenceIds.size == 1)
     assert(
-      a.answer.provenance.promptVersion.contains("query-planner-v4"),
+      a.answer.provenance.promptVersion.contains("query-planner-v5"),
       "no synthesis ran: the planner's versions"
     )
     assert(a.audit.stages.map(_.stage) == Vector(QS.Resolve, QS.Plan, QS.Retrieve))
@@ -394,7 +394,7 @@ class QueryPipelineSpec extends AnyFunSuite:
     val synth = audit.stages.find(_.stage == QS.Synthesize).get
     assert(synth.retryCount == rig.lim.runtime.structuredOutputMaxAttempts - 1)
     assert(
-      synth.modelId.contains("test-synth") && synth.promptVersion.contains("answer-synthesis-v5")
+      synth.modelId.contains("test-synth") && synth.promptVersion.contains("answer-synthesis-v6")
     )
     assert(audit.answerHash.isEmpty && audit.abstentionReason.exists(
       _.startsWith("SYNTHESIS_OUTPUT_REJECTED")

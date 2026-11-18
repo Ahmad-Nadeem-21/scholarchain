@@ -79,6 +79,9 @@ final class TitanTextEmbedder private[modelcall] (
 
   def close(): Unit = onClose()
 
+  /** Throttle counters of this embedder (a measured result for the load experiment). */
+  def throttleStats: ThrottleStats = gate.stats
+
   def embed(text: String): Either[ModelCallError, Vector[Float]] = embedCounted(text).map(_.vector)
 
   /** [[embed]] with the token count of the call. */

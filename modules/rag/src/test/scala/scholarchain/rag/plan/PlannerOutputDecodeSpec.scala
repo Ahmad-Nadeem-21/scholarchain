@@ -133,28 +133,69 @@ class PlannerOutputDecodeSpec extends AnyFunSuite:
     ).foreach(ops => planInvalid(decoded(ops, two)))
   }
 
-  test("a result limit needs exactly one operation that takes it") {
+  test("a result limit needs at least one operation that takes it") {
     planInvalid(decoded(Seq("MAXIMUM_TEAM_SIZE"), Seq("Alda Quorvane"), limit = Some(3)))
-    planInvalid(
+    planInvalid(decoded(Seq("TOPIC_FILTER"), limit = Some(3)))
+  }
+
+  test("rag-r6: one limit applies jointly to every ranking operation (each gets the same limit)") {
+    val t = targetsOf(
+      decoded(
+        Seq("RESEARCHER_RANKING", "BRIDGE_RANKING", "TOPIC_FILTER"),
+        metric = Some("DISTINCT_COAUTHOR_COUNT"),
+        limit = Some(10)
+      )
+    )
+    assert(
+      t == Vector(
+        PlannerTarget(Op.ResearcherRanking, Vector.empty, Some(M.DistinctCoauthorCount), Some(10)),
+        PlannerTarget(Op.BridgeRanking, Vector.empty, Some(M.Bridge), Some(10))
+      )
+    )
+    // without a limit neither ranking gets one
+    val none = targetsOf(
       decoded(
         Seq("RESEARCHER_RANKING", "BRIDGE_RANKING"),
+        metric = Some("PUBLICATION_COUNT")
+      )
+    )
+    assert(none.forall(_.resultLimit.isEmpty))
+  }
+
+  test("rag-r6: a limit is still refused where it would count two kinds of rows") {
+    // DIRECT_COAUTHORS counts one researcher's coauthors; a ranking counts ranked researchers
+    val r = decoded(
+      Seq("DIRECT_COAUTHORS", "BRIDGE_RANKING"),
+      Seq("Alda Quorvane"),
+      limit = Some(3)
+    )
+    planInvalid(r)
+    assert(r.left.exists(_.exists(_.detail.contains("DIRECT_COAUTHORS"))), r.toString)
+    planInvalid(
+      decoded(
+        Seq("DIRECT_COAUTHORS", "RESEARCHER_RANKING"),
+        Seq("Alda Quorvane"),
         metric = Some("PUBLICATION_COUNT"),
         limit = Some(3)
       )
     )
-    planInvalid(decoded(
-      Seq("DIRECT_COAUTHORS", "BRIDGE_RANKING"),
-      Seq("Alda Quorvane"),
-      limit = Some(3)
-    ))
+    // without the limit the same plan decodes (the limit is the only conflict)
+    assert(
+      decoded(Seq("DIRECT_COAUTHORS", "BRIDGE_RANKING"), Seq("Alda Quorvane")).isRight
+    )
   }
 
   test("a ranking metric needs RESEARCHER_RANKING, or BRIDGE with BRIDGE_RANKING") {
-    planInvalid(decoded(
-      Seq("DIRECT_COAUTHORS"),
-      Seq("Alda Quorvane"),
-      metric = Some("WEIGHTED_DEGREE")
-    ))
+    // rag-r10: on a plan with NO ranking operation the metric is ignored (dropped, with a code)
+    val ignored =
+      decoded(Seq("DIRECT_COAUTHORS"), Seq("Alda Quorvane"), metric = Some("WEIGHTED_DEGREE"))
+        .toOption.get
+    assert(ignored.rankingMetric.isEmpty && ignored.targets.forall(_.rankingMetric.isEmpty))
+    assert(
+      ignored.normalizations ==
+        Vector(Normalization(NormalizationCode.RankingMetricIgnored, "$.rankingMetric"))
+    )
+    // a plan WITH a ranking operation keeps the strict rule
     planInvalid(decoded(Seq("BRIDGE_RANKING"), metric = Some("K_CORE")))
     assert(decoded(Seq("BRIDGE_RANKING"), metric = Some("BRIDGE")).isRight)
   }

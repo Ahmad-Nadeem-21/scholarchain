@@ -3,8 +3,11 @@
 # EMR run time) and Bedrock usage. Alarms notify the SNS topic from modules/observability.
 #
 # Not covered by a static alarm, on purpose:
-#   - EMR cluster metrics (the cluster is created per run, so its JobFlowId is unknown at plan
+#   - EMR cluster metrics (the clusters are created per run, so their JobFlowIds are unknown at plan
 #     time): the pipeline execution-time and failure alarms plus the cluster idle timeout bound it.
+#     The DASHBOARD does show them (Phase 15 D-03 item 4), through SEARCH expressions on the
+#     JobFlowId dimension, which picks up cluster H and cluster S (and any other) without a plan-time
+#     ID.
 #   - S3 Vectors client metrics: S3 Vectors publishes no CloudWatch metric the course relies on;
 #     the api /metrics endpoint (scraped inside the VPC) carries client-side counters.
 # The Bedrock alarms use the ModelId dimension with the configured model and profile IDs. Whether
@@ -29,6 +32,16 @@ locals {
   tg_dims      = { LoadBalancer = var.alb_arn_suffix, TargetGroup = var.target_group_arn_suffix }
   api_svc_dims = { ClusterName = var.cluster_name, ServiceName = var.api_service_name }
   wrk_svc_dims = { ClusterName = var.cluster_name, ServiceName = var.worker_service_name }
+
+  # EMR cluster metrics (namespace AWS/ElasticMapReduce, dimension JobFlowId). SEARCH matches every
+  # cluster that published the metric in the dashboard time range: with two sequential clusters per
+  # run (H for Hadoop and the ER step, S for Spark) each cluster is its own line, labelled by its
+  # JobFlowId. YARN metrics (ContainerPending, AppsPending) exist on the Hadoop cluster; whether the
+  # Spark-only emr-spark-8.0.0 cluster publishes them is UNVERIFIED (it ships no Hadoop application).
+  emr_search = {
+    for m in ["TotalUnitsRequested", "TotalUnitsRunning", "ContainerPending", "AppsPending"] :
+    m => "SEARCH('{AWS/ElasticMapReduce,JobFlowId} MetricName=\"${m}\"', 'Maximum', 60)"
+  }
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -112,7 +125,7 @@ resource "aws_cloudwatch_metric_alarm" "worker_cpu" {
 
 resource "aws_cloudwatch_metric_alarm" "queue_age" {
   alarm_name          = "${var.name_prefix}-embedding-queue-age"
-  alarm_description   = "Embedding work is waiting longer than the bound (workers stuck or scaled to zero)"
+  alarm_description   = "Embedding work is waiting longer than the bound (embedder stuck, failing or scaled to zero; a poison message is retried for about 3 x the visibility timeout before it moves to the dead-letter queue)"
   namespace           = "AWS/SQS"
   metric_name         = "ApproximateAgeOfOldestMessage"
   statistic           = "Maximum"
@@ -355,6 +368,92 @@ locals {
         # concat with expansion joins the per-model row lists one level only. flatten() would also
         # flatten every row into bare strings, which PutDashboard rejects.
         metrics = concat([for id in sort(tolist(local.bedrock_ids)) : [["AWS/Bedrock", "Invocations", "ModelId", id], [".", "InvocationThrottles", ".", "."], [".", "InvocationClientErrors", ".", "."]]]...)
+      }
+    },
+    # ---- Phase 15 D-03 item 4. Keep the Bedrock widget above at index 7 (D-13 test). ----
+    {
+      type = "metric", x = 0, y = 24, width = 12, height = 6
+      properties = {
+        title  = "EMR units requested and running (every cluster: H = Hadoop and ER, S = Spark)"
+        region = local.region
+        view   = "timeSeries"
+        period = 60
+        stat   = "Maximum"
+        metrics = [
+          [{ expression = local.emr_search["TotalUnitsRequested"], id = "units_requested" }],
+          [{ expression = local.emr_search["TotalUnitsRunning"], id = "units_running" }],
+        ]
+      }
+    },
+    {
+      type = "metric", x = 12, y = 24, width = 12, height = 6
+      properties = {
+        title  = "EMR containers pending and applications pending (every cluster)"
+        region = local.region
+        view   = "timeSeries"
+        period = 60
+        stat   = "Maximum"
+        metrics = [
+          [{ expression = local.emr_search["ContainerPending"], id = "containers_pending" }],
+          [{ expression = local.emr_search["AppsPending"], id = "apps_pending" }],
+        ]
+      }
+    },
+    {
+      type = "metric", x = 0, y = 30, width = 12, height = 6
+      properties = {
+        title  = "Embedding work queue: sent, deleted, in-flight, visible"
+        region = local.region
+        view   = "timeSeries"
+        period = 60
+        metrics = [
+          ["AWS/SQS", "NumberOfMessagesSent", "QueueName", var.queue_name, { stat = "Sum" }],
+          [".", "NumberOfMessagesDeleted", ".", ".", { stat = "Sum" }],
+          [".", "ApproximateNumberOfMessagesNotVisible", ".", ".", { stat = "Maximum" }],
+          [".", "ApproximateNumberOfMessagesVisible", ".", ".", { stat = "Maximum" }],
+        ]
+      }
+    },
+    {
+      type = "metric", x = 12, y = 30, width = 12, height = 6
+      properties = {
+        title  = "Embedding dead-letter queue: visible and sent"
+        region = local.region
+        view   = "timeSeries"
+        period = 60
+        metrics = [
+          ["AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", var.dlq_name, { stat = "Maximum" }],
+          [".", "NumberOfMessagesSent", ".", ".", { stat = "Sum" }],
+        ]
+      }
+    },
+    {
+      type = "metric", x = 0, y = 36, width = 24, height = 6
+      properties = {
+        title  = "ECS desired and running tasks per service (needs container_insights = true; otherwise poll describe-services)"
+        region = local.region
+        view   = "timeSeries"
+        period = 60
+        stat   = "Maximum"
+        metrics = [
+          ["ECS/ContainerInsights", "DesiredTaskCount", "ClusterName", var.cluster_name, "ServiceName", var.api_service_name],
+          [".", "RunningTaskCount", ".", ".", ".", "."],
+          [".", "DesiredTaskCount", ".", ".", "ServiceName", var.worker_service_name],
+          [".", "RunningTaskCount", ".", ".", ".", "."],
+          [".", "DesiredTaskCount", ".", ".", "ServiceName", var.embedder_service_name],
+          [".", "RunningTaskCount", ".", ".", ".", "."],
+        ]
+      }
+    },
+    {
+      type = "metric", x = 0, y = 42, width = 12, height = 6
+      properties = {
+        title   = "embedder CPU and memory"
+        region  = local.region
+        view    = "timeSeries"
+        stat    = "Average"
+        period  = 60
+        metrics = [["AWS/ECS", "CPUUtilization", "ClusterName", var.cluster_name, "ServiceName", var.embedder_service_name], [".", "MemoryUtilization", ".", ".", ".", "."]]
       }
     },
   ]

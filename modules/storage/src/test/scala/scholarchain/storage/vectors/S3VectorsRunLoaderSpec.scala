@@ -1379,12 +1379,15 @@ class S3VectorsRunLoaderSpec extends AnyFunSuite:
     val ctor = classOf[S3VectorsRunLoader].getConstructors.head
     assert(ctor.getParameterCount >= 13)
     // the Scala default getters exist for retry, clock, loadTokens, maxInventory, the reject
-    // tolerance (default 0, fail closed) and the in-process work queue only: the ledger and the
-    // text check have none
+    // tolerance (default 0, fail closed), the in-process work queue and the record selection (D-07,
+    // default: all records) only: the ledger and the text check have none
     val defaults = S3VectorsRunLoader.getClass.getMethods.map(
       _.getName
     ).filter(_.startsWith("$lessinit$greater$default$"))
-    assert(defaults.length == 6, defaults.toList.toString)
+    assert(defaults.length == 7, defaults.toList.toString)
+    // the ledger (parameter 9) and the text check (parameter 10) are not among them
+    assert(!defaults.contains("$lessinit$greater$default$9"))
+    assert(!defaults.contains("$lessinit$greater$default$10"))
   }
 
   // ------------------------------------------------------------------ the ports

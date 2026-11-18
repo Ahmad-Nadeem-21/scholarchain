@@ -1,0 +1,30 @@
+{
+  "_comment": "Copy to experiments/<X>/raw/<session-id>/METADATA.json BEFORE the first raw file is added, fill every value from the run record, then checksum. FIXTURE runs use label FIXTURE. No secrets, no tokens, no URLs with credentials.",
+  "label": "REAL-DATA | FIXTURE",
+  "experiment_id": "A | C | F | D | E",
+  "session_id": "S1 | S2 (plus date, e.g. S2-2026-11-15)",
+  "manifest": "experiments/<X>/manifest.yaml",
+  "manifest_sha256": "sha256 of the manifest file that was approved",
+  "commit_sha": "40-hex commit the run used (git rev-parse HEAD; clean tree)",
+  "dataset_snapshot": "dataset snapshot id (e.g. DBLP snapshot date) and subset rule",
+  "config_version": "configuration version id",
+  "image_tags": "immutable Git-SHA image tags of the services under test (api, worker, embedder)",
+  "prompt_and_model_versions": "query-planner / answer-synthesis prompt versions and Bedrock model IDs",
+  "resource_limits": {
+    "emr_max_instances": 0,
+    "ecs_max_tasks": {"api": 4, "embedder": 4, "worker": "TBD-infra-b1"},
+    "neptune_ncu": "min 1, max 2.5",
+    "max_concurrent_clients": 0,
+    "cost_cap_usd": 0.0
+  },
+  "start_utc": "YYYY-MM-DDTHH:MM:SSZ",
+  "end_utc": "YYYY-MM-DDTHH:MM:SSZ",
+  "clock_source": "all timestamps UTC; the operator host clock was checked against an NTP source before the run (record offset in seconds)",
+  "clock_offset_s": 0,
+  "region": "us-east-1",
+  "account_alias": "dev account (no account ID needed here)",
+  "environment": "dev",
+  "run_ids": ["pipeline / load / experiment run IDs, one per run"],
+  "operator": "human or experiment-engineer (who ran which command)",
+  "deviations": ["every manual intervention and every departure from the manifest, or an empty list"]
+}

@@ -1,0 +1,22 @@
+# Agent report 64: dataset-engineer, work order dataset-d5 (Phase 15: uncompressed subsets and ORCID option C, D-07)
+
+The orchestrator archived this final report from the subagent hand-back (condensed).
+
+Results label (M5): sizes and checksums REAL-DATA (computed locally); selection tests FIXTURE. STATUS: COMPLETE. No AWS or network command run.
+
+Files modified (datasets/): scripts/lib/subset_dblp.py (`materialize_one`, `materialize` subcommand; `build` also writes dblp-subset.xml plus sidecars; SCRIPT_VERSION stays 1); scripts/subset-dblp.sh (`materialize --dir DIR`); scripts/lib/fetch_enrichment.py (`select_orcids`, `orcid_fill_rank`, `--orcid-priority-list`); scripts/fetch-enrichment.sh (usage); scripts/lib/selftest_subset.py, selftest_fetchers.py; RUNBOOK-phase15.md (new 8.0, ORCID block in 8.1, rewritten 8.3, superseded line in 6); dataset-manifest.yaml (subset_keys, layout, xml_form, checksums, uncompressed_xml block, ORCID retrieval and integrated_run). Untracked local outputs under datasets/.work/subset/ds-db-net-core-2015-2023.
+Commands: selftest.sh rc 0, 95 passed, 0 failed (after two own-code fixes); `subset-dblp.sh materialize` twice rc 0 (second run "unchanged"); xml sha256 = decompressed gz sha256 for all four sizes; validate-datasets.sh rc 0 PASS (placeholders remain; ORCID integrated_run PENDING); shellcheck only SC1091. Two own Bash calls blocked by the guard (cd + $PWD), rerun with literal paths.
+
+| size | works | .xml bytes | .xml sha256 | .xml.gz bytes | .xml.gz sha256 |
+|---|---|---|---|---|---|
+| n10000 | 10,000 | 5,859,408 | cf9f44e7200731945269767685f260b312eef61d42efab25f21fef37869bff6c | 1,264,681 | e0f61e3c5d03f53871e72b5cc4b0566f30ec48b90ec9cd7aea6c9e1a8aae058d |
+| n30000 | 30,000 | 17,573,844 | 377922f6cacbd1f14818ae02f3519cb5dceac6ff03df2fbaa642dd73d1dffa25 | 3,727,735 | ce1d9b7347441afe7187056248cb94d8d6231c413ba02e45b8d45a6751e1826b |
+| n100000 | 100,000 | 58,554,170 | fe9f970e4194232a83f23a86252118f56536050d0ca3f8530f4b7633c0956875 | 12,332,894 | cab4e6c7c30c7a4e4e7f5f568dc7d1ad765dc21b9471b11d5e45b947ddbb27fb |
+| full | 128,800 | 75,416,343 | e6384bcd0f15d584ea074dafd8a39bd8c466520ceef638de0055d3ee38ae0d7f | 15,873,105 | 37bf03c3a173406842fb41847993e5f5f35f9acbda478e3f39de076d209a2ec3 |
+
+build-manifest.json sha256 now 99ee6d1786ad7ac942c466a7ce3749ddce13f6cae28486db1ea2e4db0c02b438 (4267 bytes; old f9d872cc... noted).
+Computed mappers (FileInputFormat rule): 128 MiB (UNVERIFIED EMRFS) 1/1/1/1; 32 MiB 1/1/2/3; 16 MiB 1/1/4/5; 8 MiB 1/2/7/9; 4 MiB 2/5/14/18 (n10000/n30000/n100000/full).
+Uploads (RUNBOOK 8.3): one `aws s3 cp` per DBLP file, no recursive/sync/delete; raw/ gets the DTD, the dump .xml.gz with sidecars (1.04 GiB) and the subset .xml.gz originals under raw/dblp/snapshot_date=$D/subset_rule=dblp-subset-v1/size=$S/; subset/ gets size=$S/dblp-subset.xml plus sidecars, keys/dois/orcids/counts and build-manifest.json; enrichment size= folders keep the existing additive --recursive upload. Interpretation to confirm: "gz originals stay under raw/" read as both the dump gz and the subset gz copies.
+DTD: prologue kept byte for byte (n10000 dblp-subset.xml lines 1-3; subset_dblp.py:513-516, 366): `<?xml version="1.0" encoding="ISO-8859-1"?>`, `<!DOCTYPE dblp SYSTEM "dblp-2023-06-28.dtd">`, `<dblp>`; SYSTEM reference, no internal subset. The held DTD is the rolling https://dblp.org/xml/dblp.dtd fetched 2026-11-13 (datasets/.work/dblp/dblp.dtd, untracked, 13,134 bytes, sha256 2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6, 68 ENTITY declarations); equivalence with dblp-2023-06-28.dtd UNVERIFIED; uploaded to s3://$B/raw/dblp/snapshot_date=2026-11-01/dblp.dtd (= {{RAW_DBLP_PREFIX}}dblp.dtd) for dtd-path.
+ORCID C (implemented, not run): `bash datasets/scripts/fetch-enrichment.sh orcid --subset-dir $R/n100000 --label REAL-DATA --orcid-priority-list $R/n10000/orcids.txt` (dry-run first); 11,354 priority iDs sorted, then 8,646 fill iDs by the first 8 bytes big-endian of sha256("orcid-fill-hash-v1" 0x1f iD), ties by iD; provenance records rule, counts, priority_list_sha256, selected_ids_sha256; 15 selection selftest checks (pinned 0x797df9949183581c for 0000-0002-1825-0097). Coverage: n10000 100%, n100000 33.8%, n30000 ~54% (expected, UNVERIFIED).
+Risks/routing: pipeline template still reads dblp-subset.xml.gz -> infra (scripts/pipeline-input-template.json and .md); explicit split.maxsize -> infra; 128 MiB block size UNVERIFIED; DTD equivalence UNVERIFIED. Manual: the human runs the 8.3 uploads and the ORCID fetch.

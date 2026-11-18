@@ -8,10 +8,6 @@ import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
-import org.apache.logging.log4j.{Level, LogManager}
-import org.apache.logging.log4j.core.{LogEvent, LoggerContext}
-import org.apache.logging.log4j.core.appender.AbstractAppender
-import org.apache.logging.log4j.core.config.Property
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funsuite.AnyFunSuite
 
@@ -38,9 +34,6 @@ class ServicesFaultLogSpec extends AnyFunSuite with BeforeAndAfterAll:
   private given ExecutionContext = ExecutionContext.global
   private val tag = java.util.UUID.randomUUID().toString.take(8)
 
-  private final case class Captured(line: String, thrown: Option[String])
-  private val events = new java.util.concurrent.ConcurrentLinkedQueue[Captured]()
-
   private def newRig(
       env: Map[String, String] = Map.empty,
       clock: SvcClock = new SvcClock,
@@ -50,30 +43,15 @@ class ServicesFaultLogSpec extends AnyFunSuite with BeforeAndAfterAll:
     rigs += r
     r
 
-  override def beforeAll(): Unit =
-    LogCapture.install()
-    val ctx = LogManager.getContext(false).asInstanceOf[LoggerContext]
-    val app =
-      new AbstractAppender("svc-fault-capture-" + tag, null, null, true, Property.EMPTY_ARRAY):
-        def append(e: LogEvent): Unit =
-          val t = Option(e.getThrown).map { th =>
-            val sw = new java.io.StringWriter
-            th.printStackTrace(new java.io.PrintWriter(sw))
-            sw.toString
-          }
-          events.add(Captured(e.getMessage.getFormattedMessage, t))
-          ()
-    app.start()
-    val cfg = ctx.getConfiguration
-    cfg.addAppender(app)
-    cfg.getLoggerConfig("scholarchain.services").addAppender(app, Level.INFO, null)
-    ctx.updateLoggers()
+  // One shared recording appender (`LogCapture`), attached once under a lock: this spec no longer
+  // reconfigures the logging system while other suites are logging.
+  override def beforeAll(): Unit = LogCapture.install()
 
   override def afterAll(): Unit =
     rigs.foreach(_.close())
     LogCapture.assertClean()
 
-  private def captured: Vector[Captured] = events.asScala.toVector
+  private def captured: Vector[CapturedEvent] = LogCapture.capturedEvents
 
   private val Declared: Map[String, Set[String]] = Map(
     "access" -> Set(

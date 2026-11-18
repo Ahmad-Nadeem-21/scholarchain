@@ -1,0 +1,228 @@
+{
+  "description": "The retrieval-evaluation route, enabled, with a scripted planner-output-v2 plan (no planner model call) and mode FUSED at k=5: the evidence list is the evidence bundle in bundle order (graph first, then semantic nearest first) cut at k, and the researcher, work and summary identifier lists are the qrels key spaces, ranked and de-duplicated. Vector hits are fixture hits. The response does not repeat the question.",
+  "scenario": "evaluation",
+  "request": {
+    "method": "POST",
+    "path": "/v1/evaluation/retrieval",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "Content-Type": "application/json",
+      "X-Request-Id": "example-req-0203",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    },
+    "body": {
+      "question": "Compare the communities of Alda Quorvane and Sered Vask between 2015 and 2019.",
+      "modes": [
+        "FUSED"
+      ],
+      "k": 5,
+      "plan": {
+        "schemaVersion": "query-planner-output-v2",
+        "operations": [
+          "COMMUNITY_COMPARISON",
+          "SEMANTIC_EXPLANATION"
+        ],
+        "researcherNames": [
+          "Alda Quorvane",
+          "Sered Vask"
+        ],
+        "rankingMetric": null,
+        "resultLimit": null,
+        "windows": [
+          "2015-2019"
+        ],
+        "topics": [],
+        "institutions": [],
+        "venues": []
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "X-Request-Id": "example-req-0203",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "schemaVersion": "retrieval-evaluation-response-v1",
+      "results": [
+        {
+          "mode": "FUSED",
+          "k": 5,
+          "queryId": "qi:v1:0581a15d3eed5a21ec45c54951f8af18",
+          "planOrigin": "SCRIPTED",
+          "planHash": "sha256:664376decc48ad419175d595c126dd19f3f5b360722a5a2e03397fa569e1e9ef",
+          "operations": [
+            {
+              "operation": "COMMUNITY_COMPARISON",
+              "status": "EVIDENCED"
+            },
+            {
+              "operation": "SEMANTIC_EXPLANATION",
+              "status": "CONTEXT_ONLY"
+            }
+          ],
+          "graphRunId": "run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "vectorRunId": "run:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "snapshot": "2024-06-01",
+          "resolvedResearcherIds": [
+            "scr:v2:00000000000000000000000000000001",
+            "scr:v2:00000000000000000000000000000002"
+          ],
+          "abstentionReason": null,
+          "evidenceTotal": 13,
+          "evidence": [
+            {
+              "rank": 1,
+              "evidenceId": "ev:v1:1b436182ef177c12d866ede65f0fb667",
+              "evidenceType": "IDENTITY_MATCH",
+              "evidenceKind": null,
+              "side": "GRAPH",
+              "role": "IDENTITY",
+              "score": null,
+              "scoreKind": null
+            },
+            {
+              "rank": 2,
+              "evidenceId": "ev:v1:7e729d9c019a509ec4c088be8b946216",
+              "evidenceType": "IDENTITY_MATCH",
+              "evidenceKind": null,
+              "side": "GRAPH",
+              "role": "IDENTITY",
+              "score": null,
+              "scoreKind": null
+            },
+            {
+              "rank": 3,
+              "evidenceId": "ev:v1:2841682ada0343c145dc7b0eab94a464",
+              "evidenceType": "METRIC",
+              "evidenceKind": "GRAPH_METRIC",
+              "side": "GRAPH",
+              "role": "RESULT",
+              "score": null,
+              "scoreKind": null
+            },
+            {
+              "rank": 4,
+              "evidenceId": "ev:v1:7ac3724c844c2310dca3fb071efb3cec",
+              "evidenceType": "COMMUNITY",
+              "evidenceKind": "COMMUNITY_FACTS",
+              "side": "GRAPH",
+              "role": "RESULT",
+              "score": null,
+              "scoreKind": null
+            },
+            {
+              "rank": 5,
+              "evidenceId": "ev:v1:81a1476138d4ab7dabed0ed7c9958758",
+              "evidenceType": "METRIC",
+              "evidenceKind": "GRAPH_METRIC",
+              "side": "GRAPH",
+              "role": "RESULT",
+              "score": null,
+              "scoreKind": null
+            }
+          ],
+          "researchers": {
+            "kind": "RESEARCHER_ID",
+            "total": 0,
+            "truncated": false,
+            "items": []
+          },
+          "works": {
+            "kind": "WORK_ID",
+            "total": 1,
+            "truncated": false,
+            "items": [
+              {
+                "rank": 1,
+                "id": "scw:v1:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "kind": "WORK_ID",
+                "side": "SEMANTIC",
+                "score": 0.25,
+                "scoreKind": "vector-distance",
+                "evidenceIds": [
+                  "ev:v1:5dc500aa56dbc1b10ffcb915317f7725"
+                ]
+              }
+            ]
+          },
+          "summaries": {
+            "kind": "SUMMARY_ID",
+            "total": 5,
+            "truncated": false,
+            "items": [
+              {
+                "rank": 1,
+                "id": "chk:v1:0db2ad1fab1b149ee107414ada7e644e",
+                "kind": "SUMMARY_ID",
+                "side": "SEMANTIC",
+                "score": 0.25,
+                "scoreKind": "vector-distance",
+                "evidenceIds": [
+                  "ev:v1:4c2a1ce72ecadb4310bd2f7ef183c2b3"
+                ]
+              },
+              {
+                "rank": 2,
+                "id": "chk:v1:66d42d65ed0b0290c3c445cf7b3dbb08",
+                "kind": "SUMMARY_ID",
+                "side": "SEMANTIC",
+                "score": 0.25,
+                "scoreKind": "vector-distance",
+                "evidenceIds": [
+                  "ev:v1:7e59f2f6aff3621c531890f777d89a9f"
+                ]
+              },
+              {
+                "rank": 3,
+                "id": "chk:v1:800319b65e71ba3bb705325e1b2de32e",
+                "kind": "SUMMARY_ID",
+                "side": "SEMANTIC",
+                "score": 0.25,
+                "scoreKind": "vector-distance",
+                "evidenceIds": [
+                  "ev:v1:94908f5e945380b032ac335f3810629c"
+                ]
+              },
+              {
+                "rank": 4,
+                "id": "chk:v1:9a8b1be77394a34b39687a1059f3e9d7",
+                "kind": "SUMMARY_ID",
+                "side": "SEMANTIC",
+                "score": 0.25,
+                "scoreKind": "vector-distance",
+                "evidenceIds": [
+                  "ev:v1:5dc500aa56dbc1b10ffcb915317f7725"
+                ]
+              },
+              {
+                "rank": 5,
+                "id": "chk:v1:b17f6b8f5d6d66944b2bb786fb6711dd",
+                "kind": "SUMMARY_ID",
+                "side": "SEMANTIC",
+                "score": 0.25,
+                "scoreKind": "vector-distance",
+                "evidenceIds": [
+                  "ev:v1:9ad95077da68999d7c03ffa56dbe71ac"
+                ]
+              }
+            ]
+          },
+          "metricVersions": [
+            "metrics-test-v1"
+          ],
+          "semantic": {
+            "upstream": "SAME_RUN",
+            "servedCalls": 5,
+            "failedCalls": 0,
+            "skippedCalls": 0,
+            "withheldItems": 0,
+            "droppedItems": 0,
+            "modelMismatch": false
+          }
+        }
+      ]
+    }
+  }
+}

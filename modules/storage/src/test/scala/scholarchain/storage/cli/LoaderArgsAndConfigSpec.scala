@@ -149,7 +149,9 @@ class LoaderArgsAndConfigSpec extends AnyFunSuite:
       )
     }
     val mains = files.filter(_._1.endsWith("Main.scala"))
-    assert(mains.size == 3)
+    // the three loaders, the embedder service, the enqueue mode, the graph count program and the
+    // priority keys program
+    assert(mains.size == 7, mains.map(_._1).toString)
     mains.foreach((n, t) => assert(code(t).contains("ConfigLoader.loadFromSystem()"), n))
   }
 

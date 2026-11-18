@@ -223,7 +223,7 @@ object Phase9Graph:
       yield new ReadOnlyGraphConnection(ep, ReaderCredential(ref))
     c.fold(e => throw new IllegalStateException(e.toString), identity)
 
-  private final class Built(
+  private[support] final class Built(
       val runId: String,
       val target: InMemoryGraphTarget,
       val values: ConfigValues,
@@ -259,12 +259,30 @@ object Phase9Graph:
     * system is installed for the Spark write and the previous Hadoop configuration is restored in
     * `finally`, so later suites in the forked JVM see the original state.
     */
-  private lazy val built: Built = synchronized {
+  private lazy val built: Built = buildFor(Vector(W1, W2))
+
+  private val variants = scala.collection.mutable.Map.empty[String, Built]
+
+  /** The same works loaded with other served windows, as its own Spark run and graph (a distinct
+    * run ID). The default graph serves W1 and W2 only; a variant exists for the tests that need a
+    * window the default does not serve (for example one that spans both).
+    */
+  def withWindows(windows: Vector[YearWindow]): GraphFixture =
+    new GraphFixture(buildFor(windows))
+
+  /** The default graph as a fixture (windows W1 and W2). */
+  def default: GraphFixture = new GraphFixture(built)
+
+  private def buildFor(windows: Vector[YearWindow]): Built = synchronized {
+    variants.getOrElseUpdate(windows.map(_.key).mkString(","), compute(windows))
+  }
+
+  private def compute(windows: Vector[YearWindow]): Built =
     val spark = SparkLocal.session
     val root: Path = MrFixture.tempDir("p9-graph")
     val s3aRoot = root.resolve("s3a-local")
     val values = coreConfig(
-      s"${W1.key},${W2.key}",
+      windows.map(_.key).mkString(","),
       2,
       Buckets + ("SCHOLARCHAIN_RUN_SCOPE" -> "bounded")
     )
@@ -339,7 +357,6 @@ object Phase9Graph:
         case Left(e) => throw new IllegalStateException(s"graph load refused: $e")
     finally
       changed.foreach(k => before.get(k).fold(conf.unset(k))(v => conf.set(k, v)))
-  }
 
   def runId: String = built.runId
 
@@ -373,4 +390,13 @@ object Phase9Graph:
     built.target.node(id(person)).map(_.properties("displayName").cell).getOrElse(
       throw new IllegalStateException(s"no node for $person")
     )
+
+  /** One loaded graph (a Spark run and its Neptune load), by its served windows. */
+  final class GraphFixture private[support] (b: Built):
+    def runId: String = b.runId
+    def runContext: RunContext = RunContext(b.runId, Snapshot)
+    def executor(): InMemoryGraphQueryExecutor =
+      new InMemoryGraphQueryExecutor(b.target, readerConnection)
+    def port(exec: GraphQueryExecutor = executor()): ExecutorGraphReadPort =
+      Phase9Graph.port(exec)
 end Phase9Graph

@@ -2,6 +2,8 @@ package scholarchain.hadoop.dblp
 
 import java.io.InputStream
 
+import scala.jdk.CollectionConverters.*
+
 import org.apache.hadoop.conf.Configuration
 import org.apache.hadoop.fs.Path
 import org.apache.hadoop.io.{LongWritable, Text}
@@ -52,6 +54,12 @@ class DblpXmlInputFormat extends FileInputFormat[LongWritable, Text]:
       split: InputSplit,
       ctx: TaskAttemptContext
   ): RecordReader[LongWritable, Text] = new DblpRecordReader
+
+  /** The input files of `job` as the input format lists them (sorted by path, so that anything
+    * derived from the list is deterministic).
+    */
+  def inputFiles(job: JobContext): Vector[Path] =
+    listStatus(job).asScala.map(_.getPath).toVector.sortBy(_.toString)
 
   override protected def isSplitable(ctx: JobContext, file: Path): Boolean =
     new CompressionCodecFactory(ctx.getConfiguration).getCodec(file) == null

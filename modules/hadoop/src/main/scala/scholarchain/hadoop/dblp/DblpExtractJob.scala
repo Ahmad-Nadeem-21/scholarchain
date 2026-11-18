@@ -8,8 +8,8 @@ import org.apache.hadoop.conf.Configuration
 import org.apache.hadoop.fs.Path
 import org.apache.hadoop.io.compress.CompressionCodecFactory
 import org.apache.hadoop.io.{LongWritable, Text}
-import org.apache.hadoop.mapreduce.Mapper
-import org.apache.hadoop.mapreduce.lib.input.FileSplit
+import org.apache.hadoop.mapreduce.{Job, Mapper}
+import org.apache.hadoop.mapreduce.lib.input.{FileInputFormat, FileSplit}
 
 import scholarchain.core.model.SourceType
 import scholarchain.hadoop.common.*
@@ -198,6 +198,39 @@ object DblpExtractJob:
     else if raw.startsWith("<?") then "a processing instruction"
     else "a declaration"
 
+  /** Fixed failure text. It names the setting and the input file path, never file contents. */
+  val MissingDtdMessage: String =
+    s"${SettingKeys.DblpDtdPath} is not set, but a DBLP input declares an external DOCTYPE " +
+      "(SYSTEM or PUBLIC) without an internal subset, so its named entities cannot be resolved " +
+      s"and those records would be rejected. Set ${SettingKeys.DblpDtdPath} to the DTD file"
+
+  /** Driver-side check (D-08 item 5). When `dblp.dtd-path` is unset or empty, reads the first
+    * `maxPrologueBytes` of every input file (in sorted path order, decompressing `.gz`) and fails
+    * with MissingDtdMessage if a prologue has a SYSTEM/PUBLIC DOCTYPE and no internal subset.
+    *
+    * Why the driver: it fails once, deterministically, before the job is submitted and before any
+    * output directory exists, instead of every mapper failing and retrying (with
+    * `mapreduce.map.maxattempts`) or, worse, the job finishing while rejecting records. Unchanged:
+    * a DOCTYPE with an internal subset, a file with no DOCTYPE (only the five predefined XML
+    * entities and numeric character references resolve then), and any run with `dtd-path` set.
+    */
+  def requireDtdPath(conf: Configuration, inputs: Seq[String], maxPrologueBytes: Int): Unit =
+    val dtdSet = Option(conf.get(SettingKeys.DblpDtdPath)).exists(_.trim.nonEmpty)
+    if !dtdSet then
+      val job = Job.getInstance(conf)
+      job.getConfiguration.setBoolean("mapreduce.input.fileinputformat.input.dir.recursive", true)
+      inputs.foreach(p => FileInputFormat.addInputPath(job, new Path(p)))
+      new DblpXmlInputFormat().inputFiles(job).foreach { p =>
+        val raw = p.getFileSystem(conf).open(p)
+        val codec = new CompressionCodecFactory(conf).getCodec(p)
+        val in = if codec == null then raw else codec.createInputStream(raw)
+        val head =
+          try DblpEntities.readHead(in, maxPrologueBytes)
+          finally in.close()
+        if DblpEntities.externalDoctypeWithoutSubset(head.bytes) then
+          throw new IllegalArgumentException(s"$MissingDtdMessage (input: $p)")
+      }
+
   def run(conf: Configuration): JobResult =
     val common = CommonSettings.orThrow(CommonSettings.read(conf))
     val r = SettingsReader(conf)
@@ -207,11 +240,13 @@ object DblpExtractJob:
     CommonSettings.orThrow(r.result(()))
     // Validate the task-side settings in the driver, so a bad setting fails before submission.
     CommonSettings.orThrow(CommonSettings.snapshot(conf, SourceType.Dblp))
-    CommonSettings.orThrow(DblpReaderSettings.read(conf))
+    val reader = CommonSettings.orThrow(DblpReaderSettings.read(conf))
     val out = JobSupport.outputDir(common, JobNames.DblpExtract)
     JobSupport.guard(conf, out) match
       case JobSupport.GuardResult.AlreadyComplete => JobSupport.skipped(JobNames.DblpExtract, out)
       case JobSupport.GuardResult.Run =>
+        // Fail in the driver, before any output exists (see requireDtdPath).
+        requireDtdPath(conf, inputs, reader.maxPrologueBytes)
         val job = JobSupport.newJob(conf, JobNames.DblpExtract, common, reducers, out)
         job.getConfiguration.set(JobNames.Key, JobNames.DblpExtract)
         job.setInputFormatClass(classOf[DblpXmlInputFormat])

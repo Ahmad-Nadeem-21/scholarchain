@@ -8,15 +8,6 @@ import scala.collection.mutable
 import scala.util.Try
 
 import scholarchain.core.config.{AwsSettings, ConfigLoader, ModelSettings, Settings}
-import scholarchain.core.model.{
-  OperationTarget,
-  Provenance,
-  QueryPlan,
-  RecordKind,
-  SchemaVersions,
-  SourceType
-}
-import scholarchain.core.validation.{Validation, Validators}
 import scholarchain.core.modelcall.{
   LlmModelIdentity,
   LlmPort,
@@ -29,7 +20,7 @@ import scholarchain.core.modelcall.{
 import scholarchain.rag.answer.{SynthClaim, SynthesisOutput}
 import scholarchain.rag.json.{SchemaCheck, StrictJson}
 import scholarchain.rag.pipeline.PipelineResult
-import scholarchain.rag.plan.{PlannerOutput, QueryPlanMapper}
+import scholarchain.rag.plan.{PlannerOutput, QueryPlanMapper, Rejection}
 import scholarchain.storage.modelcall.{BedrockLlmPort, SdkConverseClient}
 
 /** The Bedrock spike harness (Phase 9 step 9e, decisions D-02 item 8 and D-03 item 2).
@@ -62,6 +53,9 @@ object BedrockSpike:
   val MaxCallsVar = "SCHOLARCHAIN_SPIKE_MAX_CALLS"
   val ThinkingFallbackVar = "SCHOLARCHAIN_SPIKE_THINKING_FALLBACK"
   val ModelVersionVar = "SCHOLARCHAIN_SPIKE_MODEL_VERSION"
+  val CaptureRawVar = "SCHOLARCHAIN_SPIKE_CAPTURE_RAW"
+  val MinCallIntervalVar = "SCHOLARCHAIN_SPIKE_MIN_CALL_INTERVAL_MS"
+  val MaxCallIntervalMs: Long = 60000L
 
   val HardMaxCalls: Int = 60
   val HardMaxCostUsd: BigDecimal = BigDecimal(5)
@@ -80,7 +74,8 @@ object BedrockSpike:
       maxCostUsd: BigDecimal,
       maxCalls: Int,
       disableThinking: Boolean,
-      modelVersion: String
+      modelVersion: String,
+      minCallIntervalMs: Long = 0L
   )
 
   object Config:
@@ -122,14 +117,71 @@ object BedrockSpike:
       val version = text(ModelVersionVar).getOrElse(DefaultModelVersion)
       if !VersionToken.matches(version) then
         problems += s"$ModelVersionVar must be a version token (letters, digits, '.', '_', '-')"
+      val interval = text(MinCallIntervalVar) match
+        case None => Some(0L)
+        case Some(v) =>
+          Try(v.toLong).toOption.filter(n => n >= 0L && n <= MaxCallIntervalMs) match
+            case some @ Some(_) => some
+            case None =>
+              problems += s"$MinCallIntervalVar must be an integer from 0 to $MaxCallIntervalMs"
+              None
       val ps = problems.result()
-      (in, out, cap, calls) match
-        case (Some(i), Some(o), Some(c), Some(n)) if ps.isEmpty =>
-          Right(Config(i, o, c, n, !text(ThinkingFallbackVar).contains("1"), version))
+      (in, out, cap, calls, interval) match
+        case (Some(i), Some(o), Some(c), Some(n), Some(iv)) if ps.isEmpty =>
+          Right(Config(i, o, c, n, !text(ThinkingFallbackVar).contains("1"), version, iv))
         case _ => Left(ps)
 
   /** True only when the opt-in variable is exactly `1`. Anything else keeps the real run off. */
   def optedIn(env: Map[String, String]): Boolean = env.get(OptInVar).map(_.trim).contains("1")
+
+  /** True only when the raw-capture variable is exactly `1` (default off). */
+  def captureRawOn(env: Map[String, String]): Boolean =
+    env.get(CaptureRawVar).map(_.trim).contains("1")
+
+  /** The windows the spike's default graph serves (benchmark part 2 fixture: W1 and W2), passed to
+    * the planner checks as the real pipeline passes the session's served windows.
+    */
+  def servedWindows: Vector[String] = Vector(Phase9Graph.W1.key, Phase9Graph.W2.key)
+
+  /** Opt-in capture of the raw planner reply (the tool-use JSON text only: never a prompt, a system
+    * text, a credential or evidence text). One small JSON file per planner attempt below `dir`,
+    * which is under the gitignored report directory. Each reply is cut at `maxChars`.
+    */
+  final class RawCapture(val dir: Path, val maxChars: Int = RawCapture.MaxReplyChars):
+    Files.createDirectories(dir)
+
+    /** Writes the file and returns it; never throws (a failed write is dropped). */
+    def write(
+        questionId: String,
+        attempt: Int,
+        pathCodes: Vector[String],
+        plannerCodes: Vector[String],
+        raw: String
+    ): Option[Path] =
+      try
+        val safeId = questionId.replaceAll("[^A-Za-z0-9_-]", "_").take(40)
+        val doc = ujson.Obj(
+          "questionId" -> questionId,
+          "attempt" -> attempt,
+          "pathCodes" -> ujson.Arr.from(pathCodes.map(ujson.Str(_))),
+          "plannerCodes" -> ujson.Arr.from(plannerCodes.map(ujson.Str(_))),
+          "rawChars" -> raw.length,
+          "cut" -> (raw.length > maxChars),
+          "raw" -> raw.take(maxChars)
+        )
+        val file = dir.resolve(s"$safeId-attempt$attempt.json")
+        Files.write(file, ujson.write(doc, indent = 2).getBytes(UTF_8))
+        Some(file)
+      catch case scala.util.control.NonFatal(_) => None
+
+  object RawCapture:
+    val MaxReplyChars: Int = 20000
+
+    /** A capture in a fresh `raw-<time>` directory below `base`. */
+    def under(base: Path): RawCapture =
+      new RawCapture(
+        base.resolve("raw-" + Instant.now().toString.replace(":", "").replace(".", ""))
+      )
 
   // ------------------------------------------------------------------ cost and call accounting
 
@@ -220,7 +272,8 @@ object BedrockSpike:
       violations: Vector[Violation] = Vector.empty,
       plannerCodes: Vector[String] = Vector.empty,
       planErrors: Vector[PathCode] = Vector.empty,
-      typesReturned: Vector[TypeReturned] = Vector.empty
+      typesReturned: Vector[TypeReturned] = Vector.empty,
+      normalizations: Vector[String] = Vector.empty
   ):
     def counted: Boolean = refused.isEmpty
 
@@ -447,14 +500,45 @@ object BedrockSpike:
       val ledger: Ledger,
       plannerSchema: SchemaCheck.Compiled,
       synthesisSchema: SchemaCheck.Compiled,
-      nanoTime: () => Long = () => System.nanoTime()
+      nanoTime: () => Long = () => System.nanoTime(),
+      capture: Option[RawCapture] = None,
+      sleeper: Long => Unit = ms => Thread.sleep(ms),
+      pacingClockMs: () => Long = () => System.nanoTime() / 1000000L
   ) extends LlmPort:
+    private var lastCallMs: Option[Long] = None
+    private var waits = 0
+
+    /** How many calls waited for the minimum call interval. */
+    def pacedWaits: Int = synchronized(waits)
+
+    /** Waits until at least `minCallIntervalMs` have passed since the previous call started. Runs
+      * for every admitted call (PLAN and SYNTHESIZE); off (no wait, no clock read) at 0.
+      */
+    private def pace(): Unit =
+      val interval = ledger.config.minCallIntervalMs
+      if interval > 0 then
+        lastCallMs.foreach { last =>
+          val elapsed = pacingClockMs() - last
+          if elapsed < interval then
+            waits += 1
+            sleeper(interval - elapsed)
+        }
+        lastCallMs = Some(pacingClockMs())
     val model: LlmModelIdentity = inner.model
     private val buffer = mutable.ArrayBuffer.empty[CallRecord]
     private var stop: Option[String] = None
     private var current = ""
     private var validator: Option[String => Vector[String]] = None
     private var planValidator: Option[String => Vector[PathCode]] = None
+    private var normValidator: Option[String => Vector[String]] = None
+
+    /** The normalizations (`path / CODE`) the planner records for an ACCEPTED reply (see
+      * [[normalizationsFor]]). Set by [[BedrockSpike.run]] per question.
+      */
+    def normalizationValidator_=(f: Option[String => Vector[String]]): Unit = synchronized {
+      normValidator = f
+    }
+    def normalizationValidator: Option[String => Vector[String]] = synchronized(normValidator)
 
     /** The benchmark question the following calls belong to. */
     def question_=(id: String): Unit = synchronized { current = id }
@@ -468,8 +552,8 @@ object BedrockSpike:
     }
     def plannerValidator: Option[String => Vector[String]] = synchronized(validator)
 
-    /** The core validator's path and code for the current question's reply (see [[planErrorsFor]]).
-      * Used only when the planner codes hold PLAN_INVALID or TARGET_MISSING.
+    /** The refusal path and code for the current question's reply (see [[planErrorsFor]]). Used
+      * whenever the planner codes are not empty.
       */
     def planErrorValidator_=(f: Option[String => Vector[PathCode]]): Unit = synchronized {
       planValidator = f
@@ -513,6 +597,7 @@ object BedrockSpike:
           )
           Left(ModelCallError.Permanent(s"spike budget: call refused (${refusal.code})"))
         case Right(worst) =>
+          pace()
           val t0 = nanoTime()
           val result = inner.complete(request)
           val latency = (nanoTime() - t0) / 1000000L
@@ -530,13 +615,28 @@ object BedrockSpike:
                 else if stage == PlanStage then Vector("TRUNCATED")
                 else Vector.empty[String]
               val perrs =
-                if pcodes.exists(c => c == "PLAN_INVALID" || c == "TARGET_MISSING") then
+                if stage == PlanStage && pcodes.nonEmpty then
                   planValidator.fold(Vector.empty[PathCode])(f =>
                     try f(resp.text).take(MaxViolationsPerCall)
                     catch case scala.util.control.NonFatal(_) => Vector.empty[PathCode]
                   )
                 else Vector.empty[PathCode]
               val types = typesReturnedOf(schema, resp.text, resp.truncated)
+              val norms =
+                if stage == PlanStage && !resp.truncated then
+                  normValidator.fold(Vector.empty[String])(f =>
+                    try f(resp.text).take(MaxViolationsPerCall)
+                    catch case scala.util.control.NonFatal(_) => Vector.empty[String]
+                  )
+                else Vector.empty[String]
+              if stage == PlanStage then
+                capture.foreach(_.write(
+                  current,
+                  attempt,
+                  perrs.map(e => s"${e.path} / ${e.code}"),
+                  pcodes,
+                  resp.text
+                ))
               val cost = ledger.settle(resp.usage.fold(worst)(ledger.actual))
               CallRecord(
                 buffer.size + 1,
@@ -561,7 +661,8 @@ object BedrockSpike:
                 violations = viols,
                 plannerCodes = pcodes,
                 planErrors = perrs,
-                typesReturned = types
+                typesReturned = types,
+                normalizations = norms
               )
             case Left(err) =>
               val (kind, billed) = err match
@@ -612,7 +713,8 @@ object BedrockSpike:
       queryId: String,
       limits: scholarchain.rag.pipeline.RuntimeLimits,
       promptVersion: String,
-      modelVersion: String
+      modelVersion: String,
+      served: Vector[String] = servedWindows
   ): Vector[String] =
     if text.trim.isEmpty then Vector("NOT_JSON")
     else
@@ -633,27 +735,71 @@ object BedrockSpike:
               else "SCHEMA_VIOLATION"
             }.distinct
           else
-            PlannerOutput.decode(json) match
-              case Left(rs) => rs.map(_.code.wire).distinct
-              case Right(out) =>
-                QueryPlanMapper.map(
-                  out,
-                  question,
-                  queryId,
-                  Phase9Graph.runContext,
-                  limits,
-                  promptVersion,
-                  modelVersion
-                ) match
-                  case Left(rs) => rs.map(_.code.wire).distinct
-                  case Right(_) => Vector.empty
+            semanticRejections(json, question, queryId, limits, promptVersion, modelVersion, served)
+              .map(_.code.wire).distinct
 
-  /** The core validator's error PATH and CODE for a schema-valid planner reply, from the same
-    * public steps the planner runs: `PlannerOutput.decode`, then the plan record the mapper builds,
-    * then core `Validation.validate` and `Validators.withinBounds`. Paths are sanitized
-    * ([[sanitizePlanPath]]); codes are the `ErrorCode` case names; the validator message is never
-    * read. Empty when the reply is not schema-valid or does not decode.
+  /** The refusals of a schema-valid reply, from the same public steps the planner runs:
+    * `PlannerOutput.decode`, then `QueryPlanMapper.map` WITH the session's served windows (so a
+    * "since Y" question is judged as in the real pipeline). Empty when the reply is accepted.
     */
+  def semanticRejections(
+      json: ujson.Value,
+      question: String,
+      queryId: String,
+      limits: scholarchain.rag.pipeline.RuntimeLimits,
+      promptVersion: String,
+      modelVersion: String,
+      served: Vector[String] = servedWindows
+  ): Vector[Rejection] =
+    PlannerOutput.decode(json) match
+      case Left(rs) => rs
+      case Right(out) =>
+        QueryPlanMapper.map(
+          out,
+          question,
+          queryId,
+          Phase9Graph.runContext,
+          limits,
+          promptVersion,
+          modelVersion,
+          served
+        ) match
+          case Left(rs) => rs
+          case Right(_) => Vector.empty
+
+  /** The refusal PATH and CODE of a schema-valid planner reply: for every `Rejection` of
+    * `PlannerOutput.decode` and of `QueryPlanMapper.map`, its path (built by the planner's code and
+    * checked by `Rejection.safePath`, never model text) and its specific code: `specificCode`, plus
+    * ` / <core ErrorCode>` for a core validation error. So `path / code` equals the planner's own
+    * `Rejection.pathCode`, e.g. `$.rankingMetric / RANKING_METRIC_NOT_FOR_OPERATIONS`. Never the
+    * detail text. Empty when the reply is not schema-valid, or is accepted.
+    */
+  def normalizationsFor(
+      schema: SchemaCheck.Compiled,
+      text: String,
+      question: String,
+      queryId: String,
+      limits: scholarchain.rag.pipeline.RuntimeLimits,
+      promptVersion: String,
+      modelVersion: String,
+      served: Vector[String] = servedWindows
+  ): Vector[String] =
+    StrictJson.parse(text.trim) match
+      case Left(_) => Vector.empty
+      case Right(json) =>
+        if SchemaCheck.check(schema, json).nonEmpty then Vector.empty
+        else if semanticRejections(
+            json,
+            question,
+            queryId,
+            limits,
+            promptVersion,
+            modelVersion,
+            served
+          ).nonEmpty
+        then Vector.empty
+        else PlannerOutput.decode(json).fold(_ => Vector.empty, _.normalizations.map(_.pathCode))
+
   def planErrorsFor(
       schema: SchemaCheck.Compiled,
       text: String,
@@ -661,54 +807,21 @@ object BedrockSpike:
       queryId: String,
       limits: scholarchain.rag.pipeline.RuntimeLimits,
       promptVersion: String,
-      modelVersion: String
+      modelVersion: String,
+      served: Vector[String] = servedWindows
   ): Vector[PathCode] =
     StrictJson.parse(text.trim) match
       case Left(_) => Vector.empty
       case Right(json) =>
         if SchemaCheck.check(schema, json).nonEmpty then Vector.empty
         else
-          PlannerOutput.decode(json) match
-            case Left(_) => Vector.empty
-            case Right(out) =>
-              val run = Phase9Graph.runContext
-              val plan = QueryPlan(
-                queryId = queryId,
-                question = question,
-                operations = out.operations,
-                targets = out.targets.map(t =>
-                  OperationTarget(t.operation, t.researcherNames, t.rankingMetric, t.resultLimit)
-                ),
-                researcherNames = out.researcherNames,
-                windows = out.windows,
-                topics = out.topics,
-                institutions = out.institutions,
-                venues = out.venues,
-                limits = limits.planLimits,
-                planVersion = SchemaVersions.QueryPlanVersion,
-                provenance = Provenance(
-                  SourceType.Scholarchain,
-                  queryId,
-                  run.snapshot,
-                  run.runId,
-                  RecordKind.QueryPlan.current,
-                  None,
-                  Some(promptVersion),
-                  Some(modelVersion),
-                  None
-                )
+          semanticRejections(json, question, queryId, limits, promptVersion, modelVersion, served)
+            .map(r =>
+              PathCode(
+                r.path.take(MaxPathChars),
+                r.specificCode + (if r.errorCode.nonEmpty then s" / ${r.errorCode}" else "")
               )
-              import Validators.given
-              val core = Validation.validate(plan).fold(identity, _ => Vector.empty)
-              val bounds = Validators.withinBounds(
-                plan,
-                limits.query.maxGraphLimit,
-                limits.query.maxVectorLimit,
-                limits.query.maxPathDepth,
-                limits.maxWindows
-              )
-              (core ++ bounds).map(e => PathCode(sanitizePlanPath(e.path), e.code.toString))
-                .distinct.take(MaxViolationsPerCall)
+            ).distinct.take(MaxViolationsPerCall)
 
   // ------------------------------------------------------------------ the run
 
@@ -756,7 +869,8 @@ object BedrockSpike:
       spentUsd: BigDecimal,
       model: String,
       credentialSource: String,
-      region: String
+      region: String,
+      pacedWaits: Int = 0
   )
 
   private def percentile(sorted: Vector[Long], p: Int): Long =
@@ -776,11 +890,23 @@ object BedrockSpike:
       out: String => Unit = println,
       nanoTime: () => Long = () => System.nanoTime(),
       credentialSource: String = "none",
-      region: String = ""
+      region: String = "",
+      capture: Option[RawCapture] = None,
+      sleeper: Long => Unit = ms => Thread.sleep(ms),
+      pacingClockMs: () => Long = () => System.nanoTime() / 1000000L
   ): Result =
     val planner = Phase9Support.library.get("query-planner").get.compiledSchema
     val synthesis = Phase9Support.library.get("answer-synthesis").get.compiledSchema
-    val guard = new GuardedLlm(llm, new Ledger(config), planner, synthesis, nanoTime)
+    val guard = new GuardedLlm(
+      llm,
+      new Ledger(config),
+      planner,
+      synthesis,
+      nanoTime,
+      capture,
+      sleeper,
+      pacingClockMs
+    )
     val questions = Vector.newBuilder[QuestionResult]
     val answers = Vector.newBuilder[(String, String)]
     questionIds.foreach { id =>
@@ -819,6 +945,17 @@ object BedrockSpike:
         )
         guard.planErrorValidator = Some(text =>
           planErrorsFor(
+            planner,
+            text,
+            entry.question,
+            spec.queryId,
+            rig.lim,
+            Phase9Support.library.get("query-planner").get.version,
+            guard.model.modelVersion
+          )
+        )
+        guard.normalizationValidator = Some(text =>
+          normalizationsFor(
             planner,
             text,
             entry.question,
@@ -893,7 +1030,8 @@ object BedrockSpike:
       guard.ledger.spent,
       guard.model.fingerprint,
       credentialSource,
-      region
+      region,
+      guard.pacedWaits
     )
     printCounts(result, out)
     result
@@ -938,6 +1076,7 @@ object BedrockSpike:
         ),
         "plannerCodes" -> countsObj(cs.flatMap(_.plannerCodes)),
         "harnessCodes" -> countsObj(cs.flatMap(_.rejectionCodes)),
+        "normalizations" -> countsObj(cs.flatMap(_.normalizations)),
         "planInvalidByPathCode" -> countsObj(
           cs.flatMap(_.planErrors.map(e => s"${e.path} / ${e.code}"))
         ),
@@ -976,6 +1115,10 @@ object BedrockSpike:
         "outputSchema" -> SynthesisOutput.SchemaVersion,
         "note" -> "claims are typed records with no text; the answers below are composed by code from the verified slots"
       ),
+      "pacing" -> ujson.Obj(
+        "minCallIntervalMs" -> r.config.minCallIntervalMs.toDouble,
+        "pacedWaits" -> r.pacedWaits
+      ),
       "limits" -> ujson.Obj(
         "maxCalls" -> r.config.maxCalls,
         "maxCostUsd" -> num(r.config.maxCostUsd),
@@ -1013,7 +1156,8 @@ object BedrockSpike:
           )),
           "typesReturned" -> ujson.Arr.from(c.typesReturned.map(t =>
             ujson.Obj("path" -> t.path, "type" -> t.returned)
-          ))
+          )),
+          "normalizations" -> ujson.Arr.from(c.normalizations.map(ujson.Str(_)))
         )
       }),
       "questions" -> ujson.Arr.from(r.questions.map { q =>
@@ -1025,6 +1169,10 @@ object BedrockSpike:
           "reachedEvidence" -> q.reachedEvidence,
           "synthesized" -> q.synthesized,
           "diagnostics" -> diagnostics(counted.filter(_.questionId == q.id)),
+          "normalizations" -> countsObj(
+            counted.filter(c => c.questionId == q.id && c.stage == PlanStage)
+              .flatMap(_.normalizations)
+          ),
           "claims" -> ujson.Arr.from(q.claims.zipWithIndex.map { case ((t, s, codes), i) =>
             ujson.Obj(
               "claimType" -> t,

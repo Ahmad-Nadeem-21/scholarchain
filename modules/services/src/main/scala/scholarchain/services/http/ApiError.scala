@@ -61,6 +61,11 @@ enum ApiError(val code: String, val status: Int, val message: String):
   case Timeout
       extends ApiError("TIMEOUT", 504, "The request did not finish within its time limit.")
 
+  /** A model or evidence-building step the request depends on failed (retrieval evaluation only).
+    */
+  case UpstreamFailed
+      extends ApiError("UPSTREAM_FAILED", 502, "A processing step of the service failed.")
+
 /** One failed request, ready to be written.
   *
   * @param detail

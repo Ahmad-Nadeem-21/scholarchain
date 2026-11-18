@@ -10,7 +10,7 @@
 #   3. copies decisions.jsonl, errors.jsonl and summary.json to the curated run prefix.
 #
 # FIXED CODE. Nothing from the execution input is interpolated into shell text: every variable part is
-# a positional argument ($1..$9), validated below against a narrow pattern and always quoted. The
+# a positional argument ($1..$10), validated below against a narrow pattern and always quoted. The
 # script is uploaded by Terraform (modules/emr) and run by the step as:
 #   bash -c 'd=$(mktemp -d) && aws s3 cp "$1" "$d/er-step.sh" && exec bash "$d/er-step.sh" "${@:2}"' _ <script-uri> <args...>
 #
@@ -24,6 +24,9 @@
 #   $7 POLICY        policy version resource name, for example er-policy-v2
 #   $8 OUT_URI       s3:// prefix for the ER outputs, for example <RUN_URI>entity-resolution/
 #   $9 ATTEMPT       positive integer (a deliberate rerun of identical inputs increments it)
+#   $10 ER_HEAP      OPTIONAL JVM heap of ResolveCli, 4g to 10g (default 8g). ResolveCli is in-memory (about 4-5 GB
+#                    typical at the 100k size, more on a clustered subset). The primary node (m5.xlarge) has 16 GiB;
+#                    the YARN and HDFS daemons of cluster H stay up next to the step, so 10g is the ceiling.
 #
 # Hadoop layout read (modules/hadoop README "Outputs", HadoopPipeline.scala):
 #   works      <RUN_URI>dblp-extract/works/  and  <RUN_URI>source-normalize/works/
@@ -41,7 +44,7 @@ die() {
   exit "${2:-2}"
 }
 
-[ "$#" -eq 9 ] || die "expected 9 arguments, got $#"
+[ "$#" -eq 9 ] || [ "$#" -eq 10 ] || die "expected 9 or 10 arguments, got $#"
 
 REGION="$1"
 RUN_URI="$2"
@@ -52,6 +55,7 @@ DECIDED_AT="$6"
 POLICY="$7"
 OUT_URI="$8"
 ATTEMPT="$9"
+ER_HEAP="${10:-8g}"
 
 [[ "$REGION" =~ ^[a-z]{2}-[a-z]+-[0-9]$ ]] || die "bad region"
 [[ "$RUN_URI" =~ ^s3://[a-z0-9][a-z0-9.-]{2,62}/[A-Za-z0-9._=/-]+/$ ]] || die "bad run uri"
@@ -62,6 +66,7 @@ ATTEMPT="$9"
 [[ "$POLICY" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || die "bad policy version"
 [[ "$OUT_URI" =~ ^s3://[a-z0-9][a-z0-9.-]{2,62}/[A-Za-z0-9._=/-]+/$ ]] || die "bad output uri"
 [[ "$ATTEMPT" =~ ^[1-9][0-9]{0,2}$ ]] || die "bad attempt"
+[[ "$ER_HEAP" =~ ^([4-9]|10)g$ ]] || die "bad ER heap (want 4g to 10g)"
 # The checks run on the part after the s3:// scheme (the scheme itself holds a //). Before this
 # change the RUN_URI check matched the scheme and refused every valid URI.
 case "${RUN_URI#s3://}" in */../* | *//*) die "run uri may not contain .. or //" ;; esac
@@ -95,7 +100,7 @@ printf 'ER-STEP: input files works=%s candidates=%s\n' "$n_works" "$n_cands"
 [ "$n_works" -gt 0 ] || die "no works files under ${RUN_URI}: the Hadoop stages did not write works" 4
 
 rc=0
-java -Xmx6g -cp "$W/er.jar" scholarchain.er.cli.ResolveCli \
+java "-Xmx${ER_HEAP}" -cp "$W/er.jar" scholarchain.er.cli.ResolveCli \
   --works "$W/works" --profiles "$W/profiles" --candidates "$W/candidates" \
   --policy "$POLICY" --snapshot "$SNAPSHOT" --code-version "$CODE_VERSION" \
   --decided-at "$DECIDED_AT" --attempt "$ATTEMPT" --output "$W/out" || rc=$?

@@ -1,0 +1,121 @@
+# Experiment C manifest: embedding backlog. Owner: experiment-engineer. DRAFT - NOT APPROVED, NOT RUN (2026-11-12, exp-x1; rewritten 2026-11-14, exp-x5: Titan quota 60 requests/min is fixed, D-06; exp-x6: held-out summaries embedded live at 13/min per task, D-07 items 4, 8, 14, D-08).
+# Label (M5): REAL-DATA when run on the dev stack; FIXTURE for anything produced offline.
+# TBD-<owner> marks an interface that is not final; none is invented. Session plan: experiments/S2/session.yaml.
+
+schema: scholarchain-experiment-design/v1
+experiment_id: C
+title: "Embedding backlog: the held-out summaries (~1,000) embedded live; SQS depth, embedder task count 0 -> up to 4 -> 0, throughput bound by the 13/min per-task rate limit, drain time"
+spec_reference: "docs/course-spec.md Phase 15 Experiment C; scaling table row 'Embedding workers'"
+decisions: [D-01 M2, D-01 decisions 9 and 10, D-03 scope item 2, D-06, D-07 items 4, 8, 14, 16, D-08 item 6]
+session: S2 (first)
+environment: dev
+region: us-east-1
+approval:
+  human_approval_ref: "TBD-human"
+  approved_manifest_sha256: "TBD-human"
+  note: "scripts/run-experiment.sh has no step kind for C (its steps are pipeline, smoke, verify only). C is executed by the human following the procedure below; the manifest is committed first and its sha256 is what the human approves."
+
+hypothesis: >
+  Setup (D-07 items 4, 14; storage-s7): the laptop vector load embeds all capped summaries EXCEPT a deterministic hold-out
+  (first 8 bytes of sha256(vectorKey) mod 11 == 0, about 1/11, about 1,000 summaries, count printed by the loader as
+  deselected=N). Experiment C enqueues exactly that hold-out (EnqueueMain --holdout-modulus 11 --only-holdout) and the
+  embedder service embeds it live. Titan Text Embeddings V2 is limited to 60 requests/min account-wide (L-26C560CE, fixed, D-06);
+  each embedder task carries a per-process request budget of 13 requests/min (RequestBudget, --max-requests-per-minute 13), so 4
+  tasks = 52/min, 8 below the quota for other Titan callers.
+  H-C1 (scaling mechanics): with the embedder at 0 tasks and an empty queue, enqueueing about 1,000 chunks (visible >= 100) makes
+  the step-scaling policy raise the ECS task count from 0 to the maximum of 4 (+2 per period while visible >= 100, so 0 -> 2 -> 4), the
+  task count follows the SQS backlog, and after the queue stays empty (visible and in-flight both 0) for 5 minutes the service scales
+  back to 0 (scale-in cooldown 300 s).
+  H-C2 (rate-limit bound): the drain throughput is about 13 x running tasks vectors/min (13, 26, 52 at 1, 2 and 4 tasks; 3 tasks 39) and
+  plateaus at about 52 vectors/min once 4 tasks run. That plateau is the per-task rate limit times the task maximum, below the account
+  quota of 60, so Bedrock throttles are expected to be about zero; they are counted (Bedrock ThrottlingException, InvocationThrottles,
+  receive counts above 1) and the request-budget waits are reported. Unlike the earlier plan, task count DOES raise throughput, but only
+  up to 4 x 13 = 52/min, the point at which the limit, not the task count, is the bound.
+  Null for H-C1: the service never leaves 0, never exceeds 1, never scales in, or messages are lost or duplicated in S3 Vectors. Null for
+  H-C2: sustained throughput clearly above 52/min (the budget does not hold), clearly below 13 x tasks (another bottleneck), or Bedrock
+  throttles sustained above 0 (another Titan caller is active: the run is invalid for H-C2 and says so).
+
+independent_variables:
+  backlog_chunks: "about 1000 (the held-out share, T/11 of the capped total T about 11,000; exact N from the enqueue output)"   # exp-x6; exp-x5 value was 1500; was (was 5000 in D-03): 5000 / 60 per min = 83 min does not fit the 60 minute box. 1500 / 60 = 25.0 min at the quota ceiling, 1500 / 48 = 31.3 min at 80 percent of it
+  embedder_max_tasks: 4
+  per_task_request_budget_per_min: 13     # storage-s7 RequestBudget; 4 x 13 = 52 of the 60/min quota
+fixed_variables:
+  embedder_min_tasks: 0
+  embedder_service: "scholarchain-dev-bounded-embedder (ECS, min 0, max 4, 256 CPU / 1024 MiB; infra-b1, report 36). Flags from ecs: --max-requests-per-minute 13 (new, storage-s7; infra adds it, TBD-infra-engineer) --concurrency 2 --receive-batch 5 --wait-seconds 10 --visibility-timeout-seconds 300 --max-receive-count N (infra-b2, report 38)"
+  scale_out_policy: "StepScaling policy scholarchain-dev-bounded-embedder-scale-out, ChangeInCapacity, cooldown 90 s: visible [1,100) -> +1 task, >= 100 -> +2 tasks; alarm scholarchain-dev-bounded-embedder-backlog-scale-out (AWS/SQS ApproximateNumberOfMessagesVisible, Maximum, 60 s, 1 evaluation, >= 1). Step policies re-fire each period while in ALARM, so 0 -> 1 -> 3 -> 4 in about 3 periods (infra-b1)"
+  scale_in_rule: "policy scholarchain-dev-bounded-embedder-scale-in (ExactCapacity 0, cooldown 300 s) on alarm scholarchain-dev-bounded-embedder-idle-scale-in: visible + not-visible < 1, Maximum, 60 s, 5 of 5 periods, treat missing as notBreaching"
+  queue: "embedding queue + DLQ: visibility timeout 300 s, maxReceiveCount 5 (D-07 item 8): the embedder --max-receive-count 5 and the queue redrive count must both be 5 or the embedder refuses to start (stack variable embedding_max_receive_count, 1..10, human-reviewed tfvars). Names from the 'embedding_queue_url' and 'embedding_dlq_url' stack outputs. DLQ alarm scholarchain-dev-bounded-embedding-dlq-not-empty; queue age alarm scholarchain-dev-bounded-embedding-queue-age (900 s)"
+  chunk_source: "run-bounded-pipeline.sh enqueue (storage-s3 EnqueueMain, one-off task family scholarchain-dev-bounded-enqueue, container 'enqueue', vector loader task role) over the outputDir of the S1 Spark run pointer. See the open decision on already-stored vectors below."
+  held_out_variant: >
+    RESOLVED by D-07 item 4 and D-08 item 6: the hold-out (deterministic, modulus 11) is NOT embedded by S1 (S1 uses --holdout-modulus 11) nor by
+    the laptop load (VectorLoaderMain --holdout-modulus 11), so the ~1,000 summaries are absent from the index and C embeds them for real.
+    No --ignore-stored is needed. Precondition: the index must not already contain them (check the loader's deselected=N and the C
+    enqueue count; an enqueue count much below N means they were stored, so stop and report). The ack-only variant is only used by F2.
+  embedding_model: "Titan Text Embeddings v2 (price UNVERIFIED, M8); model ID from configuration, not hardcoded here"
+  idempotent_writes: "idempotency key summaryId|model fingerprint; the embedder compares with the stored vector (nothing stored -> embed and put; same model and equal metadata -> ack only; other metadata -> put with the stored embedding; key-bound mismatch -> poison, never overwritten). The experiment verifies the index count before and after (storage-s3, report 37)"
+  dev_vector_budget: "total vectors stay within the approved 10-12k: S1 about 1,000 + laptop about 9,000 + C about 1,000 = the capped total T (about 11,000); C adds only the held-out keys"
+
+metrics:
+  sqs: [ApproximateNumberOfMessagesVisible, ApproximateNumberOfMessagesNotVisible, ApproximateAgeOfOldestMessage, NumberOfMessagesSent, NumberOfMessagesReceived, NumberOfMessagesDeleted, "DLQ ApproximateNumberOfMessagesVisible"]
+  ecs: "desired, running, pending task count of the embedder service (Container Insights or describe-services polling every 30 s), CPUUtilization and MemoryUtilization"
+  application: "chunks embedded per second, Bedrock throttles / retries, S3 Vectors write throughput, rejected vectors, retries from the application client (the embedder emits log lines, not CloudWatch metrics)"
+  derived:
+    time_to_first_task_s: "first enqueue UTC -> first embedder task RUNNING"
+    scale_out_events: "desired-count changes with UTC timestamps (from describe-scaling-activities and polling)"
+    peak_tasks: ""
+    throughput_vs_limit: "vectors per minute (embedder log embedded= deltas, 1-minute bins) per running-task count plateau, compared with 13 x tasks and with the 52/min limit and the 60/min quota; budgetWaits and budgetRefused counters from the embedder stop line"
+    throttle_count_rate: "Bedrock ThrottlingException / retries counted from the embedder log lines (retries, throttled fields if present, UNVERIFIED) and CloudWatch AWS/Bedrock InvocationThrottles for the Titan model over the C window (names UNVERIFIED until the LIST step); rate = throttled attempts / attempts"
+    drain_time_s: "last enqueue UTC -> first sample with visible = 0 and in-flight = 0"
+    throughput_chunks_per_s: "N / (drain end - first receive), and per task-count plateau"
+    scale_in_time_s: "queue empty UTC -> desired = 0"
+    retry_count: "receives minus deletes beyond one per message (NumberOfMessagesReceived - NumberOfMessagesDeleted), plus DLQ count (expected 0)"
+    vectors_written: "index vector count after minus before; must equal distinct chunk keys enqueued"
+    cost: "embedding calls x verified price + Fargate task-hours x price (ESTIMATE, labelled)"
+  generator: experiments/common/summarize_cw.py   # scale events, plateau, drain time from the exported time series
+
+procedure:
+  - "Preconditions: stack healthy, embedder at 0 tasks, queue and DLQ empty (record get-queue-attributes), vector index count recorded (before)."
+  - "Start polling (experiments/common/cw_export_commands.txt, section POLL) and record T_start in timeline.txt."
+  - "Start the scaling evidence in its own terminal: bash scripts/run-experiment.sh --manifest experiments/exp-s2-scaling/exp-s2-scaling.manifest (scaling-evidence step: ecs describe-services and describe-scaling-activities every 30 s, read-only), plus the polling in experiments/common/cw_export_commands.txt section 1."
+  - "Enqueue the held-out chunks (human; the exact command prints first, without --execute): bash scripts/run-bounded-pipeline.sh enqueue --env dev --run-dir <outputDir of the n100000 Spark run pointer, s3://<curated>/graph/env=dev/scope=bounded/run=<dir>> --holdout-modulus 11 --only-holdout (TBD-infra-engineer: run-bounded-pipeline.sh must pass these EnqueueMain flags through; no --max-items, no --ignore-stored)   then the same command with --execute (starts the one-off task scholarchain-dev-bounded-enqueue; exit 5 on a non-zero task exit). Save the output (counts enqueued, UTC) as enqueue/enqueue-output.txt."
+  - "Do nothing else. No direct scaling, terminate or delete command (law 7). Observe until the queue is drained and the service is back at 0, or the stop condition fires."
+  - "Record T_drained, T_scaled_in. Record the index vector count (after) and the DLQ attributes."
+  - "Export CloudWatch (section EXPORT) within the same session, sha256sum all raw files."
+expected_result:
+  note: "Prediction recorded before the run, not tuned afterwards. Computed, not measured."
+  scale_out: "enqueue at t=0; alarm within about 60 s, then +2 tasks (visible >= 100); first task receiving at about t = 2-2.5 min; second step after the 90 s cooldown, 4 tasks running at about t = 5 min (0 -> 2 -> 4)"
+  throughput: "13/min per running task: about 26/min at 2 tasks, then a plateau of about 52/min (range 47-52 for worker and ack overhead) once 4 tasks run; never above 52 + a few percent; throttles about 0"
+  drain_time: "N = 1,000: about 65 embedded in t = 2.5-5 min at 26/min, then 935 at 52/min = 18.0 min, so the queue is empty at about t = 23 min after the enqueue (range 22-26 min; 20.5 min after the first receive). If the rate limit worked and only 1 task ever ran it would take 1000 / 13 = 76.9 min: the scale-out is what makes it 23 min. Scale-in 6-10 min after empty. Whole C about 30-35 min (plus preconditions and exports) inside the 60 minute box"
+  throttles: "about 0 Bedrock throttles (52 of 60 per min); any sustained throttling means another Titan caller ran (E, F2 embedding, a manual query burst, the laptop load) and invalidates the H-C2 plateau claim"
+  scale_in: "to 0 about 5-10 minutes after the queue is empty"
+  retries_dlq: "0 DLQ messages; receive counts mostly 1; a worker waits up to about 9 s for a budget slot at concurrency 2 (about 37 s at 8), inside the 300 s lease"
+  vectors: "count equals distinct held-out keys enqueued; the index total becomes the capped total T; no loss, no duplicates"
+
+cost:
+  estimate_usd: 0.14      # Titan about 0.01 (1,000 embeds) + Fargate embedder tasks (<= 4 x ~0.6 h) ~0.13; UNVERIFIED prices (M8). Part of the S2 total in experiments/S2/session.yaml, not extra.
+  session_cap_usd: 5.00
+stop_conditions:
+  - "embedder desired count above 4 or any unexpected scaling target: stop, report (do not intervene by scaling commands)"
+  - "DLQ count above 0 for C: stop enqueueing, keep the evidence, move to F analysis (a poison message here is a finding)"
+  - "no embedder task running 15 minutes after the enqueue: record the failure, check alarm state and service events (read-only), stop C, continue with F only if the human agrees"
+  - "REVISED exp-x5 (needs human approval with the manifest): the earlier stop 'Bedrock throttling above 20 percent for 5 minutes' is REMOVED for C, because at a fixed 60 requests/min quota heavy throttling is expected and is the measured result. Replacement: stop and report if the DLQ count rises above 0 (rule above), or if the embedded count has not increased for 10 minutes while tasks are running (no progress)"
+  - "session stop rules (experiments/S2/session.yaml) apply"
+  - "C hard time box: 60 minutes (timeline_plan 0:30-1:30); the held-out backlog drains in about 23 min at 52/min, whole C about 30-35 min"
+teardown: "Nothing to tear down for C itself. The embedder returns to 0 by its own scale-in; the stack is torn down by the human at the end of S2 (never overnight). Vectors written by C remain in the dev index until the stack cleanup."
+evidence:
+  raw_root: experiments/C/raw/S2/
+  files:
+    - "METADATA.json (template experiments/common/metadata.template.json), SHA256SUMS, timeline.txt"
+    - "enqueue/enqueue-output.txt (enqueue task output), queue-before.json, queue-after.json, dlq-after.json (get-queue-attributes exports)"
+    - "ecs-poll/describe-services-<UTC>.jsonl (30 s polling of the embedder service: desiredCount, runningCount, pendingCount)"
+    - "scaling/describe-scaling-activities.json (application-autoscaling, read-only)"
+    - "cloudwatch/sqs-*.json, cloudwatch/ecs-*.json, cloudwatch/embedder-app-*.json (get-metric-data exports, period 60 s)"
+    - "vectors/embedder-metrics-lines.txt: the embedder's own 'metrics received= embedded= reused= unchanged= embedCalls= putCalls= putVectors= acked= poisoned= ...' log lines (every 30 s) from log group /scholarchain/dev/bounded/embedder, exported read-only (aws logs filter-log-events; ops-read permission for logs UNVERIFIED, otherwise a console export)"
+    - "vectors/index-count-before.json, index-count-after.json: aws s3vectors list-vectors per index (read; ops-read permission and subcommand UNVERIFIED - the embedder role itself holds no ListVectors). The log metrics lines above are the primary vector evidence"
+    - "scaling-evidence/: output of the scaling-evidence step (describe-services samples, describe-scaling-activities)"
+    - "dashboard/ screenshots (demo capture row 'scale-out and scale-in')"
+  derived_root: experiments/C/derived/S2/     # regenerated by committed scripts only
+report_file: experiments/C/report/C-report.md       # written by documentation-engineer in Phase 16 from derived tables
+open_placeholders:
+  - "TBD-human: approval ref and sha256; Container Insights on (plan.sh --set-var container_insights=true) or polling only. TBD-infra-engineer: --max-requests-per-minute 13 in the embedder task arguments, embedding_max_receive_count 5, and the --holdout-modulus 11 --only-holdout pass-through in run-bounded-pipeline.sh enqueue (the ECS task-argument plan comes to the human for review, D-07 item 14)"
+  - "UNVERIFIED: ops-read permission for CloudWatch Logs reads and s3vectors list-vectors; application-level metric names (the embedder emits log lines, not CloudWatch metrics)"

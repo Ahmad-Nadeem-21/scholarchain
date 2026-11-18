@@ -119,6 +119,11 @@ final case class VectorIndexLoad(
   * @param topicTruncatedRecords
   *   records whose `topicIds` was cut at 16 (`topicIdsTruncated`; their full list stays in
   *   `evidenceIds`); also a flag only
+  * @param deselected
+  *   records left out by the loader's [[RecordSelection]] (a hold-out or an allowlist, D-07); they
+  *   were not planned, embedded or written. 0 without a selection
+  * @param allowlistUnmatched
+  *   allowlist keys that name no record of the run; 0 without an allowlist
   * @param deletionPlan
   *   what the indexes hold and this run does not contain; data for a human to approve, never
   *   executed by the loader
@@ -141,7 +146,9 @@ final case class VectorLoadReport(
     queueDeadLettered: Int = 0,
     unrecognisedTopicReferences: Int = 0,
     unrecognisedTopicSample: Vector[String] = Vector.empty,
-    topicTruncatedRecords: Int = 0
+    topicTruncatedRecords: Int = 0,
+    deselected: Int = 0,
+    allowlistUnmatched: Int = 0
 ):
   def counts: IndexChangeCounts = indexes.map(_.counts).foldLeft(IndexChangeCounts(0, 0, 0, 0))(
     (a, b) =>
@@ -285,7 +292,8 @@ final class S3VectorsRunLoader(
     loadTokens: () => String = () => VectorRunPointer.freshToken(),
     maxInventory: Int = S3VectorsRunLoader.MaxInventoryPerIndex,
     settings: VectorLoadSettings = VectorLoadSettings(0),
-    workQueue: () => EmbeddingWorkQueue = () => InMemoryEmbeddingWorkQueue.inProcess()
+    workQueue: () => EmbeddingWorkQueue = () => InMemoryEmbeddingWorkQueue.inProcess(),
+    selection: RecordSelection = RecordSelection.All
 ):
   import S3VectorsRunLoader.*
 
@@ -345,6 +353,10 @@ final class S3VectorsRunLoader(
     /** Topic format flags (D-05 item 1): counted from the decoded records, never rejects. */
     var topicRefs = 0
     var topicTruncated = 0
+
+    /** Records the selection left out, and allowlist keys that name no record (D-07). */
+    var deselected = 0
+    var allowlistUnmatched = 0
     val topicSample: mutable.TreeSet[String] = mutable.TreeSet.empty
 
     def embedCalls: Int = worker.embedCalls
@@ -469,7 +481,13 @@ final class S3VectorsRunLoader(
       _ <- settingsValid
       _ <- queueValid(st)
       root <- S3Location.parse(outputRoot)
-      run <- S3VectorsRunReader.read(source, rows, root, layout)
+      whole <- S3VectorsRunReader.read(source, rows, root, layout)
+      // D-07 items 4, 15: a hold-out or an allowlist narrows the records BEFORE anything is
+      // checked, planned, embedded or written; what it leaves out is never touched
+      picked = selection(whole.summaries.records)
+      run = whole.copy(summaries = whole.summaries.copy(records = picked.kept))
+      _ = st.deselected = picked.deselected
+      _ = st.allowlistUnmatched = picked.allowlistUnmatched
       runId = run.manifest.header.runId
       _ = st.runId = Some(runId)
       _ <- takeDecodeRejects(run, st)
@@ -810,26 +828,21 @@ final class S3VectorsRunLoader(
               )
             )
           case Some(old) =>
-            val unequal = Vector(
-              VectorMetadataSchema.DocumentType -> (old.documentType != meta.documentType),
-              VectorMetadataSchema.EntityId -> (old.entityId != meta.entityId),
-              VectorMetadataSchema.WindowKey -> (old.windowKey != meta.windowKey),
-              VectorMetadataSchema.TextHash -> (old.textHash != meta.textHash)
-            ).collect { case (name, true) => name }
-            if unequal.nonEmpty then
-              Left(
-                StorageError.IntegrityFailure(
-                  s"vector ${show(r.vectorKey)} in ${ref.show} holds another " +
-                    unequal.mkString(", ") +
-                    " than the record: a key never refers to different text, so the record is " +
-                    "not attached to it"
+            // the one shared rule set; a stored embedding of the wrong size is handled in `resolve`
+            // (the Rewrite is then embedded and counted as re-embedded), as `VectorDecision.of` does
+            VectorDecision.ofMetadata(meta, model, old) match
+              case VectorDecision.MetadataOnly.KeyConflict(fields) =>
+                Left(
+                  StorageError.IntegrityFailure(
+                    s"vector ${show(r.vectorKey)} in ${ref.show} holds another " +
+                      fields.mkString(", ") +
+                      " than the record: a key never refers to different text, so the record is " +
+                      "not attached to it"
+                  )
                 )
-              )
-            else if old.embeddingModelId != model.modelId ||
-              old.embeddingModelVersion != model.modelVersion
-            then Right(Action.Reembed)
-            else if old == meta then Right(Action.Unchanged)
-            else Right(Action.Rewrite)
+              case VectorDecision.MetadataOnly.Reembed => Right(Action.Reembed)
+              case VectorDecision.MetadataOnly.Unchanged => Right(Action.Unchanged)
+              case VectorDecision.MetadataOnly.Rewrite => Right(Action.Rewrite)
 
   // ------------------------------------------------------------------ writing
 
@@ -1171,7 +1184,9 @@ final class S3VectorsRunLoader(
       queueDeadLettered = st.deadLettered,
       unrecognisedTopicReferences = st.topicRefs,
       unrecognisedTopicSample = st.topicSample.toVector,
-      topicTruncatedRecords = st.topicTruncated
+      topicTruncatedRecords = st.topicTruncated,
+      deselected = st.deselected,
+      allowlistUnmatched = st.allowlistUnmatched
     )
 
 object S3VectorsRunLoader:

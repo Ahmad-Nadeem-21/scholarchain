@@ -686,7 +686,7 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
   ) {
     val (r, _, _) = baseline
     val j = BedrockSpike.report(r)
-    assert(j("synthesisPrompt")("version").str == "answer-synthesis-v5")
+    assert(j("synthesisPrompt")("version").str == "answer-synthesis-v6")
     assert(j("synthesisPrompt")("outputSchema").str == "answer-synthesis-output-v3")
     val claims = j("questions").arr.flatMap(_("claims").arr)
     assert(claims.nonEmpty)
@@ -940,24 +940,41 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
     println("SAMPLE semantic diagnostics: " + ujson.write(d))
   }
 
+  /** A schema-valid reply the planner still refuses after rag-r10 (D-10): a stray `resultLimit` on
+    * a single operation that takes no limit. (A stray `rankingMetric` is no longer a refusal: it is
+    * dropped and recorded as a normalization.)
+    */
+  private def refusedM01: ujson.Value =
+    val reply = plannerOutputOf("M01")
+    reply("operations") = ujson.Arr("MAXIMUM_TEAM_SIZE")
+    reply("rankingMetric") = ujson.Null
+    reply("resultLimit") = 5
+    reply
+
   test(
-    "diagnostics: a ranking metric on DIRECT_COAUTHORS is PLAN_INVALID at decode, with no core plan error"
+    "diagnostics: a stray resultLimit is PLAN_INVALID at decode, with the exact path and rule"
   ) {
-    // v2 (phase-15 D-07): rankingMetric is top level and decode refuses a metric that belongs to no
-    // ranking operation, before any core plan record exists; so there is no core path and code
-    val reply = plannerOutputOf("D01")
-    reply("rankingMetric") = "DISTINCT_COAUTHOR_COUNT"
-    val (_, j, _) = diagRun("D01", reply)
+    // the planner's Rejection names the rule and the path (rag-r8), and the harness records them
+    // (never empty when the planner refused)
+    val (_, j, _) = diagRun("M01", refusedM01)
     val plan = planCalls(j)
     assert(plan.size == 3)
     plan.foreach { c =>
       assert(c("schemaValid").bool)
       assert(c("plannerCodes").arr.map(_.str) == Vector("PLAN_INVALID"), c("plannerCodes"))
-      assert(c("planErrors").arr.isEmpty, c("planErrors"))
+      assert(
+        c("planErrors").arr.map(e => (e("path").str, e("code").str)) ==
+          Vector(("$.resultLimit", "RESULT_LIMIT_NO_LIMIT_OPERATION")),
+        c("planErrors")
+      )
     }
     val d = j("questions")(0)("diagnostics")("PLAN")
     assert(d("plannerCodes")("PLAN_INVALID").num == 3.0)
-    assert(d("planInvalidByPathCode").obj.isEmpty)
+    assert(
+      d("planInvalidByPathCode").obj.toMap.view.mapValues(_.num).toMap ==
+        Map("$.resultLimit / RESULT_LIMIT_NO_LIMIT_OPERATION" -> 3.0),
+      d("planInvalidByPathCode")
+    )
   }
 
   test(
@@ -973,7 +990,11 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
     assert(plan.size == 3)
     plan.foreach { c =>
       assert(c("plannerCodes").arr.map(_.str) == Vector("PLAN_INVALID"), c("plannerCodes"))
-      assert(c("planErrors").arr.isEmpty)
+      assert(
+        c("planErrors").arr.map(e => (e("path").str, e("code").str)) ==
+          Vector(("$.researcherNames", "NAME_LIST_SHARED_BY_OPERATIONS")),
+        c("planErrors")
+      )
     }
     val text = ujson.write(j)
     assert(
@@ -992,7 +1013,7 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
       assert(c("plannerCodes").arr.map(_.str).contains("PLAN_INVALID"), c("plannerCodes"))
       assert(
         c("planErrors").arr.map(e => (e("path").str, e("code").str)).toSet ==
-          Set(("$.windows", "Inconsistent")),
+          Set(("$.windows", "CORE_VALIDATION / Inconsistent")),
         c("planErrors")
       )
     }
@@ -1095,13 +1116,20 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
     val rec = g.records.head
     assert(rec.planErrors.size == BedrockSpike.MaxViolationsPerCall, rec.planErrors.size)
     assert(rec.planErrors == many.take(10))
-    // a call whose planner codes hold neither PLAN_INVALID nor TARGET_MISSING keeps none
+    // any refusal keeps its errors (not only PLAN_INVALID): the planner codes are not empty
     val g2 = guard(new StubLlm(plannerReply = Some("{}")), config())
     g2.question = "Q"
     g2.plannerValidator = Some(_ => Vector("NAME_NOT_IN_QUESTION"))
     g2.planErrorValidator = Some(_ => many)
     g2.complete(request("plan"))
-    assert(g2.records.head.planErrors.isEmpty)
+    assert(g2.records.head.planErrors == many.take(10))
+    // an accepted reply (no planner code) keeps none
+    val g4 = guard(new StubLlm(plannerReply = Some("{}")), config())
+    g4.question = "Q"
+    g4.plannerValidator = Some(_ => Vector.empty)
+    g4.planErrorValidator = Some(_ => many)
+    g4.complete(request("plan"))
+    assert(g4.records.head.planErrors.isEmpty)
     // a throwing validator never breaks the call
     val g3 = guard(new StubLlm(plannerReply = Some("{}")), config())
     g3.question = "Q"
@@ -1177,6 +1205,493 @@ class BedrockSpikeHarnessSpec extends AnyFunSuite:
     val (events, built) = runLive(Map.empty)
     assert(events.collect { case c: TestCanceled => c }.size == 1)
     assert(built.get == 0)
+  }
+
+  // ------------------------------------------------------------------ rag-r8 diagnostics (pathCode, capture, served windows)
+
+  test("diagnostics: an accepted reply records no plan error and no planInvalidByPathCode") {
+    val (_, j, _) = diagRun("D01", plannerOutputOf("D01"))
+    val c = planCalls(j)
+    assert(c.size == 1)
+    assert(c.head("planErrors").arr.isEmpty && c.head("plannerCodes").arr.isEmpty)
+    val d = j("questions")(0)("diagnostics")("PLAN")
+    assert(d("planInvalidByPathCode").obj.isEmpty && d("plannerCodes").obj.isEmpty)
+  }
+
+  test("diagnostics: a grounding refusal (name) also records its exact path and code") {
+    val reply = plannerOutputOf("D01")
+    reply("researcherNames") = ujson.Arr("Zed Nobody")
+    val (_, j, _) = diagRun("D01", reply)
+    planCalls(j).foreach { c =>
+      assert(
+        c("planErrors").arr.map(e => (e("path").str, e("code").str)) ==
+          Vector(("$.researcherNames[0]", "NAME_NOT_IN_QUESTION")),
+        c("planErrors")
+      )
+    }
+    val d = j("questions")(0)("diagnostics")("PLAN")
+    assert(d("planInvalidByPathCode")("$.researcherNames[0] / NAME_NOT_IN_QUESTION").num == 3.0)
+    assert(!ujson.write(j).contains("Zed Nobody"), "a model value reached the report")
+  }
+
+  test("diagnostics: a stray resultLimit on a plan with no limit operation records its rule") {
+    // MAXIMUM_TEAM_SIZE takes no limit (rag-r8: a stray resultLimit on a single such operation)
+    val reply = plannerOutputOf("M01")
+    reply("operations") = ujson.Arr("MAXIMUM_TEAM_SIZE")
+    reply("rankingMetric") = ujson.Null
+    reply("resultLimit") = 5
+    val (_, j, _) = diagRun("M01", reply)
+    planCalls(j).foreach { c =>
+      assert(
+        c("planErrors").arr.map(e => (e("path").str, e("code").str)) ==
+          Vector(("$.resultLimit", "RESULT_LIMIT_NO_LIMIT_OPERATION")),
+        c("planErrors")
+      )
+    }
+  }
+
+  private val queryPlanner = Phase9Support.library.get("query-planner").get
+
+  private def sinceReply(name: String): ujson.Value =
+    val reply = plannerOutputOf("D01")
+    reply("researcherNames") = ujson.Arr(name)
+    reply("windows") = ujson.Arr("2015-9999")
+    reply("topics") = ujson.Arr()
+    reply("venues") = ujson.Arr()
+    reply("institutions") = ujson.Arr()
+    reply
+
+  test("diagnostics: the served windows are passed, so a 'since 2015' reply is not mis-reported") {
+    val name = plannerOutputOf("D01")("researcherNames")(0).str
+    val question = s"Who are the direct coauthors of $name since 2015?"
+    val text = ujson.write(sinceReply(name))
+    val lim = Phase9Support.limits()
+    def codes(served: Vector[String]) = BedrockSpike.plannerCodesFor(
+      queryPlanner.compiledSchema,
+      text,
+      question,
+      "q-since",
+      lim,
+      queryPlanner.version,
+      "v1",
+      served
+    )
+    def errors(served: Vector[String]) = BedrockSpike.planErrorsFor(
+      queryPlanner.compiledSchema,
+      text,
+      question,
+      "q-since",
+      lim,
+      queryPlanner.version,
+      "v1",
+      served
+    )
+    // the harness default is the session's served windows (W1 and W2): accepted, nothing recorded
+    assert(BedrockSpike.servedWindows == Vector("2020-2021", "2022-2023"))
+    assert(codes(BedrockSpike.servedWindows) == Vector.empty, codes(BedrockSpike.servedWindows))
+    assert(errors(BedrockSpike.servedWindows) == Vector.empty)
+    val defaulted = BedrockSpike.plannerCodesFor(
+      queryPlanner.compiledSchema,
+      text,
+      question,
+      "q-since",
+      lim,
+      queryPlanner.version,
+      "v1"
+    )
+    assert(defaulted == Vector.empty, defaulted)
+    // the same reply with no served window is the real refusal, named exactly
+    assert(codes(Vector.empty) == Vector("PLAN_INVALID"), codes(Vector.empty))
+    assert(
+      errors(Vector.empty) == Vector(BedrockSpike.PathCode(
+        "$.windows[0]",
+        "OPEN_WINDOW_NOT_SERVED"
+      )),
+      errors(Vector.empty)
+    )
+  }
+
+  test("pacing: the interval is an integer from 0 to 60000, default 0 (off)") {
+    assert(BedrockSpike.MinCallIntervalVar == "SCHOLARCHAIN_SPIKE_MIN_CALL_INTERVAL_MS")
+    assert(config().minCallIntervalMs == 0L)
+    assert(config(BedrockSpike.MinCallIntervalVar -> "3500").minCallIntervalMs == 3500L)
+    assert(config(BedrockSpike.MinCallIntervalVar -> "60000").minCallIntervalMs == 60000L)
+    Vector("-1", "60001", "abc", "2.5").foreach { bad =>
+      val r = Config.parse(env(BedrockSpike.MinCallIntervalVar -> bad))
+      assert(r.isLeft, s"interval '$bad' was accepted")
+      assert(r.left.toOption.get.exists(_.contains(BedrockSpike.MinCallIntervalVar)), r.toString)
+    }
+  }
+
+  test("pacing: with 3000 ms and a fake clock, consecutive calls are at least 3000 ms apart") {
+    val now = new AtomicLong(1000L)
+    val slept = mutable.ArrayBuffer.empty[Long]
+    val starts = mutable.ArrayBuffer.empty[Long]
+    val inner = new LlmPort:
+      val model: LlmModelIdentity = stubModel
+      def complete(r: LlmRequest) =
+        starts += now.get
+        now.addAndGet(100L) // the call itself takes 100 ms
+        Right(LlmResponse("{}", stubModel, Some(TokenUsage(1, 1)), false))
+    val g = new GuardedLlm(
+      inner,
+      new Ledger(config(BedrockSpike.MinCallIntervalVar -> "3000")),
+      Phase9Support.library.get("query-planner").get.compiledSchema,
+      Phase9Support.library.get("answer-synthesis").get.compiledSchema,
+      capture = None,
+      sleeper = ms =>
+        slept += ms
+        now.addAndGet(ms)
+      ,
+      pacingClockMs = () => now.get
+    )
+    g.question = "Q"
+    g.complete(request("a"))
+    g.complete(request("b", system = Some(Models.SynthesisSystemStart + " s")))
+    g.complete(request("c"))
+    assert(starts.size == 3)
+    assert(starts.zip(starts.tail).forall((a, b) => b - a >= 3000L), starts)
+    // the first call never waits; each later call waits the remainder (3000 - 100 ms of the call)
+    assert(slept.toVector == Vector(2900L, 2900L), slept)
+    assert(g.pacedWaits == 2)
+  }
+
+  test("pacing: with 0 there are no waits, and a call that is slow enough does not wait") {
+    val now = new AtomicLong(0L)
+    val slept = mutable.ArrayBuffer.empty[Long]
+    def mk(interval: String) = new GuardedLlm(
+      new StubLlm(),
+      new Ledger(config(BedrockSpike.MinCallIntervalVar -> interval)),
+      Phase9Support.library.get("query-planner").get.compiledSchema,
+      Phase9Support.library.get("answer-synthesis").get.compiledSchema,
+      sleeper = ms => slept += ms,
+      pacingClockMs = () => now.get
+    )
+    val off = mk("0")
+    off.question = "Q"
+    (1 to 5).foreach(_ => off.complete(request("x")))
+    assert(slept.isEmpty && off.pacedWaits == 0)
+    // 3000 ms between calls already: no wait is needed
+    val on = mk("3000")
+    on.question = "Q"
+    on.complete(request("x"))
+    now.addAndGet(3000L)
+    on.complete(request("y"))
+    assert(slept.isEmpty && on.pacedWaits == 0)
+  }
+
+  test(
+    "pacing: a refused call (call cap) does not wait, and the report records interval and waits"
+  ) {
+    val now = new AtomicLong(0L)
+    val slept = mutable.ArrayBuffer.empty[Long]
+    val stub = new StubLlm()
+    val cfg = config(BedrockSpike.MinCallIntervalVar -> "3500", BedrockSpike.MaxCallsVar -> "2")
+    val r = BedrockSpike.run(
+      stub,
+      cfg,
+      Vector("D01", "M01"),
+      _ => (),
+      sleeper = ms =>
+        slept += ms
+        now.addAndGet(ms)
+      ,
+      pacingClockMs = () => now.get
+    )
+    assert(stub.calls.get == 2)
+    assert(r.pacedWaits == 1 && slept.toVector == Vector(3500L), (r.pacedWaits, slept))
+    val j = BedrockSpike.report(r)
+    assert(j("pacing")("minCallIntervalMs").num == 3500.0 && j("pacing")("pacedWaits").num == 1.0)
+    // off by default: the report says 0 and 0
+    val j0 = BedrockSpike.report(baseline._1)
+    assert(j0("pacing")("minCallIntervalMs").num == 0.0 && j0("pacing")("pacedWaits").num == 0.0)
+  }
+
+  // ------------------------------------------------------------------ rag-r10 / D-10 replay
+
+  private val strayMetric = "MAXIMUM_COAUTHORS_ON_ONE_PAPER"
+
+  /** The nine reply SHAPES of spike 7 (operations, names, windows, topics, the stray rankingMetric,
+    * resultLimit null), rebuilt by hand from the structure of the captured raw replies. Only these
+    * fixture-name shapes are committed; no captured file, prompt or model text is copied.
+    */
+  private val spike7Shapes: Vector[
+    (String, Vector[String], Vector[String], Vector[String], Vector[String])
+  ] =
+    Vector(
+      ("M01", Vector("MAXIMUM_TEAM_SIZE"), Vector("Alice Arden"), Vector.empty, Vector.empty),
+      (
+        "P01",
+        Vector("SHORTEST_PATH"),
+        Vector("Alice Arden", "Renée Roux"),
+        Vector.empty,
+        Vector.empty
+      ),
+      (
+        "P02",
+        Vector("SHORTEST_PATH"),
+        Vector("Alice Arden", "Gus Gale"),
+        Vector.empty,
+        Vector.empty
+      ),
+      (
+        "CM01",
+        Vector("COMMUNITY_COMPARISON"),
+        Vector("Alice Arden", "Carla Cobb"),
+        Vector.empty,
+        Vector.empty
+      ),
+      (
+        "T01",
+        Vector("TEMPORAL_COMPARISON"),
+        Vector("Alice Arden"),
+        Vector("2020-2021", "2022-2023"),
+        Vector.empty
+      ),
+      (
+        "TF01",
+        Vector("DIRECT_COAUTHORS", "TOPIC_FILTER"),
+        Vector("Alice Arden"),
+        Vector("2020-2021"),
+        Vector("graph mining")
+      ),
+      (
+        "S01",
+        Vector("SEMANTIC_EXPLANATION"),
+        Vector("Alice Arden", "Bruno Brandt"),
+        Vector.empty,
+        Vector.empty
+      ),
+      ("A01", Vector("MAXIMUM_TEAM_SIZE"), Vector("Sam Lee"), Vector.empty, Vector.empty),
+      (
+        "I01",
+        Vector("DIRECT_COAUTHORS"),
+        Vector("Alice Arden"),
+        Vector("2020-2021"),
+        Vector.empty
+      )
+    )
+
+  private def shapeReply(
+      ops: Vector[String],
+      names: Vector[String],
+      windows: Vector[String],
+      topics: Vector[String],
+      metric: ujson.Value
+  ): ujson.Value =
+    def arr(xs: Vector[String]) = ujson.Arr.from(xs.map(ujson.Str(_)))
+    ujson.Obj(
+      "schemaVersion" -> "query-planner-output-v2",
+      "operations" -> arr(ops),
+      "researcherNames" -> arr(names),
+      "rankingMetric" -> metric,
+      "resultLimit" -> ujson.Null,
+      "windows" -> arr(windows),
+      "topics" -> arr(topics),
+      "institutions" -> ujson.Arr(),
+      "venues" -> ujson.Arr()
+    )
+
+  test("replay D-10: the nine spike 7 shapes are ACCEPTED with the normalization recorded") {
+    assert(spike7Shapes.map(_._1) == Vector(
+      "M01",
+      "P01",
+      "P02",
+      "CM01",
+      "T01",
+      "TF01",
+      "S01",
+      "A01",
+      "I01"
+    ))
+    spike7Shapes.foreach { (id, ops, names, windows, topics) =>
+      val reply = shapeReply(ops, names, windows, topics, ujson.Str(strayMetric))
+      val (r, j, stub) = diagRun(id, reply)
+      val plan = planCalls(j)
+      // one attempt: accepted at once, no retry
+      assert(plan.size == 1 && stub.requests.size >= 1, s"$id: ${plan.size} planner calls")
+      plan.foreach { c =>
+        assert(c("plannerCodes").arr.isEmpty, s"$id: ${c("plannerCodes")}")
+        assert(c("planErrors").arr.isEmpty, s"$id: ${c("planErrors")}")
+        assert(
+          c("normalizations").arr.map(_.str) == Vector("$.rankingMetric / RANKING_METRIC_IGNORED"),
+          s"$id: ${c("normalizations")}"
+        )
+      }
+      val q = j("questions")(0)
+      assert(
+        q("diagnostics")("PLAN")("normalizations").obj.toMap.view.mapValues(_.num).toMap ==
+          Map("$.rankingMetric / RANKING_METRIC_IGNORED" -> 1.0),
+        id
+      )
+      assert(
+        q("normalizations").obj.toMap.view.mapValues(_.num).toMap ==
+          Map("$.rankingMetric / RANKING_METRIC_IGNORED" -> 1.0),
+        id
+      )
+      assert(q("diagnostics")("PLAN")("planInvalidByPathCode").obj.isEmpty, id)
+      assert(
+        !r.questions.head.reasonCode.contains("PLANNER_OUTPUT_REJECTED"),
+        (id, r.questions.head)
+      )
+    }
+  }
+
+  test("replay D-10: a null metric on the same shapes records no normalization") {
+    spike7Shapes.foreach { (id, ops, names, windows, topics) =>
+      val (_, j, _) = diagRun(id, shapeReply(ops, names, windows, topics, ujson.Null))
+      val plan = planCalls(j)
+      assert(plan.size == 1 && plan.head("normalizations").arr.isEmpty, id)
+      assert(plan.head("plannerCodes").arr.isEmpty, id)
+    }
+  }
+
+  test("replay D-10: ranking operations stay strict (wrong or missing metric is still refused)") {
+    // BRIDGE_RANKING with a metric that is not the bridge metric
+    val bridge = plannerOutputOf("B01")
+    bridge("rankingMetric") = "K_CORE"
+    val (_, jb, _) = diagRun("B01", bridge)
+    planCalls(jb).foreach { c =>
+      assert(c("plannerCodes").arr.map(_.str) == Vector("PLAN_INVALID"), c("plannerCodes"))
+      assert(
+        c("planErrors").arr.map(e => (e("path").str, e("code").str)) ==
+          Vector(("$.rankingMetric", "RANKING_METRIC_NOT_FOR_OPERATIONS")),
+        c("planErrors")
+      )
+      assert(c("normalizations").arr.isEmpty)
+    }
+    // RESEARCHER_RANKING with no metric
+    val ranking = plannerOutputOf("R01")
+    ranking("rankingMetric") = ujson.Null
+    val (_, jr, _) = diagRun("R01", ranking)
+    val rc = planCalls(jr)
+    assert(rc.size == 3)
+    rc.foreach { c =>
+      assert(c("plannerCodes").arr.map(_.str) == Vector("PLAN_INVALID"), c("plannerCodes"))
+      assert(c("planErrors").arr.nonEmpty, c("planErrors"))
+      assert(c("normalizations").arr.isEmpty)
+    }
+  }
+
+  test("replay D-10: the accepted benchmark replies record no normalization anywhere") {
+    val (r, _, _) = baseline
+    val j = BedrockSpike.report(r)
+    assert(j("calls").arr.forall(_("normalizations").arr.isEmpty))
+    assert(j("questions").arr.forall(_("normalizations").obj.isEmpty))
+  }
+
+  test("capture: the flag is on only for the exact value 1 and defaults to off") {
+    assert(BedrockSpike.CaptureRawVar == "SCHOLARCHAIN_SPIKE_CAPTURE_RAW")
+    assert(!BedrockSpike.captureRawOn(Map.empty))
+    Vector("", "0", "true", "yes", "11").foreach(v =>
+      assert(!BedrockSpike.captureRawOn(Map(BedrockSpike.CaptureRawVar -> v)), v)
+    )
+    assert(BedrockSpike.captureRawOn(Map(BedrockSpike.CaptureRawVar -> "1")))
+    assert(BedrockSpike.captureRawOn(Map(BedrockSpike.CaptureRawVar -> " 1 ")))
+  }
+
+  test("capture: with capture off a run writes no raw file anywhere under the report directory") {
+    val before = Option(BedrockSpike.reportDir.toFile.listFiles).map(_.map(_.getName).toSet)
+    val stub = new StubLlm(plannerReply = Some(ujson.write(refusedM01)))
+    BedrockSpike.run(stub, config(), Vector("M01"), _ => ())
+    val after = Option(BedrockSpike.reportDir.toFile.listFiles).map(_.map(_.getName).toSet)
+    assert(after == before, (before, after))
+    // no NEW raw directory (a directory left by an earlier live spike is not this run's)
+    val fresh = after.getOrElse(Set.empty[String]) -- before.getOrElse(Set.empty[String])
+    assert(!fresh.exists(_.startsWith("raw-")), fresh)
+  }
+
+  test("capture: with capture on each planner attempt writes its raw reply, codes and no prompt") {
+    val dir = MrFixture.tempDir("bedrock-spike-raw")
+    val replyText = ujson.write(refusedM01)
+    val stub = new StubLlm(plannerReply = Some(replyText))
+    val r = BedrockSpike.run(
+      stub,
+      config(),
+      Vector("M01"),
+      _ => (),
+      capture = Some(new BedrockSpike.RawCapture(dir))
+    )
+    val files = Files.list(dir).toArray.map(_.toString).toVector.sorted
+    assert(
+      files.map(f => java.nio.file.Paths.get(f).getFileName.toString) == Vector(
+        "M01-attempt1.json",
+        "M01-attempt2.json",
+        "M01-attempt3.json"
+      ),
+      files
+    )
+    val prompts = stub.requests.flatMap(q => Vector(q.prompt) ++ q.system.toVector)
+    files.zipWithIndex.foreach { (f, i) =>
+      val text = new String(Files.readAllBytes(java.nio.file.Paths.get(f)), UTF_8)
+      val doc = ujson.read(text)
+      assert(doc("questionId").str == "M01" && doc("attempt").num.toInt == i + 1)
+      assert(
+        doc("pathCodes").arr.map(_.str) ==
+          Vector("$.resultLimit / RESULT_LIMIT_NO_LIMIT_OPERATION"),
+        doc("pathCodes")
+      )
+      assert(doc("plannerCodes").arr.map(_.str) == Vector("PLAN_INVALID"))
+      assert(doc("raw").str == replyText && !doc("cut").bool)
+      assert(
+        doc.obj.keySet == Set(
+          "questionId",
+          "attempt",
+          "pathCodes",
+          "plannerCodes",
+          "rawChars",
+          "cut",
+          "raw"
+        ),
+        doc.obj.keySet
+      )
+      // never the prompt text, the system text, or a credential name
+      prompts.foreach(p => assert(!text.contains(p.take(60)), "prompt text in a raw file"))
+      Vector("AWS_PROFILE", "AWS_SECRET", "AWS_ACCESS", "SessionToken").foreach(n =>
+        assert(!text.contains(n), s"$n in a raw file")
+      )
+    }
+    assert(r.records.count(c => c.counted && c.stage == BedrockSpike.PlanStage) == 3)
+  }
+
+  test(
+    "capture: only planner replies are captured (synthesis replies are not), accepted ones have no path codes"
+  ) {
+    val dir = MrFixture.tempDir("bedrock-spike-raw-ok")
+    val stub = new StubLlm()
+    val r = BedrockSpike.run(
+      stub,
+      config(),
+      Vector("D01"),
+      _ => (),
+      capture = Some(new BedrockSpike.RawCapture(dir))
+    )
+    val files = Files.list(dir).toArray.map(_.toString).toVector
+    assert(files.size == r.records.count(c => c.counted && c.stage == BedrockSpike.PlanStage))
+    assert(files.size == 1)
+    val doc = ujson.read(new String(Files.readAllBytes(java.nio.file.Paths.get(files.head)), UTF_8))
+    assert(doc("pathCodes").arr.isEmpty && doc("plannerCodes").arr.isEmpty)
+    assert(!doc("raw").str.contains("limitationClaims"), "a synthesis reply was captured")
+  }
+
+  test("capture: a reply longer than the bound is cut, and the cut is recorded") {
+    val dir = MrFixture.tempDir("bedrock-spike-raw-cut")
+    val cap = new BedrockSpike.RawCapture(dir, maxChars = 50)
+    val file = cap.write("Q/../x", 2, Vector("$ / NOT_JSON"), Vector("NOT_JSON"), "z" * 500)
+    assert(file.exists(_.getParent == dir), file)
+    // the question id cannot steer the file out of the directory
+    assert(file.get.getFileName.toString == "Q____x-attempt2.json", file)
+    val doc = ujson.read(new String(Files.readAllBytes(file.get), UTF_8))
+    assert(doc("raw").str.length == 50 && doc("rawChars").num.toInt == 500 && doc("cut").bool)
+    assert(BedrockSpike.RawCapture.MaxReplyChars == 20000)
+  }
+
+  test("capture: the raw directory lies under the gitignored spike report directory") {
+    val cap = BedrockSpike.RawCapture.under(MrFixture.tempDir("bedrock-spike-base"))
+    assert(cap.dir.getFileName.toString.startsWith("raw-"))
+    val base = BedrockSpike.reportDir
+    assert(base == MrFixture.repoRoot.resolve("tests").resolve("target").resolve("bedrock-spike"))
+    assert(base.startsWith(MrFixture.repoRoot.resolve("tests").resolve("target")))
   }
 
   // ------------------------------------------------------------------ output hygiene

@@ -216,6 +216,39 @@ abstract class EmbeddingWorkQueueContract extends ContractSuite:
   }
 
   contractTest(
+    "changeLease sets the lease from now (longer keeps the message hidden, zero releases it)",
+    ControllableClock,
+    TinyLimits
+  ) {
+    val h = fresh(config(maxReceiveCount = 3, visibility = Duration.ofSeconds(10)))
+    val q = h.queue
+    ok(q.enqueue(items(1)))
+    val first = ok(q.receive(1)).head
+    h.advance(8)
+    ok(q.changeLease(first.receipt, Duration.ofSeconds(10))) // now ends at second 18
+    h.advance(5) // second 13: the first lease would have ended at 10
+    assert(ok(q.depth) == QueueDepth(0, 1, 0))
+    assert(ok(q.receive(1)).isEmpty)
+    h.advance(5) // second 18
+    assert(ok(q.depth) == QueueDepth(1, 0, 0))
+    val second = ok(q.receive(1)).head
+    assert(second.receiveCount == 2, "a lease change keeps the receive count")
+    ok(q.changeLease(second.receipt, Duration.ZERO))
+    assert(ok(q.depth) == QueueDepth(1, 0, 0))
+    assert(
+      err(q.changeLease(
+        second.receipt,
+        Duration.ofSeconds(5)
+      )).isInstanceOf[StorageError.StaleState]
+    )
+    val third = ok(q.receive(1)).head
+    assert(
+      err(q.changeLease(third.receipt, Duration.ofSeconds(-1)))
+        .isInstanceOf[StorageError.InvalidArgument]
+    )
+  }
+
+  contractTest(
     "a message received maxReceiveCount times without an ack goes to the dead-letter side",
     ControllableClock,
     TinyLimits

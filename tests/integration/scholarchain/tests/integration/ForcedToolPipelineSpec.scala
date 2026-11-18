@@ -35,15 +35,15 @@ class ForcedToolPipelineSpec extends AnyFunSuite:
   test(
     "the manifest pins planner v4 and synthesis v5 with the reported hashes; the library agrees"
   ) {
-    assert(entry("query-planner")("version").str == "query-planner-v4")
+    assert(entry("query-planner")("version").str == "query-planner-v5")
     assert(
       entry("query-planner")("promptSha256").str ==
-        "sha256:a9ad2cd3bd5caeccbef850a5403daad99515c422852c7abd770a5064afecc592"
+        "sha256:2f5624460352354e5505d5ba1bc92a4a09f30eed4a5dd26945546b17aa54c9f3"
     )
-    assert(entry("answer-synthesis")("version").str == "answer-synthesis-v5")
+    assert(entry("answer-synthesis")("version").str == "answer-synthesis-v6")
     assert(
       entry("answer-synthesis")("promptSha256").str ==
-        "sha256:66279951d8f51cfd7bdb5697527724307c49dd9942be4a6594abde93e82e9b16"
+        "sha256:772dfe89e3b5580af2c2ab2303ef7b2bb62eff90eac457dda29f4c68431294a0"
     )
     Vector("query-planner", "answer-synthesis").foreach { id =>
       val spec = Phase9Support.library.get(id).get

@@ -1,0 +1,100 @@
+# Experiment E manifest: retrieval modes. Owner: experiment-engineer. DRAFT - NOT APPROVED, NOT RUN (2026-11-12, exp-x1).
+# Label (M5): REAL-DATA when run on the dev stack with the real-data graph and vectors; FIXTURE for the scorer self-test.
+# TBD-<owner> marks an interface that is not final; none is invented. Session plan: experiments/S2/session.yaml.
+# Feeds Phase 16 evaluation group 3 (retrieval). OpenSearch is not implemented, so there is no fourth mode.
+
+schema: scholarchain-experiment-design/v1
+experiment_id: E
+title: "Retrieval modes: graph-only vs S3-Vectors-only vs fused retrieval on the 30 benchmark questions"
+spec_reference: "docs/course-spec.md Phase 15 Experiment E"
+decisions: [D-01 M2, D-01 M3, D-01 M5]
+session: S2 (fourth)
+environment: dev
+region: us-east-1
+approval:
+  human_approval_ref: "TBD-human"
+  approved_manifest_sha256: "TBD-human"
+
+hypothesis: >
+  H1: graph-only retrieval has the highest precision on questions whose answer is a structural fact (top
+  coauthors, shared communities, paths) and low recall on topical questions; vector-only retrieval has the
+  opposite profile; fused retrieval has the highest Recall@10 and nDCG@10 of the three, at higher latency
+  than either single mode. Null: fused is not better than the best single mode on macro Recall@10 and
+  nDCG@10 by at least 0.05 (the report states the difference and the per-question spread, not a significance
+  claim from 30 questions).
+
+independent_variables:
+  mode: [graph-only, vector-only, fused]
+fixed_variables:
+  question_set: "30 benchmark questions, versioned file experiments/E/questions-e-v1.json (TBD-human). Law 8: the questions and the relevance labels are versioned and are NOT produced by the prompt under evaluation without independent review. The fixture benchmarks in tests/resources/phase9/ use fixture people and are FIXTURE; they are not the REAL-DATA question set."
+  relevance_labels: "experiments/E/qrels-e-v1.json: for each question the relevant evidence/entity IDs with graded relevance (0-3). TBD-human: authored or independently reviewed by the human from the real-data graph (known-neighbours.json and the loaded summaries help but are not the only source). The scorer refuses a qrels file without a 'reviewed_by' field."
+  K_values: [1, 3, 5, 10]
+  dataset: "the S1 graph and vectors (n100000), snapshot TBD-human"
+  embedding_model: "from configuration (Titan Text Embeddings v2); same as at indexing time"
+  retrieval_code: "production retrieval code as deployed; no tuning during the run"
+  modes_interface: >
+    POST /v1/evaluation/retrieval (services-v3 report 39, services-v4 report 42; retrieval-evaluation-response-v1). Permission
+    `query`, same bearer key as /v1/query, read-only (no Idempotency-Key, no synthesis call, no store writes). It exists ONLY when the
+    api runs with SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED=true (Terraform variable services_evaluation_enabled, default false; the human
+    plans the S2 session with `scripts/plan.sh --set-var services_evaluation_enabled=true`); otherwise the path is an ordinary 404.
+    Request body (strict JSON): {"question": "<same rules and bound as /v1/query>", "modes": ["GRAPH_ONLY"|"VECTOR_ONLY"|"FUSED", non-empty,
+    non-repeating], "k": <whole number, required, <= query.max_graph_limit>, "plan": <optional planner-output-v2 object>}.
+    Response 200: {"schemaVersion":"retrieval-evaluation-response-v1","results":[one per mode in request order: {mode, k, queryId, planOrigin,
+    planHash, operations[{operation,status}], graphRunId, vectorRunId, snapshot, resolvedResearcherIds, abstentionReason, evidenceTotal,
+    evidence[{rank,evidenceId,evidenceType,evidenceKind,side,role,score,scoreKind}], researchers|works|summaries {kind,total,truncated,
+    items[{rank,id,kind,side,score,scoreKind,evidenceIds}]}, metricVersions, semantic{upstream,servedCalls,failedCalls,skippedCalls,
+    withheldItems,droppedItems,modelMismatch}}]}. Errors: 400 VALIDATION_FAILED / INVALID_JSON, 502 UPSTREAM_FAILED (planner or evidence
+    build), 503 DOWNSTREAM_UNAVAILABLE with Retry-After, 504 TIMEOUT; 401/403 as other routes. The question text is never echoed.
+    RECOMMENDATION (rag-r6): give every benchmark question a SCRIPTED PLAN (the optional `plan`). Then the planner model is not called and
+    the modes are compared on retrieval alone; the result does not depend on planner behaviour, version or cost. The qrels are keyed on
+    identifiers (researcher, work or summary IDs; per question `id_kind` = researchers|works|summaries) so the ranked lists of the response
+    can be scored directly. Without a plan the route calls the planner (one model call per request) and `planOrigin` says so.
+    Since the response has no timing, experiments/E/tools/run_e.py makes one call per mode and question and measures latency client-side.
+    The representative "since 2015" query is resolved to a single served window (rag-r5): the served windows must contain a window that
+    starts in 2015 (GRAPH_WINDOWS proposal 2015-2018,2019-2023,2015-2023), otherwise retrieval returns the typed NotServed abstention.
+  scorer_input: "experiments/E/raw/S2/results-<mode>.jsonl, one line per question, written by experiments/E/tools/run_e.py: {question_id, mode, latency_ms, ranked: [{id, score}], error, http_status, queryId, graphRunId, vectorRunId, planOrigin}; full bodies in responses-<mode>.jsonl"
+
+metrics:
+  per_question_per_mode: [Recall@K, Precision@K, nDCG@K, reciprocal_rank, retrieval_latency_ms, error]
+  per_mode_macro: [mean Recall@K, mean Precision@K, MRR, mean nDCG@K, median and p95 latency, error count]
+  definitions:
+    Recall@K: "relevant items (grade >= 1) in the top K / all relevant items for the question"
+    Precision@K: "relevant items in the top K / K"
+    MRR: "mean over questions of 1/rank of the first relevant item (0 when none is retrieved)"
+    nDCG@K: "DCG with gain 2^grade - 1 and log2(rank+1) discount, divided by the ideal DCG for the question"
+    exclusions: "questions with no relevant item in qrels are listed and excluded from means (never silently); questions that errored count as zero and are listed"
+  generator: experiments/E/tools/score_e.py
+
+procedure:
+  - "Preconditions: S1 data loaded, versioned questions and qrels committed with a recorded sha256, the api planned with services_evaluation_enabled=true, METADATA.json written."
+  - "python experiments/E/tools/run_e.py --questions experiments/E/questions-e-v1.json --out experiments/E/raw/S2 --label REAL-DATA --k 10   (the human runs it; token and URL from the environment; one call per mode and question, in the order graph-only, vector-only, fused; writes results-<mode>.jsonl, responses-<mode>.jsonl, run-meta.json)"
+  - "No retries that hide failures: an error is a recorded line with 'error' set."
+  - "Checksum the raw files; run score_e.py --qrels experiments/E/qrels-e-v1.json --results experiments/E/raw/S2 --out experiments/E/derived/S2."
+expected_result:
+  note: "Prediction recorded before the run, not tuned afterwards."
+  macro_recall_at_10: "fused >= max(graph-only, vector-only); graph-only precision@5 highest on structural questions"
+  latency: "graph-only 50-300 ms, vector-only 200-800 ms (embedding call dominates), fused about the sum or the max depending on concurrency (guesses, no measurement exists)"
+  note_on_limits: "30 questions: the report gives per-question values and the spread; differences below 0.05 are not claimed"
+
+cost:
+  estimate_usd: 0.05    # with scripted plans there is no planner or synthesis call: 30 questions x (vector-only + fused) embedding calls (Titan, UNVERIFIED price) plus a few Fargate seconds; without scripted plans add 90 planner calls (about 0.3 at the Nova Pro placeholder). Part of the S2 total.
+  note: "Nova Pro is not part of S2 (D-08 item 2). If scripted plans are not used, the planner (Nova 2 Lite, 20 requests/min fixed) takes 90 calls = 4.5 min and about USD 0.16 (90 x 0.00179, spike 7 measured per call). E must not overlap C or F2 (shared Titan quota, D-07 item 16)."
+stop_conditions:
+  - "error rate above 20 percent over the first 15 calls of a mode: stop that mode, keep the data, report"
+  - "estimated model spend for E above USD 0.50: stop"
+  - "session stop rules (experiments/S2/session.yaml); E hard time box 30 minutes (timeline_plan 3:15-3:45)"
+teardown: "None. Stack teardown by the human at the end of S2."
+evidence:
+  raw_root: experiments/E/raw/S2/
+  files:
+    - "METADATA.json (includes the sha256 of questions-e-v1.json and qrels-e-v1.json), SHA256SUMS, timeline.txt"
+    - "results-graph-only.jsonl, results-vector-only.jsonl, results-fused.jsonl"
+    - "cloudwatch/ (Bedrock invocations, Neptune capacity, DynamoDB) for the E window"
+  derived_root: experiments/E/derived/S2/
+report_file: experiments/E/report/E-report.md      # Phase 16 group 3 feeds on the derived tables
+selftest: [experiments/E/tests/test_score_e.py, experiments/E/tests/test_run_e.py]      # FIXTURE
+runner: experiments/E/tools/run_e.py
+open_placeholders:
+  - "TBD-human: questions-e-v1.json (id, question, id_kind, scripted plan for each; versioned, not generated by the prompt under evaluation without independent review), qrels-e-v1.json (identifier keys, with reviewed_by), approval, dataset snapshot"
+  - "TBD-human: confirm the api session is planned with services_evaluation_enabled=true only for S2"
+  - "Resolved: the per-mode retrieval entry point is POST /v1/evaluation/retrieval; the runner is experiments/E/tools/run_e.py"

@@ -1,0 +1,22 @@
+# Runnable manifest for experiment A, part 3 of 3: smoke with a real-data question, AFTER the loaders finished
+# (design record: experiments/A/manifest.yaml). Parts 1 and 2: exp-a-emr.manifest and experiments/A/commands-s1.txt.
+# STATUS: DRAFT - NOT APPROVED, NOT RUN, NOT COMMITTED. LABEL: REAL-DATA when run. Nothing here is a result.
+# The smoke step takes only --poll-attempts. The real-data question itself is part of the smoke script's
+# configuration, not of this manifest: TBD-human states which question smoke-test.sh sends (the question must be
+# answerable from the n100000 graph; if smoke-test.sh has a fixed fixture question, the real-data question is asked
+# by the human with curl and saved as raw: experiments/A/commands-s1.txt, section 4).
+# Cost: the baseline hours of the smoke window and a few model calls (about 0.10, UNVERIFIED).
+schema=scholarchain-experiment-manifest/v1
+experiment_id=exp-a-smoke
+description=Experiment A part 3: smoke test with a real-data question after the loaders finished
+environment=dev
+region=us-east-1
+scope=bounded
+dataset_snapshot=TBD-human
+config_version=TBD-human
+approval_ref=docs/agent-runs/phase-15/human-gate.md#TBD-human
+estimated_cost_usd=0.10
+max_emr_instances=0
+max_concurrent_clients=0
+metric_location=experiments/A/raw/
+step=smoke --poll-attempts 30

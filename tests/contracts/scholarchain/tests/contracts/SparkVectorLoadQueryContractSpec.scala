@@ -1072,6 +1072,8 @@ class SparkVectorLoadQueryContractSpec extends AnyFunSuite with BeforeAndAfterAl
       else inner.receive(max)
     def ack(r: ReceiptHandle): Either[StorageError, Unit] = inner.ack(r)
     def release(r: ReceiptHandle): Either[StorageError, Unit] = inner.release(r)
+    def changeLease(r: ReceiptHandle, timeout: java.time.Duration): Either[StorageError, Unit] =
+      inner.changeLease(r, timeout)
     def depth: Either[StorageError, QueueDepth] = inner.depth
     def deadLetters(max: Int): Either[StorageError, Vector[DeadLetter]] = inner.deadLetters(max)
 

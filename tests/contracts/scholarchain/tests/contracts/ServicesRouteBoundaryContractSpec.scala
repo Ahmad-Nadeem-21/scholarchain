@@ -57,6 +57,8 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
   /** file (relative to the services package) -> import -> why that file needs it. */
   private val Allowed: Map[String, Map[String, String]] = Map(
     CompositionFile -> Map(
+      s"${rag}evaluation.EvaluationBounds" -> "composition root: bounds of the retrieval-evaluation route, from configuration",
+      s"${rag}evaluation.RetrievalEvaluator" -> "composition root: builds rag's evaluator over the pipeline's own stages (route enabled by configuration only)",
       s"${rag}answer.AnswerSynthesisAgent" -> "composition root: builds the synthesis stage the pipeline runs",
       s"${rag}embedding.PinnedQueryEmbedder" -> "composition root: pins the query embedder to the configured model",
       s"${rag}evidence.EvidenceBuilderAgent" -> "composition root: builds the evidence stage",
@@ -150,6 +152,18 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
       s"${st}dynamodb.QuerySessions" -> "lookupByQueryId: the incarnation's session and audit",
       s"${st}dynamodb.SessionRecord" -> "the stored session"
     ),
+    "evaluation/EvaluationRoute.scala" -> Map(
+      s"${rag}evaluation.EvaluationFailure" -> "rag's typed failure of an evaluation, mapped to a fixed ApiError",
+      s"${rag}evaluation.EvaluationRequest" -> "the request rag's evaluator takes",
+      s"${rag}evaluation.PlanSource" -> "rag's planner-or-scripted-plan choice",
+      s"${rag}evaluation.RankedEvidence" -> "rag's ranked evidence entry, written to the response",
+      s"${rag}evaluation.RankedId" -> "rag's ranked identifier entry, written to the response",
+      s"${rag}evaluation.RankedList" -> "rag's ranked identifier list, written to the response",
+      s"${rag}evaluation.RetrievalEvaluation" -> "rag's evaluation result, written to the response",
+      s"${rag}evaluation.RetrievalEvaluator" -> "the evaluator the route calls; read-only, no synthesis",
+      s"${rag}evaluation.RetrievalMode" -> "GRAPH_ONLY, VECTOR_ONLY, FUSED",
+      s"${rag}json.StrictJson" -> "strict parse of the optional scripted plan body"
+    ),
     "auth/ApiKeyAuth.scala" -> Map(
       s"${st}dynamodb.QuerySessions" -> "the principal format is storage's own check"
     ),
@@ -232,7 +246,17 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
     s"${rag}graph.GraphSession",
     s"${rag}prompt.PromptLibrary",
     s"${rag}json.StrictJson",
-    s"${rag}answer.Abstentions"
+    s"${rag}answer.Abstentions",
+    // rag's retrieval evaluator is its own public API for the evaluation route (services-v3)
+    s"${rag}evaluation.EvaluationFailure",
+    s"${rag}evaluation.EvaluationRequest",
+    s"${rag}evaluation.PlanSource",
+    s"${rag}evaluation.RankedEvidence",
+    s"${rag}evaluation.RankedId",
+    s"${rag}evaluation.RankedList",
+    s"${rag}evaluation.RetrievalEvaluation",
+    s"${rag}evaluation.RetrievalEvaluator",
+    s"${rag}evaluation.RetrievalMode"
   )
 
   /** Algorithm packages no services file may import from, except the named public types above. */

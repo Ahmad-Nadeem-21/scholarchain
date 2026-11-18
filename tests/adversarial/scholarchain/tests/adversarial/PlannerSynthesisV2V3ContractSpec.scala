@@ -100,25 +100,46 @@ class PlannerSynthesisV2V3ContractSpec extends AnyFunSuite:
         case Right(out) => fail(s"coerced into a plan: $out")
     }
 
-  refusedAsPlanInvalid(
-    "rankingMetric on a non-ranking operation",
-    Seq("DIRECT_COAUTHORS"),
-    Seq("Alice Arden"),
-    metric = Some("PUBLICATION_COUNT")
-  )
+  test(
+    "planner v2 decode (rag-r10, D-10): rankingMetric on a non-ranking operation is dropped and recorded, not refused"
+  ) {
+    decode(Seq("DIRECT_COAUTHORS"), Seq("Alice Arden"), Some("PUBLICATION_COUNT"), None) match
+      case Right(out) =>
+        assert(out.rankingMetric.isEmpty, out.rankingMetric.toString)
+        assert(out.targets.forall(_.rankingMetric.isEmpty), out.targets.toString)
+        assert(
+          out.normalizations.map(_.pathCode) == Vector("$.rankingMetric / RANKING_METRIC_IGNORED"),
+          out.normalizations.toString
+        )
+      case Left(rs) => fail(s"the stray metric was refused: $rs")
+  }
   refusedAsPlanInvalid(
     "rankingMetric other than BRIDGE with BRIDGE_RANKING only",
     Seq("BRIDGE_RANKING"),
     Seq.empty,
     metric = Some("PUBLICATION_COUNT")
   )
-  refusedAsPlanInvalid(
-    "resultLimit with two limit-taking operations",
-    Seq("RESEARCHER_RANKING", "BRIDGE_RANKING"),
-    Seq.empty,
-    metric = Some("PUBLICATION_COUNT"),
-    limit = Some(5)
-  )
+  test(
+    "planner v2 decode: one resultLimit serves RESEARCHER_RANKING and BRIDGE_RANKING jointly (D-03 item 4)"
+  ) {
+    decode(
+      Seq("RESEARCHER_RANKING", "BRIDGE_RANKING"),
+      Seq.empty,
+      Some("PUBLICATION_COUNT"),
+      Some(5)
+    ) match
+      case Right(out) =>
+        assert(
+          out.targets.map(t => t.operation -> t.resultLimit) == Vector(
+            QueryOperation.ResearcherRanking -> Some(5),
+            QueryOperation.BridgeRanking -> Some(5)
+          ),
+          out.targets.toString
+        )
+        assert(out.targets.find(_.operation == QueryOperation.BridgeRanking).get.rankingMetric
+          .contains(CollaborationMetric.Bridge))
+      case Left(rs) => fail(s"the joint limit was refused: $rs")
+  }
   refusedAsPlanInvalid(
     "resultLimit with RESEARCHER_RANKING and DIRECT_COAUTHORS",
     Seq("RESEARCHER_RANKING", "DIRECT_COAUTHORS"),

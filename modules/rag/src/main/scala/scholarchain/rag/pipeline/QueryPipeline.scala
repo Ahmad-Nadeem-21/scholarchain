@@ -26,17 +26,12 @@ import scholarchain.rag.answer.{
   SynthesisResult,
   SystemStatement
 }
-import scholarchain.rag.evidence.{EvidenceBuildResult, EvidenceBuilderAgent, EvidenceInput}
-import scholarchain.rag.graph.{
-  DeterministicRetrieval,
-  GraphPortProvider,
-  RetrievalError,
-  RetrievalReport
-}
+import scholarchain.rag.evidence.{EvidenceBuildResult, EvidenceBuilderAgent}
+import scholarchain.rag.graph.{DeterministicRetrieval, GraphPortProvider, RetrievalReport}
 import scholarchain.rag.plan.QueryPlannerAgent
 import scholarchain.rag.runtime.RuntimeHealth
 import scholarchain.rag.resolve.{NameOutcome, ResearcherResolverAgent}
-import scholarchain.rag.semantic.{SemanticContextAgent, SemanticInput, SemanticReport}
+import scholarchain.rag.semantic.{SemanticContextAgent, SemanticReport}
 import scholarchain.rag.verify.{ClaimVerifier, LimitationBacking, VerificationReport}
 import scholarchain.storage.StorageError
 import scholarchain.storage.dynamodb.{
@@ -403,7 +398,8 @@ final class QueryPipeline(
       case Right(session) =>
         val run = session.context(snapshot)
         enter(trail, QueryStage.Plan)
-        val planResult = planner.plan(trail.rec.queryId, req.question, run)
+        val planResult =
+          planner.plan(trail.rec.queryId, req.question, run, session.servedWindows)
         planResult.outcome match
           case Left(failure) =>
             earlyFailure(
@@ -452,25 +448,21 @@ final class QueryPipeline(
                   )
                 if resolution.infrastructureFailure then graphDown(None)
                 else
-                  val retrieved: Either[RetrievalError, Option[RetrievalReport]] =
-                    if resolution.ready.isEmpty then Right(None)
-                    else
-                      retrieval.execute(
-                        session,
-                        run,
-                        planned.plan,
-                        resolution.ready,
-                        resolution.evidence.size
-                      ).map(Some(_))
-                  retrieved match
-                    case Left(e) if e.infrastructure => graphDown(None)
-                    case Right(Some(r)) if r.infrastructureFailure => graphDown(Some(r))
-                    case _ =>
-                      val graphReport: Option[RetrievalReport] = retrieved.toOption.flatten
-                      val semanticReport: SemanticReport =
-                        semantic.retrieve(SemanticInput.from(front, graphReport), run)
+                  // graph retrieval, semantic retrieval and the builder: one shared flow, also used
+                  // by the read-only retrieval evaluation
+                  RetrievalFlow.run(
+                    retrieval,
+                    semantic,
+                    builder,
+                    session,
+                    run,
+                    front,
+                    RetrievalFlow.Scope.Both
+                  ) match
+                    case RetrievalFlow.Outcome.GraphDown(report) => graphDown(report)
+                    case RetrievalFlow.Outcome.Done(graphReport, semanticReport, built) =>
                       observeSemantic(semanticReport)
-                      builder.build(EvidenceInput(front, graphReport, semanticReport, run)) match
+                      built match
                         case Left(_) =>
                           abstainAfterPlan(
                             req,
@@ -523,7 +515,8 @@ final class QueryPipeline(
     recorded match
       case Left(e) => storeFailed(trail.rec, "recordBundle", e)
       case Right(bundleId) =>
-        val base = Abstentions.statements(build)
+        val base = Abstentions.statements(build) ++
+          Abstentions.openWindowStatements(front.planned.openWindows, build)
         val statements = base ++ Abstentions.semanticLimitation(semanticReport) ++
           Abstentions.semanticOutageLimitation(build)
         val modelOps = Abstentions.modelOperations(build)

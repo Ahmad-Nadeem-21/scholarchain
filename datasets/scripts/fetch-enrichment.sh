@@ -29,6 +29,11 @@ Usage: fetch-enrichment.sh SOURCE --subset-dir DIR --label FIXTURE|REAL-DATA [op
 Bounds (defaults in parentheses; they apply per run, finished units are kept on rerun):
   --max-requests N  openalex 3000, crossref 12000, orcid 20000 (soft: checked before each unit)
   --max-records N   openalex 150000, crossref 150000, orcid 20000
+  --orcid-priority-list FILE
+                    orcid only (D-07 option C): FILE (the 10k subset's orcids.txt) is fetched first,
+                    then the other iDs of --subset-dir in fixed hash order (orcid-fill-hash-v1:
+                    sha256 of the scheme name, 0x1f and the iD; first 8 bytes, ascending) up to
+                    --max-records. Without it: the first N iDs in sorted order (option A).
   --max-cost-usd X  openalex only: stop at this reported cost
   --max-authors N   openalex authors stage (default 300000)
   --rps R           requests per second (openalex 8, or 20 with a key; crossref 8, max 10; orcid 10, max 12)

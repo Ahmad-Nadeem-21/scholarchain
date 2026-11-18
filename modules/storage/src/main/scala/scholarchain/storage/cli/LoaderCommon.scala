@@ -98,8 +98,91 @@ object LoaderExit:
 final case class LoaderArgs(
     outputRoot: String,
     withSummaryTexts: Boolean,
-    tuningOverrides: Map[String, String] = Map.empty
+    tuningOverrides: Map[String, String] = Map.empty,
+    vector: VectorLoadOptions = VectorLoadOptions()
 )
+
+/** The options only the vector loader takes (D-07 items 4, 14, 15). All are optional and off by
+  * default, so a run without them behaves exactly as before.
+  *
+  * {{{
+  * --max-requests-per-minute <1..6000>   Titan call budget of this process (no burst)
+  * --holdout-modulus <2..1000000>        do NOT embed the records with sha256(key) mod m == 0
+  * --only-keys-file <path>               embed only the vector keys listed in this file
+  * }}}
+  */
+final case class VectorLoadOptions(
+    maxRequestsPerMinute: Option[Int] = None,
+    holdoutModulus: Option[Int] = None,
+    onlyKeysFile: Option[String] = None
+)
+
+object VectorLoadOptions:
+  val MaxRequestsFlag = "--max-requests-per-minute"
+  val HoldoutFlag = "--holdout-modulus"
+  val KeysFileFlag = "--only-keys-file"
+  val Flags: Set[String] = Set(MaxRequestsFlag, HoldoutFlag, KeysFileFlag)
+
+  /** `--max-requests-per-minute` as a validated number (shared by the embedder's flag). */
+  def requests(v: String): Either[String, Int] =
+    v.toIntOption
+      .filter(n => n >= 1 && n <= scholarchain.storage.modelcall.RequestBudget.MaxPermitsPerMinute)
+      .toRight(
+        s"$MaxRequestsFlag must be a whole number in " +
+          s"1..${scholarchain.storage.modelcall.RequestBudget.MaxPermitsPerMinute}"
+      )
+
+  def holdout(v: String): Either[String, Int] =
+    v.toIntOption
+      .filter(n =>
+        scholarchain.storage.vectors.RecordSelection.holdoutProblem(n).isEmpty
+      )
+      .toRight(
+        s"$HoldoutFlag must be a whole number in " +
+          s"${scholarchain.storage.vectors.RecordSelection.MinHoldoutModulus}.." +
+          s"${scholarchain.storage.vectors.RecordSelection.MaxHoldoutModulus}"
+      )
+
+  def of(m: Map[String, String]): Either[String, VectorLoadOptions] =
+    for
+      r <- m.get(MaxRequestsFlag).fold[Either[String, Option[Int]]](Right(None))(
+        requests(_).map(Some(_))
+      )
+      h <- m.get(HoldoutFlag).fold[Either[String, Option[Int]]](Right(None))(
+        holdout(_).map(Some(_))
+      )
+      f <- m.get(KeysFileFlag) match
+        case None => Right(None)
+        case Some(p) if p.nonEmpty && p.length <= LoaderArgs.MaxArgChars => Right(Some(p))
+        case Some(_) =>
+          Left(s"$KeysFileFlag must be a file path of at most ${LoaderArgs.MaxArgChars} characters")
+    yield VectorLoadOptions(r, h, f)
+
+  /** Takes the vector flags out of `args`: the rest, and the flag values by name. A flag may be
+    * given once, as `--flag value` or `--flag=value`.
+    */
+  def extract(args: Seq[String]): Either[String, (List[String], Map[String, String])] =
+    @annotation.tailrec
+    def loop(
+        rest: List[String],
+        keep: List[String],
+        found: Map[String, String]
+    ): Either[String, (List[String], Map[String, String])] =
+      rest match
+        case Nil => Right((keep.reverse, found))
+        case a :: tail =>
+          val eq = a.indexOf('=')
+          val name = if eq > 0 && a.startsWith("--") then a.substring(0, eq) else a
+          if !Flags.contains(name) then loop(tail, a :: keep, found)
+          else if found.contains(name) then Left(s"$name may be given once")
+          else if eq > 0 && name != a then
+            loop(tail, keep, found.updated(name, a.substring(eq + 1)))
+          else
+            tail match
+              case v :: more if !v.startsWith("--") && v.length <= LoaderArgs.MaxArgChars =>
+                loop(more, keep, found.updated(name, v))
+              case _ => Left(s"$name needs exactly one value")
+    loop(args.toList, Nil, Map.empty)
 
 object LoaderArgs:
   val OutputRootFlag = "--output-root"
@@ -114,7 +197,22 @@ object LoaderArgs:
   def parse(
       args: Seq[String],
       allowSummaryTexts: Boolean,
-      allowGraphTuning: Boolean = false
+      allowGraphTuning: Boolean = false,
+      allowVectorOptions: Boolean = false
+  ): Either[String, LoaderArgs] =
+    if !allowVectorOptions then parseBase(args, allowSummaryTexts, allowGraphTuning)
+    else
+      for
+        split <- VectorLoadOptions.extract(args)
+        options <- VectorLoadOptions.of(split._2)
+        base <- parseBase(split._1, allowSummaryTexts, allowGraphTuning, allowVectorOptions)
+      yield base.copy(vector = options)
+
+  private def parseBase(
+      args: Seq[String],
+      allowSummaryTexts: Boolean,
+      allowGraphTuning: Boolean,
+      vectorHelp: Boolean = false
   ): Either[String, LoaderArgs] =
     def tuningFlag(a: String): Option[String] =
       if !allowGraphTuning then None
@@ -161,6 +259,8 @@ object LoaderArgs:
               (if allowSummaryTexts then s" [$SummaryTextsFlag]" else "") +
               (if allowGraphTuning then
                  s" [${GraphLoadKeys.Flags.keys.toVector.sorted.mkString("] [")}]"
+               else "") +
+              (if vectorHelp then s" [${VectorLoadOptions.Flags.toVector.sorted.mkString("] [")}]"
                else "")
           )
     loop(args.toList, None, false, Map.empty)
@@ -171,6 +271,10 @@ object LoaderArgs:
 final class LoaderOut(val stdout: PrintStream, val stderr: PrintStream):
   def info(name: String, line: String): Unit = stdout.println(s"scholarchain-$name: $line")
   def error(name: String, line: String): Unit = stderr.println(s"scholarchain-$name: $line")
+
+  /** One raw data line on stdout, with no prefix (the count program's TSV). */
+  def data(line: String): Unit =
+    stdout.print(line + "\n") // always LF, so the output is the same on every platform
 
   /** A storage error as one line. Its text is already ASCII-escaped (see [[StorageError]]); the cut
     * keeps a very long manifest-derived message out of the log.
@@ -292,6 +396,27 @@ object LoaderConfig:
 /** The write side of the vector adapters. */
 final case class VectorWriteParts(port: VectorWritePort, admin: VectorIndexAdmin)
 
+/** How to reach the embedding work queue: its URL (`stores.embedding_queue_url`), the optional
+  * dead-letter queue URL, the queue's configuration as the task is told it, the long-poll wait, and
+  * the lease a body the strict reader refuses is cut to (so the redrive policy reaches
+  * `maxReceiveCount` in seconds; `None` leaves the whole lease).
+  */
+final case class WorkQueueSpec(
+    queueUrl: String,
+    deadLetterQueueUrl: Option[String],
+    config: scholarchain.storage.vectors.QueueConfig,
+    waitSeconds: Int,
+    malformedBackoffSeconds: Option[Int]
+)
+
+/** A work queue adapter with the retry layer already on, and a read-only check of the queue itself
+  * (visibility timeout and redrive policy against the configuration).
+  */
+final case class WorkQueueParts(
+    queue: scholarchain.storage.vectors.EmbeddingWorkQueue,
+    verify: () => Either[StorageError, Unit]
+)
+
 /** Everything a loader builds from settings, behind one seam: [[AwsLoaderAdapters]] in production,
   * fakes in tests. Each method makes no network call and returns the RAW adapter (one wire attempt
   * per call); the entry point adds the one retry layer. A problem text names a setting, never a
@@ -317,6 +442,26 @@ trait LoaderAdapters:
       model: EmbeddingModelIdentity,
       callTimeoutMs: Int
   ): Either[Vector[String], TextEmbedder]
+
+  /** The embedding work queue (the SQS adapter in production), for the embedder and enqueue entry
+    * points. The default builds none, so the three loaders and their fakes are unaffected.
+    */
+  def workQueue(
+      aws: AwsSettings,
+      spec: WorkQueueSpec,
+      callTimeoutMs: Int
+  ): Either[Vector[String], WorkQueueParts] =
+    Left(Vector("this adapter set builds no work queue"))
+
+  /** The read-only graph executors for the count program. The default builds none, so every other
+    * entry point and fake is unaffected. `connection` holds a reader credential by type.
+    */
+  def graphReader(
+      aws: AwsSettings,
+      connection: scholarchain.storage.neptune.ReadOnlyGraphConnection,
+      callTimeoutMs: Int
+  ): Either[Vector[String], scholarchain.storage.neptune.read.GraphReaderParts] =
+    Left(Vector("this adapter set builds no graph reader"))
 
   /** The reader of Spark's Parquet tables. `Left` is a fixed text (an adapter set that links no
     * reader); the production adapters return a
@@ -358,10 +503,11 @@ private[cli] object LoaderRunner:
       allowSummaryTexts: Boolean,
       config: Either[Vector[ConfigError], ConfigValues],
       view: ConfigValues => Either[Vector[ConfigError], S],
-      allowGraphTuning: Boolean = false
+      allowGraphTuning: Boolean = false,
+      allowVectorOptions: Boolean = false
   )(body: (LoaderArgs, S) => Int): Int =
     guarded(name, out) {
-      LoaderArgs.parse(args, allowSummaryTexts, allowGraphTuning) match
+      LoaderArgs.parse(args, allowSummaryTexts, allowGraphTuning, allowVectorOptions) match
         case Left(message) =>
           out.error(name, message)
           LoaderExit.Usage

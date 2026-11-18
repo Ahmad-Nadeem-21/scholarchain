@@ -19,9 +19,12 @@
 #     list at lines 3221-3227.
 #   - The DBLP data and DTD URLs and the "xml.gz" format come from the spec's manifest
 #     example (docs/course-spec.md lines 493-514).
-#   - The work order forbade network access, so no license page, landing page, or data
-#     file was opened. Every license, snapshot, size, upstream checksum, and upstream
-#     format detail is UNVERIFIED until a later run reads the primary source.
+#   - (Phase 3 statement, qualified 2026-11-12:) the Phase 3 work order forbade network
+#     access, so in Phase 3 no license page, landing page, or data file was opened and every
+#     license, snapshot, size, upstream checksum, and upstream format detail was UNVERIFIED.
+#     This no longer holds for the licence and terms of the API sources: they were read on
+#     2026-11-11 in Phase 15 (see the Phase 15 block below and each license.verification_source).
+#     Fields that still say UNVERIFIED or PENDING remain unconfirmed.
 #
 # Phase 15, change set 1 (work order dataset-d1, 2026-11-12; human decisions D-01 in
 # docs/agent-runs/phase-15/decisions.md):
@@ -29,7 +32,7 @@
 #     (terms_decisions below). Semantic Scholar is not selected.
 #   - The DBLP input is a monthly DROPS snapshot; the subset is built by
 #     datasets/scripts/subset-dblp.sh from a configurable rule (datasets/subsets/*.yaml).
-#     The human chooses the slice; the frozen dblp-subset-v1 parameters stay PENDING until then.
+#     The human chose the slice ds-db-net-core-2015-2023 (D-04, 2026-11-13); dblp-subset-v1 is FROZEN (REAL-DATA, dblp-2026-11-01).
 #   - API documentation pages were read on 2026-11-11 (URLs in each license.verification_source).
 #     No retrieval of DBLP, OpenAlex, Crossref or ORCID DATA has been made by a dataset-engineer
 #     run in this phase: the human runs every retrieval. Fields that need a real retrieval stay
@@ -42,7 +45,7 @@
 # name is hardcoded here.
 
 manifest_version: 1
-manifest_status: draft-phase-15-change-set-1
+manifest_status: draft-phase-15-change-set-2
 owning_agent: dataset-engineer
 
 terms_decisions:
@@ -79,6 +82,30 @@ terms_decisions:
       reference/. The subset must span several years. The slice (venue list, years) is chosen by
       the human after the --count run.
     approved_by: "human, D-01 decision 3"
+  - id: T4
+    date: "2026-11-12"
+    decision: >-
+      The ORCID Public APIs non-commercial licence is ACCEPTED for this course project (ScholarChain
+      is a non-revenue course project). ORCID records are retrieved only through the public API within
+      its posted rate limits. No ORCID record is committed to this repository beyond the existing
+      synthetic samples under datasets/samples/orcid/ (all fictional). Fetched ORCID records stay in
+      the untracked datasets/.work/ (ignored by datasets/.gitignore) and in the private raw bucket.
+      The project report must attribute ORCID (orcid.org) as the source of the identifier and
+      public-profile data and state the non-commercial basis.
+    approved_by: "human, D-03 decision 7 (docs/agent-runs/phase-15/decisions.md)"
+    consequences:
+      - "Resolves the open human question in datasets.orcid.open_questions about 'non-commercial'. It does NOT confirm the anonymous endpoint (still UNVERIFIED until the first real fetch) and does not grant any redistribution right."
+      - "The per-size filtered ORCID files (datasets/.work/enrichment-sized/orcid/size=<label>/) are also untracked."
+  - id: T5
+    date: "2026-11-12"
+    decision: >-
+      Enrichment is fetched ONCE for the largest (full) subset, then filtered offline to each nested
+      DBLP subset (10k within 30k within 100k within full) by datasets/scripts/filter-enrichment.sh, so a
+      smaller pipeline run reads only enrichment for its own works.
+    approved_by: "human, D-03 decision 8 (docs/agent-runs/phase-15/decisions.md)"
+    consequences:
+      - "Per-size files live under <enrichment prefix>size=<label>/<name>.jsonl.gz (s3_layout.enrichment_per_size). The unfiltered files at the prefix root are the full subset."
+      - "Every filtered file has .sha256 and .provenance.json (source file sha256, list sha256, counts, match rate); the run writes filter-manifest.json. Nothing is invented: the filter only drops lines."
 
 s3_layout:
   bucket_variable: SCHOLARCHAIN_RAW_BUCKET
@@ -89,6 +116,10 @@ s3_layout:
   snapshot_variable: SNAPSHOT_DATE
   raw_prefix_template: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/<dataset_id>/snapshot_date=${SNAPSHOT_DATE}/"
   subset_prefix_template: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/<dataset_id>/snapshot_date=${SNAPSHOT_DATE}/subset_rule=<subset_rule_version>/"
+  enrichment_per_size:
+    status: "defined in Phase 15 change set 2; the pipeline template does not read it yet (infra-engineer change listed in datasets/RUNBOOK-phase15.md section 6b)"
+    layout: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/<openalex|crossref|orcid>/snapshot_date=${ENRICH_DATE}/subset_rule=<dataset>-subset-v1/size=<n10000|n30000|n100000|full>/<openalex-works|openalex-authors|crossref-works|orcid-records>.jsonl.gz"
+    produced_by: "bash datasets/scripts/filter-enrichment.sh --subset-root datasets/.work/subset/<rule_id> --label REAL-DATA"
   note: >-
     dataset-engineer does not create buckets or write to S3. Bucket creation and IAM
     belong to infra-engineer (infra/terraform/**). Uploads happen only through approved
@@ -153,8 +184,8 @@ datasets:
       attribution_required: "No (CC0). The DTD comment asks for a link to dblp as a courtesy: 'we are always happy if you provide a link to us as the source of the data.'"
       redistribution_of_extracts: "Permitted by CC0 1.0. Whether real DBLP extracts may replace the synthetic sample under datasets/samples/ is a human decision (sample_policy still says synthetic only); author names remain personal data (see privacy_notes)."
     snapshot:
-      snapshot_date: "PENDING: the human pins a monthly DROPS snapshot (latest listed 2026-11-01, DOI 10.4230/dblp.xml.2026-11-01) by running fetch-sample.sh --snapshot YYYY-MM-DD --full. The script writes snapshot_date into dblp-<date>.xml.gz.provenance.json; copy it here and into ${SNAPSHOT_DATE}."
-      retrieval_date: "PENDING: retrieved_at_utc in dblp-<date>.xml.gz.provenance.json written by fetch-sample.sh --snapshot."
+      snapshot_date: "2026-11-01 (DROPS monthly snapshot, DOI 10.4230/dblp.xml.2026-11-01; REAL-DATA, human-fetched; value from snapshot_date in dblp-2026-11-01.xml.gz.provenance.json, which the human's local copy at datasets/.work/dblp/ holds). SNAPSHOT_DATE=2026-11-01."
+      retrieval_date: "2026-11-13T10:01:30Z for the dump (retrieved_at_utc in dblp-2026-11-01.xml.gz.provenance.json; source_url https://drops.dagstuhl.de/storage/artifacts/dblp/xml/2026/dblp-2026-11-01.xml.gz); 2026-11-13T03:00:52Z for dblp.dtd (dblp.dtd.provenance.json)."
       release_naming: "Two products (S1 comment, S4): a daily updated rolling dump at https://dblp.org/xml/dblp.xml.gz, and persistent 'Monthly Snapshot XML Release' snapshots at https://dblp.org/xml/release/ (redirects to https://drops.dagstuhl.de/entities/collection/10.4230/dblp.xml), collection DOI 10.4230/dblp.xml, per-snapshot DOIs such as 10.4230/dblp.xml.2026-09-01 (latest listed on 2026-10-02). A monthly snapshot is preferable for reproducibility. UNVERIFIED: the snapshot file names and download URLs inside the DROPS collection (not opened)."
     retrieval:
       bounded_command: "bash datasets/scripts/fetch-sample.sh --dataset dblp"
@@ -181,18 +212,19 @@ datasets:
         reference/ records, so the layout of other record types is UNVERIFIED.
       dtd_dependency: "The spec requires the DTD as an input (docs/course-spec.md line 175) and parser tests against entity declarations (line 2243). The dump declares '<!DOCTYPE dblp SYSTEM \"dblp.dtd\">' (relative system identifier, S7). dblp.dtd (read 2026-10-02) declares the ISO 8879 Added Latin 1 named entities (Agrave ... yuml) plus others such as reg, micro, times; it does not declare oelig, which the synthetic sample uses. Observed in S7: 38 distinct named entities, every one declared in dblp.dtd except amp (XML predefined), so a parser must load the DTD (or an equivalent entity table) to resolve them. Numeric character references (for example &#8482;) also occur."
     size:
-      expected_compressed: "About 1.03 GB for the 2026-11-01 snapshot, as printed on its DROPS artifact page (read 2026-11-11). UNVERIFIED as exact bytes: PENDING bytes_written in the fetch-sample.sh provenance sidecar."
-      expected_uncompressed: "UNVERIFIED: measure after an approved full retrieval (the subset-dblp.sh count run reports records scanned; the byte size is not recorded by any script)."
-      expected_record_count: "UNVERIFIED: PENDING records_scanned in slice-counts.json from subset-dblp.sh count (all top-level records of the dump)."
-      observed: "Bounded prefix only (2026-10-02T08:20:24Z): 1048576 compressed bytes, which gzip -dc decompressed to 9425550 bytes (196416 lines, 22224 record start tags) before 'unexpected end of file'. Says nothing about the full file size. PENDING: full-file values after an approved full retrieval."
+      expected_compressed: "About 1.03 GB as printed on the DROPS artifact page (read 2026-11-11); observed exactly 1116142729 bytes (bytes_written in dblp-2026-11-01.xml.gz.provenance.json, which is 1.04 GiB)."
+      expected_uncompressed: "UNVERIFIED: the uncompressed byte size was not measured (no script records it; gzip -l is unreliable above 4 GiB). Record count is known, see expected_record_count."
+      expected_record_count: "13073341 top-level records scanned (records_scanned, subset-dblp.sh count, REAL-DATA, 2026-11-13), of which 8495209 are article or inproceedings (3 of those have no year). 0 records without a key. Source: datasets/.work/subset/slice-counts.json."
+      observed: "REAL-DATA, full file dblp-2026-11-01.xml.gz: 1116142729 compressed bytes, gzip -t and the published md5 verified by fetch-sample.sh (md5_verified true), 13073341 records, truncated false. Earlier bounded prefix of the rolling dump (2026-10-02, S7, 1 MiB, reference/ records only) is superseded for sizing and stays in the schema note."
     s3_prefixes:
       raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/dblp/snapshot_date=${SNAPSHOT_DATE}/"
       subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/dblp/snapshot_date=${SNAPSHOT_DATE}/subset_rule=dblp-subset-v1/"
+      subset_keys: "D-07 item 7: subset/.../subset_rule=dblp-subset-v1/size=<n10000|n30000|n100000>/dblp-subset.xml (UNCOMPRESSED; the file the pipeline reads) plus .sha256, .provenance.json, keys.txt, dois.txt, orcids.txt, counts.json; build-manifest.json one level up. The gzip originals stay under raw/: raw/dblp/snapshot_date=${SNAPSHOT_DATE}/dblp-<date>.xml.gz (the dump) and raw/dblp/snapshot_date=${SNAPSHOT_DATE}/subset_rule=dblp-subset-v1/size=<label>/dblp-subset.xml.gz (the subset originals). Upload commands: datasets/RUNBOOK-phase15.md section 8.3 (one aws s3 cp per file, no recursion, no delete)."
     checksums:
       algorithm: sha256
-      local: "fetch-sample.sh writes <file>.sha256 (sha256sum format) for every retrieved file and verifies it on rerun. Recorded so far (untracked copies in datasets/.work/dblp/): dblp.dtd 2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6 (complete file); dblp.xml.gz first 1048576 bytes 82261cb8cd9575c5e47ab8afd7c72e76456ea8dfed03cd89678cb39615b6e2f3 (prefix of the daily rolling dump, not a snapshot checksum). PENDING: checksum of the pinned full snapshot."
-      upstream_published: "DROPS links <file>.xml.gz.md5 next to each monthly dump (artifact page read 2026-11-11). UNVERIFIED: the md5 file's content format. fetch-sample.sh --snapshot --full fetches it, requires a match, and records upstream_md5 and md5_verified in the provenance sidecar."
-      pinned_snapshot: "PENDING: sha256 and md5 of the pinned dump come from dblp-<date>.xml.gz.sha256 and .provenance.json (fetch-sample.sh --snapshot); the DTD from dblp.dtd.sha256."
+      local: "REAL-DATA, verified 2026-11-13 by sha256sum and md5sum on the local files and against the .sha256 and .provenance.json sidecars: dblp-2026-11-01.xml.gz sha256 0376ad019b216553faff0a14e1757b2d4c7a3b84c1beacf0511ef83695211b18; dblp.dtd sha256 2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6 (13134 bytes, identical to the DTD read 2026-10-02). Older untracked prefix files in datasets/.work/dblp/: dblp.xml.gz first 1048576 bytes 82261cb8cd9575c5e47ab8afd7c72e76456ea8dfed03cd89678cb39615b6e2f3 (prefix of the daily rolling dump, not a snapshot checksum)."
+      upstream_published: "md5 18ad5db59592406ec74289975c4b44cb (upstream_md5 in the provenance sidecar; fetch-sample.sh fetched the published .md5 next to the dump, required a match and recorded md5_verified true; md5sum of the local file recomputed 2026-11-13 gives the same value). Published md5 file content format beyond the value: not inspected."
+      pinned_snapshot: "dblp-2026-11-01.xml.gz: sha256 0376ad019b216553faff0a14e1757b2d4c7a3b84c1beacf0511ef83695211b18, md5 18ad5db59592406ec74289975c4b44cb. DTD: dblp.dtd sha256 2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6. Raw S3 key for the DTD: raw/dblp/snapshot_date=2026-11-01/dblp.dtd."
       etag_policy: "Record the HTTP ETag and Last-Modified headers with each retrieval when the server sends them (to be added to the provenance sidecar once the headers are confirmed)."
     schema:
       scholarchain_schema_version: "dblp-xml-note-v3"
@@ -215,7 +247,7 @@ datasets:
         output exists: journals/corr is excluded (exclusions[1]), the selection is by a hash
         of the DBLP key instead of by key order, the year range comes from the slice rule file
         instead of the graph window, and the size is "about 100k works" with nested 10k / 30k /
-        100k subsets. dblp-subset-v1 is still UNFROZEN (frozen_parameters below are PENDING),
+        100k subsets. dblp-subset-v1 was UNFROZEN at the time of this amendment; it was frozen on 2026-11-13 (frozen_parameters below),
         so no consumer has seen another meaning of v1. Once the human has chosen the slice and
         subset-dblp.sh build has produced the v1 output, any change to a parameter needs
         dblp-subset-v2.
@@ -309,7 +341,7 @@ datasets:
       candidate_slices:
         - id: ds-db-net-core-2015-2023
           file: datasets/subsets/ds-db-net-core-2015-2023.yaml
-          note: "Distributed systems + databases + networking venues, 2015-2023. 77 include prefixes, all UNVERIFIED against DBLP."
+          note: "CHOSEN and frozen as dblp-subset-v1 (D-04, 2026-11-13). Distributed systems + databases + networking venues, 2015-2023. 76 include prefixes, each with at least one work in the slice (REAL-DATA count); conf/disc (0 records) was replaced by conf/wdag."
         - id: ds-db-net-data-2015-2023
           file: datasets/subsets/ds-db-net-data-2015-2023.yaml
           note: "Candidate A plus data-mining / web / IR venues. 89 include prefixes, all UNVERIFIED."
@@ -319,25 +351,59 @@ datasets:
         - id: all-venues-2022-2023
           file: datasets/subsets/all-venues-2022-2023.yaml
           note: "Fallback: every venue, 2022-2023, article + inproceedings, lowest-hash 130000."
-      candidate_slice_sizes: "PENDING: works per slice, by year, venue, DOI and ORCID coverage come from subset-dblp.sh count (slice-counts.json); none has been run on real data."
+      candidate_slice_sizes: "REAL-DATA count over dblp-2026-11-01 (2026-11-13), datasets/.work/subset/slice-counts.json: all-venues-2022-2023 810007 works; ds-db-net-core-2015-2023 128344 works with the dead prefix conf/disc, 128800 with conf/wdag (recount, slice-counts-wdag.json) - the chosen slice, frozen below. Other candidates, not chosen: ds-db-net-data-2015-2023 152143 works, db-data-ds-2015-2023 79409 works (counts stay in slice-counts.json, untracked)."
       frozen_parameters:
-        status: "PENDING: the human chooses one candidate slice (and edits its prefix list from the count output) before dblp-subset-v1 is frozen. Until then no value below is a fact."
-        chosen_slice: "PENDING: human choice of one of candidate_slices"
-        rule_file_sha256: "PENDING: rule_file_sha256 in build-manifest.json written by subset-dblp.sh build"
-        years: "PENDING: from the chosen slice file"
-        types: "PENDING: from the chosen slice file (candidates use article, inproceedings)"
-        include_key_prefixes: "PENDING: from the chosen slice file, after dropping prefixes the count run shows are not real"
-        exclude_key_prefixes: "journals/corr, reference (fixed by human decisions; every candidate file carries them)"
-        record_limit: "PENDING: from the chosen slice file (candidates use 130000)"
-        seed: "PENDING: from the chosen slice file (candidates use scholarchain-dblp-subset-v1)"
+        status: "FROZEN 2026-11-13 (REAL-DATA, human choice D-04, docs/agent-runs/phase-15/decisions.md). Count 128800 works is inside the 110000-130000 target, so record_limit 130000 removed nothing. Any change to a parameter below needs dblp-subset-v2."
+        chosen_slice: "ds-db-net-core-2015-2023 (datasets/subsets/ds-db-net-core-2015-2023.yaml)"
+        rule_file_sha256: "a583c0e223e9d85b6161ab0304c2a9ce77d3c69d15c28b765fd580531a9666b3 (build-manifest.json; sha256 of the frozen rule file with status frozen-dblp-subset-v1 and confirmed_prefixes; the first build used an earlier file text with the same selection parameters, hash 74ce5668..., and produced byte-identical data files)"
+        rule_version: "dblp-subset-v1; script datasets/scripts/subset-dblp.sh script_version 1"
+        years: "2015 to 2023 inclusive"
+        types: "article, inproceedings"
+        include_key_prefixes: "76 prefixes, listed in datasets/subsets/ds-db-net-core-2015-2023.yaml and in build-manifest.json (distributed systems and HPC 24 conference and 7 journal prefixes including conf/wdag; databases 11 conference and 8 journal; networking and mobile 15 conference and 11 journal). Segment-boundary match (conf/sc does not match conf/scc/...). Each prefix has at least one work in the slice."
+        exclude_key_prefixes: "journals/corr, reference (human decisions; applied before record_limit)"
+        record_limit: "130000 (not binding: 128800 works)"
+        seed: "scholarchain-dblp-subset-v1"
         hash_scheme: "dblp-subset-hash-v1"
-        nested_sizes: "10000, 30000, 100000, full (build --sizes)"
-        input_snapshot: "PENDING: snapshot_date and sha256 of the dump the subset was built from (input_sha256 in build-manifest.json)"
+        nested_sizes: "10000, 30000, 100000, full (build --sizes 10000,30000,100000)"
+        input_snapshot: "dblp-2026-11-01.xml.gz, sha256 0376ad019b216553faff0a14e1757b2d4c7a3b84c1beacf0511ef83695211b18 (input_sha256 in build-manifest.json), 13073341 records scanned, input not truncated"
+        build_command: "bash datasets/scripts/subset-dblp.sh build --in datasets/.work/dblp/dblp-2026-11-01.xml.gz --rule datasets/subsets/ds-db-net-core-2015-2023.yaml --label REAL-DATA --sizes 10000,30000,100000"
+        verification: "REAL-DATA, 2026-11-13: nesting verified (keys of n10000 within n30000 within n100000 within full; 10000, 30000, 100000 and 128800 distinct keys); rerun of the build checked, see subset_outputs.build_rerun."
+      slice_composition:
+        label: REAL-DATA
+        source: "datasets/.work/subset/ds-db-net-core-2015-2023/full/counts.json (build) and slice-counts-wdag.json (count), dblp-2026-11-01"
+        works: 128800
+        by_type: {inproceedings: 80335, article: 48465}
+        by_year: {2015: 11844, 2016: 12278, 2017: 13054, 2018: 13667, 2019: 14551, 2020: 14840, 2021: 14699, 2022: 16471, 2023: 17396}
+        doi: "124791 works with a DOI (96.89 percent); 125267 distinct DOIs"
+        orcid: "87714 works (68.10 percent) have at least one author with an orcid attribute; 200694 author orcid attributes; 68989 distinct ORCID iDs"
+        top_10_venues_by_works: "conf/icc 11568 (8.98 percent), conf/globecom 11501 (8.93), journals/iotj 7701 (5.98), conf/bigdataconf 6550 (5.09), journals/twc 5392 (4.19), conf/wcnc 4630 (3.59), conf/cikm 4413 (3.43), journals/fgcs 4378 (3.40), conf/infocom 4375 (3.40), journals/cn 3252 (2.52); together 49.5 percent of works"
+        topic_shares_by_include_prefix_group: "networking and mobile prefixes 72734 works (56.5 percent), databases and data management 27817 (21.6), distributed systems and HPC 28249 (21.9). Shares are stable across nested sizes (networking 56.4 / 56.7 / 56.5 percent at 10k / 30k / 100k). Grouping follows the section comments of the rule file, an approximation by venue prefix."
+        distributed_systems_core_venues: "conf/wdag (DISC) 456, conf/osdi 305, conf/sosp 291, conf/nsdi 519, conf/eurosys 661, conf/podc 649, conf/socc 641, conf/fast 241: 3763 works together, under 3 percent"
+        per_size: "see subset_outputs.counts (per-size years, types, DOI and ORCID coverage are in each size's counts.json)"
       subset_outputs:
-        layout: "<out-dir>/{n10000,n30000,n100000,full}/{dblp-subset.xml.gz,keys.txt,dois.txt,orcids.txt,counts.json} each with .sha256 and .provenance.json; <out-dir>/build-manifest.json"
-        xml_form: "Original prolog (XML declaration with its encoding and the DOCTYPE dblp SYSTEM 'dblp.dtd') kept byte for byte, then <dblp>, the selected records with their bytes unchanged, one per line, in input file order, then </dblp>. Deterministic gzip (mtime 0). Hadoop reads it as input.dblp-xml with scholarchain.hadoop.dblp.dtd-path pointing at the archived dblp.dtd."
-        checksums: "PENDING: sha256 of each file from the .sha256 sidecars after the build run"
-        counts: "PENDING: works, distinct DOIs and ORCIDs per nested subset from counts.json after the build run"
+        label: REAL-DATA
+        layout: "<out-dir>/{n10000,n30000,n100000,full}/{dblp-subset.xml.gz,dblp-subset.xml,keys.txt,dois.txt,orcids.txt,counts.json} each with .sha256 and .provenance.json; <out-dir>/build-manifest.json. dblp-subset.xml is the decompressed dblp-subset.xml.gz (D-07 item 7), written by build and by 'subset-dblp.sh materialize --dir <out-dir>' (offline, idempotent, byte-identical across runs; selftest-checked)."
+        xml_form: "Original prolog (XML declaration with its encoding and the DOCTYPE dblp SYSTEM 'dblp.dtd') kept byte for byte, then <dblp>, the selected records with their bytes unchanged, one per line, in input file order, then </dblp>. Deterministic gzip (mtime 0). D-07 item 7: the pipeline reads the UNCOMPRESSED dblp-subset.xml (same bytes, decompressed), so experiment A gets several mappers and exercises split boundaries; the .gz stays under raw/ for provenance. Hadoop reads it as input.dblp-xml with scholarchain.hadoop.dblp.dtd-path pointing at the archived dblp.dtd (raw/dblp/snapshot_date=2026-11-01/dblp.dtd). PROLOGUE (REAL-DATA, observed in n10000/dblp-subset.xml lines 1-3, kept from the dump): '<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>' then '<!DOCTYPE dblp SYSTEM \"dblp-2023-06-28.dtd\">' then '<dblp>': a SYSTEM reference, no internal subset, well under 1 KiB. The DOCTYPE names the dated file dblp-2023-06-28.dtd while the DTD retrieved (datasets/.work/dblp/dblp.dtd, 13134 bytes, sha256 2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6, source https://dblp.org/xml/dblp.dtd, 68 ENTITY declarations) is the rolling file: UNVERIFIED that the two declare the same entities. Named entities resolve only through dtd-path."
+        checksums: "sha256 of dblp-subset.xml.gz: n10000 e0f61e3c5d03f53871e72b5cc4b0566f30ec48b90ec9cd7aea6c9e1a8aae058d (1264681 bytes); n30000 ce1d9b7347441afe7187056248cb94d8d6231c413ba02e45b8d45a6751e1826b (3727735); n100000 cab4e6c7c30c7a4e4e7f5f568dc7d1ad765dc21b9471b11d5e45b947ddbb27fb (12332894); full 37bf03c3a173406842fb41847993e5f5f35f9acbda478e3f39de076d209a2ec3 (15873105). build-manifest.json 99ee6d1786ad7ac942c466a7ce3749ddce13f6cae28486db1ea2e4db0c02b438 (4267 bytes; rewritten 2026-11-14 by 'subset-dblp.sh materialize' to add the xml fields, previously f9d872cc1295248559bcdee17a06049295c1fdebe1765707fdf9935a90334492). Id lists and counts.json checksums: id_list_checksums (files are untracked, datasets/.work/subset/ds-db-net-core-2015-2023/)."
+        uncompressed_xml:
+          status: "REAL-DATA, computed locally 2026-11-14 with 'subset-dblp.sh materialize' (run twice: the second run printed unchanged for every file); each .xml sha256 also equals sha256 of the decompressed <size>/dblp-subset.xml.gz (checked in Python). Both files, with sidecars, are in datasets/.work/subset/ds-db-net-core-2015-2023/<size>/ (untracked). Source of the numbers: xml_sha256, xml_bytes, xml_gz_sha256, xml_gz_bytes per size in build-manifest.json."
+          n10000: {xml_bytes: 5859408, xml_sha256: cf9f44e7200731945269767685f260b312eef61d42efab25f21fef37869bff6c, xml_gz_bytes: 1264681, xml_gz_sha256: e0f61e3c5d03f53871e72b5cc4b0566f30ec48b90ec9cd7aea6c9e1a8aae058d}
+          n30000: {xml_bytes: 17573844, xml_sha256: 377922f6cacbd1f14818ae02f3519cb5dceac6ff03df2fbaa642dd73d1dffa25, xml_gz_bytes: 3727735, xml_gz_sha256: ce1d9b7347441afe7187056248cb94d8d6231c413ba02e45b8d45a6751e1826b}
+          n100000: {xml_bytes: 58554170, xml_sha256: fe9f970e4194232a83f23a86252118f56536050d0ca3f8530f4b7633c0956875, xml_gz_bytes: 12332894, xml_gz_sha256: cab4e6c7c30c7a4e4e7f5f568dc7d1ad765dc21b9471b11d5e45b947ddbb27fb}
+          full: {xml_bytes: 75416343, xml_sha256: e6384bcd0f15d584ea074dafd8a39bd8c466520ceef638de0055d3ee38ae0d7f, xml_gz_bytes: 15873105, xml_gz_sha256: 37bf03c3a173406842fb41847993e5f5f35f9acbda478e3f39de076d209a2ec3}
+          expected_mappers: "FileInputFormat rule (a chunk is cut while remaining/splitSize > 1.1), from the exact xml_bytes. mapreduce.input.fileinputformat.split.maxsize 128 MiB (EMRFS block size; UNVERIFIED): 1 mapper for every size. 32 MiB: n10000 1, n30000 1, n100000 2, full 3. 16 MiB: 1, 1, 4, 5. 8 MiB: 1, 2, 7, 9. 4 MiB: 2, 5, 14, 18. An explicit split.maxsize must be set for experiment A (infra-engineer); the job's actual mapper count is not measured here."
+        uploads: "REAL-DATA, human-run 2026-11-17 (D-12 report): uploaded to the private raw bucket (name from SCHOLARCHAIN_RAW_BUCKET; the account id is deliberately not written in this manifest). Uncompressed subset sizes in bytes as uploaded: n10000 5859408, n30000 17573844, n100000 58554170 (equal to xml_bytes above). DBLP snapshot dblp-2026-11-01: the md5 matches the published value; sha256 0376ad019b216553faff0a14e1757b2d4c7a3b84c1beacf0511ef83695211b18."
+        id_list_checksums:
+          n10000: {keys: c8f944415173aea238714293b1d11d4a98e6ea8a6980af09ed317a02f0f6e544, dois: ee47905b91fb9237601b0cc355a7909ca36de6646b63ea9036e45a25cdf2fdc7, orcids: a554bf5f2864db5b062c45ae642d2b01fdd01d2447386b918c0061be10e79d95, counts_json: 5dc27bfadb96f4b01ec80a7c675b770ad3841b326d54cc2bcc18e9809b4e98c9}
+          n30000: {keys: ba333de8de4f35f9a8fcaaa52b755390cbb57322fc138c5969a4690a531e423a, dois: ace2c8a9f15e7684249e6144bcdd1997bfba70c9fb5ed1fb9a7acf05f6d72c87, orcids: 98155c82b3f79e374f0a39a48d6fa860c6b6db5b01026e04308c3980445bbd40, counts_json: 40cbc115d5de882b5b18d91d588161185236a3d802acd6688d26f76a62ca186f}
+          n100000: {keys: 74ebe111f0fc5b41d10a8a5e87c55dfb2e64f491245f09e3aec268d1008d02d1, dois: 55141db10838c8515fc261284cd7145958e89189f63b906a3cacca70a0544f13, orcids: b30bf017b2b202380d1d665763be5c03efcf611401fda7b7775239731388755a, counts_json: 446a86ce7dac026a54c47f09876b2221ee3cd3d391c813b68a26441ebc7bbffb}
+          full: {keys: 8b59a4faa3281236626056c3e5263345d1f1d6cb6366675f1c831ff335c6888b, dois: 827545aef825472ba81d79ec37db6fc46e1bae760d5247d25b63047bb9eb5d4d, orcids: 0108fbb45ef0cc2c36bf0586edae70ca1f4018784dc45dbf3b82a9373a767a43, counts_json: a9316fd7e802f2edb8ce9295856ac608c483b6bb20433f8a44130bcc49f11bd3}
+        counts:
+          n10000: {works: 10000, distinct_dois: 9738, distinct_orcids: 11354, works_with_doi: 9683, works_with_orcid_attribute: 6853, by_year: {2015: 906, 2016: 975, 2017: 990, 2018: 1095, 2019: 1155, 2020: 1164, 2021: 1142, 2022: 1237, 2023: 1336}}
+          n30000: {works: 30000, distinct_dois: 29170, distinct_orcids: 26169, works_with_doi: 29040, works_with_orcid_attribute: 20468, by_year: {2015: 2833, 2016: 2864, 2017: 3003, 2018: 3224, 2019: 3434, 2020: 3486, 2021: 3407, 2022: 3763, 2023: 3986}}
+          n100000: {works: 100000, distinct_dois: 97223, distinct_orcids: 59159, works_with_doi: 96850, works_with_orcid_attribute: 68182, by_year: {2015: 9211, 2016: 9623, 2017: 10144, 2018: 10655, 2019: 11274, 2020: 11512, 2021: 11390, 2022: 12781, 2023: 13410}}
+          full: {works: 128800, distinct_dois: 125267, distinct_orcids: 68989, works_with_doi: 124791, works_with_orcid_attribute: 87714, by_year: {2015: 11844, 2016: 12278, 2017: 13054, 2018: 13667, 2019: 14551, 2020: 14840, 2021: 14699, 2022: 16471, 2023: 17396}}
+        build_rerun: "REAL-DATA, 2026-11-13: build run twice more over the final rule file; the second run printed unchanged for all four sizes and all 63 files under the output directory (data files, counts.json, their .sha256 and .provenance.json sidecars, build-manifest) were byte-identical between the two runs. The 16 data files (dblp-subset.xml.gz, keys.txt, dois.txt, orcids.txt per size) were also identical to the first build. Only counts.json, sidecars and build-manifest changed between the first build and the later two, because they carry rule_file_sha256."
     update_method:
       strategy: "Snapshot replacement. Each retrieval is a new snapshot_date prefix; old prefixes are never overwritten."
       incremental: "Diff consecutive snapshots by DBLP key. UNVERIFIED: whether dblp provides any official incremental or diff feed."
@@ -350,6 +416,8 @@ datasets:
       - "dblp person records are www entries with key prefix homepages/ whose url children link personal home pages, and may list secondary names (M. Ley 2009, https://dblp.org/xml/docu/dblpxml.pdf). Author and editor elements may carry ORCID iDs (orcid attribute, dblp.dtd). Either way, store only what the license permits and do not enrich with private data."
       - "UNVERIFIED: whether dblp terms place any restriction on profiling individuals. Confirm with the license review above."
     limitations:
+      - "NETWORKING-DOMINATED SLICE (REAL-DATA, dblp-subset-v1): networking and mobile venue prefixes hold 56.5 percent of the works, databases 21.6, distributed systems and HPC 21.9; the top-10 venues (ICC, GLOBECOM, IoT-J, IEEE BigData, TWC, WCNC, CIKM, FGCS, INFOCOM, Computer Networks) hold 49.5 percent, ICC and GLOBECOM alone 17.9 percent. Core distributed-systems venues (OSDI, SOSP, NSDI, EuroSys, PODC, DISC, SoCC, FAST) are under 3 percent. The benchmark and evaluation question topics must be chosen from topics this slice supports (wireless and mobile networking, IoT, communications, big-data and data management) and must not assume balanced coverage of distributed systems or databases. Human decision D-04, 2026-11-13."
+      - "Venue shares are by DBLP key prefix, a heuristic. conf/bigdataconf (IEEE BigData) and conf/cikm are data-management prefixes inside the top 10; IEEE BigData ranks fourth and TWC fifth, so the top four are ICC, GLOBECOM, IoT-J and IEEE BigData."
       - "A matching author name is not sufficient evidence of author identity (docs/course-spec.md line 513)."
       - "Coverage is computer science focused (docs/course-spec.md line 441)."
       - "DOIs appear inside electronic edition links (ee) as https://doi.org/<doi> (observed: 20595 of 22477 ee elements in the 1 MiB prefix S7; other ee hosts include publisher pages and https://www.wikidata.org). UNVERIFIED: that DOIs never appear outside ee, whether legacy http://dx.doi.org/ forms remain, and the DOI coverage rate on the subset (measure there; prefix counts are not rates)."
@@ -366,7 +434,7 @@ datasets:
       synthetic: true
       schema_note: datasets/schemas/dblp-xml.md
     open_questions:
-      - "Which dated dblp release to pin for the integrated run (human or dataset-engineer at first approved retrieval)."
+      - "RESOLVED 2026-11-13: dated release pinned, dblp-2026-11-01 (sha256 and md5 in checksums)."
       - "Second confirmation of the CC0 license from the dblp FAQ (https://dblp.org/faq/16154937.html), which returned a bot-challenge page to curl on 2026-10-02."
       - "Partly resolved by the 1 MiB read of 2026-10-02 (S7): orcid values are bare iDs in that prefix. Still open: the <stream> value format (0 occurrences in S7), and which key prefixes and segment counts occur outside reference/ (books/, phd/, tr/, series/, persons/, journals/corr, ...). The rolling dump's first 1 MiB holds only reference/ records, and how far that section extends is unknown, so a bigger prefix may still not reach other key families. Options for a human decision: an approved larger bounded read (fetch-sample.sh --max-bytes, at most 64 MiB without --full), or a bounded byte range from further into the file (not supported by fetch-sample.sh today; would need a script change and approval). Human decision 2026-10-02: no larger DBLP read for now; this question stays open."
       - "FIXED (Phase 4, 2026-10-02; was DEFECT found 2026-10-02): datasets/scripts/lib/extract_sample.py (make-sample.sh --format dblp-xml, script_version 2) now finds records by tag with a lexical scanner, not by line start: several records per line, a record start directly after '>', and all ten DTD children of <dblp> (article, inproceedings, proceedings, book, incollection, phdthesis, mastersthesis, www, person, data) are handled. Comments, CDATA, PIs, the DOCTYPE internal subset and quoted attribute values are skipped, so record-like text in them is not a record. It exits 1 instead of guessing on: an unknown child of <dblp>, non-whitespace text or CDATA between records, '<' in an attribute value, mismatched end tags, or an internal-subset literal containing markup. Evidence: selftest.sh section 3b, 9 new cases (same-line records, three records on one line, person and data records, record-like text in comment/CDATA/attribute, four fail-loudly cases, --records stop on a shared line); all 9 fail against the HEAD extractor and pass with the fix (selftest 51 passed, 0 failed). Count-only check on the untracked S7 prefix: the old extractor returned 2928 records (the line-start ones only); the fixed one returns 22223 complete records (22224 start tags, the last cut off by truncation) from both the gzip prefix and its decompressed copy, byte-identical output, 22223 start and 22223 end record tags; --records 100 gives exactly 100. Nothing from S7 was copied to a tracked path. Limitation: the scanner does not read the external dblp.dtd, so it trusts that the external DTD declares only character entities (true for the DTD read 2026-10-02, sha256 2d864498...)."
@@ -418,8 +486,8 @@ datasets:
       attribution_required: "No (CC0)."
       redistribution_of_extracts: "Permitted by CC0. Real OpenAlex records still stay out of datasets/samples/ (synthetic-only sample policy); author names are personal data (privacy_notes)."
     snapshot:
-      snapshot_date: "PENDING: UTC date of the retrieval (an API has no dated snapshot, terms_decisions T1): the date part of retrieved_at_utc in openalex-works.jsonl.gz.provenance.json written by fetch-enrichment.sh openalex."
-      retrieval_date: "PENDING: retrieved_at_utc (first and last) in the fetch-enrichment.sh provenance sidecars."
+      snapshot_date: "2026-11-16 (UTC date of the retrieval, E; terms_decisions T1; the date part of retrieved_at_utc in openalex-works.jsonl.gz.provenance.json). Pipeline parameter SNAPSHOT_OPENALEX."
+      retrieval_date: "Works 2026-11-16T06:34:29Z to 2026-11-16T06:37:41Z; authors 2026-11-16T06:38:28Z to 2026-11-16T06:59:47Z (retrieved_at_utc_first and retrieved_at_utc in the provenance sidecars)."
       release_naming: "Not applicable to the API (it serves the current database). OpenAlex also publishes a snapshot refreshed every quarter (help.openalex.org/access/pricing/), which this project does not use."
     retrieval:
       bounded_command: "bash datasets/scripts/fetch-enrichment.sh openalex --subset-dir datasets/.work/subset/<rule_id>/n10000 --label REAL-DATA --max-requests 20 --max-records 1500 --stage works   # small bounded trial; add --dry-run first"
@@ -432,16 +500,17 @@ datasets:
       encoding: "UTF-8 (the fetcher decodes the response as UTF-8 and writes UTF-8)."
       record_boundary: "One JSON object per line; no embedded newlines (compact JSON)."
     size:
-      expected_compressed: "UNVERIFIED: PENDING observed bytes of openalex-works.jsonl.gz and openalex-authors.jsonl.gz."
+      expected_compressed: "Observed: openalex-works.jsonl.gz 52460516 bytes; openalex-authors.jsonl.gz 14657210 bytes (bytes in the provenance sidecars)."
       expected_uncompressed: "UNVERIFIED: not recorded by any script."
-      expected_record_count: "At most one work per distinct DBLP-subset DOI; the DOI match rate is UNVERIFIED (PENDING: ids_found and ids_not_found in the works provenance sidecar and openalex-works.matches.json). Authors: one per distinct author ID found in those works, capped by --max-authors (PENDING: extra counts in openalex-authors.matches.json)."
-      observed: "PENDING: records, bytes, requests and cost_usd_reported in the fetch-enrichment.sh provenance sidecars."
+      expected_record_count: "Observed (REAL-DATA): works 97085 records for 97223 requested DOIs (the n100000 DOI list); 96902 DOIs found, 321 not found; found rate 96902/97223 = 99.67 percent (computed; ids_found / ids_requested_in_done_units); 32 duplicate records dropped; records exceed ids_found because one work can match several DBLP DOIs or a DOI list entry maps to a work already returned (cause not analysed: UNVERIFIED). Authors: 143202 records, one per distinct author ID found in those works (ids derived from openalex-works, 143202 of 143202, 100 percent by construction, so the rate says nothing about OpenAlex coverage)."
+      observed: "REAL-DATA, human-run fetch 2026-11-16/17 (human data-complete report, 2026-11-17); numbers from the provenance sidecars and filter-manifest.json under datasets/.work/ (untracked). Found rate = ids_found / ids_requested_in_done_units (computed). Works: 97085 records, units 974/974, complete true, requests_in_parts 2812, cost_usd_reported 0.1002, 32 duplicates dropped. Authors: 143202 records, units 1433/1433, complete true, requests_in_parts 4051, cost_usd_reported 0.1433. The first authors run stopped at the 150000 max-records cap (531 of 1433 units); it was resumed with --stage authors --max-records 300000 and finished. Total reported cost USD 0.2435 (works plus authors; the 'Cost' limitation estimate was USD 0.2 to 0.5). Uploaded (human-reported 2026-11-17) to the private raw bucket (name from SCHOLARCHAIN_RAW_BUCKET; account id deliberately not recorded here): 24 objects under subset/openalex/snapshot_date=2026-11-16/subset_rule=openalex-subset-v1/ (4 sizes x 2 files x data/.sha256/.provenance.json)."
     s3_prefixes:
       raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/openalex/snapshot_date=${SNAPSHOT_DATE}/"
       subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/openalex/snapshot_date=${SNAPSHOT_DATE}/subset_rule=openalex-subset-v1/"
     checksums:
       algorithm: sha256
-      local: "PENDING: openalex-works.jsonl.gz.sha256 and openalex-authors.jsonl.gz.sha256 (sha256sum format) written by fetch-enrichment.sh, plus input_list.sha256 (the DOI list used) in the provenance sidecar."
+      local: "openalex-works.jsonl.gz sha256 fc2aad9787fd81d981fb54725e6a42da5474429284d5aa1d2721c4e09a31ff15; openalex-authors.jsonl.gz sha256 665814e635c36ff075f65b4c12510e33053defb36b018b8bbbf5429bde52860b (sha256sum sidecars). input_list.sha256: works 55141db10838c8515fc261284cd7145958e89189f63b906a3cacca70a0544f13 (dois.txt of n100000); authors c2282da0474b661e2618bcb86519dca371a9cf3788205f335324cb285c5a2516 (author ids derived from the works file). Per-size filtered files: filter_enrichment_per_size below."
+      filter_enrichment_per_size: "filter-enrichment (datasets/.work/enrichment-sized/filter-manifest.json, REAL-DATA, nesting checks all true): per size [works DOIs in list -> matched, rate]. Works: full 125267 -> 96917 (77.37 percent, not meaningful: only the n100000 DOIs were fetched); n10000 9738 -> 9714 (99.75 percent), 9719 records; n30000 29170 -> 29084 (99.71 percent), 29098 records; n100000 97223 -> 96902 (99.67 percent), 96935 records. Authors (ids of the kept works, all matched): n10000 27865; n30000 64158; n100000 143104; full 143108. Sizes full is filtered but was not used for enrichment or experiment A. Rates are ids_matched / list_count (computed). Per-size sha256: works n10000 cf455d3fd399c42e46477c272931d9f7d092e69d59db62a80fb68d84c3107217, n30000 be8bcf980f5594fd2ca2173115241a4c550408e4795b2e1e303981d3e5210b4b, n100000 c3ca533b33c1018490ce7a03da81d9b3f222bce9abbc682d604fd89a35654cdc; authors n10000 ba0fd0dbc17d3113ff3f08d317af6f894c6d316e20aa5eef4c25ddb28d4fce97, n30000 fc75f62d758a8097e9fe240b07e406b5e6091840a4dbb1479440ec940d496514, n100000 24ba31b7748c80f78e598f5f67d9827222a0c1d8f89f0dd3a3355e443631ade1."
       upstream_published: "Not applicable: API result sets carry no publisher checksum. Integrity evidence is the sha256 sidecar, the request parameters, and meta.count versus records returned."
       etag_policy: "Not applicable to the API. Request parameters (endpoint, filter template, select, batch size), counts, caps and retrieval times are recorded in the provenance sidecar; keys are not."
     schema:
@@ -474,7 +543,7 @@ datasets:
       - "The API key is a secret: environment variable only, never in files, URLs, provenance or logs."
     limitations:
       - "OpenAlex author IDs are candidate identities, not ground truth (docs/course-spec.md line 451: 'canonical author candidates'). UNVERIFIED: that they come from algorithmic author disambiguation."
-      - "UNVERIFIED: coverage of DBLP venues and the DOI match rate. Measured on the subset (PENDING: openalex-works.matches.json)."
+      - "DOI match rate measured on the subset (REAL-DATA, 2026-11-16): 96902 of 97223 DOIs found (99.67 percent), 321 not found (openalex-works.unmatched-dois.txt, untracked). Coverage of individual DBLP venues is UNVERIFIED (not measured)."
       - "Cost: list + filter calls cost USD 0.10 per 1,000 (help.openalex.org/access/example-costs/, read 2026-11-11). Estimate for a 130k-DOI subset: about 1,300 works calls plus a similar or larger number of authors calls, about USD 0.2 to 0.5 in total (UNVERIFIED estimate; the fetcher sums meta.cost_usd and --max-cost-usd stops it). A new account spends its first USD 1 at no more than USD 0.10 per 5 minutes (Authentication page), so the first run can take about 50 minutes longer."
       - "The default corpus (core works) is queried; the opt-in 'corpus=all' expansion is not used (API overview page)."
       - "Nested-size runs: the enrichment file is fetched once for the largest subset. For the 10k and 30k measurements it is a superset of the DOIs of those DBLP subsets. Restricting it to the subset's dois.txt is a later filter step (not built in change set 1; routed in the report)."
@@ -531,30 +600,31 @@ datasets:
       attribution_required: "UNVERIFIED: the terms pages read state no attribution requirement; brand guidelines for the iD logo were not read."
       redistribution_of_extracts: "Not permitted by this project's choice: real ORCID records are personal data and are never committed or published. The terms grant a limited licence, not a redistribution right (UNVERIFIED beyond that)."
     snapshot:
-      snapshot_date: "PENDING: UTC date of the retrieval (terms_decisions T1): the date part of retrieved_at_utc in orcid-records.jsonl.gz.provenance.json written by fetch-enrichment.sh orcid."
-      retrieval_date: "PENDING: retrieved_at_utc in the fetch-enrichment.sh provenance sidecar."
+      snapshot_date: "2026-11-16 (UTC date the fetch started, E; the date of the first unit, retrieved_at_utc_first 2026-11-16T07:27:23Z; the pipeline parameter SNAPSHOT_ORCID and the S3 prefix use this value). The fetch finished 2026-11-17T23:03:45Z (retrieved_at_utc), so the records span two UTC dates."
+      retrieval_date: "2026-11-16T07:27:23Z to 2026-11-17T23:03:45Z (retrieved_at_utc_first and retrieved_at_utc in the provenance sidecar); completion date 2026-11-17."
       release_naming: "Not applicable to the API (current state of each public record). ORCID's annual public data file is not used."
     retrieval:
       bounded_command: "bash datasets/scripts/fetch-enrichment.sh orcid --subset-dir datasets/.work/subset/<rule_id>/n10000 --label REAL-DATA --max-requests 200 --max-records 200   # small bounded trial; add --dry-run first"
-      bounded_default: "Per run: at most 20000 requests and 20000 records (iDs taken in sorted order); 10 requests/s (hard refusal above 12); 4 concurrent requests; resumes on rerun; --dry-run prints the plan and needs no network."
+      bounded_default: "Per run: at most 20000 requests and 20000 records (without --orcid-priority-list the first 20000 iDs in sorted order; the chosen run uses option C, see subset_rule.integrated_run); 10 requests/s (hard refusal above 12); 4 concurrent requests; resumes on rerun; --dry-run prints the plan and needs no network."
       sample_command: "UNVERIFIED: no ORCID extractor is needed; make-sample.sh --format jsonl works on orcid-records.jsonl.gz, but real ORCID records must not go under datasets/samples/."
-      full_command: "bash datasets/scripts/fetch-enrichment.sh orcid --subset-dir datasets/.work/subset/<rule_id>/full --label REAL-DATA   # human-run; at most 20000 iDs"
+      full_command: "bash datasets/scripts/fetch-enrichment.sh orcid --subset-dir datasets/.work/subset/<rule_id>/n100000 --label REAL-DATA --orcid-priority-list datasets/.work/subset/<rule_id>/n10000/orcids.txt   # human-run, option C (D-07); add --dry-run first (prints the selection); at most 20000 iDs"
     format:
       file_format: "JSON Lines: one trimmed ORCID record per line with orcid-identifier.{path,uri}, person.name.{given-names,family-name}.value, and activities-summary.employments.affiliation-group[].summaries[].employment-summary.{organization.name,start-date,end-date}. The field paths are the ones modules/hadoop SourceNormalizers.scala OrcidRecords reads; UNVERIFIED that the live v3.0 record JSON has exactly this shape (not seen)."
       compression: "gzip (.jsonl.gz, deterministic)."
       encoding: "UTF-8."
       record_boundary: "One JSON object per line."
     size:
-      expected_compressed: "UNVERIFIED: PENDING observed bytes."
+      expected_compressed: "Observed: orcid-records.jsonl.gz 948025 bytes (bytes in the provenance sidecar)."
       expected_uncompressed: "UNVERIFIED: not recorded."
-      expected_record_count: "At most 20000 (cap). The share of iDs with a public name is UNVERIFIED (PENDING: orcid-records.matches.json and http_status_counts_non_200 in the provenance sidecar)."
-      observed: "PENDING: records, requests, http_status_counts_non_200 in the fetch-enrichment.sh provenance sidecar."
+      expected_record_count: "Observed (REAL-DATA): 19911 records for 20000 selected iDs; 19911 found, 89 not found; found rate 19911/20000 = 99.56 percent (computed; ids_found / ids_requested_in_done_units). The cap was 20000."
+      observed: "REAL-DATA, human-run fetch 2026-11-16/17 (human data-complete report, 2026-11-17); numbers from the provenance sidecars and filter-manifest.json under datasets/.work/ (untracked). Units 800/800, complete true. Outcomes of the 89 not found (outcome_counts, found=false): DEPRECATED 45 (HTTP 301, merged or deprecated; excluded, not followed, redirect targets metadata only), LOCKED 15 (HTTP 409), NO_PUBLIC_NAME 29 (HTTP 200 without a public name, dropped), NOT_FOUND 0 (no 404). http_status_counts_non_200: 301 45, 409 15, 200_no_public_name_dropped 29. requests_in_parts 79707 (about 4 per iD; the cause, probably retried 429 or 5xx attempts; not broken down in the sidecar, so not established). First run stopped on the first deprecated iD (HTTP 301, D-11), fixed in fetch_enrichment.py, rerun resumed finished units. Selection unchanged: selected_ids_sha256 a7aafd895ccb84a880a940ab802fadb08b413695826abae27ca08059201a1296. Uploaded to the private raw bucket (name from SCHOLARCHAIN_RAW_BUCKET; account id not recorded here): 12 objects under subset/orcid/snapshot_date=2026-11-16/subset_rule=orcid-subset-v1/ (4 sizes x data/.sha256/.provenance.json)."
     s3_prefixes:
       raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/orcid/snapshot_date=${SNAPSHOT_DATE}/"
       subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/orcid/snapshot_date=${SNAPSHOT_DATE}/subset_rule=orcid-subset-v1/"
     checksums:
       algorithm: sha256
-      local: "PENDING: orcid-records.jsonl.gz.sha256 written by fetch-enrichment.sh, plus input_list.sha256 (the iD list) in the provenance sidecar."
+      local: "orcid-records.jsonl.gz sha256 9bf97f49d632ad462217e2bfa6f15302fadf525eeb288ae20c51f9179cea4869; input_list.sha256 (orcids.txt of n100000) b30bf017b2b202380d1d665763be5c03efcf611401fda7b7775239731388755a, priority_list_sha256 a554bf5f2864db5b062c45ae642d2b01fdd01d2447386b918c0061be10e79d95."
+      filter_enrichment_per_size: "filter-enrichment (datasets/.work/enrichment-sized/filter-manifest.json, REAL-DATA, nesting checks all true): per size [iDs in list -> matched, rate]. ORCID records: n10000 11354 iDs -> 11305 matched (99.57 percent), sha256 f25fd52729d59e5b9f426543e83b286f478889c3cc9d116dc1dae332d8936c5a; n30000 26169 -> 14023 (53.59 percent; the earlier estimate was about 54 percent), sha256 2b3e1b9c76c2321f57721144da329324e0c1971b80509a591be4409e4ab4d307; n100000 59159 -> 19911 (33.66 percent), sha256 9bf97f49d632ad462217e2bfa6f15302fadf525eeb288ae20c51f9179cea4869; full 68989 -> 19911 (28.86 percent; full was not fetched, only n100000 iDs). Rates are ids_matched / list_count (computed)."
       upstream_published: "Not applicable (API)."
       etag_policy: "Not applicable (API). Request parameters, counts and retrieval times are recorded; the token is not."
     schema:
@@ -566,8 +636,20 @@ datasets:
       version: orcid-subset-v1
       smoke: "The first N complete records of the file (make-sample.sh --format jsonl, default N=100), or fetch-enrichment.sh with a small --max-requests."
       integrated_run: >-
-        The iDs in orcids.txt of the largest DBLP subset (author orcid attributes in DBLP records),
-        sorted ascending, at most 20000, one request per iD. Only public fields are retained: iD,
+        OPTION C (human decision D-07, 2026-11-14), implemented in datasets/scripts/lib/fetch_enrichment.py
+        select_orcids (selftest: 15 'orcid selection' checks). Source list: orcids.txt of the
+        n100000 DBLP subset (author orcid attributes in DBLP records; 59159 distinct iDs). Selection:
+        (1) every iD of the n10000 subset's orcids.txt (11354 iDs, passed with --orcid-priority-list),
+        sorted ascending, requested first; (2) then the remaining iDs of the n100000 list in ascending
+        order of the fill key until 20000 iDs are selected (8646 fill iDs). Fill key: the first 8 bytes,
+        big endian, of sha256 over the UTF-8 text 'orcid-fill-hash-v1' + 0x1f + the iD (upper-case
+        with hyphens, as in orcids.txt); ties by iD. No seed, no clock, independent of file order:
+        the same lists give the same 20000 iDs. The priority iDs are first, so a cap stop never loses
+        them. The provenance sidecar input_list.selection records rule, counts, priority_list_sha256
+        and selected_ids_sha256. 20000 is the --max-records default (the selection size). Coverage of
+        the iDs per size (REAL-DATA, filter-manifest.json): n10000 11305 of 11354 found (99.57 percent;
+        all 11354 were requested); n30000 14023 of 26169 (53.59 percent); n100000 19911 of 59159
+        (33.66 percent; 20000 requested, 19911 found). Only public fields are retained: iD,
         public name (given and family), employment organisation names and dates. A record with no
         public name is dropped (counted, not written). Education, works, emails, addresses,
         biographies, keywords, other names and credit names are never retained.
@@ -584,12 +666,14 @@ datasets:
       - "Retained fields are limited in code (fetch_enrichment.py trim_orcid) to what identity evidence needs; the selftest asserts that emails, addresses, biographies, education, works, department, role title and credit name are dropped."
       - "A record whose person.name is not public is dropped, so the fetch never writes a record of a researcher who has not made a name public."
       - "Real ORCID records are never committed to this repository. Samples are synthetic."
+      - "Licence acceptance (terms_decisions T4, 2026-11-12): the non-commercial licence is accepted for this course project. Fetched and filtered ORCID records live only under the untracked datasets/.work/ (datasets/.gitignore) and the private raw bucket. The project report must attribute ORCID (orcid.org) and state the non-commercial basis."
       - "The terms limit use to non-commercial purposes and forbid exceeding posted rate limits; the fetcher refuses --rps above 12."
     limitations:
       - "Coverage is limited to researchers with an ORCID iD that DBLP records carry and public data (docs/course-spec.md lines 446 and 451)."
       - "An ORCID claim is strong but not absolute identity evidence (docs/course-spec.md line 451). UNVERIFIED: that works and affiliations are self-asserted or added by trusted organisations."
       - "UNVERIFIED: the anonymous daily quota per IP (the work order cites 25,000 per day) and the posted request rate (the work order cites 12 requests/s); neither number was found on a page read in this run. The terms say only that posted limits must not be exceeded."
       - "HTTP 404 (not found) and 409 (the work order does not say what 409 means; the fetcher counts it as 'not retrievable') are counted in http_status_counts_non_200; any other non-200 status stops the run with exit 3."
+      - "D-11 (2026-11-17), REAL-DATA finding: the public API answers HTTP 301 for a deprecated or merged iD ('This account is deprecated. Please refer to account: <iD>'; first seen at 0000-0001-5151-6929). The fetcher never follows the redirect (urllib handler _NoRedirect, redirect_request returns None, so the 301 surfaces as an HTTP error that the fetcher reads) and never adds the target to the selection: deprecated/merged iDs are EXCLUDED, not followed. Per-iD outcomes, all found=false: 301 -> DEPRECATED, 404 -> NOT_FOUND, 409 -> LOCKED (plus NO_PUBLIC_NAME for a 200 without a public name), counted in outcome_counts of the provenance sidecar and the unit parts; 429 and 5xx are retried with backoff; any other 4xx stays fatal (exit 3). The merged-into iD from the Location header or body is recorded as metadata only (redirect_targets_metadata_only), and only if it is a well-formed iD with a correct ISO 7064 check character, else the value INVALID. selected_ids_sha256 is unchanged (a7aafd89...1a1296, recomputed by a dry run). Counts after the rerun (REAL-DATA, 2026-11-17): DEPRECATED 45, LOCKED 15, NO_PUBLIC_NAME 29, NOT_FOUND 0; 19911 of 20000 found."
       - "Education affiliations are not retained in change set 1 (the Phase 3 privacy rule listed 'employment and education organization names and dates'); the work order narrowed it to employments. Add education only by a reviewed decision."
     validation_commands:
       - "gzip -t datasets/.work/enrichment/orcid/orcid-records.jsonl.gz"
@@ -601,7 +685,7 @@ datasets:
       synthetic: true
       schema_note: datasets/schemas/orcid.md
     open_questions:
-      - "Human: confirm that the course use counts as 'non-commercial' under the Public APIs Terms of Service, and whether to register Public API Credentials (ORCID_ACCESS_TOKEN) or read anonymously."
+      - "RESOLVED 2026-11-12 (terms_decisions T4, D-03 decision 7): the non-commercial course use is accepted by the human. Still open: whether to register Public API Credentials (ORCID_ACCESS_TOKEN) or read anonymously."
       - "UNVERIFIED: that the anonymous read endpoint https://pub.orcid.org/v3.0/<iD>/record answers JSON; on HTTP 401/403 the fetcher stops (exit 3) and the human decides about a token."
       - "Retention and deletion policy for researchers who later hide data (Q7, human decision with privacy review)."
 
@@ -646,8 +730,8 @@ datasets:
       attribution_required: "No requirement found on the pages read. The API pages ask users to identify themselves (mailto, User-Agent) and be considerate; that is a usage request, not a licence term."
       redistribution_of_extracts: "Permitted for the bibliographic metadata per the licensing summary above, except abstracts (not retrieved). Real records still stay out of datasets/samples/ (synthetic-only policy); author names are personal data."
     snapshot:
-      snapshot_date: "PENDING: UTC date of the retrieval (terms_decisions T1): the date part of retrieved_at_utc in crossref-works.jsonl.gz.provenance.json written by fetch-enrichment.sh crossref."
-      retrieval_date: "PENDING: retrieved_at_utc in the fetch-enrichment.sh provenance sidecar."
+      snapshot_date: "2026-11-16 (UTC date of the retrieval, E; terms_decisions T1). Pipeline parameter SNAPSHOT_CROSSREF."
+      retrieval_date: "2026-11-16T06:39:38Z to 2026-11-16T06:54:34Z (retrieved_at_utc_first and retrieved_at_utc in the provenance sidecar)."
       release_naming: "Not applicable to the API. Crossref's annual public data file is not used."
     retrieval:
       bounded_command: "bash datasets/scripts/fetch-enrichment.sh crossref --subset-dir datasets/.work/subset/<rule_id>/n10000 --label REAL-DATA --max-requests 10 --max-records 500   # needs CROSSREF_MAILTO; add --dry-run first"
@@ -660,16 +744,17 @@ datasets:
       encoding: "UTF-8."
       record_boundary: "One JSON object per line."
     size:
-      expected_compressed: "UNVERIFIED: PENDING observed bytes."
+      expected_compressed: "Observed: crossref-works.jsonl.gz 11086489 bytes (bytes in the provenance sidecar)."
       expected_uncompressed: "UNVERIFIED: not recorded."
-      expected_record_count: "At most one work per distinct DBLP-subset DOI; the match rate is UNVERIFIED (PENDING: ids_found and ids_not_found in crossref-works.matches.json)."
-      observed: "PENDING: records, requests and the probe result (mode.json) from the fetch-enrichment.sh outputs."
+      expected_record_count: "Observed (REAL-DATA): 96152 records for 97223 requested DOIs; 96152 found, 1071 not found; found rate 96152/97223 = 98.90 percent (computed; ids_found / ids_requested_in_done_units)."
+      observed: "REAL-DATA, human-run fetch 2026-11-16/17 (human data-complete report, 2026-11-17); numbers from the provenance sidecars and filter-manifest.json under datasets/.work/ (untracked). Found rate = ids_found / ids_requested_in_done_units (computed). Units 1945/1945, complete true, no duplicates, no non-200 statuses, requests_in_parts 5856, probe result mode.json: batch (the multi-DOI filter worked). Uploaded to the private raw bucket (name from SCHOLARCHAIN_RAW_BUCKET; account id not recorded here): 12 objects under subset/crossref/snapshot_date=2026-11-16/subset_rule=crossref-subset-v1/ (4 sizes x data/.sha256/.provenance.json)."
     s3_prefixes:
       raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/crossref/snapshot_date=${SNAPSHOT_DATE}/"
       subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/crossref/snapshot_date=${SNAPSHOT_DATE}/subset_rule=crossref-subset-v1/"
     checksums:
       algorithm: sha256
-      local: "PENDING: crossref-works.jsonl.gz.sha256 written by fetch-enrichment.sh, plus input_list.sha256 (the DOI list) in the provenance sidecar."
+      local: "crossref-works.jsonl.gz sha256 fe692ea0092327557497d2f2d782f9950d0cb5e1aee38a41211e3449e025da40; input_list.sha256 (dois.txt of n100000) 55141db10838c8515fc261284cd7145958e89189f63b906a3cacca70a0544f13."
+      filter_enrichment_per_size: "filter-enrichment (datasets/.work/enrichment-sized/filter-manifest.json, REAL-DATA, nesting checks all true): per size [works DOIs in list -> matched, rate]. Crossref works: n10000 9738 -> 9635 (98.94 percent), sha256 bba4b6472c39e777708a2c8c409e31256892ab25ffb2d9da81f29a8358d76cde; n30000 29170 -> 28863 (98.95 percent), sha256 c3ff9ba6f18023f7ea84348cfba914bbc030f2b904a917b945c4c79dd920066b; n100000 97223 -> 96152 (98.90 percent), sha256 fe692ea0092327557497d2f2d782f9950d0cb5e1aee38a41211e3449e025da40; full 125267 -> 96152 (76.76 percent, not meaningful: only the n100000 DOIs were fetched). Rates are ids_matched / list_count (computed)."
       upstream_published: "Not applicable (API)."
       etag_policy: "Not applicable (API). Request parameters, counts and retrieval times are recorded; the mailto value is not."
     schema:
@@ -694,7 +779,7 @@ datasets:
       - "The retrieval contact address (CROSSREF_MAILTO) is personal data: environment only, never written to files, provenance or messages."
     limitations:
       - "ORCID and ROR fields are present only when the depositing member supplied them (docs/course-spec.md line 444). UNVERIFIED: how often; measure the fill rate on the data."
-      - "Covers only works whose DOI is registered with Crossref; DOIs from other registration agencies are absent. DOIs held in DBLP ee links may include DataCite and other agencies (UNVERIFIED rate; PENDING: crossref-works.matches.json)."
+      - "Covers only works whose DOI is registered with Crossref; DOIs from other registration agencies are absent. DOIs held in DBLP ee links may include DataCite and other agencies (measured on the subset, REAL-DATA 2026-11-16: 1071 of 97223 DOIs not found at Crossref, 1.10 percent; how many of them are DataCite or other agencies is UNVERIFIED, not analysed)."
       - "Rate limits (access-and-authentication page, read 2026-11-11): public pool 5 requests with 1 concurrent; polite pool (mailto) 10 requests with 3 concurrent; the interval is given in the x-rate-limit-interval header and was not read. The fetcher stays below both."
       - "Multi-DOI filter semantics are UNVERIFIED; if the probe chooses single mode a 130k-DOI run needs 130k requests (about 4.5 h at 8 requests/s) and --max-requests must be raised on purpose."
       - "Nested-size runs: the file is fetched once for the largest subset; for the 10k and 30k runs it is a superset (see openalex.limitations)."
@@ -753,8 +838,8 @@ datasets:
       attribution_required: "UNVERIFIED: depends on the terms above."
       redistribution_of_extracts: "UNVERIFIED: depends on the terms above."
     snapshot:
-      snapshot_date: "PENDING: chosen at the first approved retrieval (Semantic Scholar release identifier to be recorded too)."
-      retrieval_date: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+      snapshot_date: "Not selected (D-01 decision 2; D-15 decision 1): never fetched, so no snapshot exists."
+      retrieval_date: "Not selected (D-01 decision 2; D-15 decision 1): not fetched, no retrieval date."
       release_naming: "UNVERIFIED: confirm release identifiers in the datasets API documentation."
     retrieval:
       bounded_command: "bash datasets/scripts/fetch-sample.sh --dataset semantic_scholar --url <dataset-file-url> --auth-header-name <header> --auth-header-env S2_API_KEY"
@@ -770,13 +855,13 @@ datasets:
       expected_compressed: "UNVERIFIED: read the datasets API release metadata."
       expected_uncompressed: "UNVERIFIED: read the datasets API release metadata."
       expected_record_count: "UNVERIFIED: read the datasets API release metadata."
-      observed: "PENDING: recorded by fetch-sample.sh provenance sidecar."
+      observed: "Not selected (D-01 decision 2; D-15 decision 1): not fetched, nothing observed."
     s3_prefixes:
       raw: "s3://${SCHOLARCHAIN_RAW_BUCKET}/raw/semantic_scholar/snapshot_date=${SNAPSHOT_DATE}/"
       subset: "s3://${SCHOLARCHAIN_RAW_BUCKET}/subset/semantic_scholar/snapshot_date=${SNAPSHOT_DATE}/subset_rule=semantic-scholar-subset-v1/"
     checksums:
       algorithm: sha256
-      local: "PENDING: fetch-sample.sh writes <file>.sha256 and verifies it on rerun."
+      local: "Not selected (D-01 decision 2; D-15 decision 1): not fetched, no local checksum."
       upstream_published: "UNVERIFIED: confirm whether release metadata includes per-file checksums."
       etag_policy: "Record ETag per downloaded file when available. UNVERIFIED: whether download links are pre-signed and expiring. Whatever the link type, provenance never records a URL query string (fetch-sample.sh strips it)."
     schema:
@@ -819,13 +904,13 @@ known_unresolved_dataset_questions:
     question: "RESOLVED for OpenAlex, Crossref and ORCID in Phase 15 (documentation pages read 2026-11-11; see each license.verification_source). OpenAlex: CC0. Crossref: bibliographic metadata is facts/CC0, abstracts excluded and not retrieved. ORCID: limited non-commercial licence under the Public APIs Terms of Service, not CC0; the human confirms the non-commercial reading (orcid.open_questions). Still UNVERIFIED: Semantic Scholar (not selected, not read)."
     owner: dataset-engineer (done); human for the ORCID non-commercial reading
   - id: Q9
-    question: "Which candidate DBLP slice (datasets/subsets/*.yaml) becomes dblp-subset-v1, and which include prefixes survive the count run (every prefix is UNVERIFIED against real DBLP data)? Until the human chooses, dblp.subset_rule.frozen_parameters stays PENDING."
-    owner: human, after the subset-dblp.sh count run
+    question: "Which candidate DBLP slice (datasets/subsets/*.yaml) becomes dblp-subset-v1, and which include prefixes survive the count run (every prefix is UNVERIFIED against real DBLP data)? RESOLVED 2026-11-13 (D-04): ds-db-net-core-2015-2023 with conf/disc replaced by conf/wdag; 128800 works; frozen as dblp-subset-v1 (dblp.subset_rule.frozen_parameters). All 76 include prefixes have works in the slice."
+    owner: human (done)
   - id: Q10
-    question: "Which snapshot date is pinned (latest DROPS listing on 2026-11-11: 2026-11-01), and the real sha256 / md5 / size / record count of the dump."
+    question: "RESOLVED 2026-11-13: snapshot 2026-11-01 pinned; sha256, md5, size and record count are in dblp.snapshot, dblp.size and dblp.checksums."
     owner: human runs fetch-sample.sh --snapshot; dataset-engineer then copies the values into the manifest
   - id: Q11
-    question: "The enrichment files are fetched once for the largest subset. The 10k and 30k measurement runs would read a superset. Decide whether a filter step (restrict enrichment JSONL to the nested subset's dois.txt / orcids.txt) is wanted; it is not built in change set 1."
+    question: "The enrichment files are fetched once for the largest subset. The 10k and 30k measurement runs would read a superset. RESOLVED (D-03 decision 8): the filter step is built (datasets/scripts/filter-enrichment.sh); it runs after the API fetches."
     owner: orchestrator / human (then dataset-engineer)
   - id: Q2
     question: "Optional datasets named by the spec but not selected: arXiv, OpenCitations, S2ORC, Papers with Code (docs/course-spec.md line 451). They have no manifest entries. Add any of them only by a human decision."

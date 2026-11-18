@@ -16,6 +16,7 @@ import gzip
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -229,11 +230,68 @@ def main() -> int:
     check("build: rerun reports unchanged", "unchanged" in out2 and "written" not in out2.replace("unchanged", ""), out2)
     check("build: no spool or temp file left", not any(f.startswith(".") for _, _, fs in os.walk(out_dir) for f in fs)
           and not os.path.exists(os.path.join(out_dir, ".spool.part")))
+    # D-07 item 7: uncompressed subset files
+    def tree(root):
+        return {os.path.relpath(os.path.join(d, f), root): hashlib.sha256(open(os.path.join(d, f), "rb").read()).hexdigest()
+                for d, _, fs in os.walk(root) for f in fs}
+
+    sizes_present = ["n10", "n30", "n60", "full"]
+    xml_ok = True
+    for name in sizes_present:
+        gzp = os.path.join(out_dir, name, "dblp-subset.xml.gz")
+        xmlp = os.path.join(out_dir, name, "dblp-subset.xml")
+        xml_ok &= os.path.isfile(xmlp) and gzip.decompress(open(gzp, "rb").read()) == open(xmlp, "rb").read()
+    check("build: dblp-subset.xml exists per size and equals the decompressed .xml.gz byte for byte", xml_ok)
+    xml_full = open(os.path.join(out_dir, "n30", "dblp-subset.xml"), "rb").read()
+    check("build: uncompressed file keeps the prolog and parses with 30 records",
+          xml_full.startswith(PROLOG.encode("latin-1") + b"<dblp>\n") and len(list(ET.fromstring(xml_full))) == 30)
+    bm = json.load(open(os.path.join(out_dir, "build-manifest.json"), encoding="utf-8"))
+    ent = {e["name"]: e for e in bm["subsets"]}
+    ok_bm = True
+    for name in sizes_present:
+        xmlp = os.path.join(out_dir, name, "dblp-subset.xml")
+        gzp = os.path.join(out_dir, name, "dblp-subset.xml.gz")
+        e = ent[name]
+        ok_bm &= (e["xml_sha256"] == hashlib.sha256(open(xmlp, "rb").read()).hexdigest()
+                  and e["xml_bytes"] == os.path.getsize(xmlp)
+                  and e["xml_gz_sha256"] == hashlib.sha256(open(gzp, "rb").read()).hexdigest()
+                  and e["xml_gz_bytes"] == os.path.getsize(gzp))
+        sha_line = open(xmlp + ".sha256", encoding="utf-8").read().split()
+        prov = json.load(open(xmlp + ".provenance.json", encoding="utf-8"))
+        ok_bm &= (sha_line == [e["xml_sha256"], "dblp-subset.xml"] and prov["sha256"] == e["xml_sha256"]
+                  and prov["bytes"] == e["xml_bytes"] and prov["xml_gz_sha256"] == e["xml_gz_sha256"]
+                  and prov["xml_gz_bytes"] == e["xml_gz_bytes"] and prov["label"] == "FIXTURE")
+    check("build: build-manifest and sidecars record sha256 and bytes of both .xml and .xml.gz", ok_bm)
+    check("build: no uncompressed file or temp left from a failed decompress",
+          not any(f.endswith(".xml.part") for _, _, fs in os.walk(out_dir) for f in fs))
+    # materialize rebuilds the same files from an older build that has no xml (copy, strip, rerun)
+    out_mat = os.path.join(tmp, "out-mat")
+    shutil.copytree(out_dir, out_mat)
+    for d, _, fs in os.walk(out_mat):
+        for f in fs:
+            if f.startswith("dblp-subset.xml") and not f.startswith("dblp-subset.xml.gz"):
+                os.remove(os.path.join(d, f))
+    bmp = os.path.join(out_mat, "build-manifest.json")
+    m_old = json.load(open(bmp, encoding="utf-8"))
+    m_old.pop("uncompressed_xml")
+    for e in m_old["subsets"]:
+        for k in ("xml_gz_bytes", "xml_sha256", "xml_bytes"):
+            e.pop(k)
+    open(bmp, "w", encoding="utf-8", newline="\n").write(json.dumps(m_old, indent=2, ensure_ascii=False) + "\n")
+    rc, o_m, err = run("materialize", "--dir", out_mat)
+    check("materialize: exit 0 and writes the xml files", rc == 0 and "written" in o_m, err + o_m)
+    check("materialize: result is byte-identical to a fresh build (every file, sidecars and manifest)",
+          tree(out_mat) == tree(out_dir))
+    rc, o_m2, err = run("materialize", "--dir", out_mat)
+    check("materialize: rerun reports unchanged and changes nothing", rc == 0 and "written" not in o_m2.replace("unchanged", "")
+          and tree(out_mat) == tree(out_dir), o_m2)
     # gz input gives the same selection
     out_gz = os.path.join(tmp, "out-gz")
     rc, _, err = run("build", "--in", gz_dump, "--rule", rule, "--out-dir", out_gz, "--label", "FIXTURE",
                      "--sizes", "10,30,60")
     check("build: gzip input gives identical keys", rc == 0 and read_lines(os.path.join(out_gz, "n30", "keys.txt")) == k30, err)
+    check("build: gzip input gives a byte-identical dblp-subset.xml",
+          open(os.path.join(out_gz, "n30", "dblp-subset.xml"), "rb").read() == xml_full)
     # seed changes selection
     out_seed = os.path.join(tmp, "out-seed")
     rc, _, err = run("build", "--in", dump, "--rule", rule, "--out-dir", out_seed, "--label", "FIXTURE",
@@ -280,7 +338,7 @@ def main() -> int:
     for f in shipped:
         r = subset_dblp.Rule(os.path.join(SUBSETS_DIR, f))
         ok_all &= (("journals/corr" in r.exclude_set) and ("reference" in r.exclude_set)
-                   and r.record_limit is not None and r.status == "candidate")
+                   and r.record_limit is not None and r.status in ("candidate", "frozen-dblp-subset-v1"))
         ok_all &= len(set(r.include)) == len(r.include)
     check(f"shipped slices ({len(shipped)} files) load, exclude journals/corr and reference/, have a limit", ok_all)
 

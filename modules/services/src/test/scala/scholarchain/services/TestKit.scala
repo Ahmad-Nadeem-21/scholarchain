@@ -322,6 +322,50 @@ object TestKit:
     def query(q: VectorQuery): Either[StorageError, VectorQueryResult] =
       Right(VectorQueryResult(runId, Vector.empty, DroppedHits(0, 0, 0, 0)))
 
+  /** The one text every fixture hit points at (FIXTURE; the hash in the metadata is its hash). */
+  val HitText: String = "FIXTURE summary text of a retrieved document."
+
+  /** A vector port that serves one hit per query, of the queried document type, in the run it is
+    * pinned to. The entity is the query's own filter, or a fixed researcher. FIXTURE data.
+    */
+  final class HitVectorPort(runId: String) extends VectorQueryPort:
+    def query(q: VectorQuery): Either[StorageError, VectorQueryResult] =
+      val entity = q.entityId.getOrElse(
+        if q.documentType == "paper" then "scw:v1:" + "b" * 32 else rid(3)
+      )
+      val hash = scholarchain.core.ids.ContentHash.of(HitText)
+      val chunk = scholarchain.core.ids.ChunkId
+        .of(entity, "fixture-source-v1", q.documentType, None, hash)
+        .fold(m => sys.error(m), identity)
+      val ref = RuntimeKeys
+        .from(config().dataPlane, DeploymentEnvironment.Dev, RunScope.Bounded)
+        .fold(e => sys.error(e.message), identity)
+        .summaryText(chunk)
+        .fold(e => sys.error(e.message), identity)
+      val meta = scholarchain.storage.vectors.VectorMetadata(
+        q.documentType,
+        entity,
+        q.window.map(_.key),
+        runId,
+        Snapshot,
+        "fixture-source-v1",
+        "metrics-test-v1",
+        q.model.modelId,
+        q.model.modelVersion,
+        Vector.empty,
+        hash
+      )
+      Right(
+        VectorQueryResult(
+          runId,
+          Vector(scholarchain.storage.vectors.VectorHit(chunk, 0.25, meta, ref)),
+          DroppedHits(0, 0, 0, 0)
+        )
+      )
+
+  object HitTexts extends EmbeddingTextSource:
+    def text(item: EmbeddingWorkItem): Either[StorageError, String] = Right(HitText)
+
   object NoTexts extends EmbeddingTextSource:
     def text(item: EmbeddingWorkItem): Either[StorageError, String] =
       Left(StorageError.NotFound(item.textRef.uri))
@@ -471,7 +515,7 @@ object TestKit:
   /** Another question the planner fixture answers with the same plan (a different request body). */
   val VariantQuestion: String = CommunityQuestion + " Thanks."
 
-  private def plan(
+  def plan(
       ops: Seq[String],
       names: Seq[String] = Seq.empty,
       windows: Seq[(Int, Int)] = Seq.empty
@@ -586,13 +630,18 @@ object TestKit:
       vectorModel: EmbeddingModelIdentity = EmbedModel,
       limits: Option[ServiceLimits] = None,
       clock: ServiceClock = ServiceClock.system,
-      refreshTimer: Boolean = false
+      refreshTimer: Boolean = false,
+      evaluation: Boolean = false,
+      vectorHits: Boolean = false,
+      plannerReplyFn: LlmRequest => String = TestKit.plannerReply
   ):
-    val config: ServicesConfig = TestKit.config(env)
+    val config: ServicesConfig = TestKit.config(
+      if evaluation then env + ("SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED" -> "true") else env
+    )
     val log = new RecordingLog
     val sleeps = new java.util.concurrent.ConcurrentLinkedQueue[java.lang.Long]()
     val keyStore = new FakeKeyStore
-    val plannerLlm = new ScriptedLlm(llmModel("test-planner"), plannerReply)
+    val plannerLlm = new ScriptedLlm(llmModel("test-planner"), plannerReplyFn)
     val synthLlm = new ScriptedLlm(llmModel("test-synth"), synthesisReply)
     val ledger = new LedgerLayout("sc-test", DeploymentEnvironment.Dev, RunScope.Bounded)
     val keys: RuntimeKeys = RuntimeKeys
@@ -617,7 +666,12 @@ object TestKit:
 
     private def graphSession = GraphSession.of(faultyGraph, graphRunId, Vector(W1.key, W2.key))
     private val vectorSession =
-      VectorSession(new EmptyVectorPort(RunId), RunId, vectorModel, 1L)
+      VectorSession(
+        if vectorHits then new HitVectorPort(RunId) else new EmptyVectorPort(RunId),
+        RunId,
+        vectorModel,
+        1L
+      )
 
     val ports: ServicePorts = ServicePorts(
       faultyDynamo,
@@ -632,7 +686,7 @@ object TestKit:
       plannerLlm,
       synthLlm,
       new DeterministicTextEmbedder(EmbedModel),
-      NoTexts,
+      if vectorHits then HitTexts else NoTexts,
       new HashedApiKeyVerifier(keyStore)
     )
     val composition: ServiceComposition = ServiceComposition

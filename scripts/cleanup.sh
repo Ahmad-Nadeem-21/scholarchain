@@ -82,6 +82,14 @@
 #          cannot list executions, so plan only prints a reminder); in full mode the three
 #          data-lake buckets are empty (else: run empty-buckets); a last hash of the private plan copy.
 #
+# THE FINAL NEPTUNE SNAPSHOT (Phase 15 D-08 item 1). An S1 session deployed with keep_final_snapshot = true leaves
+#   scholarchain-<env>-<scope>-graph-final-<UTC time> (a manual snapshot, not in the Terraform state) when its SESSION
+#   teardown destroys the cluster; the next session restores it. `inventory` lists it with the snapshots, `plan` prints
+#   it as `::retained::` (session mode: never deleted, no UNEXPECTED leftover, no exit 5) or `::delete-listed::`
+#   (full mode: the plan does NOT remove it; a human deletes it afterwards with the cleanup role) and records it in the
+#   manifest (neptune_final_snapshots=). The after report shows it as REMAINS (session) or, in full mode, as an
+#   UNEXPECTED leftover until it is deleted or named with --accept-remaining. This script never deletes a snapshot.
+#
 # AFTER EITHER MODE: the diff. Lines `::diff:: REMOVED kind id`, `REMAINS kind id | reason`,
 #   `UNEXPECTED kind id | reason` and `UNVERIFIED kind id | reason`, also saved in cleanup-report.txt.
 #   UNVERIFIED replaces REMOVED when an after-section that feeds that kind could not be read (a denied
@@ -424,24 +432,27 @@ do_inventory() {
 # gate_no_running_work (Phase 15 backlog 8e, review 01 M1 and minor 1): a session teardown while an
 # EMR cluster is not terminated, or a pipeline execution is RUNNING, would destroy the network and
 # roles under it and leave a billed cluster behind. Refuses (exit 3) and prints what the human must
-# stop. It runs in `inventory` (ops-read: elasticmapreduce:ListClusters, states:ListExecutions) and in
+# stop. It runs in BOTH modes, session and full (review 02 minor 2: a full teardown with a running
+# cluster is the same hazard; ops-read and tf-cleanup hold the list actions in both). The pipeline
+# runs TWO clusters one after the other (Phase 15 D-03 item 11): H (name <prefix>-pipeline-h, emr-7.x)
+# and S (name <prefix>-pipeline-s, emr-spark-8.x); the prefix filter below matches both and the
+# output names the one still up. It runs in `inventory` (ops-read: elasticmapreduce:ListClusters, states:ListExecutions) and in
 # `apply` (tf-cleanup: both), NEVER in `plan`: tf-plan holds no states:ListExecutions, and a plan that
 # failed on it would block every same-day teardown. FAIL CLOSED: a listing that cannot be read refuses;
 # the only accepted error is an explicit StateMachineDoesNotExist from describe-state-machine (the
 # stack is already destroyed). Read-only AWS calls.
 gate_no_running_work() {
-  if [ "${MODE:-session}" = full ]; then return 0; fi
   sc_step gate-running-work
   local sm_arn="arn:aws:states:${SC_REGION}:${SC_ACCOUNT:-<account-id>}:stateMachine:scholarchain-${SC_ENV}-bounded-pipeline"
   if [ "$SC_DRY_RUN" = 1 ]; then
-    sc_dry_print aws emr list-clusters --active --query "Clusters[?starts_with(Name,'scholarchain-${SC_ENV}-')].[Id,Status.State]" --output text
+    sc_dry_print aws emr list-clusters --active --query "Clusters[?starts_with(Name,'scholarchain-${SC_ENV}-')].[Id,Status.State,Name]" --output text
     sc_dry_print aws stepfunctions list-executions --state-machine-arn "$sm_arn" --status-filter RUNNING --query 'executions[].name' --output text
     return 0
   fi
   local clusters executions problems="" err
   err="$(mktemp)"
   clusters="$(sc_timeout "$SC_AWS_TIMEOUT_S" aws emr list-clusters --active \
-    --query "Clusters[?starts_with(Name,'scholarchain-${SC_ENV}-')].[Id,Status.State]" --output text </dev/null 2>"$err")" || {
+    --query "Clusters[?starts_with(Name,'scholarchain-${SC_ENV}-')].[Id,Status.State,Name]" --output text </dev/null 2>"$err")" || {
     sc_warn "emr list-clusters: $(head -n 1 "$err" | cut -c1-160)"
     rm -f "$err"
     sc_die "$SC_E_REFUSED" "could not list the EMR clusters: no proof that none is running, so no session teardown"
@@ -459,7 +470,7 @@ gate_no_running_work() {
   fi
   rm -f "$err"
   if [ -n "$(printf '%s' "$clusters" | tr -d '[:space:]')" ]; then
-    problems+=$'\n'"  EMR clusters not terminated (id, state):"$'\n'"$(printf '%s\n' "$clusters" | sed 's/^/    /')"
+    problems+=$'\n'"  EMR clusters not terminated (id, state, name; -pipeline-h = Hadoop cluster, -pipeline-s = Spark cluster):"$'\n'"$(printf '%s\n' "$clusters" | sed 's/^/    /')"
     problems+=$'\n'"  stop with: aws emr terminate-clusters --cluster-ids <id>   (after SetTerminationProtection false if protected; the human does this)"
   fi
   if [ -n "$(printf '%s' "$executions" | tr -d '[:space:]')" ]; then
@@ -572,6 +583,23 @@ do_plan() {
   in_state="$(grep -c "^state"$'\t' "$SESSION/before-inventory.tsv" || true)"
   [ "$MODE" != full ] || [ "$n_destroy" -ge "${in_state:-0}" ] || sc_warn "the full plan destroys $n_destroy of $in_state resources in state: read plan.txt for what stays"
   [ "$n_destroy" -gt 0 ] || sc_warn "nothing to destroy"
+  # Phase 15 D-08 item 1: the final Neptune snapshot of a session teardown is not in the Terraform state, so no plan
+  # of either mode destroys it. A SESSION teardown keeps it on purpose (the next session restores it); a FULL cleanup
+  # lists it for deletion, and the human deletes it (the cleanup role holds rds:DeleteDBClusterSnapshot on
+  # scholarchain-<env>- snapshots) once the instructor-approved evidence no longer needs the graph. Nothing here deletes it.
+  sc_step snapshots
+  local snaps snap_ids="" sid sdetail
+  snaps="$(cl_final_snapshots "$SESSION/before-inventory.tsv")"
+  while IFS=$'\t' read -r sid sdetail; do
+    [ -n "$sid" ] || continue
+    snap_ids+="${snap_ids:+,}$sid"
+    if [ "$MODE" = session ]; then
+      printf '::retained:: snapshot %s | kept by a session teardown, never deleted by it (%s); the next session restores it (Phase 15 D-08 item 1)\n' "$sid" "$sdetail"
+    else
+      printf '::delete-listed:: snapshot %s | NOT removed by this plan (it is not in the Terraform state); a human deletes it after the full cleanup with the cleanup role: aws rds delete-db-cluster-snapshot --db-cluster-snapshot-identifier %s\n' "$sid" "$sid"
+    fi
+  done <<<"$snaps"
+  [ -n "$snap_ids" ] || sc_info "no final Neptune snapshot in the before inventory"
   sc_step manifest
   local lock_sha=absent plan_sha
   [ ! -f "$ENV_DIR/.terraform.lock.hcl" ] || lock_sha="$(sc_sha256 "$ENV_DIR/.terraform.lock.hcl")"
@@ -583,6 +611,7 @@ do_plan() {
     printf 'before_inventory_epoch=%s\nbefore_sections_sha256=%s\n' "$epoch" "$(sc_sha256 "$SESSION/before-sections.tsv")"
     printf 'plan_txt_sha256=%s\nplan_actions_sha256=%s\n' "$(sc_sha256 "$PLAN_DIR/plan.txt")" "$(sc_sha256 "$PLAN_DIR/plan-actions.tsv")"
     printf 'destroy=%s\ntargets=%s\ncreated_utc=%s\n' "$n_destroy" "${targets[*]:-none}" "$(sc_utc_iso)"
+    printf 'neptune_final_snapshots=%s\n' "${snap_ids:-none}"
   } >"$PLAN_DIR/plan-manifest.env"
   local msha
   msha="$(sc_sha256 "$PLAN_DIR/plan-manifest.env")"

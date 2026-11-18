@@ -31,10 +31,10 @@ class PlannerStructuredOutputSpec extends AnyFunSuite:
       UTF_8
     ).replace("\r\n", "\n")
 
-  test("the active planner prompt is query-planner-v4 with the flat output schema v2") {
+  test("the active planner prompt is query-planner-v5 with the flat output schema v2") {
     val spec = library.get("query-planner").get
     assert(
-      spec.version == "query-planner-v4" && spec.outputSchemaVersion == "query-planner-output-v2"
+      spec.version == "query-planner-v5" && spec.outputSchemaVersion == "query-planner-output-v2"
     )
     assert(
       spec.system.contains("submit_query_plan") && !spec.system.contains("exactly one JSON object")
@@ -42,7 +42,7 @@ class PlannerStructuredOutputSpec extends AnyFunSuite:
     assert(spec.userTemplate.contains("submit_query_plan"))
   }
 
-  test("query-planner-v4 states the validator rules and keeps the untrusted-data rules") {
+  test("query-planner-v5 states the validator rules and keeps the untrusted-data rules") {
     val s = library.get("query-planner").get.system
     Seq(
       "It is flat: every field is at the top level",
@@ -81,7 +81,7 @@ class PlannerStructuredOutputSpec extends AnyFunSuite:
     llm.answer(a.render(Q, None).toOption.get._2, valid)
     val r = a.plan("q-x", Q, Run)
     assert(r.outcome.isRight && llm.calls == 1)
-    assert(r.audit.promptVersion.contains("query-planner-v4"))
+    assert(r.audit.promptVersion.contains("query-planner-v5"))
   }
 
   test("an empty reply (no tool call) is NOT_JSON and retried within the bound") {

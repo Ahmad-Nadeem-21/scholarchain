@@ -1,0 +1,144 @@
+EXACT COMMANDS FOR THE HUMAN (ops-read). TEXT ONLY: the experiment engineer never runs these.
+Status: DRAFT, not run, written without AWS access (work order exp-x1, 2026-11-12). Metric names and
+dimensions are UNVERIFIED until step 2 (LIST) has been run. All commands are read-only (describe-*, list-*,
+get-*). Run them in Git Bash from the repository root. Replace every <ANGLE> value; nothing here is a secret.
+
+Plan and rationale: experiments/common/cw-export-plan.yaml
+Query renderer (local, no AWS call): experiments/common/render_cw_queries.py
+
+----------------------------------------------------------------------------------------------------
+0. SETUP (once per session)
+----------------------------------------------------------------------------------------------------
+export AWS_PROFILE=ops-read
+export AWS_DEFAULT_REGION=us-east-1
+export AWS_PAGER=""
+export X=<A|C|F|D|E>                       # experiment; repeat the sections per experiment, or use one raw dir per session
+export SESSION=<S1|S2>
+export RAW=experiments/$X/raw/$SESSION     # the directory must not exist yet for a new run (raw files are never overwritten)
+set -o noclobber                           # '>' then refuses to overwrite an existing raw file (use a new RAW directory for a retry)
+mkdir -p $RAW/cloudwatch $RAW/ecs-poll $RAW/sqs-poll $RAW/emr $RAW/alarms $RAW/scaling $RAW/cost
+
+# Clock check (record the offset in METADATA.json as clock_offset_s):
+date -u +%Y-%m-%dT%H:%M:%SZ
+# compare with an NTP/time source of your choice before the session starts
+
+# Names from the stack outputs (contract_outputs of the dev environment). Fill from the apply output you hold:
+export CLUSTER=<ecs_cluster_name>
+export API_SVC=<api_service_name>
+export WORKER_SVC=<worker_service_name>
+export EMB_SVC=<embedder service name, TBD-infra-b1>
+export Q_URL=<embedding_queue_url>
+export DLQ_URL=<embedding_dlq_url>
+export START=<session T0 minus 10 min, e.g. 2026-11-15T13:50:00Z>
+export END=<last experiment event plus 20 min, e.g. 2026-11-15T19:30:00Z>
+
+----------------------------------------------------------------------------------------------------
+1. POLL (start before the experiment, leave running in its own terminal, Ctrl+C after the scale-in tail)
+   Each line is {"utc": ..., "data": ...}; experiments/common/summarize_cw.py reads these files.
+----------------------------------------------------------------------------------------------------
+# 1a. ECS desired / running / pending per service, every 30 s (raw task-count evidence even without Container Insights)
+while true; do
+  printf '{"utc":"%s","data":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(aws ecs describe-services --cluster "$CLUSTER" --services "$API_SVC" "$WORKER_SVC" "$EMB_SVC" --query 'services[].{n:serviceName,d:desiredCount,r:runningCount,p:pendingCount}' --output json | tr -d ' \n')" >> "$RAW/ecs-poll/describe-services.jsonl"
+  sleep 30
+done
+
+# 1b. SQS depth, embedding queue and DLQ, every 30 s
+while true; do
+  printf '{"utc":"%s","data":{"embedding":%s,"dlq":%s}}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    "$(aws sqs get-queue-attributes --queue-url "$Q_URL" --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible ApproximateNumberOfMessagesDelayed --query Attributes --output json | tr -d ' \n')" \
+    "$(aws sqs get-queue-attributes --queue-url "$DLQ_URL" --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible --query Attributes --output json | tr -d ' \n')" >> "$RAW/sqs-poll/queues.jsonl"
+  sleep 30
+done
+
+# 1c. (S1 only) EMR requested vs running instances per group, every 30 s, for the cluster that is active.
+#     Get the cluster IDs first: aws emr list-clusters --active --query 'Clusters[].[Id,Name,Status.State]' --output text
+export EMR_ID=<j-XXXXXXXX of the active cluster; repeat per cluster>
+while true; do
+  printf '{"utc":"%s","data":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(aws emr list-instance-groups --cluster-id "$EMR_ID" --query 'InstanceGroups[].{n:InstanceGroupType,d:RequestedInstanceCount,r:RunningInstanceCount}' --output json | tr -d ' \n')" >> "$RAW/emr/instance-groups-$EMR_ID.jsonl"
+  sleep 30
+done
+
+----------------------------------------------------------------------------------------------------
+2. LIST (proves which metric names exist; run once, keep the output as raw)
+----------------------------------------------------------------------------------------------------
+for NS in AWS/ECS ECS/ContainerInsights AWS/SQS AWS/ApplicationELB AWS/DynamoDB AWS/Neptune AWS/ElasticMapReduce AWS/States AWS/Bedrock <application namespace, TBD-service-engineer>; do
+  aws cloudwatch list-metrics --namespace "$NS" --output json > "$RAW/cloudwatch/list-metrics-$(echo "$NS" | tr '/' '_').json"
+done
+
+----------------------------------------------------------------------------------------------------
+3. EXPORT (after the experiment, before teardown; same day)
+----------------------------------------------------------------------------------------------------
+# 3a. Write the names file (no secrets) and render the query files locally:
+#     names.json keys are documented at the top of experiments/common/render_cw_queries.py
+python experiments/common/render_cw_queries.py --names $RAW/names.json --out $RAW/cwq --period 60
+
+# 3b. One call per group (drop a group whose metrics step 2 did not list):
+for G in ecs ecs_ci sqs alb dynamodb neptune emr states bedrock; do
+  [ -f "$RAW/cwq/cwq-$G.json" ] || continue
+  aws cloudwatch get-metric-data --metric-data-queries "file://$RAW/cwq/cwq-$G.json" --start-time "$START" --end-time "$END" --scan-by TimestampAscending --output json > "$RAW/cloudwatch/$G.json"
+done
+
+#     Experiment D needs "$RAW/cloudwatch/bedrock.json" (InvocationThrottles per ModelId, Sum, 60 s): names_json "bedrock_model_ids"
+#     must list the planner and synthesis model IDs. Metric and dimension names are UNVERIFIED until step 2 lists them. D then runs:
+#       python experiments/D/tools/analyze_d.py --raw experiments/D/raw/S2 --out experiments/D/derived/S2 --bedrock-json experiments/D/raw/S2/cloudwatch/bedrock.json
+
+# 3c. Scaling activities (scale-out and scale-in events with causes), embedder and api:
+aws application-autoscaling describe-scaling-activities --service-namespace ecs --resource-id "service/$CLUSTER/$EMB_SVC" --output json > "$RAW/scaling/activities-embedder.json"
+aws application-autoscaling describe-scaling-activities --service-namespace ecs --resource-id "service/$CLUSTER/$API_SVC" --output json > "$RAW/scaling/activities-api.json"
+aws application-autoscaling describe-scaling-policies --service-namespace ecs --output json > "$RAW/scaling/policies.json"
+
+# 3d. Alarm history and final state (alarm names from the dashboard / monitoring module; names TBD-infra-b1):
+for AL in <embedding-dlq-not-empty> <api-latency-p95> <embedder scale-out alarm> <embedder scale-in alarm> <neptune-capacity>; do
+  aws cloudwatch describe-alarm-history --alarm-name "$AL" --history-item-type StateUpdate --start-date "$START" --end-date "$END" --output json > "$RAW/alarms/history-$AL.json"
+done
+aws cloudwatch describe-alarms --output json > "$RAW/alarms/describe-alarms-final.json"
+
+# 3e. ECS service events and the final service definitions:
+aws ecs describe-services --cluster "$CLUSTER" --services "$API_SVC" "$WORKER_SVC" "$EMB_SVC" --output json > "$RAW/ecs-poll/describe-services-final.json"
+
+# 3f. (S1) EMR evidence for each cluster (H and S):
+aws emr list-steps --cluster-id "$EMR_ID" --output json > "$RAW/emr/list-steps-<H|S>.json"
+aws emr describe-cluster --cluster-id "$EMR_ID" --output json > "$RAW/emr/describe-cluster-<H|S>.json"
+#   collect_a.py expects the file names list-steps-<cluster>.json and describe-cluster-<cluster>.json.
+
+# 3g. (S1) Step Functions execution history for the pipeline run:
+aws stepfunctions list-executions --state-machine-arn "<pipeline_state_machine_arn>" --max-results 20 --output json > "$RAW/emr/executions.json"
+aws stepfunctions get-execution-history --execution-arn "<execution arn>" --output json > "$RAW/emr/execution-history.json"
+
+# 3h. (S1) Spark and ER artifacts for experiment A (S3 read; copy per size label n10000 n30000 n100000).
+#     The runner's prepared bundle already copies run-stats.json and known-neighbours.json into
+#     run-files/run=<id>/ (scripts/pipeline-input-template.md); use those if present, otherwise:
+aws s3 ls "s3://<curated bucket>/graph/env=dev/scope=bounded/size=<label>/" --recursive | grep -E 'run-(stats|metrics)|known-neighbours'
+aws s3 cp "s3://<curated bucket>/graph/env=dev/scope=bounded/size=<label>/run=<run dir>/run/run-stats.json" "experiments/A/raw/$SESSION/sizes/<label>/run-stats.json"
+aws s3 cp "s3://<curated bucket>/graph/env=dev/scope=bounded/size=<label>/run=<run dir>/run/run-metrics.json" "experiments/A/raw/$SESSION/sizes/<label>/run-metrics.json"
+aws s3 cp "s3://<curated bucket>/graph/env=dev/scope=bounded/size=<label>/run=<run dir>/run/known-neighbours.json" "experiments/A/raw/$SESSION/sizes/<label>/known-neighbours.json"
+#     ER summary: the key is under the size's Hadoop run prefix, entity-resolution/summary.json:
+aws s3 ls "s3://<curated bucket>/curated/env=dev/scope=bounded/" --recursive | grep 'entity-resolution/summary.json'
+aws s3 cp "<that s3 key>" "experiments/A/raw/$SESSION/sizes/<label>/er-summary.json"
+#     Hadoop counters (provisional, TBD-hadoop-engineer): the Hadoop job prints its counters in the step
+#     log. EMR step logs are under logs/env=dev/scope=*/emr/<cluster id>/steps/<step id>/ (stdout.gz,
+#     syslog.gz); copy them and extract the 'scholarchain' counter group lines into
+#     sizes/<label>/hadoop-counters/<stage>.txt as NAME=VALUE lines (one file per stage). Keep the original
+#     .gz as raw next to it; the extraction is a derived step and must be done by a committed script
+#     (TBD-hadoop-engineer decides whether the job writes a counters file, which would replace this step).
+#     Loader outputs (vector counts, graph load manifest): copy the loader task logs / manifests to $RAW/loaders/.
+
+# 3i. Cost (after the billing lag, may not be allowed for ops-read: TBD-human). Gross usage, before credits:
+aws ce get-cost-and-usage --time-period Start=<YYYY-MM-DD>,End=<YYYY-MM-DD plus 1> --granularity DAILY --metrics UnblendedCost --group-by Type=DIMENSION,Key=SERVICE --output json > "$RAW/cost/cost-explorer-by-service.json"
+aws ce get-cost-and-usage --time-period Start=<YYYY-MM-DD>,End=<YYYY-MM-DD plus 1> --granularity DAILY --metrics UnblendedCost --group-by Type=DIMENSION,Key=RECORD_TYPE --output json > "$RAW/cost/cost-explorer-by-record-type.json"
+
+----------------------------------------------------------------------------------------------------
+4. CHECKSUM (immediately; raw files are immutable from here on)
+----------------------------------------------------------------------------------------------------
+# METADATA.json must exist first (template: experiments/common/metadata.template.json).
+( cd "$RAW" && find . -type f ! -name SHA256SUMS | sort | sed 's|^\./||' | while read -r f; do sha256sum "$f"; done > SHA256SUMS )
+( cd "$RAW" && sha256sum -c SHA256SUMS )
+# Do not edit, rename, filter or remove any file under $RAW afterwards. A wrong export is a new directory (for example $SESSION-r2).
+
+----------------------------------------------------------------------------------------------------
+5. DERIVE (local, reproducible from the raw files; outputs go to experiments/<X>/derived/<session>/)
+----------------------------------------------------------------------------------------------------
+python experiments/common/summarize_cw.py --poll $RAW/ecs-poll/describe-services.jsonl --poll $RAW/sqs-poll/queues.jsonl --cw $RAW/cloudwatch/sqs.json --out experiments/$X/derived/$SESSION/cw --label REAL-DATA --drain embedding.ApproximateNumberOfMessages,embedding.ApproximateNumberOfMessagesNotVisible
+python experiments/D/tools/analyze_d.py --raw experiments/D/raw/$SESSION --out experiments/D/derived/$SESSION --label REAL-DATA
+python experiments/A/tools/collect_a.py --raw experiments/A/raw/$SESSION --out experiments/A/derived/$SESSION
+python experiments/E/tools/score_e.py --qrels experiments/E/qrels-e-v1.json --results experiments/E/raw/$SESSION --out experiments/E/derived/$SESSION --label REAL-DATA

@@ -47,10 +47,10 @@ class SynthesisStructuredOutputSpec extends AnyFunSuite:
       UTF_8
     ).replace("\r\n", "\n")
 
-  test("the active synthesis prompt is answer-synthesis-v5 with the per-kind output schema v3") {
+  test("the active synthesis prompt is answer-synthesis-v6 with the per-kind output schema v3") {
     val spec = PlannerTestSupport.library.get("answer-synthesis").get
     assert(
-      spec.version == "answer-synthesis-v5" &&
+      spec.version == "answer-synthesis-v6" &&
         spec.outputSchemaVersion == "answer-synthesis-output-v3"
     )
     assert(spec.system.contains("submit_answer_synthesis"))
@@ -83,7 +83,7 @@ class SynthesisStructuredOutputSpec extends AnyFunSuite:
     llm.answer(a.render(input, None).toOption.get.user, jreply(good))
     val r = a.synthesize(input)
     assert(r.outcome.isRight && llm.calls == 1)
-    assert(r.audit.promptVersion.contains("answer-synthesis-v5"))
+    assert(r.audit.promptVersion.contains("answer-synthesis-v6"))
   }
 
   test("an empty reply (no tool call) is NOT_JSON and retried within the bound") {

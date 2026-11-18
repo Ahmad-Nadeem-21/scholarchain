@@ -136,7 +136,16 @@ final class DeterministicRetrieval(
             needing
           ))
         else None
-      val results = ready.map { r =>
+      // A MAXIMUM_TEAM_SIZE with no name next to a ranking asks for the team sizes of the RANKED
+      // researchers (the spec's representative query). Their IDs exist only after the ranking, so
+      // those operations run second, over the ranking's stored rows (never over a guess).
+      def rankedFollowUp(r: OperationReadiness.Ready): Boolean =
+        r.operation == QueryOperation.MaximumTeamSize && r.researcherIds.isEmpty &&
+          ready.exists(x => RankingOperations.contains(x.operation))
+      def run1(
+          r: OperationReadiness.Ready,
+          done: Vector[OperationResult]
+      ): OperationResult =
         expansion.filter(_ => WindowOperations.contains(r.operation)) match
           case Some(x) if r.operation == QueryOperation.TemporalComparison =>
             metrics.retrieve(plan.copy(windows = x.windows), r, ctx)
@@ -145,17 +154,60 @@ final class DeterministicRetrieval(
             val cells = Vector.newBuilder[(YearWindow, OperationResult)]
             x.windows.foreach { w =>
               if ctx.budget.remaining < 1 then skipped += w
-              else cells += (w -> dispatch(plan.copy(windows = Vector(w)), r, ctx))
+              else
+                val one = plan.copy(windows = Vector(w))
+                cells += (w ->
+                  (if rankedFollowUp(r) then
+                     follow(
+                       one,
+                       Some(w),
+                       done.collect { case p: PerWindowResult =>
+                         p.perWindow.collect { case (pw, res) if pw == w => res }
+                       }.flatten,
+                       ctx
+                     )
+                   else dispatch(one, r, ctx)))
             }
             PerWindowResult(r.operation, cells.result(), skipped.result())
-          case None => dispatch(plan, r, ctx)
-      }
+          case None =>
+            if rankedFollowUp(r) then follow(plan, plan.windows.headOption, done, ctx)
+            else dispatch(plan, r, ctx)
+      val first = ready.filterNot(rankedFollowUp).map(r => r -> run1(r, Vector.empty))
+      val second =
+        ready.filter(rankedFollowUp).map(r => r -> run1(r, first.map(_._2)))
+      val byOperation = (first ++ second).toMap
+      val results = ready.map(byOperation)
       val evidence = results.flatMap(_.evidence).foldLeft(Vector.empty[EvidenceItem]) { (acc, e) =>
         if acc.exists(_.evidenceId == e.evidenceId) then acc else acc :+ e
       }
       val expanded = expansion.map(x => x.copy(budgetLimited = budgetLimitedWindows(results, x)))
       RetrievalReport(session.runId, results, evidence, ctx.stats, expanded)
     }
+
+  /** The follow-up read of a name-less MAXIMUM_TEAM_SIZE: the maximum-team group (and the structure
+    * group, the bridge score, when the plan ranks bridges) of the researchers the ranking in the
+    * same window returned. The IDs are the stored rows of the RESEARCHER_RANKING (the
+    * BRIDGE_RANKING when it is the only ranking).
+    */
+  private def follow(
+      plan: QueryPlan,
+      window: Option[YearWindow],
+      done: Vector[OperationResult],
+      ctx: RetrievalContext
+  ): OperationResult =
+    def rowsOf(op: QueryOperation): Vector[String] =
+      done.collect { case k: RankingResult if k.operation == op => k }.flatMap(k =>
+        k.outcome match
+          case o: RankingOutcome.Ranked if window.forall(_ == o.window) =>
+            o.rows.map(_.researcherId)
+          case _ => Vector.empty
+      ).distinct
+    val ranked = Some(rowsOf(QueryOperation.ResearcherRanking)).filter(_.nonEmpty)
+      .getOrElse(rowsOf(QueryOperation.BridgeRanking))
+    val groups =
+      Vector(MeasureGroup.MaximumTeam) ++
+        Option.when(plan.operations.contains(QueryOperation.BridgeRanking))(MeasureGroup.Structure)
+    metrics.forRanked(ranked, window, groups, ctx)
 
   private def dispatch(
       plan: QueryPlan,
@@ -210,6 +262,10 @@ final class DeterministicRetrieval(
 end DeterministicRetrieval
 
 object DeterministicRetrieval:
+  /** The ranking operations whose rows name the researchers a follow-up read is about. */
+  val RankingOperations: Set[QueryOperation] =
+    Set(QueryOperation.ResearcherRanking, QueryOperation.BridgeRanking)
+
   /** The operations that need a time window. */
   val WindowOperations: Set[QueryOperation] = Set(
     QueryOperation.ResearcherRanking,

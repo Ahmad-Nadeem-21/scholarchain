@@ -96,6 +96,9 @@ final class BedrockLlmPort private[modelcall] (
     gate: ThrottleGate
 ) extends LlmPort:
 
+  /** Throttle counters of this port (a measured result for the load experiment). */
+  def throttleStats: ThrottleStats = gate.stats
+
   def complete(request: LlmRequest): Either[ModelCallError, LlmResponse] =
     if request == null then Left(ModelCallError.InvalidInput("request is null"))
     else

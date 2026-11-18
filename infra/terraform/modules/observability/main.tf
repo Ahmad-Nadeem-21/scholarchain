@@ -15,7 +15,7 @@ terraform {
 }
 
 locals {
-  services = toset(["api", "embedding-worker", "loader"])
+  services = toset(["api", "embedding-worker", "embedder", "loader"])
 }
 
 resource "aws_cloudwatch_log_group" "service" {

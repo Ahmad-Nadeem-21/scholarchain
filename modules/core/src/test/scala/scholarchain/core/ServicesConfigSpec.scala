@@ -514,7 +514,10 @@ class ServicesConfigSpec extends AnyFunSuite:
     assert(ConfigContract.Phase13Keys == Vector(k.name))
     // the last Phase 13 key; Phase 15 appended its keys after it
     assert(
-      ConfigContract.keys.map(_.name).dropRight(ConfigContract.Phase15Keys.size).last == k.name
+      ConfigContract.keys
+        .map(_.name)
+        .dropRight(ConfigContract.Phase15ServicesKeys.size + ConfigContract.Phase15Keys.size)
+        .last == k.name
     )
     assert(values().get(k.name).isEmpty && !ConfigContract.ReferenceValueAllowed.contains(k.name))
     assert(reference.contains("embedding_dlq_url: null"))
@@ -601,7 +604,11 @@ class ServicesConfigSpec extends AnyFunSuite:
     assert(ConfigContract.Phase12Keys.last == k.name)
     // Phase 13 appended one key after it, Phase 15 appended its keys after that
     assert(
-      ConfigContract.keys.map(_.name).dropRight(ConfigContract.Phase15Keys.size).init.last == k.name
+      ConfigContract.keys
+        .map(_.name)
+        .dropRight(ConfigContract.Phase15ServicesKeys.size + ConfigContract.Phase15Keys.size)
+        .init
+        .last == k.name
     )
     assert(values().get(k.name).isEmpty && !ConfigContract.ReferenceValueAllowed.contains(k.name))
     assert(reference.contains("snapshot_label: null"))
@@ -703,7 +710,7 @@ class ServicesConfigSpec extends AnyFunSuite:
   test("every pre-Phase-10 key, environment variable and flag is unchanged and keeps its place") {
     val later =
       ConfigContract.Phase10Keys ++ ConfigContract.Phase12Keys ++ ConfigContract.Phase13Keys ++
-        ConfigContract.Phase15Keys
+        ConfigContract.Phase15Keys ++ ConfigContract.Phase15ServicesKeys
     val legacy = ConfigContract.keys.filterNot(k => later.contains(k.name))
     assert(
       ConfigContract.keys.take(legacy.size) == legacy,

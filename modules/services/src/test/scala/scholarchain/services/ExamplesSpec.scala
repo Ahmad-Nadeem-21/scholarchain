@@ -22,6 +22,7 @@ import org.scalatest.funsuite.AnyFunSuite
   *   "request":  { "method", "path", "headers": {..}, "body": <json> | "rawBody": "<text>" },
   *   "response": { "status", "headers": {..}, "body": <json> } }
   * }}}
+  * Scenario `evaluation` turns the retrieval-evaluation route on and serves fixture vector hits.
   * Header values may use the placeholders `<api-key>` (a valid test key), `<reader-key>` and
   * `<carol-key>` (other principals) and `<wrong-api-key>`. The clock is frozen, so session times
   * are exact and every stage latency is 0 ms. Every request names its own `X-Request-Id` and
@@ -41,6 +42,8 @@ class ExamplesSpec extends AnyFunSuite:
   private def rigFor(scenario: String): Rig = scenario match
     case "default" => new Rig(clock = new FixedEpochClock)
     case "model-mismatch" => new Rig(vectorModel = OtherEmbedModel, clock = new FixedEpochClock)
+    case "evaluation" =>
+      new Rig(clock = new FixedEpochClock, evaluation = true, vectorHits = true)
     case other => fail(s"unknown scenario $other")
 
   /** A fault applied after the `before` requests, so those run against healthy ports. */
@@ -95,7 +98,10 @@ class ExamplesSpec extends AnyFunSuite:
       "graph-neighbors-invalid-cursor",
       "explain-completed",
       "explain-not-found",
-      "job-status-failed"
+      "job-status-failed",
+      "evaluation-retrieval-fused",
+      "evaluation-retrieval-invalid-k",
+      "evaluation-disabled"
     )
     assert(required.subsetOf(names), s"missing: ${required.diff(names)}")
   }

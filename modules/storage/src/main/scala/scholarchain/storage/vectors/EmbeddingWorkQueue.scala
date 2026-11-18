@@ -34,13 +34,19 @@ import scholarchain.storage.s3.{ObjectRef, ObjectStoreLimits, ObjectStoreRules}
   *   in-flight messages of a standard queue: about 120,000
   * @param maxReceiveCountLimit
   *   the redrive policy's `maxReceiveCount`: 1 to 1,000
+  * @param maxMetadataBytes
+  *   the extra bytes a work item may carry when it holds the vector metadata inline (version 2,
+  *   used by the embedder service path): the S3 Vectors total metadata limit of 40 KiB. The
+  *   reference part of the message is still bounded by `maxMessageBytes`, so the text can never be
+  *   put into a message (the strict reader also refuses a `text` key)
   */
 final case class QueueLimits(
     maxBatch: Int,
     maxMessageBytes: Int,
     maxVisibilitySeconds: Long,
     maxInFlight: Int,
-    maxReceiveCountLimit: Int
+    maxReceiveCountLimit: Int,
+    maxMetadataBytes: Int = 40 * 1024
 )
 
 object QueueLimits:
@@ -112,33 +118,73 @@ final case class EmbeddingWorkItem private (
     textRef: ObjectRef,
     textHash: String,
     model: EmbeddingModelIdentity,
-    runId: String
+    runId: String,
+    metadata: Option[VectorMetadata] = None
 ):
   def vectorKey: String = summaryId
 
   /** `<vector key>|<model fingerprint>`. */
   def workKey: String = EmbeddingWorkItem.keyOf(summaryId, model)
 
-  def toJson: ujson.Obj = ujson.Obj(
-    "version" -> EmbeddingWorkItem.Version,
-    "indexType" -> indexType.wire,
-    "summaryId" -> summaryId,
-    "textRef" -> ujson.Obj("bucket" -> textRef.bucket, "key" -> textRef.key),
-    "textHash" -> textHash,
-    "modelId" -> model.modelId,
-    "modelVersion" -> model.modelVersion,
-    "dimension" -> model.dimension,
-    "metric" -> model.metric.wire,
-    "runId" -> runId
-  )
+  def toJson: ujson.Obj =
+    val o = ujson.Obj(
+      "version" -> (if metadata.isDefined then EmbeddingWorkItem.VersionWithMetadata
+                    else EmbeddingWorkItem.Version),
+      "indexType" -> indexType.wire,
+      "summaryId" -> summaryId,
+      "textRef" -> ujson.Obj("bucket" -> textRef.bucket, "key" -> textRef.key),
+      "textHash" -> textHash,
+      "modelId" -> model.modelId,
+      "modelVersion" -> model.modelVersion,
+      "dimension" -> model.dimension,
+      "metric" -> model.metric.wire,
+      "runId" -> runId
+    )
+    metadata.foreach(m => o("metadata") = m.toJson)
+    o
 
   /** The message body. */
   def body: String = ujson.write(toJson)
 
   def messageBytes: Int = body.getBytes(UTF_8).length
 
+  /** Bytes of the inline metadata object (0 for a version 1 item). */
+  def metadataBytes: Int =
+    metadata.fold(0)(m => ujson.write(m.toJson).getBytes(UTF_8).length)
+
+  /** The size refusal for `limits`, if any: the reference part is bounded by `maxMessageBytes`, the
+    * inline metadata (version 2) by `maxMetadataBytes`.
+    */
+  def sizeProblem(limits: QueueLimits): Option[StorageError] =
+    val metaBytes = metadataBytes
+    val total = messageBytes
+    if total - metaBytes > limits.maxMessageBytes then
+      Some(
+        StorageError.TooLarge(
+          "embedding work item message bytes",
+          (total - metaBytes).toLong,
+          limits.maxMessageBytes.toLong
+        )
+      )
+    else if metaBytes > limits.maxMetadataBytes then
+      Some(
+        StorageError.TooLarge(
+          "embedding work item metadata bytes",
+          metaBytes.toLong,
+          limits.maxMetadataBytes.toLong
+        )
+      )
+    else None
+
 object EmbeddingWorkItem:
+  /** References only: what the in-process loader queue carries. */
   val Version: String = "embedding-work-item-v1"
+
+  /** References plus the compact vector metadata (the object `PutVectors` takes, never the text),
+    * so that a consumer that has only the message can write a vector identical to the batch
+    * loader's (Phase 15 embedder service).
+    */
+  val VersionWithMetadata: String = "embedding-work-item-v2"
 
   def keyOf(summaryId: String, model: EmbeddingModelIdentity): String =
     s"$summaryId|${model.fingerprint}"
@@ -150,7 +196,8 @@ object EmbeddingWorkItem:
       textHash: String,
       model: EmbeddingModelIdentity,
       runId: String,
-      limits: QueueLimits = QueueLimits.Default
+      limits: QueueLimits = QueueLimits.Default,
+      metadata: Option[VectorMetadata] = None
   ): Either[StorageError, EmbeddingWorkItem] =
     val problems =
       (if indexType == null then Vector("index type is missing") else Vector.empty) ++
@@ -164,6 +211,19 @@ object EmbeddingWorkItem:
            Vector(s"runId ${ObjectStoreRules.show(runId)} is not a run ID")
          else Vector.empty) ++
         (if model == null then Vector("embedding model identity is missing") else Vector.empty) ++
+        metadata.toVector.flatMap { m =>
+          (if m.runId != runId then Vector("metadata runId is not the item's runId")
+           else Vector.empty) ++
+            (if m.textHash != textHash then Vector("metadata textHash is not the item's textHash")
+             else Vector.empty) ++
+            (if model != null &&
+               (m.embeddingModelId != model.modelId || m.embeddingModelVersion != model.modelVersion)
+             then Vector("metadata embedding model is not the item's model")
+             else Vector.empty) ++
+            (if indexType != null && m.documentType != indexType.documentType then
+               Vector("metadata documentType does not belong to the item's index type")
+             else Vector.empty)
+        } ++
         (if textRef == null then Vector("textRef is missing")
          else
            ObjectStoreRules.checkRef(textRef, ObjectStoreLimits.Default).left.toOption.map(e =>
@@ -171,16 +231,9 @@ object EmbeddingWorkItem:
            ).toVector)
     if problems.nonEmpty then Left(StorageError.Invalid("embedding work item", problems))
     else
-      val item = new EmbeddingWorkItem(indexType, summaryId, textRef, textHash, model, runId)
-      if item.messageBytes > limits.maxMessageBytes then
-        Left(
-          StorageError.TooLarge(
-            "embedding work item message bytes",
-            item.messageBytes.toLong,
-            limits.maxMessageBytes.toLong
-          )
-        )
-      else Right(item)
+      val item =
+        new EmbeddingWorkItem(indexType, summaryId, textRef, textHash, model, runId, metadata)
+      item.sizeProblem(limits).toLeft(item)
 
   private val Keys: Set[String] = Set(
     "version",
@@ -195,6 +248,8 @@ object EmbeddingWorkItem:
     "runId"
   )
 
+  private val KeysWithMetadata: Set[String] = Keys + "metadata"
+
   /** Strict reader of a message body: exactly the keys `toJson` writes, in the right types. A body
     * that carries any other key (a `text`, say) is refused, not ignored.
     */
@@ -203,12 +258,13 @@ object EmbeddingWorkItem:
       limits: QueueLimits = QueueLimits.Default,
       maxDimension: Int = VectorLimits.Default.maxDimension
   ): Either[StorageError, EmbeddingWorkItem] =
-    if body == null || body.getBytes(UTF_8).length > limits.maxMessageBytes then
+    val ceiling = limits.maxMessageBytes.toLong + limits.maxMetadataBytes
+    if body == null || body.getBytes(UTF_8).length > ceiling then
       Left(
         StorageError.TooLarge(
           "embedding work item message bytes",
           if body == null then 0L else body.getBytes(UTF_8).length.toLong,
-          limits.maxMessageBytes.toLong
+          ceiling
         )
       )
     else
@@ -224,12 +280,31 @@ object EmbeddingWorkItem:
           case Some(ujson.Str(s)) => s
           case Some(_) => problems += s"$k must be a string"; ""
           case None => problems += s"$k is missing"; ""
-        o.value.keys.toVector.sorted.filterNot(Keys.contains).foreach(k =>
+        val version = text("version")
+        val withMetadata = version == VersionWithMetadata
+        val allowed = if withMetadata then KeysWithMetadata else Keys
+        o.value.keys.toVector.sorted.filterNot(allowed.contains).foreach(k =>
           problems += s"unknown key ${ObjectStoreRules.show(k)}"
         )
-        val version = text("version")
-        if version.nonEmpty && version != Version then
-          problems += s"version ${ObjectStoreRules.show(version)} is not $Version"
+        if version.nonEmpty && version != Version && !withMetadata then
+          problems += s"version ${ObjectStoreRules.show(version)} is not $Version or " +
+            VersionWithMetadata
+        val metadata: Option[VectorMetadata] =
+          if !withMetadata then None
+          else
+            o.value.get("metadata") match
+              case Some(m: ujson.Obj) =>
+                VectorMetadata.fromJson(m) match
+                  case Right(md) => Some(md)
+                  case Left(e) =>
+                    problems += s"metadata: ${e.message}"
+                    None
+              case Some(_) =>
+                problems += "metadata must be an object"
+                None
+              case None =>
+                problems += "metadata is missing"
+                None
         val indexType = VectorIndexType.values.find(_.wire == text("indexType"))
         if indexType.isEmpty && o.value.contains("indexType") then
           problems += "indexType is not a vector index type"
@@ -261,7 +336,8 @@ object EmbeddingWorkItem:
                 text("textHash"),
                 model,
                 text("runId"),
-                limits
+                limits,
+                metadata
               )
             )
       }
@@ -333,6 +409,14 @@ trait EmbeddingWorkQueue:
 
   def release(receipt: ReceiptHandle): Either[StorageError, Unit]
 
+  /** Sets the lease of a received message to end `timeout` from now (SQS `ChangeMessageVisibility`,
+    * whole seconds, 1 to `limits.maxVisibilitySeconds`; the receive count is kept). A consumer
+    * extends the lease of a slow message with it, or uses a short back-off instead of [[release]]
+    * so that a message that cannot be done now is not received again at once. A receipt whose lease
+    * has ended is [[StorageError.StaleState]]. A zero timeout is [[release]].
+    */
+  def changeLease(receipt: ReceiptHandle, timeout: Duration): Either[StorageError, Unit]
+
   def depth: Either[StorageError, QueueDepth]
 
   /** The first `max` dead-lettered messages, oldest first. Reads only. */
@@ -365,6 +449,7 @@ final class InMemoryEmbeddingWorkQueue(
   private var sentTotal = 0
   private var receiveTotal = 0
   private var ackTotal = 0
+  private var leaseChangeTotal = 0
 
   def failNext(n: Int): Unit = lock.synchronized { faults = n }
 
@@ -412,7 +497,7 @@ final class InMemoryEmbeddingWorkQueue(
       val l = config.limits
       if items == null || items.isEmpty || items.size > l.maxBatch then
         Left(StorageError.InvalidArgument(s"a send holds 1 to ${l.maxBatch} messages"))
-      else if items.exists(i => i == null || i.messageBytes > l.maxMessageBytes) then
+      else if items.exists(i => i == null || i.sizeProblem(l).isDefined) then
         Left(StorageError.InvalidArgument("a message is missing or over the message size bound"))
       else
         // a key never refers to different text: checked for the whole call before anything is added
@@ -492,6 +577,27 @@ final class InMemoryEmbeddingWorkQueue(
     faulty {
       leased(receipt).map(m => endLease(m, "released by its consumer"))
     }
+
+  def changeLease(receipt: ReceiptHandle, timeout: Duration): Either[StorageError, Unit] =
+    faulty {
+      if timeout == null || timeout.isNegative ||
+        timeout.getSeconds > config.limits.maxVisibilitySeconds
+      then
+        Left(
+          StorageError.InvalidArgument(
+            s"a lease is 0 to ${config.limits.maxVisibilitySeconds} seconds"
+          )
+        )
+      else
+        leased(receipt).map { m =>
+          leaseChangeTotal += 1
+          if timeout.isZero then endLease(m, "released by its consumer")
+          else m.leaseUntil = Some(clock().plus(timeout))
+        }
+    }
+
+  /** Lease changes applied by `changeLease` (test hook, not part of the port). */
+  def leaseChanges: Int = lock.synchronized(leaseChangeTotal)
 
   def depth: Either[StorageError, QueueDepth] =
     faulty {

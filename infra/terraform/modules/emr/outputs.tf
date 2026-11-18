@@ -9,18 +9,33 @@ output "service_role_name" {
 }
 
 output "ec2_role_arn" {
-  description = "EMR EC2 instance profile role ARN."
+  description = "Cluster H EMR EC2 instance profile role ARN."
   value       = aws_iam_role.ec2.arn
 }
 
 output "instance_profile_name" {
-  description = "EMR instance profile name (RunJobFlow JobFlowRole)."
+  description = "Cluster H EMR instance profile name (RunJobFlow JobFlowRole)."
   value       = aws_iam_instance_profile.ec2.name
 }
 
 output "security_configuration_name" {
-  description = "EMR security configuration name."
+  description = "Cluster H EMR security configuration name (with the EMRFS SSE-KMS block)."
   value       = aws_emr_security_configuration.this.name
+}
+
+output "spark_ec2_role_arn" {
+  description = "Cluster S EMR EC2 instance profile role ARN (EMR8-SPECIFIC: adds the multipart grants)."
+  value       = aws_iam_role.ec2_spark.arn
+}
+
+output "spark_instance_profile_name" {
+  description = "Cluster S EMR instance profile name (RunJobFlow JobFlowRole)."
+  value       = aws_iam_instance_profile.ec2_spark.name
+}
+
+output "spark_security_configuration_name" {
+  description = "Cluster S EMR security configuration name (EMR8-SPECIFIC: no EMRFS block)."
+  value       = aws_emr_security_configuration.spark.name
 }
 
 output "bootstrap_script_uri" {
@@ -43,9 +58,19 @@ output "code_prefix_uri" {
   value       = "s3://${var.artifact_bucket_name}/${local.code_prefix}/"
 }
 
-output "release_label" {
-  description = "Pinned EMR release label."
-  value       = var.release_label
+output "hadoop_release_label" {
+  description = "Pinned release label of cluster H (emr-7.x)."
+  value       = var.hadoop_release_label
+}
+
+output "spark_release_label" {
+  description = "Pinned release label of cluster S (emr-spark-8.x)."
+  value       = var.spark_release_label
+}
+
+output "hadoop_java_home" {
+  description = "Optional JAVA_HOME of cluster H (empty = EMR default)."
+  value       = var.hadoop_java_home
 }
 
 output "instance_type" {
@@ -53,9 +78,14 @@ output "instance_type" {
   value       = var.instance_type
 }
 
-output "core_instance_count" {
-  description = "Initial core node count."
-  value       = var.core_instance_count
+output "hadoop_core_instance_count" {
+  description = "Initial core node count of cluster H."
+  value       = var.hadoop_core_instance_count
+}
+
+output "spark_core_instance_count" {
+  description = "Initial core node count of cluster S."
+  value       = var.spark_core_instance_count
 }
 
 output "max_total_instances" {
@@ -94,5 +124,6 @@ output "role_permissions_boundaries" {
   value = {
     emr_service = aws_iam_role.service.permissions_boundary
     emr_ec2     = aws_iam_role.ec2.permissions_boundary
+    emr_ec2_s   = aws_iam_role.ec2_spark.permissions_boundary
   }
 }

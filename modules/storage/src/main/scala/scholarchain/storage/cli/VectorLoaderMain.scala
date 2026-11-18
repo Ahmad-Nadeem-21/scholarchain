@@ -6,9 +6,14 @@ import scholarchain.storage.aws.S3Adapters
 import scholarchain.storage.StorageError
 import scholarchain.storage.dynamodb.{LedgerLayout, RetryPolicy}
 import scholarchain.storage.neptune.CredentialRef
-import scholarchain.storage.s3.{KeyLayout, ObjectStoreSummaryTextCheck}
+import scholarchain.storage.s3.{KeyLayout, ObjectStore, ObjectStoreSummaryTextCheck}
+import scholarchain.storage.modelcall.{RateLimitedEmbedder, RequestBudget}
 import scholarchain.storage.vectors.{
   DynamoVectorLoadLedger,
+  Holdout,
+  HoldoutMode,
+  KeyAllowlist,
+  RecordSelection,
   S3VectorsRunLoader,
   VectorLayout,
   VectorLoadReport,
@@ -67,11 +72,18 @@ object VectorLoaderMain:
       out: LoaderOut,
       retry: RetryPolicy = RetryPolicy.Default
   ): Int =
-    LoaderRunner.start(Name, out, args, allowSummaryTexts = false, config, LoaderConfig.vector) {
-      (parsed, s) =>
-        val built = adapters()
-        try execute(parsed, s, built, out, retry)
-        finally built.close()
+    LoaderRunner.start(
+      Name,
+      out,
+      args,
+      allowSummaryTexts = false,
+      config,
+      LoaderConfig.vector,
+      allowVectorOptions = true
+    ) { (parsed, s) =>
+      val built = adapters()
+      try execute(parsed, s, built, out, retry)
+      finally built.close()
     }
 
   private def execute(
@@ -83,8 +95,10 @@ object VectorLoaderMain:
   ): Int =
     val c = s.common
     val keys = new KeyLayout(c.storage, c.environment, c.runScope)
+    val opts = args.vector
     val loader =
       for
+        budget <- budgetOf(opts)
         vectorLayout <- VectorLayout
           .checked(c.vectorBucket, c.environment, c.runScope)
           .left
@@ -118,29 +132,42 @@ object VectorLoaderMain:
           .vectors(c.aws, new WriterVectorConnection(VectorWriterCredential(role)), c.callTimeoutMs)
           .left
           .map(LoaderRunner.adapterProblems("the S3 Vectors client", _))
-        embedder <- ad
+        raw <- ad
           .embedder(c.aws, model, c.callTimeoutMs)
           .left
           .map(LoaderRunner.adapterProblems("the embedding client", _))
+        embedder = budget.fold(raw)(b => new RateLimitedEmbedder(raw, b))
         store = S3Adapters.retrying(objects, retry)
-      yield new S3VectorsRunLoader(
-        store,
-        rows,
-        vectorLayout,
-        write.admin,
-        write.port,
-        embedder,
-        dynamo,
-        ledgerLayout,
-        new DynamoVectorLoadLedger(dynamo, ledgerLayout, retry),
-        new ObjectStoreSummaryTextCheck(store, keys),
-        retry,
-        settings = VectorLoadSettings(s.maxRejects)
+        selection <- selectionOf(opts, store).left.map(Fail(LoaderExit.Usage, _))
+      yield (
+        budget,
+        new S3VectorsRunLoader(
+          store,
+          rows,
+          vectorLayout,
+          write.admin,
+          write.port,
+          embedder,
+          dynamo,
+          ledgerLayout,
+          new DynamoVectorLoadLedger(dynamo, ledgerLayout, retry),
+          new ObjectStoreSummaryTextCheck(store, keys),
+          retry,
+          settings = VectorLoadSettings(s.maxRejects),
+          selection = selection
+        )
       )
     loader match
       case Left(f) => LoaderRunner.refuse(Name, out, f)
-      case Right(l) =>
+      case Right((budget, l)) =>
+        budget.foreach(b =>
+          out.info(
+            Name,
+            s"budget maxRequestsPerMinute=${b.permitsPerMinute} maxWaitMs=${b.maxWaitMs}"
+          )
+        )
         val attempt = l.load(args.outputRoot)
+        budget.foreach(b => out.info(Name, s"budget ${b.stats.line}"))
         attempt.result match
           case Left(e) =>
             out.storageError(Name, e)
@@ -153,6 +180,21 @@ object VectorLoaderMain:
             report(out, r)
             LoaderRunner.ledgerCode(Name, out, r.ledger)
 
+  private def budgetOf(o: VectorLoadOptions): Either[Fail, Option[RequestBudget]] =
+    o.maxRequestsPerMinute match
+      case None => Right(None)
+      case Some(n) => RequestBudget.system(n).map(Some(_)).left.map(Fail(LoaderExit.Usage, _))
+
+  /** The hold-out and allowlist the options name. The keys file (a local path or an `s3://` object,
+    * read through `store`) is read here, once, and bounded.
+    */
+  def selectionOf(o: VectorLoadOptions, store: ObjectStore): Either[String, RecordSelection] =
+    for
+      keys <- o.onlyKeysFile.fold[Either[String, Option[Set[String]]]](Right(None))(p =>
+        KeyAllowlist.readFrom(p, store).map(Some(_))
+      )
+    yield RecordSelection(keys, o.holdoutModulus.map(m => Holdout(m, HoldoutMode.Exclude)))
+
   /** Counts and identifiers only: no text, no metadata. At most [[MaxRejectLines]] rejected vectors
     * are listed, by stage, code and key (a summary ID).
     */
@@ -164,6 +206,7 @@ object VectorLoaderMain:
         s"metadataRewritten=${c.metadataRewritten} unchanged=${c.unchanged} " +
         s"embedCalls=${r.embedCalls} putCalls=${r.putCalls} retries=${r.retries} " +
         s"rejected=${r.rejectedTotal} deadLettered=${r.queueDeadLettered} " +
+        s"deselected=${r.deselected} allowlistUnmatched=${r.allowlistUnmatched} " +
         s"pointerGeneration=${r.pointer.generation} pointerStep=${r.pointerStep} " +
         s"ledger=${LoaderRunner.ledgerWord(r.ledger)}"
     )

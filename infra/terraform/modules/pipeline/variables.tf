@@ -24,25 +24,63 @@ variable "required_tags" {
 }
 
 variable "emr" {
-  description = "Outputs of modules/emr that the cluster definition uses."
+  description = "Outputs of modules/emr that both clusters share."
   type = object({
-    release_label               = string
-    instance_type               = string
-    core_instance_count         = number
-    max_total_instances         = number
-    idle_timeout_seconds        = number
-    service_role_arn            = string
-    service_role_name           = string
-    ec2_role_arn                = string
-    instance_profile_name       = string
-    security_configuration_name = string
-    bootstrap_script_uri        = string
-    log_uri                     = string
+    instance_type        = string
+    max_total_instances  = number
+    idle_timeout_seconds = number
+    service_role_arn     = string
+    service_role_name    = string
+    bootstrap_script_uri = string
+    log_uri              = string
   })
 }
 
+variable "emr_hadoop" {
+  description = "Cluster H (Hadoop MapReduce stages, then the ER wrapper step): release label (emr-7.x only), initial core nodes, instance profile and security configuration, and the optional JAVA_HOME (empty = EMR default)."
+  type = object({
+    release_label               = string
+    core_instance_count         = number
+    ec2_role_arn                = string
+    instance_profile_name       = string
+    security_configuration_name = string
+    java_home                   = string
+  })
+
+  validation {
+    condition     = can(regex("^emr-7\\.[0-9]+\\.[0-9]+$", var.emr_hadoop.release_label))
+    error_message = "emr_hadoop.release_label must be emr-7.x.y: cluster H runs the Hadoop stages and emr-spark-8.x has no Hadoop application."
+  }
+
+  validation {
+    condition     = var.emr_hadoop.core_instance_count >= 1 && var.emr_hadoop.core_instance_count + 1 <= var.emr.max_total_instances
+    error_message = "emr_hadoop.core_instance_count must be at least 1 and (with the primary) within emr.max_total_instances."
+  }
+}
+
+variable "emr_spark" {
+  description = "EMR8-SPECIFIC. Cluster S (SparkAnalytics only): release label (emr-spark-8.x only), initial core nodes, instance profile and security configuration."
+  type = object({
+    release_label               = string
+    core_instance_count         = number
+    ec2_role_arn                = string
+    instance_profile_name       = string
+    security_configuration_name = string
+  })
+
+  validation {
+    condition     = can(regex("^emr-spark-8\\.[0-9]+\\.[0-9]+$", var.emr_spark.release_label))
+    error_message = "emr_spark.release_label must be emr-spark-8.x.y: cluster S runs the Spark 4 job jar."
+  }
+
+  validation {
+    condition     = var.emr_spark.core_instance_count >= 1 && var.emr_spark.core_instance_count + 1 <= var.emr.max_total_instances
+    error_message = "emr_spark.core_instance_count must be at least 1 and (with the primary) within emr.max_total_instances."
+  }
+}
+
 variable "curated_bucket_arn" {
-  description = "Curated bucket ARN: the FindGraphRun state lists the Spark run directory of the loader size under graph/env=<env>/ (s3:ListBucket on this bucket, prefix-conditioned)."
+  description = "Curated bucket ARN: the ReadRunPointer state reads the Spark run pointer of the loader size under graph/env=<env>/<scope>/_pointers/ (s3:GetObject, prefix-scoped to this bucket)."
   type        = string
 }
 
@@ -128,15 +166,15 @@ variable "cluster_start_timeout_seconds" {
 }
 
 variable "step_timeout_seconds" {
-  description = "Timeout for each EMR step (Hadoop, Spark). A bounded run; raising it is a cost decision."
+  description = "Timeout for each EMR step (Hadoop, ER, Spark). A bounded run; raising it is a cost decision."
   type        = number
   default     = 7200
 }
 
 variable "sizes_timeout_seconds" {
-  description = "Timeout of the whole RunSizes Map state (every size, Hadoop + ER + Spark each). Default 18000 (5 h) inside the 6 h S1 wall-clock limit (Phase 15 D-01); raising it is a cost decision."
+  description = "Timeout of EACH sizes Map state: RunHadoopSizes (every size, Hadoop + ER) and RunSparkSizes (every size, Spark). Default 9000 (2.5 h each, 5 h together) inside the 6 h S1 wall-clock limit (Phase 15 D-01, D-03); raising it is a cost decision."
   type        = number
-  default     = 18000
+  default     = 9000
 }
 
 variable "terminate_timeout_seconds" {
@@ -149,4 +187,26 @@ variable "loader_timeout_seconds" {
   description = "Timeout for each loader task."
   type        = number
   default     = 3600
+}
+
+variable "vector_max_requests_per_minute" {
+  description = "VectorLoaderMain --max-requests-per-minute of the in-pipeline vector loader task (Phase 15 D-07 item 4: 55, under the fixed 60 RPM Titan V2 quota; storage report 66). Whole number 1..6000. The embedder service holds its own 4 x 13 = 52 budget, and the two never run together in S1 (the embedder has no work then)."
+  type        = number
+  default     = 55
+
+  validation {
+    condition     = var.vector_max_requests_per_minute >= 1 && var.vector_max_requests_per_minute <= 6000 && var.vector_max_requests_per_minute == floor(var.vector_max_requests_per_minute)
+    error_message = "vector_max_requests_per_minute must be a whole number between 1 and 6000."
+  }
+}
+
+variable "vector_holdout_modulus" {
+  description = "VectorLoaderMain --holdout-modulus of the in-pipeline vector loader task (Phase 15 D-07 item 4 and D-08 item 6: 11, so about 1/11 of the summaries, about 1,000, are reserved for experiment C and never embedded here; storage report 66). The SAME value must be passed to EnqueueMain (scripts/run-bounded-pipeline.sh enqueue --holdout-modulus). Whole number 2..1000."
+  type        = number
+  default     = 11
+
+  validation {
+    condition     = var.vector_holdout_modulus >= 2 && var.vector_holdout_modulus <= 1000 && var.vector_holdout_modulus == floor(var.vector_holdout_modulus)
+    error_message = "vector_holdout_modulus must be a whole number between 2 and 1000."
+  }
 }

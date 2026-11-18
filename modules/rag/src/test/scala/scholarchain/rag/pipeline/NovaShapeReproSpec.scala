@@ -181,7 +181,7 @@ class NovaShapeReproSpec extends AnyFunSuite:
     // the numbers in the answer come from the stored edges, not from the model
     val summary = a.answer.summary
     assert(summary.contains("2020-2021") && summary.contains("2022-2023"), summary)
-    assert(a.answer.provenance.promptVersion.contains("answer-synthesis-v5"))
+    assert(a.answer.provenance.promptVersion.contains("answer-synthesis-v6"))
   }
 
   test("the fixture graph has exactly the six coauthors the smoke deploy has") {

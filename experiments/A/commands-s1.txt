@@ -1,0 +1,101 @@
+EXACT COMMANDS FOR THE HUMAN, EXPERIMENT A (S1). TEXT ONLY: the experiment engineer never runs these.
+Status: DRAFT, not run (work order exp-x2, 2026-11-13). Run in Git Bash from the repository root with the human's
+credentials as each step requires. Replace every <ANGLE> value. Nothing here is a secret.
+Mechanism (infra-a1, agent-report-45): `prepare --phase emr` / `start` runs clusters H then S only; the human then
+decides the graph scope with the D-03 item 9 stop rule and runs `start-loaders`; the smoke is a separate manifest.
+Design record: experiments/A/manifest.yaml. Related: experiments/common/cw_export_commands.txt (polling, export).
+
+----------------------------------------------------------------------------------------------------
+OPEN DECISION (must be answered by the human BEFORE step 3 is approved)
+----------------------------------------------------------------------------------------------------
+The stop rule says: "over USD 3.0 at end of the EMR phase -> reduced graph scope". `start-loaders --load-scope full`
+is refused when the --emr-phase-cost-usd figure is above 3.00. WHICH figure is it?
+  (a) cumulative session spend so far (stack baseline 0.36/h + Route 53 zone 0.50 + EMR clusters). Expected about
+      3.4-3.9 at the end of the EMR phase, so the reduced scope is the likely outcome.
+  (b) the EMR clusters alone. Expected about 2.2, so the full scope is the likely outcome.
+The script only compares the number given. The two scenarios give different graphs, so this is a human decision,
+recorded in docs/agent-runs/phase-15/human-gate.md before the run. Both numbers are computed by step 2 (an
+ESTIMATE from NormalizedInstanceHours and UNVERIFIED unit prices; Cost Explorer lags about a day and cannot decide
+it at run time).
+
+----------------------------------------------------------------------------------------------------
+1. EMR PHASE (manifest exp-a-emr, --phase emr)
+----------------------------------------------------------------------------------------------------
+# dry-run prints manifest_sha256; the human approves that checksum with the cost estimate:
+bash scripts/run-experiment.sh --manifest experiments/exp-a-emr/exp-a-emr.manifest --dry-run
+# real run (after approval; use the printed checksum):
+bash scripts/run-experiment.sh --manifest experiments/exp-a-emr/exp-a-emr.manifest --approved-manifest-sha256 <sha256 from the dry-run>
+# The run ends at EmrPhaseDone (clusters H and S terminated, no loaders). While it runs, poll in other terminals
+# (experiments/common/cw_export_commands.txt section 1c for EMR; 1a/1b for ECS/SQS if wanted).
+# Evidence of the run: $SCHOLARCHAIN_OPS_DIR/dev/experiments/exp-a-emr-<sha12>-<UTC>/run-record.env. It holds:
+#   step_1_pipeline_prepared_dir=<DIR>            -> used as --prepared-dir below
+#   step_1_pipeline_bundle_sha256_derived=<S>     -> used as --approved-bundle-sha256 below
+# and the prepared directory holds pipeline-evidence.env (status SUCCEEDED is required by start-loaders) and
+# run-files/run=<id>/run-stats.json, known-neighbours.json per size (copy them to raw, step 5).
+export DIR=<value of step_1_pipeline_prepared_dir>
+export BUNDLE_SHA=<value of step_1_pipeline_bundle_sha256_derived>
+
+----------------------------------------------------------------------------------------------------
+2. RECORD THE MEASURED EMR-PHASE COST (end of the EMR phase, clusters terminated)
+----------------------------------------------------------------------------------------------------
+export RAW=experiments/A/raw/S1
+# RAW FILES ARE NEVER OVERWRITTEN. noclobber makes every '>' below fail if the file already exists; a failed or partial
+# export is NOT retried into the same name: use a new directory (RAW=experiments/A/raw/S1-r2) and note it in timeline.txt.
+set -o noclobber
+# Copies into $RAW use 'cp -n' (no overwrite). For 'aws s3 cp' first check 'test ! -e <target>' (aws s3 cp overwrites).
+mkdir -p $RAW/emr $RAW/cost
+# cluster IDs: aws emr list-clusters --cluster-states TERMINATED --created-after <T0 UTC> --query 'Clusters[].[Id,Name,Status.State]' --output text
+aws emr describe-cluster --cluster-id <j-ID of cluster H> --output json > $RAW/emr/describe-cluster-H.json
+aws emr describe-cluster --cluster-id <j-ID of cluster S> --output json > $RAW/emr/describe-cluster-S.json
+aws emr list-steps --cluster-id <j-ID of cluster H> --output json > $RAW/emr/list-steps-H.json
+aws emr list-steps --cluster-id <j-ID of cluster S> --output json > $RAW/emr/list-steps-S.json
+# hours since the stack was deployed (apply finished), from the deploy record:
+python experiments/A/tools/emr_phase_cost.py --cluster H=$RAW/emr/describe-cluster-H.json --cluster S=$RAW/emr/describe-cluster-S.json --hours-since-deploy <hours, e.g. 3.5> --out $RAW/cost/emr-phase-cost.json --label REAL-DATA
+# The file lists both definitions and which exceeds 3.00. The human writes the chosen figure and the reason in
+# $RAW/timeline.txt (UTC) and in human-gate.md. If the actual AWS console shows a different number, the console
+# number (with its screenshot as raw evidence) wins, and the difference is reported.
+export EMR_COST=<the figure under the definition the human chose, e.g. 2.21>
+
+----------------------------------------------------------------------------------------------------
+3. LOADERS WITH THE SCOPE DECIDED BY THE STOP RULE (human step; one StartExecution)
+----------------------------------------------------------------------------------------------------
+# Dry-run first (validates the bundle, writes nothing):
+bash scripts/run-bounded-pipeline.sh start-loaders --env dev --prepared-dir "$DIR" --approved-bundle-sha256 "$BUNDLE_SHA" --emr-phase-cost-usd "$EMR_COST" --emr-cost-definition <emr_clusters_only|session_cumulative> --load-scope <full|reduced> --dry-run
+# FULL scope (allowed only when EMR_COST <= 3.00; above it the script refuses, exit 3):
+bash scripts/run-bounded-pipeline.sh start-loaders --env dev --prepared-dir "$DIR" --approved-bundle-sha256 "$BUNDLE_SHA" --emr-phase-cost-usd "$EMR_COST" --emr-cost-definition <emr_clusters_only|session_cumulative> --load-scope full
+# REDUCED scope (one window, no non-DBLP author-mention nodes; recorded as a limitation, D-01 decision 8):
+bash scripts/run-bounded-pipeline.sh start-loaders --env dev --prepared-dir "$DIR" --approved-bundle-sha256 "$BUNDLE_SHA" --emr-phase-cost-usd "$EMR_COST" --emr-cost-definition <emr_clusters_only|session_cumulative> --load-scope reduced --reduced-window <YYYY-YYYY, one of the GRAPH_WINDOWS, e.g. 2015-2023>
+# --emr-cost-definition (optional flag added by infra-a2/a3) records the human's chosen definition in loaders-evidence-N;
+# it must match the definition used for $EMR_COST (emr-phase-cost.json lists both). Use it in every start-loaders call.
+# A rerun after a failed loaders execution needs --loaders-attempt 2 (and so on). Evidence written by the script
+# into the prepared directory: loaders-input-<N>.json and loaders-evidence-<N> (scope, window, EMR-phase cost,
+# status, error). Copy both to $RAW/loaders/ (step 5). The vector load stays in-process (VectorLoaderMain);
+# experiment C's enqueue is NOT used in S1.
+
+----------------------------------------------------------------------------------------------------
+4. SMOKE WITH A REAL-DATA QUESTION (manifest exp-a-smoke, after the loaders finished)
+----------------------------------------------------------------------------------------------------
+export SCHOLARCHAIN_SMOKE_QUESTION="<TBD-human: a bounded question answerable from the graph; 1-300 chars from A-Za-z0-9 .,?:;'()_- >"
+bash scripts/run-experiment.sh --manifest experiments/exp-a-smoke/exp-a-smoke.manifest --dry-run
+bash scripts/run-experiment.sh --manifest experiments/exp-a-smoke/exp-a-smoke.manifest --approved-manifest-sha256 <sha256 from the dry-run>
+# Save the smoke output (including abstention.reasonCode) as $RAW/smoke/smoke-output.txt.
+# Then the M3 probe against the API (reads URL and token from the environment, writes nothing secret):
+python experiments/A/tools/neighbour_probe.py --known $RAW/sizes/n100000/known-neighbours.json --out $RAW/retrieval --label REAL-DATA
+
+----------------------------------------------------------------------------------------------------
+5. COLLECT, CHECKSUM, DERIVE
+----------------------------------------------------------------------------------------------------
+# Copy into $RAW: runner/run-record.env, runner/manifest-copy.manifest, runner/step-*.log (from the run-experiment evidence
+# directories of exp-a-emr and exp-a-smoke), sizes/<label>/{run-stats,run-metrics,known-neighbours,er-summary}.json,
+# hadoop-counters, loaders/ (loaders-input-N.json, loaders-evidence-N), METADATA.json (experiments/common/metadata.template.json).
+# Then experiments/common/cw_export_commands.txt sections 2, 3, 4 (CloudWatch export, checksum), and:
+python experiments/A/tools/collect_a.py --raw $RAW --out experiments/A/derived/S1
+
+----------------------------------------------------------------------------------------------------
+6. WHAT TO DO IF A STEP FAILS
+----------------------------------------------------------------------------------------------------
+Keep everything (failed runs are reported). Canary: if the 10k size fails or exceeds twice its estimate on H, the
+Map fails at once, H terminates and S is never created (infra-a1); report FAILED, no further sizes. The EMR phase
+may not be restarted with a changed configuration under the same run: a changed manifest is a new run ID and a
+new approval. No scaling, termination or deletion command is issued by an agent; clean-up is the human's
+scripts/cleanup.sh path the same day.

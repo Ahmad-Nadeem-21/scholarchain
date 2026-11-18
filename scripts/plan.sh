@@ -4,7 +4,8 @@
 # destroys, and never hides the plan output (the full plan is printed live and saved).
 #
 # USAGE
-#   bash scripts/plan.sh [--env dev|staging] [--dry-run] [--var-file FILE]... [--allow-dirty]
+#   bash scripts/plan.sh [--env dev|staging] [--dry-run] [--var-file FILE]... [--set-var NAME=VALUE]...
+#                        [--allow-dirty]
 #   bash scripts/plan.sh --help
 #
 # OPTIONS
@@ -18,6 +19,19 @@
 #   --var-file FILE  extra Terraform variable file (untracked values such as alarm_emails and
 #                    deploy_trusted_principal_arns). Repeatable. A file inside the repository
 #                    must be git-ignored. It is never printed; its sha256 is recorded.
+#   --set-var NAME=VALUE
+#                    repeatable. Passes -var NAME=VALUE to terraform plan for ONE allowlisted variable:
+#                    container_insights=true|false (Phase 15 D-03: the S2 session plan turns ECS Container
+#                    Insights on; the default stays false) and services_evaluation_enabled=true|false (the
+#                    api retrieval-evaluation route, true only for the S2 experiment-E plan; the default
+#                    stays false), keep_final_snapshot=true|false (Phase 15 D-08 item 1: the S1 session plan sets
+#                    true so that its SESSION teardown keeps a final Neptune snapshot; the provider reads it from
+#                    state at destroy time, so it must be set in the plan that CREATES the cluster) and
+#                    neptune_snapshot_identifier=<snapshot name> (the S2 session plan restores the graph from the
+#                    snapshot S1 kept: a scholarchain-<env>- name, never an ARN).
+#                    Any other name or value is refused (exit 2).
+#                    The value is recorded in plan-manifest.env as tfvar_<name>=<value>, so the plan the
+#                    human approves shows it. Applying and destroying flags are never accepted here.
 #   --allow-dirty    plan from a dirty tree (authoring only). The manifest records dirty=true
 #                    and scripts/deploy.sh apply refuses such a plan.
 #   --image-tag TAG  plan with this image tag (40 lowercase hex, a Git SHA) instead of HEAD. Used by
@@ -90,6 +104,7 @@ ALLOW_DIRTY=0
 VAR_FILES=()
 EXPLICIT_TAG=""
 NOTES=()
+SET_VARS=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -121,6 +136,11 @@ while [ $# -gt 0 ]; do
       EXPLICIT_TAG="$2"
       shift 2
       ;;
+    --set-var)
+      [ $# -ge 2 ] || sc_usage_error "--set-var needs NAME=VALUE"
+      SET_VARS+=("$2")
+      shift 2
+      ;;
     --manifest-note)
       [ $# -ge 2 ] || sc_usage_error "--manifest-note needs KEY=VALUE"
       NOTES+=("$2")
@@ -148,6 +168,26 @@ if [ ${#NOTES[@]} -gt 0 ]; then
       sc_usage_error "--manifest-note $nkey needs a value of [A-Za-z0-9._:@+-]"
     fi
     NOTE_LINES+="${nkey}=${nval}"$'\n'
+  done
+fi
+TF_SET_VARS=()
+if [ ${#SET_VARS[@]} -gt 0 ]; then
+  for sv in "${SET_VARS[@]}"; do
+    case "$sv" in
+      container_insights=true | container_insights=false | services_evaluation_enabled=true | services_evaluation_enabled=false | keep_final_snapshot=true | keep_final_snapshot=false)
+        TF_SET_VARS+=(-var "$sv")
+        NOTE_LINES+="tfvar_${sv}"$'\n'
+        ;;
+      neptune_snapshot_identifier=*)
+        # Phase 15 D-08 item 1: the S2 session restores the graph from S1's final snapshot. A NAME, never an ARN, so the
+        # value stays inside the environment's own prefix (the bootstrap apply role is scoped to the same prefix).
+        printf '%s' "${sv#neptune_snapshot_identifier=}" | grep -Eq "^scholarchain-${SC_ENV}-[a-z0-9-]{1,200}$" ||
+          sc_usage_error "--set-var neptune_snapshot_identifier needs the NAME of a scholarchain-${SC_ENV}- Neptune cluster snapshot (lower case letters, digits and hyphens)"
+        TF_SET_VARS+=(-var "$sv")
+        NOTE_LINES+="tfvar_${sv}"$'\n'
+        ;;
+      *) sc_usage_error "--set-var '${sv:0:60}' is not allowed (only container_insights, services_evaluation_enabled or keep_final_snapshot, each true or false, and neptune_snapshot_identifier=<snapshot name>)" ;;
+    esac
   done
 fi
 if [ "$SC_ENV" = "staging" ] && [ "$SC_DRY_RUN" != 1 ]; then
@@ -280,6 +320,7 @@ TF_VARS=(-var "permissions_boundary_arn=$BOUNDARY_ARN" -var "image_tag=$IMAGE_TA
 if [ -n "${SCHOLARCHAIN_ALLOWED_ACCOUNT_ID:-}" ]; then
   TF_VARS+=(-var "allowed_account_id=$SCHOLARCHAIN_ALLOWED_ACCOUNT_ID")
 fi
+TF_VARS+=(${TF_SET_VARS[@]+"${TF_SET_VARS[@]}"})
 PLAN_RC=0
 if [ "$SC_DRY_RUN" = 1 ]; then
   sc_dry_print terraform -chdir="$ENV_DIR" plan -input=false -no-color -lock-timeout=60s -detailed-exitcode \

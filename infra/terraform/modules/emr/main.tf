@@ -3,19 +3,24 @@
 # needs to launch a TRANSIENT cluster.
 #
 # No aws_emr_cluster is created here on purpose. A cluster is a billed, always-on resource, so the
-# bounded pipeline creates one per run (modules/pipeline: createCluster.sync -> steps ->
-# terminateCluster.sync) and terminates it. Safety nets: an idle-timeout auto-termination policy,
-# a state-machine timeout, and a bounded managed-scaling ceiling.
+# bounded pipeline creates TWO per run, one after the other (Phase 15 D-03 item 11; modules/pipeline:
+# createCluster.sync -> steps -> terminateCluster.sync, twice), and terminates each:
+#   cluster H  emr-7.x       (Hadoop MapReduce stages, then the ER wrapper step)  var.hadoop_release_label
+#   cluster S  emr-spark-8.x (SparkAnalytics)                                      var.spark_release_label
+# What the two share (service role, bootstrap script, ER script, security groups) exists once; every
+# 8.x-only piece (security configuration without the EMRFS block, the multipart grants of the
+# instance profile) exists for cluster S only. Safety nets: an idle-timeout auto-termination policy
+# on each cluster, a state-machine timeout, and a bounded managed-scaling ceiling.
 #
 # Bounded capacity: 1 primary node + core nodes, managed scaling to at most var.max_total_instances
-# instances in total (primary included). That ceiling is validated at 5, the placeholder in
+# instances in total (primary included) PER CLUSTER; the clusters never run together. That ceiling is validated at 5, the placeholder in
 # docs/agents.md escalation rule 6; raising it is a human gate. On-demand only: Spot task capacity
 # is not used because no step handles a Spot interruption.
 #
 # Private subnets without NAT: S3 and DynamoDB gateway endpoints, interface endpoints for the EMR
-# API, STS, KMS and logs (modules/network). The release is one pinned label: emr-7.x.y or
-# emr-spark-8.x.y. EMR8-SPECIFIC: the 8.x labels need the EMR service endpoint in the VPC, created
-# in modules/network from the same label (EMR management guide, "Private subnets").
+# API, STS, KMS and logs (modules/network). Each release is one pinned label. EMR8-SPECIFIC: the 8.x
+# labels need the EMR service endpoint in the VPC, created in modules/network (a VPC-level resource;
+# cluster H's nodes share the security groups but do not use it; EMR management guide, "Private subnets").
 
 terraform {
   required_version = ">= 1.10.0, < 2.0.0"
@@ -52,11 +57,6 @@ locals {
   graph_prefix     = "graph/env=${local.env}/scope=${local.scope}"
   emr_aws_read_arn = ["arn:${local.partition}:s3:::${var.region}.elasticmapreduce/*", "arn:${local.partition}:s3:::elasticmapreduce/*"]
 
-  # EMR8-SPECIFIC: true for the emr-spark-8.x labels. One switch for every 8.x-specific piece of this
-  # module (security configuration, multipart permissions); the network module and the pipeline
-  # module derive the same flag from the same label.
-  is_emr8 = startswith(var.release_label, "emr-spark-8.")
-
   er_step_key = "${local.code_prefix}/step/er-step.sh"
 
   # vCPUs per instance of the instance types this module accepts. An unknown type fails the
@@ -70,6 +70,10 @@ locals {
   vcpus_per_instance = lookup(local.vcpus_by_instance_type, var.instance_type, null)
   max_total_vcpus    = local.vcpus_per_instance == null ? null : var.max_total_instances * local.vcpus_per_instance
 
+  # Initial size of each cluster: 1 primary + core nodes.
+  hadoop_initial_vcpus = local.vcpus_per_instance == null ? null : (1 + var.hadoop_core_instance_count) * local.vcpus_per_instance
+  spark_initial_vcpus  = local.vcpus_per_instance == null ? null : (1 + var.spark_core_instance_count) * local.vcpus_per_instance
+
   synthesis_profile_arn = "arn:${local.partition}:bedrock:${var.region}:${local.account_id}:inference-profile/${var.adjudication_inference_profile_id}"
   synthesis_model_arns = [
     for r in var.adjudication_destination_regions :
@@ -77,8 +81,8 @@ locals {
   ]
 }
 
-# The cluster at its largest (primary + managed-scaling core nodes up to max_total_instances) must
-# fit the vCPU ceiling (phase-13 D-02 item 15: 20 vCPUs by default under the approved 64 vCPU
+# EACH cluster at its largest (primary + managed-scaling core nodes up to max_total_instances; the
+# clusters run one after the other, never together) must fit the vCPU ceiling (phase-13 D-02 item 15: 20 vCPUs by default under the approved 64 vCPU
 # On-Demand Standard quota; 16 is the variable-reachable fallback), in addition
 # to the instance-count ceiling validated on max_total_instances. The pipeline module launches the
 # cluster with exactly these numbers.
@@ -95,8 +99,13 @@ resource "terraform_data" "capacity_ceiling" {
     }
 
     precondition {
-      condition     = local.max_total_vcpus != null && (1 + var.core_instance_count) * local.vcpus_per_instance <= var.max_vcpus && var.core_instance_count + 1 <= var.max_total_instances
-      error_message = "The initial cluster (1 primary + core_instance_count core nodes) must fit max_vcpus and max_total_instances."
+      condition     = local.max_total_vcpus != null && local.hadoop_initial_vcpus <= var.max_vcpus && var.hadoop_core_instance_count + 1 <= var.max_total_instances
+      error_message = "The initial cluster H (1 primary + hadoop_core_instance_count core nodes) must fit max_vcpus and max_total_instances."
+    }
+
+    precondition {
+      condition     = local.max_total_vcpus != null && local.spark_initial_vcpus <= var.max_vcpus && var.spark_core_instance_count + 1 <= var.max_total_instances
+      error_message = "The initial cluster S (1 primary + spark_core_instance_count core nodes) must fit max_vcpus and max_total_instances."
     }
   }
 }
@@ -182,7 +191,7 @@ data "aws_iam_policy_document" "service_passrole" {
     sid       = "PassInstanceProfileRoleToEc2"
     effect    = "Allow"
     actions   = ["iam:PassRole"]
-    resources = [aws_iam_role.ec2.arn]
+    resources = [aws_iam_role.ec2.arn, aws_iam_role.ec2_spark.arn]
     condition {
       test     = "StringEquals"
       variable = "iam:PassedToService"
@@ -252,35 +261,6 @@ data "aws_iam_policy_document" "ec2" {
       "${local.curated_arn}/${local.graph_prefix}/*",
       "${local.artifact_arn}/${local.logs_root_prefix}/*",
     ]
-  }
-
-  # EMR8-SPECIFIC: emr-spark-8.x writes S3 output with the Hadoop S3A/multipart path rather than the
-  # EMRFS committer, so multipart uploads must be abortable and listable (Phase 15 D-01 item 5).
-  # Same prefixes as the job output statements above; the S3 gateway endpoint policy already allows
-  # both actions on this environment's buckets.
-  dynamic "statement" {
-    for_each = local.is_emr8 ? [1] : []
-    content {
-      sid     = "AbortMultipartUploadsOnJobOutputPrefixes"
-      effect  = "Allow"
-      actions = ["s3:AbortMultipartUpload"]
-      resources = [
-        "${local.curated_arn}/${local.curated_prefix}/*",
-        "${local.curated_arn}/${local.graph_prefix}/*",
-        "${local.artifact_arn}/${local.logs_root_prefix}/*",
-        "${local.artifact_arn}/${local.runs_prefix}/*",
-      ]
-    }
-  }
-
-  dynamic "statement" {
-    for_each = local.is_emr8 ? [1] : []
-    content {
-      sid       = "ListMultipartUploadsCuratedAndArtifact"
-      effect    = "Allow"
-      actions   = ["s3:ListBucketMultipartUploads"]
-      resources = [local.curated_arn, local.artifact_arn]
-    }
   }
 
   statement {
@@ -393,10 +373,71 @@ resource "aws_iam_instance_profile" "ec2" {
   role = aws_iam_role.ec2.name
 }
 
+# EMR8-SPECIFIC: the instance profile of cluster S = the cluster H policy plus the multipart grants.
+# emr-spark-8.x writes S3 output with the Hadoop S3A/multipart path rather than the EMRFS committer,
+# so multipart uploads must be abortable and listable (Phase 15 D-01 item 5). Same prefixes as the
+# job output statements above; the S3 gateway endpoint policy already allows both actions on this
+# environment's buckets. Cluster H (EMRFS, emr-7.x) does not get them.
+data "aws_iam_policy_document" "ec2_spark_extra" {
+  statement {
+    sid     = "AbortMultipartUploadsOnJobOutputPrefixes"
+    effect  = "Allow"
+    actions = ["s3:AbortMultipartUpload"]
+    resources = [
+      "${local.curated_arn}/${local.curated_prefix}/*",
+      "${local.curated_arn}/${local.graph_prefix}/*",
+      "${local.artifact_arn}/${local.logs_root_prefix}/*",
+      "${local.artifact_arn}/${local.runs_prefix}/*",
+    ]
+  }
+
+  # No s3:prefix condition here on purpose (review 03 m7). Whether s3:ListBucketMultipartUploads honours s3:prefix
+  # could not be confirmed: the Service Authorization Reference page for S3
+  # (https://docs.aws.amazon.com/service-authorization/latest/reference/list_s3.html) was not retrievable down to
+  # this action's condition-key row. A condition the action does not support would deny the call and fail the
+  # Spark write mid-run (a lost run costs more than the exposure). The grant lists upload metadata only (no
+  # object read or write), on the two buckets of this environment; AbortMultipartUpload stays prefix-scoped.
+  statement {
+    sid       = "ListMultipartUploadsCuratedAndArtifact"
+    effect    = "Allow"
+    actions   = ["s3:ListBucketMultipartUploads"]
+    resources = [local.curated_arn, local.artifact_arn]
+  }
+}
+
+data "aws_iam_policy_document" "ec2_spark" {
+  source_policy_documents = [
+    data.aws_iam_policy_document.ec2.json,
+    data.aws_iam_policy_document.ec2_spark_extra.json,
+  ]
+}
+
+resource "aws_iam_role" "ec2_spark" {
+  name                 = "${var.name_prefix}-emr-ec2-spark"
+  description          = "EMR instance profile role of the Spark cluster (emr-spark-8.x): S3 data only plus multipart grants (contract 7.4)"
+  assume_role_policy   = data.aws_iam_policy_document.ec2_assume.json
+  permissions_boundary = var.permissions_boundary_arn
+}
+
+resource "aws_iam_role_policy" "ec2_spark" {
+  name   = "emr-job-data"
+  role   = aws_iam_role.ec2_spark.id
+  policy = data.aws_iam_policy_document.ec2_spark.json
+}
+
+resource "aws_iam_instance_profile" "ec2_spark" {
+  name = "${var.name_prefix}-emr-ec2-spark"
+  role = aws_iam_role.ec2_spark.name
+}
+
 # ---------------------------------------------------------------------------------------------
-# Security configuration: encryption at rest for EMRFS (SSE-KMS), local disks and EBS, with the
-# environment key, and IMDSv2 only. In-transit encryption is off: it needs a certificate bundle
-# in S3 (a managed artifact the course environment does not have); traffic stays inside the VPC.
+# Security configurations: encryption at rest for local disks and EBS with the environment key,
+# and IMDSv2 only. In-transit encryption is off: it needs a certificate bundle in S3 (a managed
+# artifact the course environment does not have); traffic stays inside the VPC.
+#   this   cluster H (emr-7.x): also EMRFS SSE-KMS.
+#   spark  cluster S (EMR8-SPECIFIC): NO EMRFS S3EncryptionConfiguration block, because EMRFS is
+#          not the S3 client on emr-spark-8.x; objects are encrypted by the bucket default SSE-KMS
+#          (modules/data_lake).
 # ---------------------------------------------------------------------------------------------
 
 resource "aws_emr_security_configuration" "this" {
@@ -407,24 +448,41 @@ resource "aws_emr_security_configuration" "this" {
     EncryptionConfiguration = {
       EnableInTransitEncryption = false
       EnableAtRestEncryption    = true
-      AtRestEncryptionConfiguration = merge(
-        # EMR8-SPECIFIC: no EMRFS S3EncryptionConfiguration block on emr-spark-8.x (EMRFS is not the
-        # S3 client there); objects are encrypted by the bucket default SSE-KMS (modules/data_lake).
-        # Local disk and EBS encryption stay on for both.
-        local.is_emr8 ? {} : {
-          S3EncryptionConfiguration = {
-            EncryptionMode = "SSE-KMS"
-            AwsKmsKey      = var.kms_key_arn
-          }
-        },
-        {
-          LocalDiskEncryptionConfiguration = {
-            EncryptionKeyProviderType = "AwsKms"
-            AwsKmsKey                 = var.kms_key_arn
-            EnableEbsEncryption       = true
-          }
+      AtRestEncryptionConfiguration = {
+        S3EncryptionConfiguration = {
+          EncryptionMode = "SSE-KMS"
+          AwsKmsKey      = var.kms_key_arn
         }
-      )
+        LocalDiskEncryptionConfiguration = {
+          EncryptionKeyProviderType = "AwsKms"
+          AwsKmsKey                 = var.kms_key_arn
+          EnableEbsEncryption       = true
+        }
+      }
+    }
+    InstanceMetadataServiceConfiguration = {
+      MinimumInstanceMetadataServiceVersion = 2
+      HttpPutResponseHopLimit               = 1
+    }
+  })
+}
+
+# EMR8-SPECIFIC: cluster S. No EMRFS S3EncryptionConfiguration block.
+resource "aws_emr_security_configuration" "spark" {
+  #checkov:skip=CKV_AWS_351: same human-ratified exception as aws_emr_security_configuration.this (phase-11 D-05 item 5): plaintext intra-cluster traffic on a private-subnet, transient, bounded cluster
+  name = "${var.name_prefix}-emr-security-s"
+
+  configuration = jsonencode({
+    EncryptionConfiguration = {
+      EnableInTransitEncryption = false
+      EnableAtRestEncryption    = true
+      AtRestEncryptionConfiguration = {
+        LocalDiskEncryptionConfiguration = {
+          EncryptionKeyProviderType = "AwsKms"
+          AwsKmsKey                 = var.kms_key_arn
+          EnableEbsEncryption       = true
+        }
+      }
     }
     InstanceMetadataServiceConfiguration = {
       MinimumInstanceMetadataServiceVersion = 2

@@ -1,0 +1,92 @@
+# ScholarChain known limitations and bounded capabilities
+
+Author: documentation-engineer, from repository state read on 2026-11-12 (Phase 15 change set 2, work order docs-c2). No AWS call, no build and no test run was made for this file: every statement below comes from reading the cited source or decision text. The statements are not live-run results. Paths are relative to the repository root.
+
+This file is new. `docs/integration-contract.md` is the approved infrastructure and configuration contract and has no query-contract section that fits a limitations list, so the limitations live here and the contract links to this file.
+
+## 1. Mixed-researcher questions are refused (Phase 15 D-03 decision 4)
+
+Status: accepted by the human as a known limitation, on the condition that the refusal is a typed abstention with a reason code (`docs/agent-runs/phase-15/decisions.md`, D-03 "DECISIONS ON THE CHANGE SET 1 REPORT", item 4). The benchmark questions must not depend on it (same item).
+
+### What happens
+
+A question that needs different researchers for different operations, for example "What is the largest team of Alice, and which component is Bob in?", is refused by the query planner. It ends as an abstention, not an answer, and no synthesis model call is made.
+
+### The exact codes
+
+- Internal rejection reason: `PLAN_INVALID` (`RejectionCode.PlanInvalid`, `modules/rag/src/main/scala/scholarchain/rag/plan/PlannerOutput.scala:29`). The rule fires in `PlannerOutput.deriveTargets` (`PlannerOutput.scala:132-153`; the condition is `nameOps.size >= 2 && names.size >= 2 && !nameOps.forall(WholeListOperations.contains)` at `:148-150`, with the message "researcherNames cannot serve ... (one name list for several operations)" at `:151-152`). `PLAN_INVALID` is a rejection inside the planner: the planner may retry with a notice up to the configured attempt limit (`QueryPlannerAgent.scala:185-197`).
+- Abstention reason code the caller sees: `PLANNER_OUTPUT_REJECTED`. When every allowed attempt is refused, the planner returns `PlannerFailure.OutputRejected` whose `code` is `"PLANNER_OUTPUT_REJECTED"` (`modules/rag/src/main/scala/scholarchain/rag/plan/QueryPlannerAgent.scala:73-79`). `QueryPipeline.execute` turns a planner failure into an early abstention with `failure.code` as the reason code and the text "The question could not be turned into a supported plan." (`modules/rag/src/main/scala/scholarchain/rag/pipeline/QueryPipeline.scala:403-414`). The `PLAN_INVALID` detail is not the abstention reason code.
+- Evidence that this is the observed behaviour at the pipeline level (a test, not a live run): `modules/rag/src/test/scala/scholarchain/rag/pipeline/QueryPipelineSpec.scala:311-327` asserts `reasonCode == "PLANNER_OUTPUT_REJECTED"` and `synthLlm.calls == 0` for a MAXIMUM_TEAM_SIZE plus COMPONENT_LOOKUP question over two different names. That test uses a scripted planner reply (FIXTURE). Whether a live model produces the same plan for a real question was not verified here.
+
+### Why
+
+The planner output schema `query-planner-output-v2` is flat, with one shared `researcherNames` list for the whole plan (`prompts/schemas/query-planner-output-v2.schema.json:9,33`; the schema description says every operation that takes names uses `researcherNames`). Flattening was the D-07 change for Amazon Nova, so that the model has no array of objects to emit (the schema description says so; decision D-07, `docs/agent-runs/phase-15/decisions.md:35`; proposal `docs/agent-runs/phase-14/proposal-01-flatten-llm-schemas.md`). With one list, the plan cannot say that operation X is about name A and operation Y about name B, so the code refuses instead of guessing (`PlannerOutput.scala:113-118`: "each a refusal and never a guess").
+
+Name-taking operations are SHORTEST_PATH, COMMUNITY_COMPARISON, DIRECT_COAUTHORS, COMPONENT_LOOKUP, MAXIMUM_TEAM_SIZE and TEMPORAL_COMPARISON (`PlannerOutput.scala:84-91`). Two or more of them may share a list of two or more names only when all of them are about the list as a whole: SHORTEST_PATH and COMMUNITY_COMPARISON (`PlannerOutput.scala:96-97`).
+
+### What to ask instead
+
+- Ask one researcher or one group at a time. Several operations over a single name are accepted (the rule applies only when there are two or more names and two or more name-taking operations that are not whole-list operations).
+- Put different researchers in separate questions, for example "What is the largest team of Alice between 2015 and 2019?" and then "Which component is Bob in between 2015 and 2019?".
+- Pair and group questions (shortest path between A and B, community comparison of A and B) remain valid in one question.
+- Ranking questions have no researcher names: for example the spec's representative query (top 10 by distinct coauthors in a topic since 2015, with team size and bridge metrics). Decision 4 assigns a test for this plan to test-engineer; whether that test exists was not checked by this file.
+
+## 2. Temporal comparison claims cover BRIDGE and K_CORE
+
+A temporal claim states the change of one stored per-window metric for one researcher between two windows. The synthesis output schema `answer-synthesis-output-v3` has a `temporalClaims` array (`prompts/schemas/answer-synthesis-output-v3.schema.json:466`) whose required fields are `evidenceIds`, `researcherId`, `metric`, `window`, `baseWindow` and `value` (`:472-479`). The `metric` enum is `PUBLICATION_COUNT`, `DISTINCT_COAUTHOR_COUNT`, `TOTAL_COAUTHOR_OCCURRENCES`, `AVERAGE_COAUTHORS_PER_PAPER`, `MAXIMUM_COAUTHORS_ON_ONE_PAPER`, `WEIGHTED_DEGREE`, `BRIDGE` and `K_CORE` (`:499-509`).
+
+`ClaimVerifier.temporalCheck` (`modules/rag/src/main/scala/scholarchain/rag/verify/ClaimVerifier.scala:386-`) accepts the same eight metrics (`:394-404`; the BRIDGE and K_CORE entries carry the comment "stored per researcher and window in the Structure group (decision D-02)", `:401-403`). Rules it enforces, as read from the code:
+
+- Exactly one researcher per claim; any other metric or more than one researcher is `DECLARATION_INCONSISTENT` (`:394-405`).
+- The stored `GRAPH_METRIC` evidence must hold the metric for exactly two windows of that researcher, otherwise `TEMPORAL_NEEDS_TWO_WINDOWS` (`:410-411`).
+- The declared `baseWindow` and `window` must equal the earlier and later stored windows, otherwise `WINDOW_MISMATCH` (`:416-424`).
+- The difference is computed by code from the two stored values, and the declared `value` is compared at the fixed precision of the metric, otherwise `VALUE_MISMATCH` (`:426-434`). The model never supplies a metric value that code does not check.
+
+Not verified here: that real-data runs produce two stored windows of BRIDGE or K_CORE for a researcher. This is a statement about what the schema and verifier accept, not a measured result (neither FIXTURE nor REAL-DATA evidence was read for it).
+
+## 3. "Since Y" (open-start period) is resolved by code to a served window (Phase 15 change set 2)
+
+Source: `docs/agent-runs/phase-15/agent-report-40-rag-r6.md` and the code cited. Results label (M5): FIXTURE. The behaviour is tested with scripted planner replies and fake graph ports (rag/test 781 of 781 in report 40), not on a live model or real data.
+
+What happens: a question that gives a start year and no end ("since 2015", "from 2015", "2015 onwards") is planned by the model with the window `Y-9999`. The value 9999 is a marker and is never stored (`modules/rag/src/main/scala/scholarchain/rag/plan/PlannerOutput.scala:77-80`). Code replaces it with the largest end year among the served windows that end in or after Y (`PlannerOutput.scala:339`; `resolveOpen` at `:312-349`).
+
+Rules, as read from the code:
+
+- Strict grounding: the start year must be in the question and the question must hold an open-start cue with no end year (`PlannerOutput.scala:325-337`). Otherwise the plan is refused with `YEAR_NOT_IN_QUESTION`. A model-written end year such as "2015-2026" is still refused for a "since" question; only the code-resolved end is exempt (report 40).
+- No served window ends in or after Y: the plan is refused with `PLAN_INVALID` (`PlannerOutput.scala:340-345`).
+- The resolved window must itself be a served window. If the run serves only split windows (for example 2015-2019 and 2020-2026), the resolved window 2015-2026 is not served, and retrieval returns the typed `NotServed` abstention instead of an answer (`modules/rag/src/main/scala/scholarchain/rag/graph/CollaborationMetricsAgent.scala:74-75`; `DeterministicRetrieval.scala:85`). Mapping an open period onto several served windows is not built (report 40, Risks).
+- The answer carries a system statement with code `OPEN_WINDOW_RESOLVED` (`modules/rag/src/main/scala/scholarchain/rag/answer/Abstentions.scala:248`, text built at `:262-275`). It says that the user gave a start year only, names the window that was used, and says its end year is the end of the latest served window and not a year the user gave. It cites graph evidence items of that window.
+- A caller of `QueryPlannerAgent.plan` that does not pass the served windows refuses "since Y" with `PLAN_INVALID`; only `QueryPipeline` passes them (report 40).
+- The small model must write `Y-9999`; otherwise the reply is refused and retried (report 40, Risks).
+
+## 4. One result limit is shared by all ranking operations (Phase 15 change set 2)
+
+Source: report 40 and `modules/rag/src/main/scala/scholarchain/rag/plan/PlannerOutput.scala:136-172`. Label: FIXTURE.
+
+The plan has one `resultLimit`. It applies jointly to every ranking operation (`RESEARCHER_RANKING` and `BRIDGE_RANKING`): each ranking gets the same limit (`:138-142`). The plan is refused with `PLAN_INVALID` when a limit is given but no operation takes a limit (`:163-165`), and when the limit would have to serve `DIRECT_COAUTHORS` together with a ranking operation, because one number cannot count both kinds of rows (`:166-172`). The earlier "exactly one limit-taking operation" rule no longer applies (report 40, test replaced in `PlannerOutputDecodeSpec`). The mixed-researcher refusal of section 1 is unchanged.
+
+Consequence for the spec's representative query (top 10 by distinct coauthors with team size and bridge metrics): report 40 records a fixture test in which both rankings get limit 10 and the answer has 7 verified claims. That is a scripted test, not a live run. Section 1 above says that whether a test for this plan exists was not checked when that section was written; report 40 names `RepresentativeQueryRagSpec` (17 tests) for it.
+
+## 5. Bedrock (LLM) adjudication is off in entity resolution (Phase 15 D-01 decision 6)
+
+Source: `modules/entity-resolution/README.md:8-14` and `docs/agent-runs/phase-15/agent-report-32-er-e1.md`.
+
+In the bounded pipeline run, `ErCli.resolver` builds the adjudicator with no model client, adjudication disabled and a zero budget, so entity resolution makes no model call. Pairs whose score falls in the LLM band stay `unresolved` with reason code `llm-disabled` and are never guessed. Unresolved rates reported for that run are therefore an upper bound on what adjudication could resolve. The adjudication code, its strict accept/reject/abstain JSON schema and its cache exist and are unit-tested against a fake client only (README:12-14). The IAM grant for adjudication on EMR is also off by default (`docs/integration-contract.md` section 7.4).
+
+## 6. Dataset manifest strict validation does not yet pass (Phase 15 D-15 decision 1)
+
+Source: `docs/agent-runs/phase-15/decisions.md` (D-15, decision 1) and `docs/agent-runs/phase-15/agent-report-79-dataset-d7.md`. Results label (M5): REAL-DATA for the validator outcome as reported in report 79; this file did not rerun the validator.
+
+What is known: `datasets/dataset-manifest.yaml` passes `validate-datasets.sh`, but `validate-datasets.sh --strict` fails on UNVERIFIED and PENDING markers. Report 79 recorded 70 markers (UNVERIFIED=65, PENDING=5). The 65 UNVERIFIED markers are primary-source facts that nobody has read yet: upstream schema versions, documentation URLs, ORCID attribution terms, dblp release cadence and incremental feed, and uncompressed sizes (plus the rest of the Semantic Scholar entry, per report 79). One PENDING marker is the journals/corr share in the full DBLP dump (`dblp.subset_rule.exclusions[1].evidence`), which needs a long CPU-heavy count over the dump. The other 4 PENDING markers sit under `semantic_scholar`, which D-15 decision 1 has dataset-engineer mark "not selected (D-01 decision 2)" as a text-only change. The final count after that change was not verified here.
+
+Status: required Phase 17 task (dataset-engineer). Listed here until done.
+
+Impact on Phase 15 results: none known. The pipeline reads only the uploaded, checksum-verified keys (decision D-15; not independently checked by this file).
+
+## 7. ORCID request count is not broken down (Phase 15 D-15 decision 2)
+
+Source: `docs/agent-runs/phase-15/decisions.md` (D-15, decision 2).
+
+The ORCID enrichment made 79,707 requests for 20,000 iDs. The human decided to record that figure as is. The provenance does not split the requests by outcome (retries versus record sections), so the figure cannot be explained further from the provenance alone.
+
+Status: Phase 17 backlog item: add a per-outcome request breakdown (retries versus sections) to the provenance.

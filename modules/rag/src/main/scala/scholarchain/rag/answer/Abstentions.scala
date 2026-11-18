@@ -245,6 +245,38 @@ object Abstentions:
       }
     }
 
+  val OpenWindowResolved = "OPEN_WINDOW_RESOLVED"
+
+  /** The sentence for a period the question started without an end ("since 2015"): the end year is
+    * the end of the latest served window, taken by code, and the answer says so, with the served
+    * windows (nothing is presented as the user's own year). Cites one graph item of the resolved
+    * window per stated window operation; only when such an operation is stated in the answer.
+    */
+  def openWindowStatements(
+      opens: Vector[scholarchain.rag.plan.OpenWindow],
+      build: EvidenceBuildResult
+  ): Vector[SystemStatement] =
+    opens.flatMap { ow =>
+      val windowKey = ow.resolved.key
+      val ops = build.operations.filter(o =>
+        scholarchain.rag.graph.DeterministicRetrieval.WindowOperations.contains(o.operation) &&
+          stated(o, build)
+      )
+      val cited = ops.flatMap(_.graphIds).flatMap(graphItem(build, _))
+        .filter(_.attributes.get("window").contains(windowKey)).map(_.evidenceId).distinct
+      ops.headOption.filter(_ => cited.nonEmpty).map { first =>
+        SystemStatement(
+          first.operation,
+          OpenWindowResolved,
+          s"You gave a start year only (${ow.startYear}), so the window $windowKey was used: its end " +
+            s"year ${ow.resolved.endYear} is the end of the latest window this graph run serves " +
+            s"(served windows: ${ow.servedWindows.mkString(", ")}), not a year you gave.",
+          cited.take(12),
+          abstains = false
+        )
+      }
+    }
+
   private def candidateLine(c: ResolverCandidate): String =
     s"${c.researcherId} (${clean(c.displayName)})"
 

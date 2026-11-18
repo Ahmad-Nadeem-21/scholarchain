@@ -570,3 +570,86 @@ It reads Spark's snappy Parquet tables through the S3 object port only (no Hadoo
   texts that name the table and never a data value; a store fault stays `Transient` (exit 6).
 
 The vector loader uses an in-process embedding queue; it does not read `stores.embedding_queue_url`.
+
+## Laptop vector load, hold-out, priority list and request budget (Phase 15, D-07)
+
+The Titan Text Embeddings V2 quota is 60 requests per minute for the whole account and cannot be
+raised, so embedding at scale does not run inside a paid session.
+
+Options (all off by default; without them every loader behaves as before):
+
+| Flag | Entry points | Meaning |
+|---|---|---|
+| `--max-requests-per-minute <1..6000>` | `VectorLoaderMain`, `EmbedderMain` | Per-process token bucket in front of Titan, no burst, a slot every `60000/n` ms. Every attempt takes a slot, retries included. A slot more than 60 s away is refused with a `Transient` error and no call. It is per process: give each embedder task its share (13 for 4 tasks). |
+| `--holdout-modulus <2..1000000>` | `VectorLoaderMain`, `EnqueueMain` | A record is held out when `sha256(vectorKey)`, first 8 bytes unsigned, mod `m` is 0. The loader and a plain enqueue leave them out. |
+| `--only-holdout` (with `--holdout-modulus`) | `EnqueueMain` | Enqueue exactly the held-out records (experiment C). The two sides partition the run. |
+| `--only-keys-file <path>` | `VectorLoaderMain`, `EnqueueMain` | Only the vector keys in the file (UTF-8, one key per line, `#` comments, at most 5000 keys, 256 characters each, 1 MiB). Keys that name no record are counted (`allowlistUnmatched`). Combined with a hold-out, a record must pass both. |
+
+The reports print `deselected=` and `allowlistUnmatched=`; the vector loader also prints
+`budget maxRequestsPerMinute=...` and, after the load, `budget budgetWaits=... budgetWaitedMs=...
+budgetRefused=...`.
+
+Outside ECS and the VPC the vector loader needs only public endpoints: S3 (run tables and summary
+texts, read only), DynamoDB (pointer and ledger), S3 Vectors, and Bedrock Runtime `InvokeModel`.
+It makes no Neptune, SQS or Secrets Manager call (the in-process queue is used). Credentials come
+from the SDK default chain; on a laptop use the `aws configure export-credentials` wrapper
+(`docs/agent-runs/phase-12/spike-runbook-part-b-nova.md`). Environment variables (core
+configuration keys): `SCHOLARCHAIN_ENV`, `SCHOLARCHAIN_RUN_SCOPE`, `SCHOLARCHAIN_AWS_REGION`,
+`SCHOLARCHAIN_AWS_ACCOUNT_ID`, `SCHOLARCHAIN_RAW_BUCKET`, `SCHOLARCHAIN_CURATED_BUCKET`,
+`SCHOLARCHAIN_ARTIFACT_BUCKET`, `SCHOLARCHAIN_VECTOR_BUCKET`, `SCHOLARCHAIN_DYNAMODB_TABLE_PREFIX`,
+`SCHOLARCHAIN_EMBEDDING_MODEL_ID`, `SCHOLARCHAIN_EMBEDDING_MODEL_VERSION`,
+`SCHOLARCHAIN_EMBEDDING_DIMENSION`, `SCHOLARCHAIN_EMBEDDING_DISTANCE_METRIC` (the model values must
+equal the ones the first session used, or the loader re-embeds), and optionally
+`SCHOLARCHAIN_VECTOR_MAX_REJECTS` (default 0) and `SCHOLARCHAIN_RUNTIME_STAGE_TIMEOUT_MS` (default
+30000, the per-call timeout).
+
+The load is resumable: an index entry with the same key, model ID and version, and metadata is
+skipped, so a rerun, or a full load after a priority load, embeds only what is missing. A crash
+loses at most the embeddings of the put batch in flight (at most 500 vectors).
+
+### The keys file may be an S3 object (storage-s8)
+
+`--only-keys-file` takes a local path or an `s3://bucket/key` URI (the Fargate task reads it with its
+own S3 role, at most 1 MiB and 5000 keys, the same format). An unusable file exits 3 with a fixed
+text that never repeats the URI or a key.
+
+## Graph count program for the S2 restore gate (storage-s8)
+
+`scholarchain.storage.cli.GraphCountMain` counts nodes per label and edges per type of a Neptune graph,
+read-only (reader role, `ReadOnlyGraphConnection`, closed parameterless `MATCH ... RETURN count(...)`
+texts for every `NodeType` and `EdgeType` wire name, 16 lines). It first reads the graph's recorded scope
+and current run pointer and refuses a graph of another scope or with no pointer (exit 5).
+
+Output: `kind<TAB>label<TAB>count`, kind `node` or `edge`, nodes then edges in enum order, on stdout, or
+to `--output s3://bucket/key` (conditional put, never overwrites). Messages go to stderr. Nothing is
+written unless every count succeeded.
+
+Flags: `--output`, `--query-timeout-seconds 1..120` (default 120), `--max-total-seconds 10..3600`
+(default 1200). Exit codes: 0 done; 2 configuration (keys named; the writer role must not be set);
+3 arguments; 4 reader or S3 client could not be built; 5 refused (wrong scope, no pointer, not a count,
+output object differs); 6 transient fault or timeout outlasted the retries or the total budget;
+9 unexpected.
+
+Environment: `SCHOLARCHAIN_ENV`, `SCHOLARCHAIN_RUN_SCOPE`, `SCHOLARCHAIN_AWS_REGION`,
+`SCHOLARCHAIN_AWS_ACCOUNT_ID`, `SCHOLARCHAIN_NEPTUNE_ENDPOINT`, `SCHOLARCHAIN_NEPTUNE_READER_ROLE_ARN`.
+No bucket, table or model key is read.
+
+## Priority keys program (storage-s9, D-09)
+
+`scholarchain.storage.cli.PriorityKeysMain` chooses the vector keys to embed first in the S1 session and
+writes them as a keys file for `--only-keys-file` / `start-loaders --vector-only-keys-uri`. It reads the
+run's `semantic/summaries` table exactly as the vector loader does (manifest, load gate, declared row
+count, strict decoder; rejected rows are counted, never selected) from `--output-root` (`s3://` or a
+local run directory that holds `load-manifests/s3vectors.json`) and writes `--output` (`s3://bucket/key`
+or a local file) with a `.sha256` sidecar. `--holdout-modulus` (default 11) is the loader's hold-out rule;
+held-out keys are removed BEFORE the cap, so the file reaches its cap from keys the loader will embed.
+
+The selection is the pure `PrioritySelector` under the versioned policy resource
+`src/main/resources/scholarchain/storage/priority-keys-policy-v1.json` (venue/topic substring themes,
+bucket quotas and scores, cap 1000). The keys file header (`#` lines) holds the policy version and
+digest, run and snapshot IDs, table path and content digest, modulus, counts per document type and
+bucket, matches per theme, held-out drops and unparsed profiles. The same input gives the same bytes.
+Summary text is untrusted data: names, venues and topics are read only from their `source_<field>="..."`
+literals, and every metric must occur exactly once outside them. A thin theme is not padded. Bounds:
+declared row count, a 10-minute budget, at most 5000 keys. Exit codes as the other CLIs (0, 2, 3, 4, 5, 6, 9);
+an existing output with other content is refused (exit 5). The keys are valid for exactly one run.

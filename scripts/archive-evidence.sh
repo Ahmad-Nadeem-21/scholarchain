@@ -33,7 +33,9 @@
 #   an apply is apply-record.env and plan-summary.txt). Each candidate is copied once into a private
 #   staging directory and the COPY is scanned for credential patterns (AKIA/ASIA key ids, private keys,
 #   bearer tokens, <keyId>~<secret> tokens, aws_secret_access_key, and the AWS CLI / IAM Identity Center
-#   token-cache fields accessToken, refreshToken, clientSecret, session and security tokens); ONE hit
+#   token-cache fields accessToken, refreshToken, clientSecret, session and security tokens); a *.gz file
+#   (the EMR step logs) is decompressed with gzip -dc and the plain text is scanned, and a .gz file that
+#   cannot be decompressed counts as a hit (it cannot be scanned); ONE hit
 #   refuses the whole run (exit 3) before anything is written, and the hit's path is printed (never its
 #   content). The archive is copied from the scanned copies.
 #   --test-reports DIR and --experiment-dir DIR are confined: a real directory (no link, no '..').
@@ -276,6 +278,11 @@ add_find pipeline "$E" -mindepth 2 -maxdepth 2 -type f -path '*/pipeline-*/*' \(
 # lists collected by run-bounded-pipeline.sh start (run/run-stats.json, run/known-neighbours.json).
 add_find pipeline "$E" -mindepth 3 -maxdepth 3 -type f -path '*/pipeline-*/spark-settings/*.json'
 add_find pipeline "$E" -mindepth 4 -maxdepth 4 -type f -path '*/pipeline-*/run-files/run=*/*' \( -name run-stats.json -o -name known-neighbours.json \)
+# Phase 15 D-03: the loaders-phase input and evidence, and the EMR step logs of cluster H and cluster S
+# (<prepared dir>/emr-logs/<cluster id>/steps/<step id>/{stdout,stderr,syslog}.gz copied by `start`): the Hadoop
+# pipeline report (counters) is only in these logs.
+add_find pipeline "$E" -mindepth 2 -maxdepth 2 -type f -path '*/pipeline-*/*' \( -name 'loaders-input-*.json' -o -name 'loaders-evidence-*' \)
+add_find pipeline "$E" -mindepth 5 -maxdepth 6 -type f -path '*/pipeline-*/emr-logs/*/steps/*'
 add_find fixture-load "$E" -mindepth 2 -maxdepth 2 -type f -path '*/fixture-load-*/*' \( -name approved-bundle.txt -o -name fixture-files.sha256 -o -name fixture-load-evidence.env \)
 add_find experiments "$E/experiments" -mindepth 2 -maxdepth 2 -type f \( -name run-record.env -o -name manifest-copy.manifest -o -name 'step-*.log' \)
 add_find smoke "$E" -mindepth 1 -maxdepth 1 -type f -name 'smoke-*.txt'
@@ -323,7 +330,27 @@ SECRET_RE_I='"?(access_?token|refresh_?token|client_?secret|session_?token|secur
 HITS=0
 TOTAL_BYTES=0
 # cred_hit <file>: succeeds when the file holds a credential pattern.
-cred_hit() { grep -Eq "$SECRET_RE" "$1" 2>/dev/null || grep -Eiq "$SECRET_RE_I" "$1" 2>/dev/null; }
+# A *.gz file (the EMR step logs) is decompressed first and the plain text is scanned; a .gz file that cannot be
+# decompressed counts as a hit, so an unscannable file is refused rather than archived (review 04 finding 1).
+cred_hit() {
+  local f="$1" plain
+  case "$f" in
+    *.gz)
+      plain="$(mktemp)"
+      if ! gzip -dc "$f" >"$plain" 2>/dev/null; then
+        rm -f "$plain"
+        return 0
+      fi
+      if grep -Eq "$SECRET_RE" "$plain" 2>/dev/null || grep -Eiq "$SECRET_RE_I" "$plain" 2>/dev/null; then
+        rm -f "$plain"
+        return 0
+      fi
+      rm -f "$plain"
+      return 1
+      ;;
+  esac
+  grep -Eq "$SECRET_RE" "$f" 2>/dev/null || grep -Eiq "$SECRET_RE_I" "$f" 2>/dev/null
+}
 while IFS=$'\t' read -r kind src dest; do
   if cred_hit "$STAGE/$dest"; then
     printf '::fail:: credential pattern found in %s (content not shown)\n' "$dest" >&2

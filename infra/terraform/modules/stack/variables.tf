@@ -98,15 +98,32 @@ variable "loader_commands" {
   default     = {}
 }
 
-variable "emr_release_label" {
-  description = "Pinned EMR release label: emr-7.x.y or emr-spark-8.x.y (EMR8-SPECIFIC; one variable switches every 8.x-specific piece, see modules/emr). dev sets emr-spark-8.0.0."
+variable "emr_hadoop_release_label" {
+  description = "Release label of cluster H (Hadoop MapReduce stages and the ER wrapper step): emr-7.x.y only. emr-7.14.0 ships Hadoop 3.4.2 and Spark 3.5.8."
   type        = string
-  default     = "emr-7.10.0"
+  default     = "emr-7.14.0"
 
   validation {
-    condition     = can(regex("^(emr-7\\.[0-9]+\\.[0-9]+|emr-spark-8\\.[0-9]+\\.[0-9]+)$", var.emr_release_label))
-    error_message = "emr_release_label must be emr-7.x.y or emr-spark-8.x.y."
+    condition     = can(regex("^emr-7[.][0-9]+[.][0-9]+$", var.emr_hadoop_release_label))
+    error_message = "emr_hadoop_release_label must be emr-7.x.y (cluster H runs the Hadoop stages; emr-spark-8.x has no Hadoop application)."
   }
+}
+
+variable "emr_spark_release_label" {
+  description = "EMR8-SPECIFIC. Release label of cluster S (SparkAnalytics): emr-spark-8.x.y only. emr-spark-8.0.0 ships Spark 4.0.2 and no Hadoop application. Every 8.x-only piece (security configuration without the EMRFS block, Applications=[Spark], multipart grants, the EMR service endpoint) applies to cluster S only."
+  type        = string
+  default     = "emr-spark-8.0.0"
+
+  validation {
+    condition     = can(regex("^emr-spark-8[.][0-9]+[.][0-9]+$", var.emr_spark_release_label))
+    error_message = "emr_spark_release_label must be emr-spark-8.x.y (cluster S runs the Spark 4 job jar)."
+  }
+}
+
+variable "emr_hadoop_java_home" {
+  description = "Optional JAVA_HOME of cluster H (empty = EMR default, Java 17; the Hadoop and ER jars are Java 17 bytecode)."
+  type        = string
+  default     = ""
 }
 
 variable "emr_instance_type" {
@@ -115,14 +132,20 @@ variable "emr_instance_type" {
   default     = "m5.xlarge"
 }
 
-variable "emr_core_instance_count" {
-  description = "Initial EMR core node count."
+variable "emr_hadoop_core_instance_count" {
+  description = "Initial core node count of cluster H."
   type        = number
-  default     = 1
+  default     = 2
+}
+
+variable "emr_spark_core_instance_count" {
+  description = "Initial core node count of cluster S."
+  type        = number
+  default     = 2
 }
 
 variable "emr_max_total_instances" {
-  description = "EMR total instance ceiling, primary included (approved ceiling 5; raising it is a human gate). Default 5: 5 x 4 vCPUs = 20 fits the approved 64 vCPU quota (phase-13 D-02 item 15). Fallback for a 16 vCPU quota: 4 with emr_max_vcpus 16."
+  description = "EMR total instance ceiling PER CLUSTER, primary included (the clusters run one after the other; approved ceiling 5; raising it is a human gate). Default 5: 5 x 4 vCPUs = 20 fits the approved 64 vCPU quota (phase-13 D-02 item 15). Fallback for a 16 vCPU quota: 4 with emr_max_vcpus 16."
   type        = number
   default     = 5
 }
@@ -235,6 +258,27 @@ variable "query_max_path_depth" {
   default     = 4
 }
 
+variable "services_evaluation_enabled" {
+  description = "Enables the retrieval-evaluation route of the api (core key services.evaluation_enabled, env SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED). false in every normal deployment; true only for the S2 experiment-E session (scripts/plan.sh --set-var services_evaluation_enabled=true). Set on the api task only."
+  type        = bool
+  default     = false
+}
+
+variable "graph_windows" {
+  description = "Served graph windows, comma-separated YYYY-YYYY (core key graph.windows, env SCHOLARCHAIN_GRAPH_WINDOWS; at most 64, no duplicate, start year not after end year; overlapping windows are allowed). Set it in the api, worker, embedder and loader environments; the Spark job of the pipeline must be given the same string (--param GRAPH_WINDOWS). Empty = not set here."
+  type        = string
+  default     = ""
+
+  validation {
+    condition = var.graph_windows == "" ? true : (
+      can(regex("^[0-9]{4}-[0-9]{4}(,[0-9]{4}-[0-9]{4}){0,63}$", var.graph_windows)) &&
+      length(distinct(split(",", var.graph_windows))) == length(split(",", var.graph_windows)) &&
+      alltrue([for w in split(",", var.graph_windows) : tonumber(split("-", w)[0]) <= tonumber(split("-", w)[1])])
+    )
+    error_message = "graph_windows must be 1 to 64 distinct YYYY-YYYY windows, comma-separated, each with the start year not after the end year."
+  }
+}
+
 variable "extra_environment" {
   description = "Additional SCHOLARCHAIN_* entries for both services (for example the human-approved graph windows and policy versions). Names and non-secret values only."
   type        = map(string)
@@ -274,6 +318,70 @@ variable "worker_max_tasks" {
   description = "embedding-worker autoscaling maximum (declared scale maximum; human gate to raise)."
   type        = number
   default     = 2
+}
+
+variable "embedder_max_tasks" {
+  description = "embedder autoscaling maximum (Phase 15 D-01 item 10: 4, a declared scale maximum; the ecs module refuses more than 4). The minimum is fixed at 0: the service scales from and to zero."
+  type        = number
+  default     = 4
+}
+
+variable "embedding_max_receive_count" {
+  description = "Redrive maxReceiveCount of the embedding work queue (messaging default 3). A throttle storm can dead-letter healthy messages, because each transient back-off consumes a receive; raise it (for example 5) for a load experiment through a reviewed plan. The embedder is started with the same value."
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.embedding_max_receive_count >= 1 && var.embedding_max_receive_count <= 10
+    error_message = "embedding_max_receive_count must be between 1 and 10."
+  }
+}
+
+variable "embedder_max_requests_per_minute" {
+  description = "Per-task Bedrock request budget of the embedder (--max-requests-per-minute; Phase 15 D-07 item 14): 13 per task x embedder_max_tasks 4 = 52 of the fixed 60 RPM Titan V2 quota. Whole number 1..6000."
+  type        = number
+  default     = 13
+
+  validation {
+    condition     = var.embedder_max_requests_per_minute >= 1 && var.embedder_max_requests_per_minute <= 6000 && var.embedder_max_requests_per_minute == floor(var.embedder_max_requests_per_minute)
+    error_message = "embedder_max_requests_per_minute must be a whole number between 1 and 6000."
+  }
+}
+
+variable "vector_max_requests_per_minute" {
+  description = "VectorLoaderMain --max-requests-per-minute of the in-pipeline vector loader (Phase 15 D-07 item 4: 55 of the fixed 60 RPM Titan V2 quota). Whole number 1..6000."
+  type        = number
+  default     = 55
+}
+
+variable "vector_holdout_modulus" {
+  description = "VectorLoaderMain --holdout-modulus of the in-pipeline vector loader (Phase 15 D-07 item 4, D-08 item 6: 11, about 1,000 summaries held out for experiment C). The same value goes to scripts/run-bounded-pipeline.sh enqueue --holdout-modulus. Whole number 2..1000."
+  type        = number
+  default     = 11
+}
+
+variable "keep_final_snapshot" {
+  description = "Keep a final Neptune snapshot when the cluster is destroyed, independently of protect_stateful (Phase 15 D-08 item 1). false (default): dev takes none. true: the S1 session deploy, so that its SESSION teardown leaves scholarchain-<env>-<scope>-graph-final-<UTC time> for S2 to restore. The provider reads skip_final_snapshot from STATE when it destroys, so set it in the plan that CREATES the cluster (a later change of the variable does not retro-fit a cluster already created without it). The snapshot bills storage after teardown (about USD 0.1 per month for 4 GB, UNVERIFIED price); scripts/cleanup.sh keeps it in session mode and lists it for deletion in full mode."
+  type        = bool
+  default     = false
+}
+
+variable "neptune_snapshot_identifier" {
+  description = "Restore the Neptune cluster from this cluster snapshot (Phase 15 D-08 item 1: the S2 session passes the name of the snapshot S1's teardown kept, from a read-only `aws rds describe-db-cluster-snapshots`). null (default) creates an empty cluster. If the restored graph does not match S1's load metrics, `scripts/run-bounded-pipeline.sh verify-restored-graph` fails and the session falls back to reloading with start-loaders."
+  type        = string
+  default     = null
+}
+
+variable "container_insights" {
+  description = "Enable ECS Container Insights on the cluster (default off; extra CloudWatch cost, see modules/ecs). Turn it on for an experiment session so the dashboard shows desired and running task counts per service; otherwise poll `aws ecs describe-services` as the raw evidence."
+  type        = bool
+  default     = false
+}
+
+variable "worker_backlog_scaling_enabled" {
+  description = "Create the embedding-worker backlog scaling policy. false in dev: the worker has no entry point of its own and the embedder service drains the queue."
+  type        = bool
+  default     = true
 }
 
 variable "api_command" {

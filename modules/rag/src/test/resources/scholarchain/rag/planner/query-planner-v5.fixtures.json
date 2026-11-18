@@ -1,0 +1,307 @@
+{
+  "fixtureNote": "Scripted model replies for the planner tests, keyed by prompt version. promptSha256 must equal the manifest's promptSha256 for promptVersion: a changed prompt or schema fails QueryPlannerFixtureSpec until a person re-reads these replies against the new prompt, bumps the version if the text changed, and updates the hash here. 'json' replies are serialized by the test; 'raw' replies are sent as written (malformed on purpose).",
+  "promptId": "query-planner",
+  "promptVersion": "query-planner-v5",
+  "promptSha256": "sha256:2f5624460352354e5505d5ba1bc92a4a09f30eed4a5dd26945546b17aa54c9f3",
+  "cases": [
+    {
+      "name": "ranking-distinct-coauthors",
+      "question": "Who has the most distinct coauthors between 2015 and 2019? Show the top 5.",
+      "responses": [
+        {
+          "json": {
+            "schemaVersion": "query-planner-output-v2",
+            "operations": [
+              "RESEARCHER_RANKING"
+            ],
+            "researcherNames": [],
+            "rankingMetric": "DISTINCT_COAUTHOR_COUNT",
+            "resultLimit": 5,
+            "windows": [
+              "2015-2019"
+            ],
+            "topics": [],
+            "institutions": [],
+            "venues": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "maximum-team-size",
+      "question": "What is the largest team Alda Quorvane has worked in?",
+      "responses": [
+        {
+          "json": {
+            "schemaVersion": "query-planner-output-v2",
+            "operations": [
+              "MAXIMUM_TEAM_SIZE"
+            ],
+            "researcherNames": [
+              "Alda Quorvane"
+            ],
+            "rankingMetric": null,
+            "resultLimit": null,
+            "windows": [],
+            "topics": [],
+            "institutions": [],
+            "venues": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "direct-coauthors",
+      "question": "List the direct coauthors of Alda Quorvane in 2020-2021.",
+      "responses": [
+        {
+          "json": {
+            "schemaVersion": "query-planner-output-v2",
+            "operations": [
+              "DIRECT_COAUTHORS"
+            ],
+            "researcherNames": [
+              "Alda Quorvane"
+            ],
+            "rankingMetric": null,
+            "resultLimit": null,
+            "windows": [
+              "2020-2021"
+            ],
+            "topics": [],
+            "institutions": [],
+            "venues": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "shortest-path",
+      "question": "How is Alda Quorvane connected to Pell Ruskin between 2015 and 2019?",
+      "responses": [
+        {
+          "json": {
+            "schemaVersion": "query-planner-output-v2",
+            "operations": [
+              "SHORTEST_PATH"
+            ],
+            "researcherNames": [
+              "Alda Quorvane",
+              "Pell Ruskin"
+            ],
+            "rankingMetric": null,
+            "resultLimit": null,
+            "windows": [
+              "2015-2019"
+            ],
+            "topics": [],
+            "institutions": [],
+            "venues": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "component-lookup",
+      "question": "Which connected component is Pell Ruskin in during 2020 to 2021?",
+      "responses": [
+        {
+          "json": {
+            "schemaVersion": "query-planner-output-v2",
+            "operations": [
+              "COMPONENT_LOOKUP"
+            ],
+            "researcherNames": [
+              "Pell Ruskin"
+            ],
+            "rankingMetric": null,
+            "resultLimit": null,
+            "windows": [
+              "2020-2021"
+            ],
+            "topics": [],
+            "institutions": [],
+            "venues": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "community-comparison",
+      "question": "Compare the communities of Alda Quorvane and Pell Ruskin in 2015-2019.",
+      "responses": [
+        {
+          "json": {
+            "schemaVersion": "query-planner-output-v2",
+            "operations": [
+              "COMMUNITY_COMPARISON"
+            ],
+            "researcherNames": [
+              "Alda Quorvane",
+              "Pell Ruskin"
+            ],
+            "rankingMetric": null,
+            "resultLimit": null,
+            "windows": [
+              "2015-2019"
+            ],
+            "topics": [],
+            "institutions": [],
+            "venues": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "bridge-ranking",
+      "question": "Which researchers are the strongest bridges between communities from 2010 to 2014?",
+      "responses": [
+        {
+          "json": {
+            "schemaVersion": "query-planner-output-v2",
+            "operations": [
+              "BRIDGE_RANKING"
+            ],
+            "researcherNames": [],
+            "rankingMetric": "BRIDGE",
+            "resultLimit": null,
+            "windows": [
+              "2010-2014"
+            ],
+            "topics": [],
+            "institutions": [],
+            "venues": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "temporal-comparison",
+      "question": "How did the collaboration of Alda Quorvane change from 2005-2014 to 2015-2019?",
+      "responses": [
+        {
+          "json": {
+            "schemaVersion": "query-planner-output-v2",
+            "operations": [
+              "TEMPORAL_COMPARISON"
+            ],
+            "researcherNames": [
+              "Alda Quorvane"
+            ],
+            "rankingMetric": null,
+            "resultLimit": null,
+            "windows": [
+              "2005-2014",
+              "2015-2019"
+            ],
+            "topics": [],
+            "institutions": [],
+            "venues": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "topic-filter",
+      "question": "Which researchers work on query optimization and have the most papers in 2015-2019?",
+      "responses": [
+        {
+          "json": {
+            "schemaVersion": "query-planner-output-v2",
+            "operations": [
+              "RESEARCHER_RANKING",
+              "TOPIC_FILTER"
+            ],
+            "researcherNames": [],
+            "rankingMetric": "PUBLICATION_COUNT",
+            "resultLimit": null,
+            "windows": [
+              "2015-2019"
+            ],
+            "topics": [
+              "query optimization"
+            ],
+            "institutions": [],
+            "venues": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "institution-filter",
+      "question": "Which researchers at Quorvane Institute have the most papers in 2015-2019?",
+      "responses": [
+        {
+          "json": {
+            "schemaVersion": "query-planner-output-v2",
+            "operations": [
+              "RESEARCHER_RANKING",
+              "INSTITUTION_FILTER"
+            ],
+            "researcherNames": [],
+            "rankingMetric": "PUBLICATION_COUNT",
+            "resultLimit": null,
+            "windows": [
+              "2015-2019"
+            ],
+            "topics": [],
+            "institutions": [
+              "Quorvane Institute"
+            ],
+            "venues": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "semantic-explanation",
+      "question": "Explain the collaboration between Alda Quorvane and Pell Ruskin.",
+      "responses": [
+        {
+          "json": {
+            "schemaVersion": "query-planner-output-v2",
+            "operations": [
+              "SEMANTIC_EXPLANATION"
+            ],
+            "researcherNames": [
+              "Alda Quorvane",
+              "Pell Ruskin"
+            ],
+            "rankingMetric": null,
+            "resultLimit": null,
+            "windows": [],
+            "topics": [],
+            "institutions": [],
+            "venues": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "malformed-then-valid",
+      "question": "What is the largest team Alda Quorvane has worked in?",
+      "responses": [
+        {
+          "raw": "Sure! Here is the plan: {\"operations\": [\"MAXIMUM_TEAM_SIZE\""
+        },
+        {
+          "json": {
+            "schemaVersion": "query-planner-output-v2",
+            "operations": [
+              "MAXIMUM_TEAM_SIZE"
+            ],
+            "researcherNames": [
+              "Alda Quorvane"
+            ],
+            "rankingMetric": null,
+            "resultLimit": null,
+            "windows": [],
+            "topics": [],
+            "institutions": [],
+            "venues": []
+          }
+        }
+      ]
+    }
+  ]
+}

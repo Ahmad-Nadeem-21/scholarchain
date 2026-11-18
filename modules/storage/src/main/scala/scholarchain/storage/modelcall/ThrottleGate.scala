@@ -48,6 +48,38 @@ object ThrottlePolicy:
     if problems.isEmpty then Right(ThrottlePolicy(baseMs, capMs, totalCapMs, deadlineMs))
     else Left(problems)
 
+/** Throttle counters of one [[ThrottleGate]].
+  *
+  * @param throttles
+  *   wire calls answered with a throttle (`ThrottlingException` or HTTP 429)
+  * @param waits
+  *   backoff waits actually slept
+  * @param waitedMs
+  *   total milliseconds slept in those waits
+  * @param refused
+  *   calls refused with no wire call because the wait did not fit the cap or deadline
+  */
+final case class ThrottleStats(
+    throttles: Long,
+    waits: Long,
+    waitedMs: Long,
+    refused: Long,
+    budgetWaits: Long = 0L,
+    budgetWaitedMs: Long = 0L,
+    budgetRefused: Long = 0L
+):
+  /** One log or report line of fixed shape; counts only, no request or answer text. */
+  def line: String =
+    s"throttles=$throttles backoffWaits=$waits backoffWaitedMs=$waitedMs backoffRefused=$refused"
+
+  /** These counters together with the request budget's (D-07 item 14). */
+  def withBudget(b: BudgetStats): ThrottleStats =
+    copy(budgetWaits = b.waits, budgetWaitedMs = b.waitedMs, budgetRefused = b.refused)
+
+  /** [[line]] followed by the budget counters, one line of fixed shape. */
+  def lineWithBudget: String =
+    s"$line budgetWaits=$budgetWaits budgetWaitedMs=$budgetWaitedMs budgetRefused=$budgetRefused"
+
 /** Thread-safe per-instance throttle state shared by the Bedrock adapters.
   *
   * It never retries. [[run]] makes exactly ONE wire call. When that call fails with a throttle
@@ -76,9 +108,19 @@ final class ThrottleGate(
   private val lock = new Object
   private var consecutive = 0
   private var notBefore = 0L
+  private val throttles = new java.util.concurrent.atomic.AtomicLong(0L)
+  private val waits = new java.util.concurrent.atomic.AtomicLong(0L)
+  private val waitedMs = new java.util.concurrent.atomic.AtomicLong(0L)
+  private val refused = new java.util.concurrent.atomic.AtomicLong(0L)
 
   /** Consecutive throttles seen since the last success (for tests and reports). */
   def consecutiveThrottles: Int = lock.synchronized(consecutive)
+
+  /** Monotonic counters since the gate was built, so an experiment can record throttles as a
+    * measured result (never reset; read twice and subtract for an interval).
+    */
+  def stats: ThrottleStats =
+    ThrottleStats(throttles.get, waits.get, waitedMs.get, refused.get)
 
   /** One wire call after any recorded backoff; a failure is mapped by
     * [[BedrockLlmPort.mapFailure]].
@@ -88,6 +130,7 @@ final class ThrottleGate(
     val needed = lock.synchronized(math.max(0L, notBefore - start))
     val remaining = policy.deadlineMs - (clock() - start)
     if needed > math.min(policy.totalCapMs, remaining) then
+      refused.incrementAndGet()
       Left(ModelCallError.Transient(ThrottleGate.NoBudget))
     else
       val waited =
@@ -95,6 +138,8 @@ final class ThrottleGate(
         else
           try
             sleeper(needed)
+            waits.incrementAndGet()
+            waitedMs.addAndGet(needed)
             true
           catch
             case _: InterruptedException =>
@@ -111,7 +156,9 @@ final class ThrottleGate(
           Right(result)
         catch
           case NonFatal(e) =>
-            if ThrottleGate.isThrottle(e) then record()
+            if ThrottleGate.isThrottle(e) then
+              throttles.incrementAndGet()
+              record()
             Left(BedrockLlmPort.mapFailure(e))
 
   private def record(): Unit = lock.synchronized {

@@ -124,7 +124,8 @@ final class SqsEmbeddingWorkQueue(
     queueUrl: String,
     deadLetterQueueUrl: Option[String],
     waitSeconds: Int,
-    onClose: () => Unit = () => ()
+    onClose: () => Unit = () => (),
+    malformedBackoffSeconds: Option[Int] = None
 ) extends EmbeddingWorkQueue:
 
   private val name = SqsAdapters.queueName(queueUrl)
@@ -174,7 +175,7 @@ final class SqsEmbeddingWorkQueue(
     val l = config.limits
     if items == null || items.isEmpty || items.size > l.maxBatch then
       Left(StorageError.InvalidArgument(s"a send holds 1 to ${l.maxBatch} messages"))
-    else if items.exists(i => i == null || i.messageBytes > l.maxMessageBytes) then
+    else if items.exists(i => i == null || i.sizeProblem(l).isDefined) then
       Left(StorageError.InvalidArgument("a message is missing or over the message size bound"))
     else
       val conflict = items.find(i =>
@@ -260,6 +261,22 @@ final class SqsEmbeddingWorkQueue(
             case (Some(h), Right(i)) => Some(ReceivedWork(i, ReceiptHandle(h), receiveCountOf(m)))
             case _ =>
               malformed.incrementAndGet()
+              // never deleted. With a back-off configured the lease is cut to it (best effort), so
+              // the redrive policy reaches `maxReceiveCount` in seconds, not in whole leases
+              for
+                h <- handle
+                s <- malformedBackoffSeconds
+              do
+                try
+                  wire.changeMessageVisibility(
+                    ChangeMessageVisibilityRequest
+                      .builder()
+                      .queueUrl(queueUrl)
+                      .receiptHandle(h)
+                      .visibilityTimeout(Integer.valueOf(s))
+                      .build()
+                  )
+                catch case NonFatal(_) => ()
               None
         }
         Right(got)
@@ -283,6 +300,26 @@ final class SqsEmbeddingWorkQueue(
     }
 
   def release(receipt: ReceiptHandle): Either[StorageError, Unit] =
+    changeVisibility(receipt, 0)
+
+  /** `ChangeMessageVisibility`, whole seconds (a fraction is rounded up). */
+  def changeLease(receipt: ReceiptHandle, timeout: java.time.Duration): Either[StorageError, Unit] =
+    if timeout == null || timeout.isNegative ||
+      timeout.getSeconds > config.limits.maxVisibilitySeconds
+    then
+      Left(
+        StorageError.InvalidArgument(
+          s"a lease is 0 to ${config.limits.maxVisibilitySeconds} seconds"
+        )
+      )
+    else
+      val seconds = timeout.getSeconds + (if timeout.getNano > 0 then 1 else 0)
+      changeVisibility(receipt, seconds.toInt)
+
+  private def changeVisibility(
+      receipt: ReceiptHandle,
+      seconds: Int
+  ): Either[StorageError, Unit] =
     checkReceipt(receipt).flatMap { h =>
       SqsCalls.run("ChangeMessageVisibility", name) {
         wire.changeMessageVisibility(
@@ -290,7 +327,7 @@ final class SqsEmbeddingWorkQueue(
             .builder()
             .queueUrl(queueUrl)
             .receiptHandle(h)
-            .visibilityTimeout(Integer.valueOf(0))
+            .visibilityTimeout(Integer.valueOf(seconds))
             .build()
         )
         Right(())
@@ -430,6 +467,8 @@ final class RetryingWorkQueue(inner: EmbeddingWorkQueue, policy: RetryPolicy)
   def receive(max: Int): Either[StorageError, Vector[ReceivedWork]] = run(inner.receive(max))
   def ack(receipt: ReceiptHandle): Either[StorageError, Unit] = run(inner.ack(receipt))
   def release(receipt: ReceiptHandle): Either[StorageError, Unit] = run(inner.release(receipt))
+  def changeLease(receipt: ReceiptHandle, timeout: java.time.Duration): Either[StorageError, Unit] =
+    run(inner.changeLease(receipt, timeout))
   def depth: Either[StorageError, QueueDepth] = run(inner.depth)
   def deadLetters(max: Int): Either[StorageError, Vector[DeadLetter]] =
     run(inner.deadLetters(max))
@@ -492,7 +531,8 @@ object SqsAdapters:
       deadLetterQueueUrl: Option[String],
       config: QueueConfig,
       callTimeoutMs: Int,
-      waitSeconds: Int = 0
+      waitSeconds: Int = 0,
+      malformedBackoffSeconds: Option[Int] = None
   ): Either[Vector[String], SqsEmbeddingWorkQueue] =
     val problems = check(aws, queueUrl, deadLetterQueueUrl, config, callTimeoutMs, waitSeconds)
     if problems.nonEmpty then Left(problems)
@@ -509,7 +549,8 @@ object SqsAdapters:
           queueUrl,
           deadLetterQueueUrl,
           waitSeconds,
-          () => client.close()
+          () => client.close(),
+          malformedBackoffSeconds
         )
       )
 

@@ -1,0 +1,93 @@
+# Metrics-export collector plan (item 5 of work order exp-x1). Owner: experiment-engineer.
+# STATUS: DRAFT, NOT RUN. Written without any AWS access: every metric name and dimension is UNVERIFIED
+# until the LIST step in experiments/common/cw_export_commands.txt has been run by the human.
+# The human runs the commands with the read-only ops-read identity after EACH session (S1, S2). The
+# experiment engineer never runs them. Exact command text: experiments/common/cw_export_commands.txt.
+# The metric catalogue is code, not prose: experiments/common/render_cw_queries.py renders the
+# get-metric-data query files from the names below; this file states the intent.
+
+schema: scholarchain-cw-export-plan/v1
+identity: ops-read (read-only; get-metric-data, describe-*, list-*, get-queue-attributes). No write call appears in the commands.
+region: us-east-1
+timing:
+  when: "immediately after each session, BEFORE teardown, and in any case the same day. CloudWatch keeps 1-minute data points for 15 days, but the resources' dimensions disappear from list-metrics soon after teardown, and the dashboard screenshots need the live stack."
+  time_range: "start = session start (T0) minus 10 minutes; end = last experiment event plus 20 minutes (covers scale-in); both in UTC with a trailing Z. S1: from the deploy-complete time to the end of the loaders. S2: T0 to the end of E plus the scale-in tail."
+  period_s: 60       # the smallest period CloudWatch keeps for these metrics; multiples of 60 only
+  clock: "operator host clock checked against NTP before the session; offset recorded in METADATA.json (clock_offset_s). CloudWatch timestamps are UTC; the load generator and polls write UTC (…Z)."
+  max_datapoints_note: "5 h at 60 s is 300 points per series, far below the get-metric-data limit; the CLI v2 paginates by itself. At most 500 queries per call: the renderer writes one file per group."
+output_location: experiments/<X>/raw/<session-id>/cloudwatch/<group>.json   # raw, immutable, checksummed
+groups:
+  ecs:
+    namespace: AWS/ECS
+    dimensions: [ClusterName, ServiceName]
+    services: [api, embedder, worker]
+    metrics: [CPUUtilization, MemoryUtilization]
+    stats: [Average, Maximum]
+    used_by: [C, D, F]
+  ecs_ci:
+    namespace: ECS/ContainerInsights
+    dimensions: [ClusterName, ServiceName]
+    metrics: [DesiredTaskCount, RunningTaskCount, PendingTaskCount]
+    stats: [Average]
+    condition: "only if Container Insights is ON for the experiment (cost); otherwise the describe-services polling in the commands file is the task-count evidence"
+    used_by: [C, D, F]
+  sqs:
+    namespace: AWS/SQS
+    dimensions: [QueueName]
+    queues: [embedding queue, embedding DLQ]
+    metrics_max: [ApproximateNumberOfMessagesVisible, ApproximateNumberOfMessagesNotVisible, ApproximateAgeOfOldestMessage]
+    metrics_sum: [NumberOfMessagesSent, NumberOfMessagesReceived, NumberOfMessagesDeleted]
+    used_by: [C, F]
+  alb:
+    namespace: AWS/ApplicationELB
+    dimensions: [LoadBalancer, TargetGroup]
+    metrics_sum: [RequestCount, HTTPCode_Target_2XX_Count, HTTPCode_Target_4XX_Count, HTTPCode_Target_5XX_Count]
+    metrics_latency: {TargetResponseTime: [p50, p95, p99, Average, Maximum]}
+    metrics_health: [HealthyHostCount, UnHealthyHostCount]
+    used_by: [D]
+  dynamodb:
+    namespace: AWS/DynamoDB
+    dimensions: [TableName, "Operation (SuccessfulRequestLatency only)"]
+    metrics_sum: [ConsumedReadCapacityUnits, ConsumedWriteCapacityUnits, ReadThrottleEvents, WriteThrottleEvents, ThrottledRequests, ConditionalCheckFailedRequests, SystemErrors, UserErrors]
+    metrics_avg: [SuccessfulRequestLatency]
+    used_by: [D, F]
+  neptune:
+    namespace: AWS/Neptune
+    dimensions: [DBClusterIdentifier]
+    metrics: [CPUUtilization, ServerlessDatabaseCapacity, NCUUtilization, MainRequestQueuePendingRequests, OpenCypherRequestsPerSec]
+    note: "Neptune query duration is not a standard CloudWatch metric; the application-side graph query timing (TBD-service-engineer) is the source for 'Neptune latency' and is exported with the application metrics below."
+    used_by: [S1 (load), D]
+  emr:
+    namespace: AWS/ElasticMapReduce
+    dimensions: [JobFlowId]
+    metrics: [TotalUnitsRequested, TotalNodesRequested, TotalNodesRunning, ContainerPending, ContainerAllocated, AppsRunning, YARNMemoryAvailablePercentage, CoreNodesRunning, CoreNodesPending, IsIdle]
+    clusters: "cluster H and cluster S job flow IDs (from describe/list-clusters of the session)"
+    note: "managed-scaling / capacity metric names are UNVERIFIED; the polling of list-instance-groups (requested vs running) is the primary 'requested, provisioned, released' evidence"
+    used_by: [A]
+  states:
+    namespace: AWS/States
+    dimensions: [StateMachineArn]
+    metrics: [ExecutionsStarted, ExecutionsSucceeded, ExecutionsFailed, ExecutionsTimedOut, ExecutionsAborted, ExecutionTime]
+    used_by: [A]
+  bedrock:
+    namespace: AWS/Bedrock
+    dimensions: [ModelId]
+    metrics_sum: [Invocations, InvocationThrottles, InvocationClientErrors, InvocationServerErrors, InputTokenCount, OutputTokenCount]
+    metrics_latency: {InvocationLatency: [Average, p95]}
+    used_by: [C (embeddings), D, E, F (replay shows zero extra invocations)]
+    d_throttle_use: "exp-x4 (storage-engineer s5): experiment D sums InvocationThrottles per ModelId over each level window (analyze_d.py --bedrock-json cloudwatch/bedrock.json). A PLANNER_MODEL_FAILED answer counts as throttle-attributable only when the level sum is above 0, else it is an error. Metric and dimension names (AWS/Bedrock, ModelId, InvocationThrottles) are UNVERIFIED until the human's LIST step. The window is exported at 60 s, so a level window is read at minute resolution."
+application_metrics:
+  status: "TBD-service-engineer / TBD-storage-s3 / TBD-infra-b1: custom namespace and metric names for S3 Vectors query/write duration, Neptune query duration, retries, claim-verification counts, abstention rate, evidence-bundle size, LLM latency per request. The same renderer is extended (one new group) once the names are final; nothing is invented here."
+polled_state:        # read-only describe/list calls written as JSON Lines {"utc","data"} every 30 s; summarised by experiments/common/summarize_cw.py
+  ecs_services: "aws ecs describe-services -> desired/running/pending per service (raw task-count evidence even without Container Insights)"
+  sqs_queues: "aws sqs get-queue-attributes -> visible, not-visible, delayed for the embedding queue and DLQ"
+  emr_instance_groups: "aws emr list-instance-groups -> requested vs running instance counts per group (cluster H and S)"
+one_shot_exports:
+  - "aws application-autoscaling describe-scaling-activities (ecs namespace; embedder and api): scale-out and scale-in events with causes"
+  - "aws cloudwatch describe-alarm-history: embedding-dlq-not-empty, api p95 latency, embedder scale alarms, neptune-capacity"
+  - "aws emr list-steps and describe-cluster for cluster H and S (step times, provisioning time, normalized instance hours)"
+  - "aws ecs describe-services events (service events: task start/stop reasons)"
+  - "aws cloudwatch describe-alarms (state at the end)"
+  - "aws ce get-cost-and-usage (after the invoice lag; may not be allowed for ops-read: TBD-human)"
+  - "aws cloudwatch list-metrics per namespace (the LIST step: proves which names exist)"
+checksums: "sha256sum of every exported file into SHA256SUMS in the same raw directory, immediately after export, before anything reads them"

@@ -20,8 +20,9 @@ import scholarchain.er.policy.MatchPolicy
   */
 object ErIo:
 
-  /** The data files under `path`: the file itself, or every regular file below a directory whose
-    * name does not start with `.` or `_` and does not end with `.crc` (Hadoop part files), sorted.
+  /** The data files under `path`: the file itself, or every regular file below a directory such
+    * that no path component below `path` starts with `.` or `_` or ends with `.crc` (Hadoop part
+    * files; `_SUCCESS`, `.part-0.crc`, `_temporary/...` are skipped), sorted.
     */
   def dataFiles(path: Path): Vector[Path] =
     if Files.isRegularFile(path) then Vector(path)
@@ -30,8 +31,11 @@ object ErIo:
       val s = Files.walk(path)
       try
         s.iterator.asScala.filter(Files.isRegularFile(_)).filter { p =>
-          val n = p.getFileName.toString
-          !n.startsWith(".") && !n.startsWith("_") && !n.endsWith(".crc")
+          // Every component below `path` is checked, so a part file under a Hadoop `_temporary/`
+          // or `_logs/` directory (or a hidden directory) is not data either.
+          path.relativize(p).iterator.asScala.map(_.toString).forall { n =>
+            !n.startsWith(".") && !n.startsWith("_") && !n.endsWith(".crc")
+          }
         }.toVector.sortBy(_.toString)
       finally s.close()
 

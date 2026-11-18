@@ -1,0 +1,34 @@
+{
+  "description": "With the evaluation route enabled, k above the configured maximum (query.max_graph_limit, 100 here) is 400 VALIDATION_FAILED. k is refused, never clamped. The message holds only the bound, not the question.",
+  "scenario": "evaluation",
+  "request": {
+    "method": "POST",
+    "path": "/v1/evaluation/retrieval",
+    "headers": {
+      "Authorization": "Bearer <api-key>",
+      "Content-Type": "application/json",
+      "X-Request-Id": "example-req-0202",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    },
+    "body": {
+      "question": "Compare the communities of Alda Quorvane and Sered Vask between 2015 and 2019.",
+      "modes": ["GRAPH_ONLY", "FUSED"],
+      "k": 101
+    }
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "X-Request-Id": "example-req-0202",
+      "X-Trace-Id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    },
+    "body": {
+      "error": {
+        "code": "VALIDATION_FAILED",
+        "message": "The request failed validation. K must be from 1 to 100.",
+        "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "requestId": "example-req-0202"
+      }
+    }
+  }
+}

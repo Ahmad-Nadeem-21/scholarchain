@@ -541,6 +541,44 @@ run "apply_role_alb_and_neptune_create_prerequisites_are_pinned" {
     error_message = "The apply role's only rds:Delete* action is rds:DeleteDBClusterParameterGroup on scholarchain-<env>-* cluster parameter groups."
   }
 
+  # Phase 15 D-08 item 1: the apply role may RESTORE a Neptune cluster from a snapshot of this environment, and nothing
+  # else to snapshots: one statement, the restore action and the two snapshot describe actions, name-scoped to the
+  # environment's cluster, cluster-snapshot, subnet-group and cluster-parameter-group ARNs (no "*" resource); no snapshot
+  # is created, copied, shared or deleted by the apply role; the key access it needs is the tag-scoped statement above.
+  assert {
+    condition = (
+      length(jsondecode(aws_iam_policy.apply["neptune-restore"].policy).Statement) == 2 &&
+      jsondecode(aws_iam_policy.apply["neptune-restore"].policy).Statement[0].Sid == "NeptuneRestoreFromSnapshotOfThisEnvironment" &&
+      jsondecode(aws_iam_policy.apply["neptune-restore"].policy).Statement[0].Effect == "Allow" &&
+      toset(jsondecode(aws_iam_policy.apply["neptune-restore"].policy).Statement[0].Action) == toset(["rds:RestoreDBClusterFromSnapshot", "rds:DescribeDBClusterSnapshots", "rds:DescribeDBClusterSnapshotAttributes"]) &&
+      toset(jsondecode(aws_iam_policy.apply["neptune-restore"].policy).Statement[0].Resource) == toset([
+        "arn:aws:rds:us-east-1:123456789012:cluster:scholarchain-dev-*",
+        "arn:aws:rds:us-east-1:123456789012:cluster-snapshot:scholarchain-dev-*",
+        "arn:aws:rds:us-east-1:123456789012:subgrp:scholarchain-dev-*",
+        "arn:aws:rds:us-east-1:123456789012:cluster-pg:scholarchain-dev-*",
+      ]) &&
+      !contains(jsondecode(aws_iam_policy.apply["neptune-restore"].policy).Statement[0].Resource, "*") &&
+      !can(jsondecode(aws_iam_policy.apply["neptune-restore"].policy).Statement[0].Condition) &&
+      jsondecode(aws_iam_policy.apply["neptune-restore"].policy).Statement[1].Sid == "TagSourceSnapshotOfThisEnvironment" &&
+      jsondecode(aws_iam_policy.apply["neptune-restore"].policy).Statement[1].Effect == "Allow" &&
+      flatten([jsondecode(aws_iam_policy.apply["neptune-restore"].policy).Statement[1].Action]) == ["rds:AddTagsToResource"] &&
+      flatten([jsondecode(aws_iam_policy.apply["neptune-restore"].policy).Statement[1].Resource]) == ["arn:aws:rds:us-east-1:123456789012:cluster-snapshot:scholarchain-dev-*"] &&
+      !can(jsondecode(aws_iam_policy.apply["neptune-restore"].policy).Statement[1].Condition)
+    )
+    error_message = "The apply role's neptune-restore part holds exactly two statements: RestoreDBClusterFromSnapshot plus the snapshot describes on scholarchain-dev- cluster, cluster-snapshot, subnet-group and parameter-group ARNs, and rds:AddTagsToResource on scholarchain-dev- cluster-snapshot ARNs only; no wildcard resource."
+  }
+
+  assert {
+    condition = !anytrue(flatten([
+      for k in ["lifecycle", "iam-scoped"] :
+      [for s in jsondecode(aws_iam_policy.apply[k].policy).Statement : anytrue([for a in flatten([s.Action]) : contains(["rds:CreateDBClusterSnapshot", "rds:DeleteDBClusterSnapshot", "rds:CopyDBClusterSnapshot", "rds:ModifyDBClusterSnapshotAttribute"], a)])]
+      ])) && !anytrue(flatten([
+      for d in [data.aws_iam_policy_document.apply_network_compute.statement, data.aws_iam_policy_document.apply_data.statement] :
+      [for s in d : anytrue([for a in s.actions : contains(["rds:CreateDBClusterSnapshot", "rds:DeleteDBClusterSnapshot", "rds:CopyDBClusterSnapshot", "rds:ModifyDBClusterSnapshotAttribute", "rds:RestoreDBClusterFromSnapshot"], a)])]
+    ]))
+    error_message = "The apply role may not create, copy, share or delete a Neptune snapshot (the cleanup role creates the final snapshot), and only the neptune-restore part may restore."
+  }
+
   # Neptune storage encryption: Encrypt and ReEncrypt* only in the tag-scoped key statement.
   assert {
     condition = anytrue([
@@ -933,11 +971,11 @@ run "ops_read_role_is_read_only_and_scoped" {
     condition = alltrue(flatten([
       for k, p in aws_iam_policy.ops_read : [
         for s in jsondecode(p.policy).Statement : [
-          for a in s.Action : s.Effect == "Allow" && can(regex("^[a-z0-9-]+:(Describe|Get|List)[A-Za-z]*$", a))
+          for a in s.Action : s.Effect == "Allow" && (can(regex("^[a-z0-9-]+:(Describe|Get|List)[A-Za-z]*$", a)) || (a == "kms:Decrypt" && s.Sid == "DecryptEmrLogsViaS3"))
         ]
       ]
     ]))
-    error_message = "Every action of the ops-read role must be a Describe, Get or List action."
+    error_message = "Every action of the ops-read role must be a Describe, Get or List action (plus the one approved kms:Decrypt of DecryptEmrLogsViaS3)."
   }
 
   # No secret value, no object read, no state write, no lock write.
@@ -945,11 +983,11 @@ run "ops_read_role_is_read_only_and_scoped" {
     condition = alltrue(flatten([
       for k, p in aws_iam_policy.ops_read : [
         for s in jsondecode(p.policy).Statement : [
-          for a in s.Action : !contains(["secretsmanager:GetSecretValue", "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "kms:Decrypt", "ssm:StartSession"], a) || (a == "s3:GetObject" && contains(["ReadThisEnvironmentState", "ReadEmrLogs"], s.Sid))
+          for a in s.Action : !contains(["secretsmanager:GetSecretValue", "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "kms:Decrypt", "ssm:StartSession"], a) || (a == "s3:GetObject" && contains(["ReadThisEnvironmentState", "ReadEmrLogs"], s.Sid)) || (a == "kms:Decrypt" && s.Sid == "DecryptEmrLogsViaS3")
         ]
       ]
     ]))
-    error_message = "The ops-read role holds no secret value, no object read (except the state object), no write and no Decrypt."
+    error_message = "The ops-read role holds no secret value, no object read (except the state object and the EMR logs), no write and no Decrypt (except DecryptEmrLogsViaS3, via S3 only)."
   }
 
   assert {
@@ -1223,10 +1261,33 @@ run "phase15_iam_deltas_are_scoped" {
   assert {
     condition = alltrue(flatten([
       for s in jsondecode(aws_iam_policy.ops_read["observe"].policy).Statement : [
-        for a in s.Action : a != "kms:Decrypt" && (a != "s3:GetObject" || s.Sid == "ReadEmrLogs")
+        for a in s.Action : (a != "kms:Decrypt" || s.Sid == "DecryptEmrLogsViaS3") && (a != "s3:GetObject" || s.Sid == "ReadEmrLogs")
       ]
     ]))
-    error_message = "ops-read observe must hold no kms:Decrypt and no s3:GetObject outside ReadEmrLogs."
+    error_message = "ops-read observe must hold no kms:Decrypt outside DecryptEmrLogsViaS3 and no s3:GetObject outside ReadEmrLogs."
+  }
+
+  # Phase 15 D-03 decision 1d (approved): the one Decrypt, through S3 in this Region only, on keys
+  # tagged for this environment, over the environment's key pattern (no wildcard key).
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.ops_read["observe"].policy).Statement :
+      s.Sid == "DecryptEmrLogsViaS3" && s.Effect == "Allow" && s.Action == ["kms:Decrypt"] &&
+      s.Resource == ["arn:aws:kms:us-east-1:123456789012:key/*"] &&
+      s.Condition == { StringEquals = { "aws:ResourceTag/Environment" = "dev", "kms:ViaService" = "s3.us-east-1.amazonaws.com" } }
+    ])
+    error_message = "ops-read observe must hold kms:Decrypt on env-tagged keys with kms:ViaService = s3.us-east-1.amazonaws.com and nothing else."
+  }
+
+  # Phase 15 D-03: the stack's Container Insights performance log group is deleted by the cleanup,
+  # for this environment's clusters only.
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.cleanup["delete-service"].policy).Statement :
+      s.Sid == "LogGroupsOfThisEnvironment" && contains(s.Resource, "arn:aws:logs:us-east-1:123456789012:log-group:/aws/ecs/containerinsights/scholarchain-dev-*") &&
+      alltrue([for r in s.Resource : strcontains(r, "log-group:/scholarchain/dev/") || strcontains(r, "log-group:/aws/vendedlogs/states/scholarchain-dev-") || strcontains(r, "log-group:/aws/ecs/containerinsights/scholarchain-dev-")])
+    ])
+    error_message = "The cleanup log group delete scope must add only /aws/ecs/containerinsights/scholarchain-dev-* beside the existing groups."
   }
 
   # Boundary: tag-on-create sibling statement on the request tag.

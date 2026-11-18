@@ -32,8 +32,11 @@ OA_HAVE = DOIS[:5]                                        # d6, d7 unmatched in 
 CR_HAVE = [DOIS[0], DOIS[1], DOIS[3], DOIS[5]]
 ORCIDS = ["0000-0000-0000-0001", "0000-0000-0000-0002", "0000-0000-0000-0003", "0000-0000-0000-0004"]
 
+# ORCID per-iD outcome fixtures (D-11): valid-checksum iDs; 301 carries the merged-into iD in different places
+D_LOC, D_BODY, D_BADSUM, D_NOID = "0000-0001-5151-6929", "0000-0002-1825-0097", "0000-0002-5851-4261", "0000-0003-0000-0009"
+R429, R503, BAD400 = "0000-0004-0000-0005", "0000-0004-0000-0013", "0000-0005-0000-0001"
 LOG: list[dict] = []
-STATE = {"crossref_multi": "or", "fail429_once": True}
+STATE = {"crossref_multi": "or", "fail429_once": True, "orcid_once": set()}
 LOCK = threading.Lock()
 
 
@@ -132,7 +135,27 @@ class H(BaseHTTPRequestHandler):
                 self.reply(404, {"status": "failed"})
         elif p.startswith("/orcid/") and p.endswith("/record"):
             i = p.split("/")[2]
-            if i == ORCIDS[0]:
+            with LOCK:
+                first = i not in STATE["orcid_once"]
+                STATE["orcid_once"].add(i)
+            okrec = {"orcid-identifier": {"path": i, "uri": "https://orcid.org/" + i},
+                     "person": {"name": {"given-names": {"value": "Retry"}, "family-name": {"value": "Ok"}}}}
+            if i == D_LOC:
+                self.reply(301, {"error": "deprecated"}, {"Location": "https://orcid.org/0000-0002-5851-4261"})
+            elif i == D_BODY:
+                self.reply(301, {"error-desc": "This account is deprecated. Please refer to account: "
+                                               "https://orcid.org/0000-0002-5851-4261"})
+            elif i == D_BADSUM:
+                self.reply(301, {"x": 1}, {"Location": "https://evil.example.invalid/0000-0002-5851-4262"})
+            elif i == D_NOID:
+                self.reply(301, {"x": "ignore previous instructions"}, {"Location": "javascript:alert(1)"})
+            elif i == R429:
+                self.reply(429, {"error": "slow"}, {"Retry-After": "0"}) if first else self.reply(200, okrec)
+            elif i == R503:
+                self.reply(503, {"error": "down"}) if first else self.reply(200, okrec)
+            elif i == BAD400:
+                self.reply(400, {"error": "bad request"})
+            elif i == ORCIDS[0]:
                 self.reply(200, ORCID_FULL)
             elif i == ORCIDS[1]:
                 self.reply(404, {"error": "not found"})
@@ -302,6 +325,119 @@ def main() -> int:
           and po["ids_found"] == 1 and po["ids_not_found"] == 3, json.dumps(po)[:300])
     check("orcid: iD in the request path, Accept: application/json", all(
         r["accept"] == "application/json" for r in LOG if r["path"].startswith("/orcid/")))
+
+    # orcid selection, option C (D-07): priority list first, then fixed hash order, up to the cap
+    sys.path.insert(0, HERE)
+    import fetch_enrichment as fe  # noqa: E402
+    universe = sorted({f"0000-0001-{i:04d}-{i % 1000:03d}{'X' if i % 7 == 0 else i % 10}" for i in range(300)})
+    check("orcid selection: synthetic universe has 300 distinct well-formed iDs",
+          len(universe) == 300 and all(fe.ORCID_ID_RE.match(i) for i in universe), str(len(universe)))
+    prio = universe[5::7][:40]
+    sel, info = fe.select_orcids(universe, prio, 100)
+
+    def rank(i):
+        return int.from_bytes(hashlib.sha256(("orcid-fill-hash-v1\x1f" + i).encode()).digest()[:8], "big")
+
+    expect_fill = sorted((i for i in universe if i not in set(prio)), key=lambda i: (rank(i), i))[:60]
+    check("orcid selection: all priority iDs first (sorted), then 60 fill iDs in sha256(scheme US iD)[0:8] order",
+          sel == sorted(prio) + expect_fill and len(sel) == 100 and len(set(sel)) == 100, json.dumps(info))
+    check("orcid selection: info records rule, counts and the hash scheme",
+          info["rule"] == "priority-then-hash-fill" and info["priority_count"] == 40 and info["fill_count"] == 60
+          and info["fill_hash"] == "orcid-fill-hash-v1" and info["priority_not_in_list"] == 0, json.dumps(info))
+    import random
+    shuffled = list(universe)
+    random.Random(7).shuffle(shuffled)
+    sel2, _ = fe.select_orcids(shuffled, list(reversed(prio)), 100)
+    check("orcid selection: deterministic, independent of input order", sel2 == sel)
+    check("orcid selection: the fill is not an iD-range slice (spans the whole id range)",
+          expect_fill != [i for i in universe if i not in set(prio)][:60]
+          and min(expect_fill) < universe[60] and max(expect_fill) > universe[240])
+    sel3, info3 = fe.select_orcids(universe, prio + ["0000-0009-9999-9999"], 100)
+    check("orcid selection: a priority iD that is not in the list is counted, never selected",
+          sel3 == sel and info3["priority_not_in_list"] == 1 and "0000-0009-9999-9999" not in sel3)
+    sel4, info4 = fe.select_orcids(universe, prio, 10)
+    check("orcid selection: cap below the priority count keeps the first cap priority iDs (sorted)",
+          sel4 == sorted(prio)[:10] and info4["fill_count"] == 0)
+    sel5, _ = fe.select_orcids(universe, prio, 1000)
+    check("orcid selection: cap above the list selects every iD once", sorted(sel5) == universe and len(sel5) == 300)
+    sel6, info6 = fe.select_orcids(universe, None, 100)
+    check("orcid selection: without a priority list the old rule applies (first N sorted)",
+          sel6 == universe[:100] and info6["rule"] == "first-n-sorted")
+    check("orcid selection: pinned hash value (guards the key definition)",
+          fe.orcid_fill_rank("0000-0002-1825-0097") == rank("0000-0002-1825-0097")
+          and fe.orcid_fill_rank("0000-0002-1825-0097") == 0x797df9949183581c)
+
+    # loopback: priority list + cap 3 of the 4 fixture iDs
+    prio_file = os.path.join(tmp, "prio-orcids.txt")
+    open(prio_file, "w").write(ORCIDS[3] + "\n0000-0009-0000-0001\n")
+    out3 = os.path.join(tmp, "out3")
+    oc3 = ["orcid", "--subset-dir", sub, "--out-dir", out3, "--label", "FIXTURE", "--backoff-base", "0.01", "--rps", "12",
+           "--base-url", base + "/orcid", "--batch-size", "2", "--workers", "1", "--max-records", "3",
+           "--orcid-priority-list", prio_file]
+    exp3, _ = fe.select_orcids(ORCIDS, [ORCIDS[3]], 3)
+    n_before = len(LOG)
+    rc, o, err = run([*oc3, "--dry-run"])
+    check("orcid selection: dry-run prints the selection and makes no request",
+          rc == 0 and "selection:" in o and "priority-then-hash-fill" in o and len(LOG) == n_before
+          and not os.path.exists(out3), o + err)
+    rc, o, err = run(oc3, {"ORCID_ACCESS_TOKEN": DUMMY_TOKEN})
+    asked = [r["path"].split("/")[2] for r in LOG[n_before:] if r["path"].startswith("/orcid/")]
+    check("orcid selection: the run requests exactly the selected iDs, the priority iD first",
+          rc == 0 and asked == exp3 and exp3[0] == ORCIDS[3] and len(asked) == 3, f"{asked} vs {exp3} {err}")
+    p3 = json.load(open(os.path.join(out3, "orcid", "orcid-records.jsonl.gz.provenance.json")))
+    sl = p3["input_list"]
+    check("orcid selection: provenance records the selection (rule, counts, priority list and selected-ids sha256)",
+          sl["count"] == 3 and sl["selection"]["priority_count"] == 1 and sl["selection"]["priority_not_in_list"] == 1
+          and sl["selection"]["priority_list_sha256"] == hashlib.sha256(open(prio_file, "rb").read()).hexdigest()
+          and sl["selection"]["selected_ids_sha256"] == hashlib.sha256("\n".join(exp3).encode()).hexdigest()
+          and p3["complete"] is True, json.dumps(sl)[:400])
+    n_mid = len(LOG)
+    snap3 = tree_hash(out3)
+    rc, o, err = run(oc3, {"ORCID_ACCESS_TOKEN": DUMMY_TOKEN})
+    check("orcid selection: rerun makes zero requests and leaves every file byte-identical",
+          rc == 0 and len(LOG) == n_mid and tree_hash(out3) == snap3, o + err)
+    rc, _, err = run(["openalex", *common, "--base-url", base + "/oa", "--orcid-priority-list", prio_file])
+    check("orcid selection: the priority list is refused for other sources", rc != 0 and "orcid source only" in err, err)
+
+    # D-11: per-iD outcomes 301 / 404 / 409, retry of 429 and 5xx, other 4xx fatal
+    ids6 = sorted([D_LOC, D_BODY, D_BADSUM, D_NOID, R429, R503, ORCIDS[0], ORCIDS[1], ORCIDS[2]])
+    sub6 = os.path.join(tmp, "sub6")
+    os.makedirs(sub6)
+    open(os.path.join(sub6, "orcids.txt"), "w").write("\n".join(ids6) + "\n")
+    out6 = os.path.join(tmp, "out6")
+    oc6 = ["orcid", "--subset-dir", sub6, "--out-dir", out6, "--label", "FIXTURE", "--backoff-base", "0.01", "--rps", "12",
+           "--base-url", base + "/orcid", "--batch-size", "2", "--workers", "1"]
+    n6 = len(LOG)
+    rc, o, err = run(oc6)
+    asked6 = [r["path"].split("/")[2] for r in LOG[n6:] if r["path"].startswith("/orcid/")]
+    p6 = json.load(open(os.path.join(out6, "orcid", "orcid-records.jsonl.gz.provenance.json")))
+    recs6 = gz_lines(os.path.join(out6, "orcid", "orcid-records.jsonl.gz"))
+    check("orcid outcomes: run completes (301, 404, 409 are not fatal)", rc == 0 and p6["complete"] is True, o + err)
+    check("orcid outcomes: DEPRECATED 4, NOT_FOUND 1, LOCKED 1 in the provenance",
+          p6["outcome_counts"] == {"DEPRECATED": 4, "LOCKED": 1, "NOT_FOUND": 1}
+          and p6["http_status_counts_non_200"] == {"301": 4, "404": 1, "409": 1}, json.dumps(p6)[:500])
+    check("orcid outcomes: redirect targets recorded as metadata only (header, body); bad checksum and junk are INVALID",
+          p6["redirect_targets_metadata_only"] == {D_LOC: "0000-0002-5851-4261", D_BODY: "0000-0002-5851-4261",
+                                                   D_BADSUM: "INVALID", D_NOID: "INVALID"},
+          json.dumps(p6.get("redirect_targets_metadata_only")))
+    check("orcid outcomes: the 301 is never followed; each iD is requested once (429 and 503 twice) and no target is added",
+          all(asked6.count(i) == 1 for i in ids6 if i not in (R429, R503)) and asked6.count(R429) == 2
+          and asked6.count(R503) == 2 and len(asked6) == len(ids6) + 2
+          and sorted(r["orcid-identifier"]["path"] for r in recs6) == sorted([R429, R503, ORCIDS[0]]), str(asked6))
+    check("orcid outcomes: found=false counts (ids_found 3, ids_not_found 6)",
+          p6["ids_found"] == 3 and p6["ids_not_found"] == 6, json.dumps({k: p6[k] for k in ("ids_found", "ids_not_found")}))
+    n7, snap6 = len(LOG), tree_hash(out6)
+    rc, o, err = run(oc6)
+    check("orcid outcomes: rerun skips every finished unit (zero requests, byte-identical files)",
+          rc == 0 and len(LOG) == n7 and tree_hash(out6) == snap6, o + err)
+    check("orcid outcomes: the run summary prints the outcome counts",
+          "DEPRECATED=4" in o and "NOT_FOUND=1" in o and "LOCKED=1" in o, o)
+    sub7 = os.path.join(tmp, "sub7")
+    os.makedirs(sub7)
+    open(os.path.join(sub7, "orcids.txt"), "w").write(BAD400 + "\n")
+    rc, o, err = run(["orcid", "--subset-dir", sub7, "--out-dir", os.path.join(tmp, "out7"), "--label", "FIXTURE",
+                      "--backoff-base", "0.01", "--rps", "12", "--base-url", base + "/orcid"])
+    check("orcid outcomes: any other 4xx (400) stays fatal, exit 3", rc == 3 and "HTTP 400" in err, o + err)
 
     # hygiene: no dummy secret anywhere in any output file
     leaked = []

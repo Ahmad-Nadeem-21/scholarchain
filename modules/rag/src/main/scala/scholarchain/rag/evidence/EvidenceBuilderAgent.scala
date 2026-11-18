@@ -531,8 +531,16 @@ final class EvidenceBuilderAgent(limits: RuntimeLimits, rag: RagBounds):
                       case Some(OperationResult.NotHandled(_, why)) =>
                         Left(OperationStatus.NoEvidence(why))
                       case Some(res) if res.evidence.isEmpty =>
+                        val unserved =
+                          scholarchain.rag.verify.LimitationBacking.unserved(res).map {
+                            (w, served) =>
+                              s"window $w is not served by this run (served: ${served.mkString(", ")})"
+                          }
+                        // the window comes first: the sentence is cut to a fixed length
                         Left(OperationStatus.NoEvidence(
-                          "the deterministic result holds no evidence item (see its typed outcome)"
+                          if unserved.nonEmpty then unserved.mkString("; ")
+                          else
+                            "the deterministic result holds no evidence item (see its typed outcome)"
                         ))
                       case Some(res) => Right(res.evidence)
               case _ => Right(Vector.empty) // not ready: only the identity items of its names

@@ -344,7 +344,15 @@ private[neptune] final class StreamedRun(
 
   // ------------------------------------------------------------------ reading
 
-  /** Streams a table; returns the rows read and records them against the manifest row count. */
+  /** Streams a table; returns the rows read and records them against the manifest row count.
+    *
+    * Ordering caveat (review minor 5): the row-count comparison of a later read (the write pass,
+    * the explanation rescans) can only run AFTER the table has been streamed, because the count is
+    * known only at the end. When a table changed between the validation read and a later read, the
+    * `IntegrityFailure` below therefore comes after that pass has already sent rows to the target.
+    * That is safe: the run pointer does not advance on a failed load, and the target is written by
+    * merge-by-ID, so the rows already sent are idempotent and a rerun converges.
+    */
   private def stream(spec: NeptuneTableSpec, p: Problems, record: Boolean)(
       f: (Vector[ujson.Obj], Long) => Either[StorageError, Unit]
   ): Either[StorageError, Long] =

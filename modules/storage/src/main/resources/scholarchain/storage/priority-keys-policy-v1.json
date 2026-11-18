@@ -1,0 +1,59 @@
+{
+  "policyVersion": "priority-keys-policy-v1",
+  "cap": 1000,
+  "buckets": [
+    { "name": "profile-theme", "quota": 450, "score": 600 },
+    { "name": "bridge", "quota": 100, "score": 500 },
+    { "name": "non-accepted", "quota": 50, "score": 400 },
+    { "name": "community", "quota": 150, "score": 300 },
+    { "name": "paper", "quota": 150, "score": 200 },
+    { "name": "topic-path", "quota": 50, "score": 100 }
+  ],
+  "themes": [
+    {
+      "name": "distributed-parallel",
+      "substrings": [
+        "distributed",
+        "parallel",
+        "mapreduce",
+        "cloud computing",
+        "high performance",
+        "supercomputing",
+        "grid computing",
+        "multicore",
+        "concurrency"
+      ]
+    },
+    {
+      "name": "data-management",
+      "substrings": [
+        "database",
+        "data management",
+        "data engineering",
+        "sigmod",
+        "vldb",
+        "query processing",
+        "data warehouse",
+        "data integration",
+        "big data",
+        "transaction processing"
+      ]
+    },
+    {
+      "name": "wireless-iot",
+      "substrings": [
+        "wireless",
+        "internet of things",
+        "sensor network",
+        "mobile computing",
+        "ad hoc network",
+        "vehicular",
+        "cellular network",
+        "lorawan",
+        "zigbee",
+        "bluetooth",
+        "rfid"
+      ]
+    }
+  ]
+}

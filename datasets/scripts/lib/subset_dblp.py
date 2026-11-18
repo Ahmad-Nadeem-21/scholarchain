@@ -21,7 +21,12 @@ build  One rule. Streams the dump once into a spool file, ranks the selected wor
        the original prolog (XML declaration and DOCTYPE) and every record's bytes unchanged,
        plus keys.txt, dois.txt, orcids.txt, counts.json and .sha256/.provenance.json sidecars.
        Output is a pure function of (input bytes, rule file, seed, sizes): no timestamps, so a
-       rerun reports "unchanged".
+       rerun reports "unchanged". Each size also gets dblp-subset.xml (the decompressed gzip,
+       byte-identical across runs) with its own sidecars; build-manifest.json records sha256 and
+       byte size of both (D-07 item 7: the subsets are uploaded uncompressed).
+materialize  Offline, no dump needed: writes <size>/dblp-subset.xml from an existing build's
+       <size>/dblp-subset.xml.gz and adds the xml fields to build-manifest.json (same result as
+       rerunning build).
 
 Memory: one record plus one read chunk for scanning; the build keeps three small integers per
 selected work (hash, spool offset, length) and the ranking, not the records.
@@ -394,6 +399,84 @@ def replace_if_different(tmp: str, dest: str) -> bool:
     return True
 
 
+GZ_NAME = "dblp-subset.xml.gz"
+XML_NAME = "dblp-subset.xml"
+
+
+def materialize_one(dir_: str) -> dict:
+    """Decompresses <dir_>/dblp-subset.xml.gz to <dir_>/dblp-subset.xml (D-07 item 7: the subsets are
+    uploaded uncompressed so Hadoop sees several splits) and writes .sha256/.provenance.json.
+    Gzip decompression is deterministic, so the bytes are the ones SubsetWriter fed to the
+    compressor: prolog, <dblp>, records, </dblp>. Idempotent: an identical file is left alone."""
+    gz = os.path.join(dir_, GZ_NAME)
+    xml = os.path.join(dir_, XML_NAME)
+    if not os.path.isfile(gz):
+        raise SystemExit(f"{gz}: not found")
+    gz_sha = sha256_file(gz)
+    gz_bytes = os.path.getsize(gz)
+    fd, tmp = tempfile.mkstemp(dir=dir_, prefix=".tmp-", suffix=".xml.part")
+    h = hashlib.sha256()
+    n = 0
+    try:
+        with os.fdopen(fd, "wb") as out, gzip.open(gz, "rb") as g:
+            for chunk in iter(lambda: g.read(1 << 20), b""):
+                out.write(chunk)
+                h.update(chunk)
+                n += len(chunk)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+    changed = replace_if_different(tmp, xml)
+    prov = {}
+    pp = gz + ".provenance.json"
+    if os.path.isfile(pp):
+        with open(pp, encoding="utf-8") as f:
+            prov = json.load(f)
+    for k in ("sha256", "bytes", "script", "script_version"):
+        prov.pop(k, None)
+    prov.update({"format": "dblp-xml", "derived_from": GZ_NAME, "xml_gz_sha256": gz_sha, "xml_gz_bytes": gz_bytes})
+    changed |= write_sidecars(xml, None, prov)
+    sha = sha256_file(xml)
+    if sha != h.hexdigest() or os.path.getsize(xml) != n:
+        raise SystemExit(f"{xml}: checksum or size differs from the decompressed stream")
+    return {"xml_gz_sha256": gz_sha, "xml_gz_bytes": gz_bytes, "xml_sha256": sha, "xml_bytes": n, "_changed": changed}
+
+
+def cmd_materialize(a) -> int:
+    root = os.path.abspath(a.dir)
+    names = [d for d in os.listdir(root) if os.path.isfile(os.path.join(root, d, GZ_NAME))]
+    names.sort(key=lambda d: (d == "full", int(d[1:]) if d.startswith("n") and d[1:].isdigit() else 0, d))
+    if not names:
+        raise SystemExit(f"{root}: no <size>/{GZ_NAME} found (run build first)")
+    res = {}
+    for d in names:
+        res[d] = materialize_one(os.path.join(root, d))
+        r = res[d]
+        print(f"  {d:<10} xml_bytes={r['xml_bytes']:<10} xml_gz_bytes={r['xml_gz_bytes']:<9} "
+              f"{'written' if r['_changed'] else 'unchanged'}  xml_sha256={r['xml_sha256']}")
+    bm = os.path.join(root, "build-manifest.json")
+    if os.path.isfile(bm):
+        with open(bm, encoding="utf-8") as f:
+            m = json.load(f)
+        for s in m["subsets"]:
+            r = res.get(s["name"])
+            if r:
+                s["xml_gz_bytes"] = r["xml_gz_bytes"]
+                s["xml_sha256"] = r["xml_sha256"]
+                s["xml_bytes"] = r["xml_bytes"]
+        m["uncompressed_xml"] = UNCOMPRESSED_NOTE
+        ch = write_sidecars(bm, jbytes(m), {"input": m["input"], "input_sha256": m["input_sha256"],
+                                            "format": "json", "label": m["label"]})
+        print(f"  build-manifest.json {'updated' if ch else 'unchanged'}")
+    print(f"output: {root}")
+    return 0
+
+
+UNCOMPRESSED_NOTE = ("<size>/dblp-subset.xml is the decompressed dblp-subset.xml.gz (D-07 item 7); sha256 and "
+                     "byte size of both are recorded per subset")
+
+
 def cmd_build(a) -> int:
     rule = Rule(a.rule, seed_override=a.seed, limit_override=a.record_limit)
     sizes = sorted({int(s) for s in a.sizes.split(",") if s.strip()})
@@ -495,6 +578,8 @@ def cmd_build(a) -> int:
         changed = replace_if_different(w.tmp, w.path)
         write_sidecars(w.path, None, dict(base_prov, records_written=w.stats.works,
                                           prolog_has_doctype=has_doctype))
+        mz = materialize_one(w.dir)
+        changed = changed or mz["_changed"]
         keys_b = ("\n".join(w.keys) + "\n").encode("utf-8")
         dois_b = ("\n".join(sorted(w.dois)) + "\n").encode("utf-8") if w.dois else b""
         orcids_b = ("\n".join(sorted(w.orcids)) + "\n").encode("utf-8") if w.orcids else b""
@@ -507,7 +592,9 @@ def cmd_build(a) -> int:
                        "rule": rule.summary()})
         write_sidecars(os.path.join(w.dir, "counts.json"), jbytes(counts), dict(base_prov, format="json"))
         summary.append({"name": w.name, "works": w.stats.works, "distinct_dois": len(w.dois),
-                        "distinct_orcids": len(w.orcids), "xml_gz_sha256": sha256_file(w.path)})
+                        "distinct_orcids": len(w.orcids), "xml_gz_sha256": mz["xml_gz_sha256"],
+                        "xml_gz_bytes": mz["xml_gz_bytes"], "xml_sha256": mz["xml_sha256"],
+                        "xml_bytes": mz["xml_bytes"]})
         summary[-1]["_changed"] = changed
     manifest = {
         "label": a.label, "tool": "datasets/scripts/subset-dblp.sh build", "script_version": SCRIPT_VERSION,
@@ -517,13 +604,15 @@ def cmd_build(a) -> int:
         "full_size": full_n, "requested_sizes": sizes, "skipped_sizes": skipped,
         "prolog_has_doctype": has_doctype, "subsets": [{k: v for k, v in s.items() if not k.startswith("_")} for s in summary],
         "nesting": "n10000 subset of n30000 subset of ... subset of full (rank < size over one total order)",
+        "uncompressed_xml": UNCOMPRESSED_NOTE,
     }
     write_sidecars(os.path.join(out_dir, "build-manifest.json"), jbytes(manifest),
                    {"input": manifest["input"], "input_sha256": in_sha, "format": "json", "label": a.label})
     print(f"label: {a.label}  scanned: {scanned}  selected: {n}  full: {full_n}")
     for s in summary:
         print(f"  {s['name']:<10} works={s['works']:<8} dois={s['distinct_dois']:<8} orcids={s['distinct_orcids']:<7} "
-              f"{'written' if s['_changed'] else 'unchanged'}  sha256={s['xml_gz_sha256']}")
+              f"{'written' if s['_changed'] else 'unchanged'}  sha256={s['xml_gz_sha256']}  "
+              f"xml_bytes={s['xml_bytes']}")
     for s in skipped:
         print(f"  skipped size {s['size']}: {s['reason']}")
     print(f"output: {out_dir}")
@@ -558,7 +647,14 @@ def main() -> int:
     b.add_argument("--venue-top", type=int, default=40)
     b.add_argument("--progress-every", type=int, default=500000)
 
+    m = sub.add_parser("materialize", help="write <size>/dblp-subset.xml from each <size>/dblp-subset.xml.gz")
+    m.add_argument("--dir", required=True, help="build output root (holds n10000/, ..., full/)")
+
     a = ap.parse_args()
+    if a.cmd == "materialize":
+        if not os.path.isdir(a.dir):
+            raise SystemExit(f"--dir: not a directory: {a.dir}")
+        return cmd_materialize(a)
     if not os.path.isfile(a.inp):
         raise SystemExit(f"--in: not a file: {a.inp}")
     return cmd_count(a) if a.cmd == "count" else cmd_build(a)

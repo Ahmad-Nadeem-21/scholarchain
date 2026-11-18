@@ -1,0 +1,146 @@
+# Session S2 plan: the merged session running C, F, D, E in that order (D-01 M2). Owner: experiment-engineer.
+# STATUS: DRAFT - NOT APPROVED, NOT RUN. Authored 2026-11-12 (exp-x1); amended 2026-11-14 (exp-x4, x5, x6: D-06, D-07, D-08). No AWS call has been made.
+# Label rule (M5): results are REAL-DATA only if they come from the AWS dev stack with the real-data graph
+# loaded by S1; anything produced by the offline self-tests is FIXTURE and is never a result.
+# TBD-<owner> marks an interface that is not final; none is invented.
+
+schema: scholarchain-session-plan/v1
+session_id: S2
+session_date: "Thu 2026-11-19 (D-13)"
+t0_placeholder: "09:00 CST on Thu 2026-11-19, same as S1; placeholder, the human confirms. With this T0 the S2 plan below is: restore gate to 09:45; C 09:45-10:45; F to 11:30; D 11:30-12:30; E to 13:00; demo to 13:30 = latest teardown start; teardown done by 13:50; the human writes the UTC equivalent into timeline.txt"
+experiments_in_order: [C, F, D, E]
+manifests: [experiments/C/manifest.yaml, experiments/F/manifest.yaml, experiments/D/manifest.yaml, experiments/E/manifest.yaml]
+environment: dev
+region: us-east-1
+prerequisites:
+  - "S1 finished and its stack torn down in SESSION mode with a retained Neptune final snapshot (D-08 item 1): the n100000 graph is restored from that snapshot (see neptune_restore); vectors are in S3 Vectors (about 1,000 from S1 + about 9,000 from the human's laptop load, >= 10,000 before C, with the ~1,000 held-out summaries still absent), curated data in S3. The laptop vector load must be finished before S2 starts and must not overlap any S2 Titan use"
+  - "Gate 2 passed; embedder service and step scaling deployed (TBD-infra-b1); api max 4 and p95 alarm deployed; dashboard deployed"
+  - "AWS Budgets alerts confirmed active by the human (escalation rule 6)"
+  - "Bedrock request quotas are FIXED (D-06, 2026-11-14): Nova 2 Lite cross-region 20 requests/min (L-F06F1187) and Titan Text Embeddings V2 60 requests/min (L-26C560CE), not adjustable. D uses bedrock_rpm_quota 20 (cap 1 in-flight query, 5 query starts/min, implied 15 model calls/min; throughput about 5 queries/min at every level, a quota-bound regime). C embeds at most 60 vectors/min. query_load.py refuses a REAL-DATA plan whose implied call rate exceeds the quota. If S2 re-loads the S1 data, the vectors alone take 2.8-3.1 h (see bedrock_quota_recompute_exp_x5)"
+  - "Models: Nova 2 Lite (planner and synthesis, 20 requests/min) and Titan V2 (60 requests/min). Nova Pro is NOT in S2 (D-08 item 2); it is only a D-07 fallback spike (about USD 0.10) before S1, outside this plan"
+  - "The S2 plan is made with `scripts/plan.sh --set-var services_evaluation_enabled=true` (experiment E route), `--set-var` for the snapshot restore (snapshot_identifier, TBD-infra-engineer), and if wanted `--set-var container_insights=true`; embedding_max_receive_count 5 (D-07 item 8); embedder --max-requests-per-minute 13 (D-07 item 14)"
+  - "Scaling evidence: run experiments/exp-s2-scaling/exp-s2-scaling.manifest (scaling-evidence step, 10800 s at 30 s) at the start of C in its own terminal"
+  - "Container Insights ON for the experiment cluster (cost), or the describe-services polling in experiments/common/cw_export_commands.txt section POLL is run for the whole session as the raw task-count evidence"
+limits:
+  wall_clock_hours_max: 5
+  cost_cap_usd: 5.00              # per-session cap, D-01
+  phase_cap_usd: 9                # the ratified figure in docs/agents.md; D-07 item 3 sets 10 (pending ratification, see cumulative_spend)
+  pause_report_gross_usd: 18      # D-03 item 2; D-07 item 3 sets 19 (pending ratification)
+  hard_stop_gross_usd: 22
+  abort_session_at_actual_spend_usd: 4.50  # D-09 (approved); was 4.0 (infra-i2). Expected restore-path total 3.76-3.96 is under it, the at-limit figures 4.05-4.25 too
+  max_concurrent_clients: 10      # experiment D offered clients (D-07 item 3: levels 1/5/10); generator hard ceiling 25; spec ceiling 100 is not used
+  max_inflight_llm_requests: "derived in D from bedrock_rpm_quota (TBD-human): max(1, floor(0.8 x quota x 4.5 / (60 x 3))); never above 25"
+  ecs_maxima: "api 4, embedder 4 (D-01 decision 10)"
+timeline_plan:      # T0 = session start; exp-x6 (D-08 item 1: Neptune restore adds 0.25 h); box lengths are the existing limits, expected lengths are computed, not measured
+  "0:00-0:45": "deploy, Neptune snapshot restore (planning 10-15 min, UNVERIFIED, runs inside the deploy; net +0-5 min) and the count-verification gate (+10 min); metadata, clock check, polling started"
+  "0:45-1:45": "C: embed the ~1,000 held-out summaries (expected 30-35 min)"
+  "1:45-2:30": "F failure and recovery (F2 ack-only)"
+  "2:30-3:30": "D query load (1/5/10 x 50, paced 5/min; expected 41 min)"
+  "3:30-4:00": "E retrieval modes (no overlap with C or F2)"
+  "4:00-4:30": "demo capture (experiments/S2/demo-capture-checklist.yaml)"
+  latest_teardown_start: "T0 + 4:30"
+  teardown_done_by: "T0 + 4:50"
+  wall_clock_margin: "10 min inside the 5 h limit"
+  never_overnight: true
+neptune_restore:      # D-08 item 1(b); D-09 failure rule
+  restore: "restore the S1 final snapshot into a new cluster (encrypted, same KMS key, Serverless v2 scaling config, parameter group, security groups, IAM auth re-attached by Terraform; plan.sh --set-var neptune_snapshot_identifier=<name read with describe-db-cluster-snapshots>, infra-a6). Planning 10-15 min (duration not documented, UNVERIFIED); net +0-5 min over a fresh deploy. UNVERIFIED: the provider's restore of an encrypted Serverless v2 cluster with this scaling, roles, parameter group and security groups; a later snapshot_identifier change may force replacement (read the plan)"
+  count_verification_gate: >
+    BEFORE any experiment, two commands in this order (infra-a6, infra-a7; storage-s8 GraphCountMain; scope freeze: nothing new):
+    (1) bash scripts/run-bounded-pipeline.sh count-restored-graph --env dev --run-id <S1 run id> [--counts-out FILE]
+        one read-only one-off ECS task `<cluster>-graph-count` (dedicated role: ReadDataViaQuery, PutObject only on staging/restored-counts/*, KMS) running 16
+        closed count queries (8 node labels, 8 edge types; 120 s per query, 1200 s total); polls up to 1800 s, never stops the task, downloads
+        $SCHOLARCHAIN_OPS_DIR/dev/restored-counts-<id>.tsv. Operator: the human or deploy-engineer on the human's explicit go (it is one ecs run-task, an AWS write). Expected 3-10 min; worst case 30 min (script wait).
+    (2) bash scripts/run-bounded-pipeline.sh verify-restored-graph --env dev --load-report s3://<curated>/graph/env=dev/scope=bounded/staging/load-reports/<S1 run id>/ --restored-counts <the downloaded tsv>
+        read-only (deploy-engineer). Compares per label and in total with the S1 load report: inRun minus skippedByScope (not `sent`). PASS = exit 0, every label and the totals equal.
+        Exit 5 = a difference: the restore is NOT verified. Exit 3 = untrustworthy input. A non-zero count task exit also means NOT verified.
+    The comparison is valid only if the cluster held nothing from an earlier run (S1 loaded into an empty graph; not verified). Expected gate time with (1) and (2): 10 min planned, worst case 30 min.
+    UNVERIFIED: whether the count program's graph access (ExecutorGraphReadPort.open) needs more than graph reads; if it does the first count fails closed as NOT verified.
+  decision_point: "T0 + 1:00 (proposal, human decides). Restore not completed, restore failed, count task failed, or verify-restored-graph exit non-zero: go to the failure rule. Worst case the gate ends at about T0 + 1:15 (0:45 plus 30 min of count wait); the arithmetic below then uses 1:15"
+  failure_rule_d09: >
+    D-09 (2026-11-16, replaces the earlier proposal): there is no spare day. On a restore failure or a count mismatch, reload the graph from S1's load manifests IN THE SAME SESSION
+    (fallback a: bash scripts/run-bounded-pipeline.sh start-loaders --env dev --prepared-dir <S1 DIR> --approved-bundle-sha256 <S1 sha> --emr-phase-cost-usd <S1 figure> --emr-cost-definition emr_clusters_only --load-scope <S1 scope> --loaders-attempt 2 --vector-only-keys-uri <S1 keys URI, s3://<curated bucket>/graph/env=dev/scope=bounded/priority/<RUN KEY>.txt or <RUN KEY>-short.txt, where RUN_KEY=$(printf '%s' "$RUN_ID" | tr ':' '_') is the S1 run ID with every colon replaced by an underscore: the script refuses a colon; check it matches ^s3://[^:]*$>; human-only step), provided the PROJECTED S2 SPEND STAYS UNDER USD 4.50;
+    otherwise stop, clean up (SESSION mode) and report. The projection is computed and written to timeline.txt AT THE DECISION POINT, before start-loaders, with the worksheet below.
+  projection_worksheet: >
+    P = spent_to_date + reload + remaining_plan, in USD, all UNVERIFIED unit prices.
+    spent_to_date at the decision point T_d (hours since T0): 0.36 x T_d baseline + 0.50 Route 53 zone + restore attempt NCU (about 0.05) + snapshot storage 0.08 (counted gross).
+    reload (infra-a5): NCU 0.21 + loader Fargate 0.05 + Neptune I/O 0.40 (range 0.10-1.00) = 0.66 (0.36-1.26), and 1.10 h of baseline (range 1.0-1.1) at 0.36 = 0.40.
+    remaining_plan after the reload: baseline 0.36 x (hours of the experiments kept + 0:20 teardown) + Neptune uplift 0.20 + Fargate api/embedder 0.30 + Titan 0.01 + logs 0.10 + LLM (D 0.81, D headroom 0.20, E planner 0.16).
+    Experiment hours (expected): C 0:40, F 0:45, D 0:41, E 0:30, demo 0:30 (= 3:06 together).
+    WORKED EXAMPLES (computed): leanest configuration = all experiments kept, E scripted (no planner calls), no D headroom, I/O at its central 0.40. The 0.05 restore-attempt NCU is included in every case:
+      T_d = 0:30 (an early failure): hours 0:30 + 1:06 + 3:06 + 0:20 = 5:02 -> baseline 1.81; P = 1.81 + 0.20 + 0.50 + 0.30 + 0.66 + 0.01 + 0.81 + 0.10 + 0.08 + 0.05 = 4.52. OVER 4.50 by 0.02.
+      T_d = 0:45 (the planned end of the restore gate): hours 5:17 -> baseline 1.90; P = 4.61. OVER.
+      T_d = 1:00: hours 5:32 -> baseline 1.99; P = 4.70. OVER.   T_d = 1:15 (worst-case gate): hours 5:47 -> baseline 2.08; P = 4.79. OVER.
+      The E planner (+0.16), D headroom (+0.20) or I/O at 1.00 (+0.60) make every case above larger. I/O at the low end 0.10 (-0.30) gives 4.22 at T_d = 0:30 and 4.31 at T_d = 0:45 (under).
+    TRIMS that bring a projection under 4.50 (each is a human choice at the decision point, not made here): drop F (-0:45 of wall clock, 0.75 h x 0.36 = -0.27, F Fargate negligible); drop E (-0:30, -0.18 baseline, -0.16 if the planner would have run); drop the demo capture (-0:30, -0.18 baseline). Dropping F at T_d = 0:45 gives P = 4.61 - 0.27 = 4.34 (under by 0.16) and a wall clock of 0:45 + 1:06 + 2:21 + 0:20 = 4:32 (inside 5 h). Dropping F and E at T_d = 1:15 gives 4.79 - 0.27 - 0.18 = 4.34 (under by 0.16); the human recomputes with the worksheet at the decision point.
+  can_reload_fit_plainly: >
+    Plainly: with ALL planned experiments, same-session reload can NOT fit under USD 4.50 at central prices. Even the leanest configuration (E scripted, no D headroom,
+    reload I/O at its central 0.40) projects 4.52 for a failure known at T0 + 0:30, and 4.61-4.79 at the planned decision points (0:45-1:15). It fits only
+    (a) with Neptune I/O at the low end of its range (0.10 instead of 0.40: 4.22-4.31 at 0:30-0:45) and E scripted, or (b) with experiments trimmed (F first: 4.34 at T_d = 0:45).
+    The wall clock tells the same story: all experiments kept ends at T0 + 5:02 (T_d 0:30) to 5:47 (T_d 1:15), past the 5 h limit by 2 to 47 minutes; only a trimmed set (F dropped: 4:32) fits 5 h.
+    So in practice D-09 means: reload and run a reduced experiment set, or stop, clean up and report. The S1 prepared directory, bundle checksum and EMR cost figure (.ops) must be kept for the reload.
+  no_spare_day: "D-09 schedule: S1 Tue Nov 17, S2 Wed Nov 18, Phase 15 close Thu Nov 19. A stopped S2 is reported; it is not re-run on another day without a new decision"
+  snapshot_retention: "the snapshot is retained after S2 until the human deletes it with FULL cleanup (listed for deletion); storage about 4 GB x 0.021 USD/GB-month = 0.08/month (UNVERIFIED), carried below"
+cost_estimate_usd:
+  basis: "infra-i2 (agent-report-14) table, corrected and re-estimated by exp-x6; unit prices UNVERIFIED (M8). Nova Pro rows removed (D-08 item 2)."
+  baseline_0_36_per_hour_x_5h: 1.80       # at the 5 h wall-clock limit; the new plan ends at 4:50
+  neptune_restore_and_verify_hours: 0.09  # +0.25 h x 0.36 (infra-a5: S2 +0.25 h)
+  neptune_uplift: 0.20
+  route53_zone: 0.50
+  fargate_api_embedder: 0.30
+  c_titan_embeddings: 0.01                # about 1,000 embeds (was 0.03 for 5,000); Titan price UNVERIFIED
+  d_llm_calls: "150 queries x 3 calls = 450 calls (D-07 item 3: levels 1/5/10), with 25 percent retry headroom 563 calls; at USD 0.00179 per call (spike 7: 0.0697 / 39 calls measured) = 0.81 to 1.01"
+  e_llm_calls: "90 planner calls only if scripted plans are not used: 90 x 0.00179 = 0.16 (0 with scripted plans; 60 Titan query embeddings are in the Titan line, negligible)"
+  d_e_llm_total: "0.81 to 1.17 (D 0.81-1.01 plus E 0-0.16). The earlier 870 calls and 0.21 / 0.9 'at Nova Pro' contradicted each other: 870 x 0.0032 = 2.78, not 0.9. Corrected by recomputation from the measured per-call price. The earlier 0.21 line was a Nova-Lite-like placeholder 0.00024 per call, an order of magnitude below the measured 0.00179"
+  cloudwatch_logs: 0.10
+  snapshot_storage: 0.08                  # 4 GB x 0.021 per GB-month, held one month (UNVERIFIED price and size)
+  total_low_at_limit: 4.05                # D without retry headroom, E with the planner; see arithmetic below
+  total_high_at_limit: 4.25
+  arithmetic: >
+    low  = 1.80 + 0.09 + 0.20 + 0.50 + 0.30 + 0.01 + 0.97 (D 0.81 + E 0.16) + 0.10 + 0.08 = 4.05
+    high = 1.80 + 0.09 + 0.20 + 0.50 + 0.30 + 0.01 + 1.17 (D 1.01 + E 0.16) + 0.10 + 0.08 = 4.25
+    (E with the planner in both; with scripted E the figures are 0.16 lower: 3.89-4.09.)
+  expected_duration_variant: "baseline at the planned 4 h 11 min (0:45 + 40 + 45 + 41 + 30 + 30 + 20 min teardown) = 1.51 instead of 1.80: total 3.76-3.96 (E with planner); this is below the D-09 abort line of 4.50 by 0.54-0.74; the at-limit figures 4.05-4.25 are below it by 0.25-0.45"
+  versus_cap: "USD 5.00 session cap: margin 0.75-0.95 at the limit, 1.04-1.24 at expected durations. Fallback (a) is governed by D-09: reload only if the projected S2 spend is under USD 4.50 (neptune_restore.projection_worksheet); the earlier figures 4.78-4.98 (instead of the restore) and 4.95-5.15 (after a failed restore) are above 4.50, so the reload is taken only with trimmed experiments"
+cumulative_spend:
+  spent_before_S1: 11.32
+  s1_estimate: "5.28-5.40 (experiments/A/manifest.yaml, exp-x6 block)"
+  laptop_titan: "0.04-0.20"
+  after_s1_and_laptop: "16.64-16.92"
+  s2_estimate: "3.76-3.96 at expected durations, 4.05-4.25 at the wall-clock limit"
+  after_s2: "20.40-21.17 (expected 20.40-20.88, at the limit 20.69-21.17)"
+  versus_pause_point: "USD 19 (D-07 item 3; 18 in the currently ratified text): the pause point is crossed during S2 under either figure, after about 2.1-2.4 USD of S2 spend (to 19) or 1.1-1.4 (to 18), so the human gives a go before S2 starts"
+  versus_hard_stop: "USD 22: margin 0.83-1.60 at the end of S2; a failed restore followed by fallback (a) (S2 4.95-5.15) brings the end to 21.59-22.07, which touches the hard stop"
+  phase_15_cap: "Phase 15 (S1 + laptop + S2) = 5.28 + 0.04 + 3.76 = 9.08 up to 5.40 + 0.20 + 4.25 = 9.85 against the cap USD 10 (D-07 item 3; 9 in the ratified text, which this exceeds): margin 0.15-0.92, before any D-07 fallback spike (about 0.10) and any other Phase 15 spend that is not in the 11.32. TBD-human confirms the accounting basis (infra-a5 counted only S1 + S2)"
+
+bedrock_quota_recompute_exp_x5:    # 2026-11-14, D-06; kept, updated by exp-x6
+  titan_60_per_min:
+    C: "held-out about 1,000 chunks at 13/min per task, 52/min at 4 tasks: drain about 23 min after the enqueue (22-26); whole C 30-35 min in a 60 min slot. FITS"
+    F2: "backlog about 2,000 with --ignore-stored: ack-only (0 Titan calls) fits; if real embeddings, 33.3 min at 60/min on top of F1, which does not fit the 45 min F slot. Use ack-only or at most about 600 chunks (10 min)"
+    E: "30 questions x (vector-only + fused) = 60 query embeddings: 1.0 min at 60/min; with the planner, 90 calls at 20/min = 4.5 min. FITS 0:30, but E must not run while C or F2 is embedding (Titan: C uses 52 of 60/min)"
+    demo_capture: "a handful of semantic queries: negligible, but each uses the 8/min headroom if it happens during C"
+  nova_20_per_min:
+    D: "5 query starts/min, 50 requests per level = 10 min per level, 3 levels = 30 min plus 2 x 30 s pauses = 31 min (no pause after the last level), plus 10 min scale-in observation = 41 min inside the 60 min box (2:30-3:30). 150 queries x 3 = 450 model calls over 31 min = about 14.5 calls/min of 20"
+  s2_timeline_effect: "all S2 slots stay inside the 5 h limit with the restore; only fallback (a) or F2 real embeddings break it"
+  rate_limit_note: "C embedder (up to 4 tasks x 2 workers, 13/min per task) and the api (vector retrieval, E) share the one account-wide Titan quota"
+
+stop_conditions_session:
+  - "actual spend >= USD 4.50 at any time (D-09): stop starting new load; finish teardown path"
+  - "cumulative gross spend reaches USD 18: pause and report; USD 22: hard stop (D-03 item 2)"
+  - "wall-clock 5 h: stop; latest teardown start T0 + 4:15"
+  - "any unexpected resource count above the declared maxima (ecs desired > 4, EMR cluster active): stop, report, do not 'fix' by direct scaling commands"
+  - "D: classified Bedrock throttles are a measured result (count and rate per level), not a stop; the error stop excludes them, and a throttle rate above 80 percent stops D (exit 4, data kept)"
+  - "no production code, config, prompt or threshold change during the session; a change means a new session and a new manifest"
+rules:
+  - "Load drives scaling. No agent or script issues scale, terminate or delete commands (law 7)."
+  - "F uses only the safe actions in its manifest; the human performs them."
+  - "Raw files are copied to experiments/<X>/raw/<session-id>/ and checksummed (sha256sum > SHA256SUMS) immediately; never edited afterwards."
+  - "Synchronized timestamps: UTC everywhere; the operator host clock is compared with an NTP source before the session (record clock_offset_s in METADATA.json); each experiment appends its start/end events to experiments/<X>/raw/<session-id>/timeline.txt."
+  - "Failures and aborted runs are kept and reported."
+evidence_roots:
+  C: experiments/C/raw/S2/
+  F: experiments/F/raw/S2/
+  D: experiments/D/raw/S2/
+  E: experiments/E/raw/S2/
+  demo: experiments/S2/demo/          # screenshots and exports, see the checklist
+  cloudwatch: experiments/<X>/raw/S2/cloudwatch/
+incident_report: "docs/incidents/ is written by incident-responder after F (experiment F lists the evidence it needs)"

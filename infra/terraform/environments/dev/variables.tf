@@ -58,6 +58,27 @@ variable "deploy_trusted_principal_arns" {
   default     = []
 }
 
+variable "services_evaluation_enabled" {
+  description = "Enables the api retrieval-evaluation route (SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED on the api task only). Keep false; the human sets true only for the S2 experiment-E plan (-var services_evaluation_enabled=true)."
+  type        = bool
+  default     = false
+}
+
+variable "graph_windows" {
+  description = "Served graph windows, comma-separated YYYY-YYYY (core graph.windows). PROPOSED for the 2015-2023 slice: 2015-2018,2019-2023,2015-2023 (two consecutive windows for temporal comparison plus the full span). The Spark job of the pipeline gets the same string (--param GRAPH_WINDOWS)."
+  type        = string
+  default     = ""
+
+  validation {
+    condition = var.graph_windows == "" ? true : (
+      can(regex("^[0-9]{4}-[0-9]{4}(,[0-9]{4}-[0-9]{4}){0,63}$", var.graph_windows)) &&
+      length(distinct(split(",", var.graph_windows))) == length(split(",", var.graph_windows)) &&
+      alltrue([for w in split(",", var.graph_windows) : tonumber(split("-", w)[0]) <= tonumber(split("-", w)[1])])
+    )
+    error_message = "graph_windows must be 1 to 64 distinct YYYY-YYYY windows, comma-separated, each with the start year not after the end year."
+  }
+}
+
 variable "extra_environment" {
   description = "Additional SCHOLARCHAIN_* entries (human-approved graph windows, policy versions, thresholds)."
   type        = map(string)
@@ -68,6 +89,45 @@ variable "neptune_max_ncu" {
   description = "Neptune maximum NCU (declared scale maximum). Phase 15 D-01 item 1: dev maximum 2.5 (minimum 1)."
   type        = number
   default     = 2.5
+}
+
+variable "keep_final_snapshot" {
+  description = "Keep a final Neptune snapshot when the cluster is destroyed (Phase 15 D-08 item 1). false by default (dev takes none). The S1 session plan sets it true (scripts/plan.sh --set-var keep_final_snapshot=true) so that the SESSION teardown leaves the graph for S2 to restore. It is read from state at destroy time: set it in the plan that CREATES the cluster."
+  type        = bool
+  default     = false
+}
+
+variable "neptune_snapshot_identifier" {
+  description = "Restore the Neptune cluster from this snapshot (Phase 15 D-08 item 1). null (default) creates an empty cluster. The S2 session plan passes the name of the final snapshot S1 kept (scripts/plan.sh --set-var neptune_snapshot_identifier=<name>)."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.neptune_snapshot_identifier == null ? true : can(regex("^scholarchain-dev-[a-z0-9-]{1,200}$", var.neptune_snapshot_identifier))
+    error_message = "neptune_snapshot_identifier must be null or the name of a scholarchain-dev- Neptune cluster snapshot."
+  }
+}
+
+variable "embedding_max_receive_count" {
+  description = "Redrive maxReceiveCount of the embedding work queue and the embedder's --max-receive-count (one value for both). Phase 15 D-07 item 8: 5 in dev, so that a throttle storm cannot dead-letter healthy messages."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.embedding_max_receive_count >= 1 && var.embedding_max_receive_count <= 10
+    error_message = "embedding_max_receive_count must be between 1 and 10."
+  }
+}
+
+variable "embedder_max_requests_per_minute" {
+  description = "Per-task Bedrock request budget of the embedder (--max-requests-per-minute). Phase 15 D-07 item 14: 13 per task x 4 tasks = 52 of the fixed 60 RPM Titan V2 quota. Whole number 1..6000."
+  type        = number
+  default     = 13
+
+  validation {
+    condition     = var.embedder_max_requests_per_minute >= 1 && var.embedder_max_requests_per_minute <= 6000 && var.embedder_max_requests_per_minute == floor(var.embedder_max_requests_per_minute)
+    error_message = "embedder_max_requests_per_minute must be a whole number between 1 and 6000."
+  }
 }
 
 variable "api_min_tasks" {
@@ -106,6 +166,18 @@ variable "worker_command" {
   default     = null
 }
 
+variable "container_insights" {
+  description = "ECS Container Insights on the cluster (default off, extra CloudWatch cost). Pass -var container_insights=true in the plan of an experiment session so the dashboard shows desired and running tasks per service; otherwise poll describe-services as the raw evidence."
+  type        = bool
+  default     = false
+}
+
+variable "worker_backlog_scaling_enabled" {
+  description = "Create the embedding-worker backlog scaling policy (false in dev: the worker has no entry point and the embedder service drains the queue)."
+  type        = bool
+  default     = true
+}
+
 variable "alarm_actions" {
   description = "Alarm action ARNs (empty until the human decides)."
   type        = list(string)
@@ -131,7 +203,7 @@ variable "alarm_emails" {
 }
 
 variable "emr_max_total_instances" {
-  description = "EMR total instance ceiling, primary included. 5 is the approved ceiling (docs/agents.md escalation rule 6); raising it is a human gate. Default 5: 1 primary + 4 core of 4 vCPUs = 20 vCPUs under the approved 64 vCPU quota (phase-13 D-02 item 15). Fallback for a 16 vCPU quota: 4 with emr_max_vcpus 16."
+  description = "EMR total instance ceiling PER CLUSTER (H and S run one after the other), primary included. 5 is the approved ceiling (docs/agents.md escalation rule 6); raising it is a human gate. Default 5: 1 primary + 4 core of 4 vCPUs = 20 vCPUs under the approved 64 vCPU quota (phase-13 D-02 item 15). Fallback for a 16 vCPU quota: 4 with emr_max_vcpus 16."
   type        = number
   default     = 5
 
@@ -141,25 +213,58 @@ variable "emr_max_total_instances" {
   }
 }
 
-variable "emr_release_label" {
-  description = "EMR8-SPECIFIC switch. The single EMR release label: emr-spark-8.0.0 (Spark 4.0.2, Scala 2.13, matching the Spark 4.0.0 job jar; Phase 15 D-01 item 5, human label check pending) or an emr-7.x.y label for the fallback (7.10 has Spark 3.5 / Scala 2.12 and cannot run the Spark jar: use it only for the Hadoop cluster of the two-cluster fallback). Every 8.x-specific piece switches with this value."
+variable "emr_hadoop_release_label" {
+  description = "Release label of cluster H (Hadoop MapReduce stages, then the ER wrapper step): emr-7.x.y only. emr-7.14.0 ships Hadoop 3.4.2 and Spark 3.5.8; the list of general releases ends at emr-7.14.0 (human's read-only check, Phase 15 D-03)."
+  type        = string
+  default     = "emr-7.14.0"
+
+  validation {
+    condition     = can(regex("^emr-7[.][0-9]+[.][0-9]+$", var.emr_hadoop_release_label))
+    error_message = "emr_hadoop_release_label must be emr-7.x.y."
+  }
+}
+
+variable "emr_spark_release_label" {
+  description = "EMR8-SPECIFIC. Release label of cluster S (SparkAnalytics): emr-spark-8.x.y only. emr-spark-8.0.0 ships Spark 4.0.2 (Scala 2.13, matching the Spark 4.0.0 job jar) and NO Hadoop application. Every 8.x-only piece applies to cluster S only."
   type        = string
   default     = "emr-spark-8.0.0"
 
   validation {
-    condition     = can(regex("^(emr-7\\.[0-9]+\\.[0-9]+|emr-spark-8\\.[0-9]+\\.[0-9]+)$", var.emr_release_label))
-    error_message = "emr_release_label must be emr-7.x.y or emr-spark-8.x.y."
+    condition     = can(regex("^emr-spark-8[.][0-9]+[.][0-9]+$", var.emr_spark_release_label))
+    error_message = "emr_spark_release_label must be emr-spark-8.x.y."
   }
 }
 
-variable "emr_core_instance_count" {
-  description = "Initial EMR core node count. Phase 15 D-01: 2 (1 primary + 2 core m5.xlarge on demand); managed scaling still ends at emr_max_total_instances."
+variable "emr_hadoop_core_instance_count" {
+  description = "Initial core node count of cluster H. Phase 15: 2 (1 primary + 2 core m5.xlarge on demand); managed scaling still ends at emr_max_total_instances."
   type        = number
   default     = 2
 
   validation {
-    condition     = var.emr_core_instance_count >= 1 && var.emr_core_instance_count <= 2
-    error_message = "emr_core_instance_count must be 1 or 2."
+    condition     = var.emr_hadoop_core_instance_count >= 1 && var.emr_hadoop_core_instance_count <= 2
+    error_message = "emr_hadoop_core_instance_count must be 1 or 2."
+  }
+}
+
+variable "emr_spark_core_instance_count" {
+  description = "Initial core node count of cluster S. Phase 15: 2 (1 primary + 2 core m5.xlarge on demand); managed scaling still ends at emr_max_total_instances."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.emr_spark_core_instance_count >= 1 && var.emr_spark_core_instance_count <= 2
+    error_message = "emr_spark_core_instance_count must be 1 or 2."
+  }
+}
+
+variable "emr_hadoop_java_home" {
+  description = "Optional JAVA_HOME of cluster H, /usr/lib/jvm/<name>; empty (default) = EMR default Java 17. The Hadoop and ER jars are Java 17 bytecode (build-engineer, Phase 15 D-03), so leave it empty."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.emr_hadoop_java_home == "" || can(regex("^/usr/lib/jvm/[A-Za-z0-9._-]{1,64}$", var.emr_hadoop_java_home))
+    error_message = "emr_hadoop_java_home must be empty or /usr/lib/jvm/<name>."
   }
 }
 

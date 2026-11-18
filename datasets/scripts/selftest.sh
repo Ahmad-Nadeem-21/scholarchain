@@ -273,7 +273,7 @@ expect_rc "fetch-enrichment: dry-run needs no network and writes nothing" 0 'dry
   bash "$S/fetch-enrichment.sh" orcid --subset-dir "$tmpd/dl" --label FIXTURE --dry-run --out-dir "$tmpd/enr"
 expect_rc "fetch-enrichment: unknown source is refused" 1 'SOURCE must be' -- \
   bash "$S/fetch-enrichment.sh" semantic_scholar --label FIXTURE
-if "$py" -m py_compile "$S/lib/subset_dblp.py" "$S/lib/fetch_enrichment.py" "$S/lib/selftest_subset.py" "$S/lib/selftest_fetchers.py" "$S/lib/extract_sample.py" "$S/lib/validate_datasets.py"; then
+if "$py" -m py_compile "$S/lib/subset_dblp.py" "$S/lib/fetch_enrichment.py" "$S/lib/selftest_subset.py" "$S/lib/selftest_fetchers.py" "$S/lib/filter_enrichment.py" "$S/lib/selftest_filter.py" "$S/lib/extract_sample.py" "$S/lib/validate_datasets.py"; then
   ok "python syntax: all datasets/scripts/lib/*.py compile"
 else
   bad "python syntax: compile failed"
@@ -282,6 +282,10 @@ sub_out="$("$py" "$S/lib/selftest_subset.py" 2>&1)" && sub_rc=0 || sub_rc=$?
 if [[ $sub_rc -eq 0 ]]; then ok "subset tool self-test ($(grep -c '^PASS' <<<"$sub_out") checks, FIXTURE)"; else bad "subset tool self-test"; printf '%s\n' "$sub_out" | grep -v '^PASS' | sed 's/^/    | /'; fi
 fet_out="$("$py" "$S/lib/selftest_fetchers.py" 2>&1)" && fet_rc=0 || fet_rc=$?
 if [[ $fet_rc -eq 0 ]]; then ok "API fetchers self-test ($(grep -c '^PASS' <<<"$fet_out") checks, loopback server, FIXTURE)"; else bad "API fetchers self-test"; printf '%s\n' "$fet_out" | grep -v '^PASS' | sed 's/^/    | /'; fi
+
+flt_out="$("$py" "$S/lib/selftest_filter.py" 2>&1)" && flt_rc=0 || flt_rc=$?
+if [[ $flt_rc -eq 0 ]]; then ok "enrichment filter self-test ($(grep -c '^PASS' <<<"$flt_out") checks, FIXTURE)"; else bad "enrichment filter self-test"; printf '%s
+' "$flt_out" | grep -v '^PASS' | sed 's/^/    | /'; fi
 
 # 3. make-sample.sh: complete records, truncation tolerance, idempotency, bounds.
 expect_rc "make: dblp 3 records" 0 'records=3 ' -- \
@@ -458,13 +462,13 @@ m8_case "duplicate id fails" 'FAIL M8 .*duplicate id' 'sr["exclusions"].append(d
 
 # 4c. M9 (Phase 15): the manifest carries the journals/corr exclusion, and the candidate slice
 # files are checked against it. Scratch copy with one slice file or one manifest entry broken.
-"$py" - "$DATASETS_DIR/dataset-manifest.yaml" <<'PY' && ok "manifest: dblp excludes journals/corr/ keys; frozen parameters are PENDING; Semantic Scholar not selected" || bad "manifest: corr exclusion / PENDING frozen parameters / S2 not selected"
+"$py" - "$DATASETS_DIR/dataset-manifest.yaml" <<'PY' && ok "manifest: dblp excludes journals/corr/ keys; dblp-subset-v1 is frozen (ds-db-net-core-2015-2023); Semantic Scholar not selected" || bad "manifest: corr exclusion / frozen parameters / S2 not selected"
 import sys, yaml
 m = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
 sr = m["datasets"]["dblp"]["subset_rule"]
 corr = [e for e in sr["exclusions"] if e["match"] == {"field": "key", "op": "prefix", "value": "journals/corr/"}]
 assert len(corr) == 1 and sorted(corr[0]["applies_to"]) == ["integrated_run", "smoke"], corr
-assert str(sr["frozen_parameters"]["chosen_slice"]).startswith("PENDING:"), sr["frozen_parameters"]
+assert str(sr["frozen_parameters"]["chosen_slice"]).startswith("ds-db-net-core-2015-2023"), sr["frozen_parameters"]
 assert len(sr["candidate_slices"]) >= 3
 s2 = m["datasets"]["semantic_scholar"]
 assert s2["required"] is False and s2["selection_status"] == "not-selected"

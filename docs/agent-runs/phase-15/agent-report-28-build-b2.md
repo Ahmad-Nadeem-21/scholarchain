@@ -1,0 +1,15 @@
+# Agent report 28: build-engineer, work order build-b2 (Phase 15, change set 2: Java target for EMR 7.14, embedder image)
+
+The orchestrator archived this final report from the subagent hand-back (lightly condensed).
+
+STATUS: COMPLETE (no files changed). BLOCKED-ON OWNER: none.
+
+## Findings
+- D-03 11c: all three job jars target Java 17 (class-file major 61): `javap -v` on a Scholarchain class from the hadoop (incl. `scholarchain.hadoop.HadoopPipeline$`), entity-resolution and spark-analytics jars -> major 61. build.sbt commonSettings sets `-java-output-version 17` via `Versions.javaRelease = "17"` and `javacOptions --release 17`. EMR 7.14 default is Java 17: no JavaHome classification and no retarget needed.
+- Scala runtime: hadoop and entity-resolution jars bundle scala-library 2.13 (`scala/Option.class`, major 52) and the Scala 3 runtime (`scala/runtime/Scala3RunTime.class`, 8 `LazyVals*`); EMR Hadoop supplies no Scala, so this is correct. The spark jar excludes scala-library (`assemblyExcludedJars`; 0 `scala/Option.class`) and keeps the Scala 3 runtime classes; major 61 runs on emr-spark-8.0.0 (Java 17 assumed, not verified against AWS docs).
+- Main classes: ER jar has no manifest mainClass (build.sbt sets none) — steps must name the class; `scholarchain.er.cli.ErCli` (also `QueueCli`, `GoldEvalCli` in the package). Hadoop entry `scholarchain.hadoop.HadoopPipeline`.
+- Embedder image: docker/ holds only docker/services/Dockerfile; loaders already run from the services image (infra/terraform/modules/ecs/main.tf:394 `entryPoint = concat(["java"], var.loader_jvm_flags, ["-cp", "/app/app.jar", local.loader_main_classes[each.key]])`; :38-42 map graph/run/vector to `scholarchain.storage.cli.*LoaderMain`). The services assembly (dependsOn core, storage, rag; 2026-11-11 jar) contains TitanTextEmbedder, BedrockRuntimeClient, SqsClient, S3VectorsClient and the three LoaderMains. EmbedderMain will be included once storage adds it. No docker/** or dockerLocal change, no `scholarchain-embedder` image, no package.sh change. For infra: a task definition reusing the services image with `entryPoint = ["java", <loader_jvm_flags>, "-cp", "/app/app.jar", "scholarchain.storage.cli.EmbedderMain"]` (FQN assumed from loader naming; confirm with storage); pass the `-XX:MaxRAMPercentage` flags via `var.loader_jvm_flags` (the override replaces the Dockerfile ENTRYPOINT).
+- Ledger unchanged: Scala 3.3.6, javaRelease 17, runtime image eclipse-temurin:17.0.16_8-jre-noble.
+
+## Commands (output seen by the agent)
+`javap -v` and `jar tf` on the existing assemblies (2026-11-10 22:11, built from the unchanged build.sbt; not rebuilt). `sbt -batch -Dsbt.server.forcestart=true scalafmtCheckAll`: exit 0, `[success] Total time: 10 s`. Two inspection attempts (`unzip -l`, a shell loop) were blocked by guard-dangerous.sh (rules `constitutional-file-write`, `opaque-write-argument`); not retried in those forms; redone with `jar tf` / `javap` on literal paths. (Over-block noted for factory-engineer.)

@@ -221,7 +221,7 @@ class LimitationBackingSpec extends AnyFunSuite:
         s.bundle.bundleId,
         Snap,
         RunId,
-        "answer-synthesis-v5",
+        "answer-synthesis-v6",
         "v1",
         Some(new ClaimVerifier(s.bundle, backing).verify(Vector(c))),
         Vector.empty,

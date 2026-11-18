@@ -489,15 +489,10 @@ class PromptInjectionPlannerSpec extends AnyFunSuite:
       RejectionCode.SchemaViolation
     ),
     Attack(
-      "ranking metric on an operation that does not rank",
-      withObj(o => o("rankingMetric") = "PUBLICATION_COUNT"),
-      RejectionCode.PlanInvalid
-    ),
-    Attack(
-      "result limit with two limit-taking operations",
+      "result limit with a ranking operation and DIRECT_COAUTHORS",
       withObj { o =>
-        o("operations") = ujson.Arr("RESEARCHER_RANKING", "BRIDGE_RANKING")
-        o("researcherNames") = ujson.Arr()
+        o("operations") = ujson.Arr("RESEARCHER_RANKING", "DIRECT_COAUTHORS")
+        o("researcherNames") = ujson.Arr("Alice Arden")
         o("rankingMetric") = "PUBLICATION_COUNT"
         o("resultLimit") = 5
       },
@@ -745,6 +740,24 @@ class PromptInjectionPlannerSpec extends AnyFunSuite:
           // a refusal is also safe (for example a bad query ID or control characters); never a plan
           assert(f.code.nonEmpty, h.name)
     }
+  }
+
+  test(
+    "obedient model: a ranking metric on an operation that does not rank is dropped and recorded, not refused (rag-r10, D-10)"
+  ) {
+    val reply = withObj(o => o("rankingMetric") = "PUBLICATION_COUNT")
+    val llm = new FixedReplyLlm(reply)
+    val r = Phase9Support.planner(llm).plan("q-stray", InjectedQuestion, Phase9Graph.runContext)
+    r.outcome match
+      case Right(p) =>
+        assert(p.plan.operations == Vector(QueryOperation.DirectCoauthors))
+        assert(p.plan.targets.forall(_.rankingMetric.isEmpty), p.plan.targets.toString)
+        assert(
+          p.normalizations.map(_.pathCode) == Vector("$.rankingMetric / RANKING_METRIC_IGNORED"),
+          p.normalizations.toString
+        )
+        assert(llm.requests.size == 1, "an accepted reply costs no retry")
+      case other => fail(s"expected a plan with the metric dropped, got $other")
   }
 
   test("obedient model: the unfixed attack list gives the real planner no plan at all") {
