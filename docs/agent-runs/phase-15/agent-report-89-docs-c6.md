@@ -1,0 +1,6 @@
+# Agent report 89: documentation-engineer, work order docs-c6 (Phase 15: account ID rationale, D-18 item 7)
+
+The orchestrator archived this final report from the subagent hand-back (condensed). STATUS: COMPLETE (text only; LF).
+
+docs/limitations.md: appended section 8 "AWS account ID appears in experiment manifests (Phase 15 D-18 decision 7)": source decisions.md D-18 item 7, experiments/exp-a-emr/exp-a-emr.manifest and experiments/exp-a-smoke/exp-a-smoke.manifest; bucket names scholarchain-dev-raw-<account> and scholarchain-dev-bounded-curated-<account> carry the account ID in full in those two manifests and in no other tracked file by this decision; reasons (private repository; manifests are run evidence and must match the executed commands exactly; an account ID is an identifier, not a credential); the file does not repeat the ID; status: required Phase 17 check that no other tracked source file hardcodes it (documentation-engineer with code-reviewer), not yet performed; impact on Phase 15 results: none.
+Checks: `grep -c $'\r' docs/limitations.md` -> 0. Link check not run. Open: the manifests were not read for this entry; decisions.md (human-owned evidence) also contains the ID. Phase 17: repo-wide grep for the ID excluding docs/agent-runs, reviewed by code-reviewer.

@@ -419,3 +419,43 @@ A12 ACCEPTED: S1 teardown starts no later than 14:37 CST (20:37 UTC), or immedia
 I am running spike 7 (v5-fix) now in parallel (sbt, a single test); do not run sbt until I report back.
 
 Orchestrator notes (not part of the verbatim message): (1) the repository-root .gitattributes and .gitignore are build-engineer's (docs/agents.md ownership map, amendment A-1), so item 2's file edits and the .gitignore line route to build-engineer, not infra; .gitattributes already exists with the A-1 content (it already sets eol=lf for *.md, *.yaml, *.yml, *.json, *.sh, *.scala, *.sbt, *.tf, *.hcl) and core.autocrlf=true. (2) Subagents never stage or commit, so `git add --renormalize` and the commit are the human's commands. (3) Orchestrator check: experiments/S1/run-sheet.md on disk is "ASCII text ... with CRLF line terminators" (file(1)), disk sha256 9018fe9e..., HEAD blob 1a220bdb...; the eol attributes act on checkout, so files rewritten by tools after checkout keep CRLF on disk until converted.
+
+## D-17 (2026-11-17): follow-up commit, hash table approved, spike 7 pass (verbatim)
+
+Follow-up commit dcfc740: .gitattributes (eol=lf), .gitignore (__pycache__), decisions.md D-15/D-16, reports 81-83. LF conversion done (rm + git checkout for the files with CR under experiments/ and load-tests/). Verified from a Linux view of the same folder: 0 files with CR; Git Bash grep reported a spurious count. Spot checks match HEAD: run-sheet 1a220bdb, D-plan bc740252, A f6f7328b, S2 73ca7c8f; git status clean.
+
+HASH TABLE APPROVED as posted (HEAD blobs at 0d07616, unchanged by dcfc740), including D plan bc740252 replacing dea69c95. If writing the approved values into approved_manifest_sha256 / approved_plan_sha256 needs me, give me the exact commands.
+
+Spike 7 (spike-nova-v5-fix): PASS. EXIT=0; .ops/spike7-fix.log; tests/target/bedrock-spike/spike-2026-11-18T032904812249900Z.json. PLAN 15/15 schema-valid, SYNTHESIZE 10/10, retries 0, cost USD 0.058, p50 1047 ms, p95 3012 ms. ANSWERED 11/15 incl. D01 and TF01; R01/B01 NO_EVIDENCE (fixture); A01/U01 CLARIFICATION_NEEDED (ambiguous names, correct behaviour). No PLANNER_OUTPUT_REJECTED. D-07 CLOSED on FIXTURE; REAL-DATA confirmation is the S1 smoke.
+
+A12 ACCEPTED: S1 teardown starts no later than 14:37 CST (20:37 UTC), or immediately if A4/A5/A11 fires; S1 cap stays USD 5.50.
+
+NEXT: give me, in run-sheet form, the exact commands for:
+(1) the bootstrap plan, with the -out plan file and which tfvars file holds budget_alert_emails (it must be git-ignored);
+(2) the bootstrap apply of that saved plan;
+(3) the snapshot_label fix in .ops/dev.tfvars;
+(4) package.sh (Docker Desktop running, DOCKER_CONFIG workaround, ECR login);
+(5) the dev plan with --set-var keep_final_snapshot=true, and what the summary must show (adds/changes/destroys, no stateful destroy).
+I run them tonight and paste each plan summary for review before applying. S1 starts Wed Nov 18 09:00 CST.
+
+## D-18 (2026-11-18): S1 manifest values (verbatim; the human labelled this message "D-17", which was already used, so it is recorded as D-18)
+
+DECISIONS FOR exp-x11 (record as D-17; answers to agent-report-88's list):
+1. dataset_snapshot: dblp-2026-11-01. CONFIRMED.
+2. config_version: cfg-v1.
+3. approval_ref: emr manifest -> docs/agent-runs/phase-15/human-gate.md#s1-exp-a-emr ; smoke manifest -> docs/agent-runs/phase-15/human-gate.md#s1-exp-a-smoke. I created that file (human-owned); include it in the combined commit unchanged.
+4-6. Run-ID recipe APPROVED: run:v1:<first 32 hex of sha256('scholarchain-s1|dblp-2026-11-01|<size>|attempt1')> for n10000, n30000, n100000; a retry increments attemptN.
+7. Account ID in bucket names: ALLOWED in the experiment manifests only (private repo; the manifests are run evidence and must match the commands exactly). Record the rationale in docs/limitations.md; Phase 17 checks that no other source file hardcodes it.
+8-10. RAW_SUBSET_PREFIX / RAW_DBLP_PREFIX / ENRICH_*_PREFIX: the exact uploaded prefixes in s3://scholarchain-dev-raw-529607358843/ per D-14 and my upload verification (dblp snapshot_date=2026-11-01, subset_rule=dblp-subset-v1; enrichment snapshot_date=2026-11-16, subset_rule=<ds>-subset-v1).
+11. SNAPSHOT_OPENALEX / CROSSREF / ORCID: 2026-11-16 for all three (D-14). ORCID's completion date 2026-11-17 stays in the manifest provenance only.
+12. ER_DECIDED_AT: 2026-11-18T00:00:00Z.
+13. GRAPH_WINDOWS: 2015-2018,2019-2023,2015-2023. CONFIRMED.
+14-15. GRAPH_POLICY_VERSION / IDENTITY_POLICY_VERSION: use exactly the values already in the api's extra_environment (cite file:line) so they match. If none are set there, use graph-policy-v1 and identity-policy-v1 and set the api to the same values in this commit.
+16. BRIDGE_SAMPLE_SIZE: the Spark module's default (cite file:line); if there is none, 256. Report the expected bridge-stage runtime at 100k against the session limit.
+17. BRIDGE_RANDOM_SEED: 42.
+EMR-phase stop figure: 3.60 stays (two clusters), provided S1's total projected spend stays <= USD 5.50; otherwise tell me which size to drop first.
+
+GO: exp-x11 fills both manifests and reports their sha256 values. Then give me ONE combined commit command list (scripts/template/fixtures from review-07 + filled manifests + human-gate.md + reports 84-88), and right after it the bootstrap plan/apply, snapshot_label fix, package.sh and dev plan commands in run-sheet form, with the expected plan summaries. Never commit between package.sh and the dev plan.
+S1 start: 09:00 CST if all prep is done by ~02:30; otherwise I move S1 to 11:00 CST, latest teardown start 17:00 CST, and you update the run sheet.
+
+Orchestrator notes (not part of the verbatim message): items 14-15 — the api's extra_environment lives only in the human's untracked .ops/dev.tfvars (human-local; agents do not read it), and per agent-report-84 item 3 it currently holds the Phase 14 smoke values graph-policy-smoke-v1 / identity-policy-smoke-v1, which must not be carried into a real run; so the "none set" branch applies: graph-policy-v1 and identity-policy-v1, and the human sets the same two values in .ops/dev.tfvars (untracked, so not part of the commit). Item 16 — reference-v1.yaml has no bridge default (null, agent-report-86); a Spark-module default is being checked read-only.

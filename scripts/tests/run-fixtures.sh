@@ -1027,7 +1027,9 @@ for kv in "RAW_SUBSET_PREFIX=$RAWB/subset/dblp/snapshot_date=2026-11-01/subset_r
   HADOOP_REDUCERS=2 HADOOP_DBLP_RECORD_ELEMENTS=article,inproceedings HADOOP_DBLP_SELECTED_TYPES=article,inproceedings HADOOP_DBLP_MAX_RECORD_BYTES=65536 \
   HADOOP_DBLP_MAX_PROLOGUE_BYTES=65536 HADOOP_MAX_TEAM_SIZE=50 HADOOP_MAX_BLOCK_SIZE=50 HADOOP_MAX_IDENTIFIER_GROUP_SIZE=50 \
   HADOOP_BLOCKING_KEY_FAMILIES=mention-normalized-name,work-doi ER_DECIDED_AT=2026-11-14T00:00:00Z ER_POLICY=er-policy-v2 \
-  GRAPH_WINDOWS=2015-2018,2019-2023,2015-2023; do TPL_PARAMS+=(--param "$kv"); done
+  GRAPH_WINDOWS=2015-2018,2019-2023,2015-2023 GRAPH_POLICY_VERSION=graph-policy-v1 IDENTITY_POLICY_VERSION=identity-policy-v1 \
+  BRIDGE_ALGORITHM=participation-coefficient-v1 BRIDGE_SAMPLE_SIZE=1000 BRIDGE_RANDOM_SEED=-42 \
+  QUERY_MAX_GRAPH_LIMIT=100 QUERY_MAX_VECTOR_LIMIT=100 QUERY_MAX_PATH_DEPTH=4; do TPL_PARAMS+=(--param "$kv"); done
 reset_state
 STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-committed-template-prepare-real 0 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}"
 CT_DIR="$(ls -d "$R"/.ops/dev/pipeline-dev-* | tail -n 1)"
@@ -2473,6 +2475,52 @@ sed 's|dblp\.dtd-path={{RAW_DBLP_PREFIX}}dblp\.dtd|dblp.dtd-path=file:///tmp/dbl
 reset_state
 STUB_PKG_MANIFEST="$PKG_MANIFEST" run a6-prepare-dtd-path-not-s3-refused 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/tpl-localdtd.json}" "${TPL_PARAMS[@]}"
 rm -f "$R/scripts/tpl-nodtd.json" "$R/scripts/tpl-baddtd.json" "$R/scripts/tpl-localdtd.json"
+
+# --- infra-a11 (spark-q1, agent report 85): the Spark step sets every core config key that has no reference value.
+for kv in GRAPH_POLICY_VERSION=graph-policy-v1 IDENTITY_POLICY_VERSION=identity-policy-v1 BRIDGE_ALGORITHM=participation-coefficient-v1 \
+  BRIDGE_SAMPLE_SIZE=1000 BRIDGE_RANDOM_SEED=-42 QUERY_MAX_GRAPH_LIMIT=100 QUERY_MAX_VECTOR_LIMIT=100 QUERY_MAX_PATH_DEPTH=4; do
+  has "a11-spark-env-${kv%%=*}" "\"--conf\",\"spark\\.yarn\\.appMasterEnv\\.SCHOLARCHAIN_${kv%%=*}=${kv#*=}\"" "$T/ct-flat.json"
+done
+[ "$(grep -o 'appMasterEnv\.SCHOLARCHAIN_GRAPH_POLICY_VERSION=graph-policy-v1' "$T/ct-flat.json" | wc -l | tr -d '[:space:]')" = 2 ] && ok "a11-spark-env-once-per-size" || bad "a11-spark-env-once-per-size"
+for name in GRAPH_POLICY_VERSION IDENTITY_POLICY_VERSION BRIDGE_ALGORITHM BRIDGE_SAMPLE_SIZE BRIDGE_RANDOM_SEED QUERY_MAX_GRAPH_LIMIT QUERY_MAX_VECTOR_LIMIT QUERY_MAX_PATH_DEPTH; do
+  TPL_WITHOUT=()
+  for kv in "${TPL_PARAMS[@]}"; do
+    case "$kv" in --param | "$name"=*) continue ;; esac
+    TPL_WITHOUT+=(--param "$kv")
+  done
+  reset_state
+  STUB_PKG_MANIFEST="$PKG_MANIFEST" run "a11-missing-$name-refused" 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_WITHOUT[@]}"
+  has "a11-missing-$name-names-it" "$name"
+done
+tpl_override() { # tpl_override NAME=VALUE...: TPL_OV = TPL_PARAMS with those names replaced
+  local o n kv
+  TPL_OV=()
+  for kv in "${TPL_PARAMS[@]}"; do
+    [ "$kv" != --param ] || continue
+    n="${kv%%=*}"
+    for o in "$@"; do [ "${o%%=*}" != "$n" ] || continue 2; done
+    TPL_OV+=(--param "$kv")
+  done
+  for o in "$@"; do TPL_OV+=(--param "$o"); done
+}
+for bad in GRAPH_POLICY_VERSION=-v1 GRAPH_POLICY_VERSION=a:b GRAPH_POLICY_VERSION=a/b IDENTITY_POLICY_VERSION=0123456789012345678901234567890123456789012345678901234567890123x \
+  BRIDGE_ALGORITHM=participation-coefficient-v2 BRIDGE_ALGORITHM=.x BRIDGE_SAMPLE_SIZE=0 BRIDGE_SAMPLE_SIZE=1.5 BRIDGE_SAMPLE_SIZE=-3 BRIDGE_RANDOM_SEED=1.5 BRIDGE_RANDOM_SEED=abc BRIDGE_RANDOM_SEED=--1 \
+  QUERY_MAX_GRAPH_LIMIT=0 QUERY_MAX_VECTOR_LIMIT=1e3 QUERY_MAX_PATH_DEPTH=-4; do
+  reset_state
+  tpl_override "$bad"
+  STUB_PKG_MANIFEST="$PKG_MANIFEST" run "a11-bad-$(printf '%s' "$bad" | cksum | cut -d' ' -f1)-refused" 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_OV[@]}"
+  has "a11-bad-$(printf '%s' "$bad" | cksum | cut -d' ' -f1)-names-the-param" "${bad%%=*} must be"
+done
+reset_state
+tpl_override "GRAPH_POLICY_VERSION="
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run a11-empty-param-value-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_OV[@]}"
+reset_state
+tpl_override QUERY_MAX_PATH_DEPTH=6 BRIDGE_RANDOM_SEED=7
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run a11-prepare-with-other-values 0 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_OV[@]}"
+A11_DIR="$(ls -d "$R"/.ops/dev/pipeline-dev-* | tail -n 1)"
+has "a11-bundle-records-the-policy-param" '^param=GRAPH_POLICY_VERSION=graph-policy-v1$' "$A11_DIR/approved-bundle.txt"
+has "a11-bundle-records-the-bridge-seed" '^param=BRIDGE_RANDOM_SEED=' "$A11_DIR/approved-bundle.txt"
+has "a11-check-printed" '::check:: spark-core-config-params PASS'
 
 # --- enqueue: the hold-out modulus is required; --only-holdout is experiment C.
 reset_state

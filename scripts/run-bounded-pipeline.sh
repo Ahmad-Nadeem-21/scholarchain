@@ -577,6 +577,35 @@ default_and_check_hadoop_er_params() {
   [[ "$val" =~ ^([4-9]|10)g$ ]] || sc_usage_error "ER_HEAP must be 4g to 10g (the primary node has 16 GiB; the ER step runs next to the YARN and HDFS daemons)"
 }
 
+# check_spark_core_params <template copy>: Phase 15 infra-a11 (spark-q1, agent report 85). SparkAnalytics loads the core
+# configuration from the DRIVER environment (ConfigLoader.loadFromSystem, SparkAnalytics.scala:59) and reads the graph,
+# bridge, query-bounds and run.scope sections (EffectiveConfig.of, SparkJobSettings.scala:575-582). Their keys that have
+# NO value in reference-v1.yaml are required, and a run without them exits 2 after the clusters started. The template
+# therefore sets each as spark.yarn.appMasterEnv.SCHOLARCHAIN_<KEY>={{PARAM}}; the values are human decisions given
+# with --param (no default here). Syntax is the core one: a version token (IdSyntax.isVersionToken,
+# ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$), a positive whole number, or a signed 64-bit integer; empty is refused.
+check_spark_core_params() {
+  local tpl_copy="$1" name val kind
+  for kind in GRAPH_POLICY_VERSION:token IDENTITY_POLICY_VERSION:token BRIDGE_ALGORITHM:algorithm BRIDGE_SAMPLE_SIZE:posint \
+    BRIDGE_RANDOM_SEED:long QUERY_MAX_GRAPH_LIMIT:posint QUERY_MAX_VECTOR_LIMIT:posint QUERY_MAX_PATH_DEPTH:posint; do
+    name="${kind%%:*}"
+    grep -q "{{$name}}" "$tpl_copy" || continue
+    val="$(param_value "$name")"
+    # Not given: the open-placeholder refusal below names it with every other missing parameter (exit 3). An EMPTY
+    # value (--param NAME=) never reaches here: the --param parser refuses it earlier (exit 2).
+    [ -n "$val" ] || continue
+    case "${kind#*:}" in
+      token) [[ "$val" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || sc_usage_error "$name must be a version token: 1 to 64 characters of [A-Za-z0-9._-], starting with a letter or digit" ;;
+      # The only bridge algorithm the Spark job implements (BridgeAlgorithms.Supported, SparkJobSettings.scala:418-419);
+      # any other name fails the job's own check (SparkJobSettings.scala:600) after both clusters ran.
+      algorithm) [ "$val" = participation-coefficient-v1 ] || sc_usage_error "$name must be exactly participation-coefficient-v1 (the only bridge algorithm the Spark job implements)" ;;
+      posint) { [[ "$val" =~ ^[1-9][0-9]{0,8}$ ]]; } || sc_usage_error "$name must be a positive whole number written with ASCII digits (1 to 999999999)" ;;
+      long) [[ "$val" =~ ^-?[0-9]{1,18}$ ]] || sc_usage_error "$name must be a 64-bit integer written with ASCII digits and an optional leading '-' (at most 18 digits)" ;;
+    esac
+  done
+  printf '::check:: spark-core-config-params PASS\n'
+}
+
 # check_graph_windows <template copy> <outputs file>: the Spark job reads its served graph windows from the driver
 # environment (core graph.windows, SCHOLARCHAIN_GRAPH_WINDOWS; the reference value is null, so a run without them
 # fails). A template that uses {{GRAPH_WINDOWS}} therefore needs --param GRAPH_WINDOWS=YYYY-YYYY[,YYYY-YYYY]...:
@@ -803,6 +832,7 @@ do_prepare() {
   printf '%s' "$sm_arn" | grep -Eq "^arn:aws:states:${SC_REGION}:([0-9]{12}|<account-id>):stateMachine:scholarchain-${SC_ENV}-[A-Za-z0-9_-]+$" ||
     sc_die "$SC_E_REFUSED" "pipeline_state_machine_arn is missing or is not a scholarchain-${SC_ENV} state machine in ${SC_REGION}"
   check_deployed_max "$INSTANCES" "$outputs"
+  check_spark_core_params "$tpl"
   check_graph_windows "$tpl" "$outputs"
 
   sc_step package

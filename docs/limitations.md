@@ -90,3 +90,13 @@ Source: `docs/agent-runs/phase-15/decisions.md` (D-15, decision 2).
 The ORCID enrichment made 79,707 requests for 20,000 iDs. The human decided to record that figure as is. The provenance does not split the requests by outcome (retries versus record sections), so the figure cannot be explained further from the provenance alone.
 
 Status: Phase 17 backlog item: add a per-outcome request breakdown (retries versus sections) to the provenance.
+
+## 8. AWS account ID appears in experiment manifests (Phase 15 D-18 decision 7)
+
+Source: `docs/agent-runs/phase-15/decisions.md` (D-18, item 7), `experiments/exp-a-emr/exp-a-emr.manifest` and `experiments/exp-a-smoke/exp-a-smoke.manifest`.
+
+The bucket names `scholarchain-dev-raw-<account>` and `scholarchain-dev-bounded-curated-<account>` carry the AWS account ID written in full in the two manifests above, and in no other tracked file by this decision. The human allowed this (D-18, item 7) for these reasons: the repository is private, the manifests are run evidence and must match the executed commands exactly, and an account ID is an identifier, not a credential. This file does not repeat the ID.
+
+Status: required Phase 17 check that no other tracked source file hardcodes the account ID (owner documentation-engineer, with code-reviewer). Not yet performed.
+
+Impact on Phase 15 results: none.
