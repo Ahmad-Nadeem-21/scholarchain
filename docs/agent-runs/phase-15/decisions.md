@@ -400,3 +400,22 @@ DECISIONS (record as D-11):
 3. A12: restate it in one line with your recommendation; I do not have it on my side.
 
 STATUS REQUEST before I commit: did the full fixture suite (all ~40 min) pass after the review-06 script fixes? Give me the result line. If it passed, post the final commit checklist (expected file groups, the three __pycache__ files excluded) and I commit immediately. Then I run spike 7 (v5-fix) and the bootstrap plan.
+
+## D-16 (2026-11-17): change set 2 committed, line-ending fix, A12 accepted (verbatim)
+
+Committed change set 2: 0d07616. The disk hashes match the approved table, but the HEAD blobs differ for four files because of line endings (CRLF on disk, LF in git):
+  experiments/S1/run-sheet.md   disk 9018fe9e  HEAD 1a220bdb
+  experiments/A/manifest.yaml   disk f9aef2fd  HEAD f6f7328b
+  experiments/S2/session.yaml   disk e6af0388  HEAD 73ca7c8f
+  load-tests/plans/D-plan.json  disk dea69c95  HEAD bc740252
+  (datasets/dataset-manifest.yaml matches: 05565c36)
+FIX TONIGHT, before S1 (infra-engineer + experiment-engineer, small):
+1. Report exactly how run-experiment.sh and the run-sheet hash checks compute hashes (working copy, HEAD blob, or both) with file:line.
+2. Add .gitattributes with "* text=auto eol=lf" plus explicit eol=lf for *.yaml *.yml *.json *.md *.manifest *.py *.sh *.txt *.tf *.tfvars *.hcl *.scala *.sbt, then git add --renormalize for the affected paths so the working copy and HEAD are byte-identical (LF).
+3. Recompute the hash table from the committed blobs and give it to me, with the git commands for one follow-up commit. I commit it and approve the new table.
+4. Confirm the scripts and Python tools still run with LF endings under Git Bash (they should).
+Also: add __pycache__/ to .gitignore in the same commit.
+A12 ACCEPTED: S1 teardown starts no later than 14:37 CST (20:37 UTC), or immediately if A4/A5/A11 fires; S1 cap stays USD 5.50.
+I am running spike 7 (v5-fix) now in parallel (sbt, a single test); do not run sbt until I report back.
+
+Orchestrator notes (not part of the verbatim message): (1) the repository-root .gitattributes and .gitignore are build-engineer's (docs/agents.md ownership map, amendment A-1), so item 2's file edits and the .gitignore line route to build-engineer, not infra; .gitattributes already exists with the A-1 content (it already sets eol=lf for *.md, *.yaml, *.yml, *.json, *.sh, *.scala, *.sbt, *.tf, *.hcl) and core.autocrlf=true. (2) Subagents never stage or commit, so `git add --renormalize` and the commit are the human's commands. (3) Orchestrator check: experiments/S1/run-sheet.md on disk is "ASCII text ... with CRLF line terminators" (file(1)), disk sha256 9018fe9e..., HEAD blob 1a220bdb...; the eol attributes act on checkout, so files rewritten by tools after checkout keep CRLF on disk until converted.

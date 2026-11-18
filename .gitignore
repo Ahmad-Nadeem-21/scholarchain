@@ -4,6 +4,10 @@ target/
 .bsp/
 .idea/
 
+# Python bytecode caches (experiments/**, load-tests/**)
+__pycache__/
+*.pyc
+
 # Repository test marker: generated only by `sbt check` (markTestRun). Never commit it.
 .claude/.last-test-run
 
