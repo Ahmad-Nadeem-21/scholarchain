@@ -234,7 +234,6 @@ locals {
     # Catch of the caller terminates that cluster.
     ToleratedFailureCount = 0
     ItemsPath             = "$.sizes"
-    TimeoutSeconds        = var.sizes_timeout_seconds
     ItemSelector = {
       "ClusterId.$" = "$.clusterH.ClusterId"
       "size.$"      = "$$.Map.Item.Value"
@@ -294,7 +293,6 @@ locals {
     # Catch of the caller terminates that cluster.
     ToleratedFailureCount = 0
     ItemsPath             = "$.sizes"
-    TimeoutSeconds        = var.sizes_timeout_seconds
     ItemSelector = {
       "ClusterId.$" = "$.clusterS.ClusterId"
       "size.$"      = "$$.Map.Item.Value"
