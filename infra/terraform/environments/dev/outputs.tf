@@ -106,6 +106,11 @@ output "evaluation_flag_by_service" {
   value       = module.stack.evaluation_flag_by_service
 }
 
+output "pipeline_definition_render" {
+  description = "The pipeline state machine definition with placeholder inputs (known at plan time); scripts/plan.sh validates it with the Step Functions API."
+  value       = module.stack.pipeline_definition_render
+}
+
 output "graph_count_task" {
   description = "The one-off read-only GraphCountMain task (Phase 15 infra-a7): family, container, task role and the exact container environment (reader endpoint, reader role, no writer role)."
   value = {

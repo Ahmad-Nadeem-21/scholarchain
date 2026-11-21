@@ -666,9 +666,9 @@ run "apply_role_service_replacement_and_state_machine_validation_are_pinned" {
         for d in [data.aws_iam_policy_document.apply_data.statement, data.aws_iam_policy_document.refresh_read.statement, data.aws_iam_policy_document.state_readwrite.statement] :
         [for s in d : contains(s.actions, "states:ValidateStateMachineDefinition")]
       ])) && !strcontains(aws_iam_policy.apply["iam-scoped"].policy, "ValidateStateMachineDefinition") && !strcontains(aws_iam_policy.boundary.policy, "ValidateStateMachineDefinition") && alltrue([
-      for k, p in merge(aws_iam_policy.plan, aws_iam_policy.ops_read, aws_iam_policy.cleanup) : !strcontains(p.policy, "ValidateStateMachineDefinition")
+      for k, p in merge({ for k2, p2 in aws_iam_policy.plan : k2 => p2 if k2 != "plan-extra" }, aws_iam_policy.ops_read, aws_iam_policy.cleanup) : !strcontains(p.policy, "ValidateStateMachineDefinition")
     ])
-    error_message = "states:ValidateStateMachineDefinition must be only in the Region-bound pipeline statement of the apply network-compute part."
+    error_message = "states:ValidateStateMachineDefinition must be only in the Region-bound pipeline statement of the apply network-compute part and in the plan role's plan-extra part (infra-a12); not in ops-read, cleanup, the other plan parts or the boundary."
   }
 
   # Step Functions log delivery on create: ListLogDeliveries only in the apply network-compute part
@@ -890,6 +890,7 @@ run "plan_role_has_no_resource_write" {
         s.Effect != "Allow" || alltrue([
           for a in s.Action :
           startswith(a, "s3:Get") || startswith(a, "s3:List") || startswith(a, "kms:Decrypt") || startswith(a, "kms:Describe") || startswith(a, "iam:Get") ||
+          (a == "states:ValidateStateMachineDefinition" && s.Sid == "ValidateStateMachineDefinitionNoResourceLevelSupport") ||
           (contains(["s3:PutObject", "s3:DeleteObject"], a) && s.Sid == "TakeAndReleaseTheStateLock" && s.Resource == ["arn:aws:s3:::scholarchain-tfstate-test/dev/terraform.tfstate.tflock"])
         ])
       ]
@@ -929,6 +930,27 @@ run "plan_role_has_no_resource_write" {
       s.Sid == "DecryptWithEnvironmentKeys" && s.Condition.StringEquals["aws:ResourceTag/Environment"] == "dev"
     ])
     error_message = "kms:Decrypt of the plan role must be limited to keys tagged Environment=<env>."
+  }
+
+  # infra-a12: the plan role may validate a state machine definition (the provider does it on every plan, plan -destroy
+  # included, and scripts/plan.sh does it before approval): exactly one read-only action, the API has no resource type, so
+  # "*" bound to the Region; the apply role keeps its own copy, the cleanup role needs none (its apply runs a saved plan).
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.plan["plan-extra"].policy).Statement :
+      s.Sid == "ValidateStateMachineDefinitionNoResourceLevelSupport" && s.Effect == "Allow" && s.Action == ["states:ValidateStateMachineDefinition"] &&
+      s.Resource == ["*"] && s.Condition.StringEquals["aws:RequestedRegion"] == "us-east-1"
+    ])
+    error_message = "The plan role must hold states:ValidateStateMachineDefinition (Resource *, Region-bound) and nothing else of Step Functions."
+  }
+
+  assert {
+    condition = !anytrue(flatten([
+      for k in ["state-plan", "plan-extra"] : [
+        for s in jsondecode(aws_iam_policy.plan[k].policy).Statement : [for a in s.Action : startswith(a, "states:") && a != "states:ValidateStateMachineDefinition"]
+      ]
+    ]))
+    error_message = "No other states: action in the plan role parts (the shared refresh read has the Describe and List ones)."
   }
 
   # No plan-role action is a create, update, delete, put (other than the lock) or pass.

@@ -172,9 +172,15 @@ variable "step_timeout_seconds" {
 }
 
 variable "sizes_timeout_seconds" {
-  description = "Timeout of EACH sizes Map state: RunHadoopSizes (every size, Hadoop + ER) and RunSparkSizes (every size, Spark). Default 9000 (2.5 h each, 5 h together) inside the 6 h S1 wall-clock limit (Phase 15 D-01, D-03); raising it is a cost decision."
+  description = "Planned allowance of EACH sizes loop (RunHadoopSizes: Hadoop + ER per size; RunSparkSizes: Spark per size). Default 9000 (2.5 h each, 5 h together) inside the 6 h S1 wall-clock limit (Phase 15 D-01, D-03); raising it is a cost decision. It does NOT bound a Map state: ASL has no TimeoutSeconds on a Map (S1 incident, CreateStateMachine SCHEMA_VALIDATION_FAILED). What bounds a loop is (1) step_timeout_seconds on every EMR step Task, whose Catch terminates the cluster (worst case max_sizes x 2 x step_timeout_seconds for the Hadoop loop, which is far above this planned allowance with the defaults, by design: the step bound is a ceiling per step, not a budget), (2) the CheckSizeCount guard (at most max_sizes sizes), and (3) the top-level TimeoutSeconds of the whole execution, which has no Catch: min(2 x cluster_start + 2 x sizes_timeout_seconds + 2 x terminate + 3 x loader, session_wall_clock_seconds). This value therefore only moves that top-level backstop."
   type        = number
   default     = 9000
+}
+
+variable "read_pointer_timeout_seconds" {
+  description = "Timeout of the ReadRunPointer task (one S3 GetObject of the Spark run pointer). Every Task state of the machine has a bound (infra-a12)."
+  type        = number
+  default     = 60
 }
 
 variable "terminate_timeout_seconds" {
@@ -208,5 +214,33 @@ variable "vector_holdout_modulus" {
   validation {
     condition     = var.vector_holdout_modulus >= 2 && var.vector_holdout_modulus <= 1000 && var.vector_holdout_modulus == floor(var.vector_holdout_modulus)
     error_message = "vector_holdout_modulus must be a whole number between 2 and 1000."
+  }
+}
+
+variable "render_only" {
+  description = "Create nothing: only expose definition_json. Used by the stack for a second instance with well-formed placeholder inputs, so that the definition can be validated by the Step Functions API at plan time (infra-a12 review 08)."
+  type        = bool
+  default     = false
+}
+
+variable "max_sizes" {
+  description = "Most sizes one execution may name (checked by the CheckSizeCount Choice before any cluster is created). The approved script accepts 1 to 5."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.max_sizes >= 1 && var.max_sizes <= 5 && var.max_sizes == floor(var.max_sizes)
+    error_message = "max_sizes must be a whole number between 1 and 5."
+  }
+}
+
+variable "session_wall_clock_seconds" {
+  description = "Wall-clock limit of an AWS session (Phase 15 D-01: 6 h for S1). The top-level TimeoutSeconds of the state machine is the smaller of this and the worst case of the single all-phase execution."
+  type        = number
+  default     = 21600
+
+  validation {
+    condition     = var.session_wall_clock_seconds >= 3600 && var.session_wall_clock_seconds <= 86400
+    error_message = "session_wall_clock_seconds must be between 3600 and 86400."
   }
 }

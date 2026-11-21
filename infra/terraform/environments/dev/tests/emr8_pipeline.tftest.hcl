@@ -320,14 +320,14 @@ run "pipeline_runs_cluster_h_then_cluster_s_one_after_the_other" {
   # Cluster H: emr-7.x, Hadoop only, its own security configuration and instance profile, idle auto-termination.
   assert {
     condition = (
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Parameters.ReleaseLabel == "emr-7.14.0" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Parameters.Applications == [{ Name = "Hadoop" }] &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Parameters.SecurityConfiguration == "scholarchain-dev-bounded-emr-security" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Parameters.JobFlowRole == "scholarchain-dev-bounded-emr-ec2" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Parameters.Name == "scholarchain-dev-bounded-pipeline-h" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Parameters.AutoTerminationPolicy.IdleTimeout == 1800 &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Parameters.Instances.InstanceGroups[1].InstanceCount == 2 &&
-      !contains(keys(jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Parameters), "Configurations")
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Parameters.ReleaseLabel == "emr-7.14.0" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Parameters.Applications == [{ Name = "Hadoop" }] &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Parameters.SecurityConfiguration == "scholarchain-dev-bounded-emr-security" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Parameters.JobFlowRole == "scholarchain-dev-bounded-emr-ec2" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Parameters.Name == "scholarchain-dev-bounded-pipeline-h" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Parameters.AutoTerminationPolicy.IdleTimeout == 1800 &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Parameters.Instances.InstanceGroups[1].InstanceCount == 2 &&
+      !contains(keys(jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Parameters), "Configurations")
     )
     error_message = "Cluster H: emr-7.14.0, Applications=[Hadoop], the EMRFS security configuration, its own instance profile, 2 core nodes, idle auto-termination, no JAVA_HOME configuration by default."
   }
@@ -335,13 +335,13 @@ run "pipeline_runs_cluster_h_then_cluster_s_one_after_the_other" {
   # Cluster S: emr-spark-8.x, Spark only, no EMRFS security configuration, its own instance profile, idle auto-termination.
   assert {
     condition = (
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterS.Parameters.ReleaseLabel == "emr-spark-8.0.0" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterS.Parameters.Applications == [{ Name = "Spark" }] &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterS.Parameters.SecurityConfiguration == "scholarchain-dev-bounded-emr-security-s" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterS.Parameters.JobFlowRole == "scholarchain-dev-bounded-emr-ec2-spark" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterS.Parameters.Name == "scholarchain-dev-bounded-pipeline-s" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterS.Parameters.AutoTerminationPolicy.IdleTimeout == 1800 &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterS.Parameters.ManagedScalingPolicy.ComputeLimits.MaximumCapacityUnits == 4
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterS.Parameters.ReleaseLabel == "emr-spark-8.0.0" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterS.Parameters.Applications == [{ Name = "Spark" }] &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterS.Parameters.SecurityConfiguration == "scholarchain-dev-bounded-emr-security-s" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterS.Parameters.JobFlowRole == "scholarchain-dev-bounded-emr-ec2-spark" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterS.Parameters.Name == "scholarchain-dev-bounded-pipeline-s" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterS.Parameters.AutoTerminationPolicy.IdleTimeout == 1800 &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterS.Parameters.ManagedScalingPolicy.ComputeLimits.MaximumCapacityUnits == 4
     )
     error_message = "Cluster S: emr-spark-8.0.0, Applications=[Spark], the security configuration without the EMRFS block, its own instance profile, idle auto-termination, at most 4 scalable nodes."
   }
@@ -349,22 +349,22 @@ run "pipeline_runs_cluster_h_then_cluster_s_one_after_the_other" {
   # Order: H -> Hadoop+ER per size -> terminate H -> S -> Spark per size -> terminate S -> (phase) -> run pointer.
   assert {
     condition = (
-      jsondecode(aws_sfn_state_machine.this.definition).StartAt == "RoutePhase" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RoutePhase.Default == "FailBadPhase" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RoutePhase.Choices[1].Next == "CreateClusterH" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RoutePhase.Choices[2].Next == "CreateClusterH" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.FailBadPhase.Type == "Fail" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RoutePhase.Choices[0].Next == "ReadRunPointer" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Next == "RunHadoopSizes" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.Next == "TerminateClusterH" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.TerminateClusterH.Next == "CreateClusterS" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterS.Next == "RunSparkSizes" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunSparkSizes.Next == "TerminateClusterS" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.TerminateClusterS.Next == "AfterEmrPhase" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.AfterEmrPhase.Choices[0].Next == "EmrPhaseDone" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.AfterEmrPhase.Default == "FailBadPhase" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.AfterEmrPhase.Choices[1].Next == "ReadRunPointer" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.EmrPhaseDone.Type == "Succeed"
+      jsondecode(aws_sfn_state_machine.this[0].definition).StartAt == "RoutePhase" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RoutePhase.Default == "FailBadPhase" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RoutePhase.Choices[1].Next == "SizesPresent" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RoutePhase.Choices[2].Next == "SizesPresent" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.FailBadPhase.Type == "Fail" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RoutePhase.Choices[0].Next == "ReadRunPointer" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Next == "RunHadoopSizes" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.Next == "TerminateClusterH" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.TerminateClusterH.Next == "CreateClusterS" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterS.Next == "RunSparkSizes" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunSparkSizes.Next == "TerminateClusterS" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.TerminateClusterS.Next == "AfterEmrPhase" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.AfterEmrPhase.Choices[0].Next == "EmrPhaseDone" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.AfterEmrPhase.Default == "FailBadPhase" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.AfterEmrPhase.Choices[1].Next == "ReadRunPointer" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.EmrPhaseDone.Type == "Succeed"
     )
     error_message = "Two clusters in sequence, each created once; phase routing: loaders-only starts at ReadRunPointer, emr-only ends at EmrPhaseDone, all/absent continues to the run pointer."
   }
@@ -372,33 +372,33 @@ run "pipeline_runs_cluster_h_then_cluster_s_one_after_the_other" {
   # Each Map: one size at a time, the first failure stops the loop (canary), the right steps on the right cluster.
   assert {
     condition = (
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.Type == "Map" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.MaxConcurrency == 1 &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.ToleratedFailureCount == 0 &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.ItemsPath == "$.sizes" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.ItemSelector["ClusterId.$"] == "$.clusterH.ClusterId" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.ItemProcessor.StartAt == "HadoopStep" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.ItemProcessor.States.HadoopStep.Next == "ErStep" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.ItemProcessor.States.ErStep.End == true &&
-      !contains(keys(jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.ItemProcessor.States), "SparkStep") &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunSparkSizes.Type == "Map" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunSparkSizes.MaxConcurrency == 1 &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunSparkSizes.ToleratedFailureCount == 0 &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunSparkSizes.ItemSelector["ClusterId.$"] == "$.clusterS.ClusterId" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunSparkSizes.ItemProcessor.StartAt == "SparkStep" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunSparkSizes.ItemProcessor.States.SparkStep.End == true &&
-      length(keys(jsondecode(aws_sfn_state_machine.this.definition).States.RunSparkSizes.ItemProcessor.States)) == 1
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.Type == "Map" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.MaxConcurrency == 1 &&
+      !contains(keys(jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes), "ToleratedFailureCount") &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemsPath == "$.sizes" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemSelector["ClusterId.$"] == "$.clusterH.ClusterId" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.StartAt == "HadoopStep" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.HadoopStep.Next == "ErStep" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.ErStep.End == true &&
+      !contains(keys(jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States), "SparkStep") &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunSparkSizes.Type == "Map" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunSparkSizes.MaxConcurrency == 1 &&
+      !contains(keys(jsondecode(aws_sfn_state_machine.this[0].definition).States.RunSparkSizes), "ToleratedFailureCount") &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunSparkSizes.ItemSelector["ClusterId.$"] == "$.clusterS.ClusterId" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunSparkSizes.ItemProcessor.StartAt == "SparkStep" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunSparkSizes.ItemProcessor.States.SparkStep.End == true &&
+      length(keys(jsondecode(aws_sfn_state_machine.this[0].definition).States.RunSparkSizes.ItemProcessor.States)) == 1
     )
     error_message = "H runs Hadoop then ER per size; S runs Spark per size only; sizes strictly in order; the first failed size fails the Map (no later size)."
   }
 
   assert {
     condition = (
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.ItemProcessor.States.HadoopStep.Parameters.Step.HadoopJarStep["Jar.$"] == "$.size.hadoop.jar" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.ItemProcessor.States.HadoopStep.Parameters.Step.HadoopJarStep["MainClass.$"] == "$.size.hadoop.mainClass" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.ItemProcessor.States.ErStep.Parameters.Step.HadoopJarStep["Args.$"] == "$.size.er.args" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.ItemProcessor.States.ErStep.Parameters.Step.HadoopJarStep.Jar == "command-runner.jar" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunSparkSizes.ItemProcessor.States.SparkStep.Parameters.Step.HadoopJarStep["Args.$"] == "$.size.spark.args"
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.HadoopStep.Parameters.Step.HadoopJarStep["Jar.$"] == "$.size.hadoop.jar" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.HadoopStep.Parameters.Step.HadoopJarStep["MainClass.$"] == "$.size.hadoop.mainClass" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.ErStep.Parameters.Step.HadoopJarStep["Args.$"] == "$.size.er.args" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.ErStep.Parameters.Step.HadoopJarStep.Jar == "command-runner.jar" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunSparkSizes.ItemProcessor.States.SparkStep.Parameters.Step.HadoopJarStep["Args.$"] == "$.size.spark.args"
     )
     error_message = "Hadoop is a custom-JAR step, ER and Spark are command-runner.jar steps."
   }
@@ -406,17 +406,17 @@ run "pipeline_runs_cluster_h_then_cluster_s_one_after_the_other" {
   # Failure routing: a failure in either Map terminates THAT cluster and then fails; the other is gone or not created.
   assert {
     condition = (
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.Catch[0].Next == "TerminateClusterHAfterFailure" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.TerminateClusterHAfterFailure.Parameters["ClusterId.$"] == "$.clusterH.ClusterId" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.TerminateClusterHAfterFailure.Next == "FailPipeline" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.TerminateClusterHAfterFailure.Catch[0].Next == "FailPipeline" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunSparkSizes.Catch[0].Next == "TerminateClusterSAfterFailure" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.TerminateClusterSAfterFailure.Parameters["ClusterId.$"] == "$.clusterS.ClusterId" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.TerminateClusterSAfterFailure.Next == "FailPipeline" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Catch[0].Next == "FailPipeline" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterS.Catch[0].Next == "FailPipeline" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.TerminateClusterH.Catch[0].Next == "FailPipeline" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.TerminateClusterS.Catch[0].Next == "FailPipeline"
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.Catch[0].Next == "TerminateClusterHAfterFailure" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.TerminateClusterHAfterFailure.Parameters["ClusterId.$"] == "$.clusterH.ClusterId" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.TerminateClusterHAfterFailure.Next == "FailPipeline" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.TerminateClusterHAfterFailure.Catch[0].Next == "FailPipeline" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunSparkSizes.Catch[0].Next == "TerminateClusterSAfterFailure" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.TerminateClusterSAfterFailure.Parameters["ClusterId.$"] == "$.clusterS.ClusterId" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.TerminateClusterSAfterFailure.Next == "FailPipeline" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Catch[0].Next == "FailPipeline" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterS.Catch[0].Next == "FailPipeline" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.TerminateClusterH.Catch[0].Next == "FailPipeline" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.TerminateClusterS.Catch[0].Next == "FailPipeline"
     )
     error_message = "A failure in the Hadoop/ER Map terminates cluster H then fails (cluster S is never created); a failure in the Spark Map terminates cluster S then fails (cluster H is already terminated)."
   }
@@ -425,57 +425,73 @@ run "pipeline_runs_cluster_h_then_cluster_s_one_after_the_other" {
   assert {
     condition = alltrue([
       for n in ["TerminateClusterH", "TerminateClusterS", "TerminateClusterHAfterFailure", "TerminateClusterSAfterFailure"] :
-      jsondecode(aws_sfn_state_machine.this.definition).States[n].Retry[0].MaxAttempts == 2
+      jsondecode(aws_sfn_state_machine.this[0].definition).States[n].Retry[0].MaxAttempts == 2
     ])
     error_message = "Every terminate task retries at most twice before failing."
   }
 
   assert {
-    condition     = jsondecode(aws_sfn_state_machine.this.definition).States.RunHadoopSizes.TimeoutSeconds == 9000 && jsondecode(aws_sfn_state_machine.this.definition).States.RunSparkSizes.TimeoutSeconds == 9000 && jsondecode(aws_sfn_state_machine.this.definition).States.GraphLoad.Next == "RunLoad"
-    error_message = "Each size loop is bounded to 2.5 h (5 h together, inside the 6 h S1 limit); the loaders still run once, after both clusters are terminated."
+    condition     = !contains(keys(jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes), "TimeoutSeconds") && !contains(keys(jsondecode(aws_sfn_state_machine.this[0].definition).States.RunSparkSizes), "TimeoutSeconds") && jsondecode(aws_sfn_state_machine.this[0].definition).TimeoutSeconds == 21600 && jsondecode(aws_sfn_state_machine.this[0].definition).States.GraphLoad.Next == "RunLoad"
+    error_message = "ASL allows no TimeoutSeconds on a Map: the size loops are bounded by the Task step timeouts and the top-level execution timeout (21600 s, the session wall-clock cap); the loaders still run once, after both clusters are terminated."
+  }
+
+  # infra-a12 review 08: more sizes than var.max_sizes (5) are refused before any cluster is created.
+  assert {
+    condition = (
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.SizesPresent.Choices[0].Variable == "$.sizes" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.SizesPresent.Choices[0].Next == "CountSizes" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.SizesPresent.Default == "FailBadSizes" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CountSizes.Parameters["count.$"] == "States.ArrayLength($.sizes)" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CountSizes.Next == "CheckSizeCount" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CheckSizeCount.Choices[1].NumericGreaterThan == 5 && jsondecode(aws_sfn_state_machine.this[0].definition).States.CheckSizeCount.Choices[0].NumericLessThan == 1 && jsondecode(aws_sfn_state_machine.this[0].definition).States.CheckSizeCount.Choices[0].Next == "FailBadSizes" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CheckSizeCount.Choices[1].Next == "FailTooManySizes" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CheckSizeCount.Default == "CreateClusterH" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.FailTooManySizes.Type == "Fail"
+    )
+    error_message = "RoutePhase (emr, all) goes to SizesPresent, CountSizes, CheckSizeCount, which refuses more than 5 sizes before CreateClusterH."
   }
 
   # Run pointer: IsPresent/IsString guards and a catchable parse path (review 02 minor 1).
   assert {
     condition = (
-      jsondecode(aws_sfn_state_machine.this.definition).States.ReadRunPointer.Resource == "arn:aws:states:::aws-sdk:s3:getObject" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.ReadRunPointer.Parameters["Key.$"] == "$.graphRun.pointerKey" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.ReadRunPointer.Catch[0].Next == "FailNoRunPointer" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.ReadRunPointer.Next == "RunPointerBodyPresent" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunPointerBodyPresent.Type == "Choice" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunPointerBodyPresent.Choices[0].And[0].IsPresent == true &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunPointerBodyPresent.Choices[0].And[1].IsString == true &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunPointerBodyPresent.Default == "FailRunNotComplete" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.ParseRunPointer.Type == "Parallel" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.ParseRunPointer.Branches[0].States.ParseBody.Parameters["pointer.$"] == "States.StringToJson($.graphRunPointerRaw.Body)" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.ParseRunPointer.Catch[0].Next == "FailRunNotComplete" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.ParseRunPointer.Next == "RunPointerComplete" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunPointerComplete.Default == "FailRunNotComplete" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.BuildGraphRunRoot.Parameters["root.$"] == "$.graphRunPointer.pointer.outputDir" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.BuildGraphRunRoot.Next == "GraphLoad" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.FailNoRunPointer.Type == "Fail" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.FailRunNotComplete.Type == "Fail"
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.ReadRunPointer.Resource == "arn:aws:states:::aws-sdk:s3:getObject" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.ReadRunPointer.Parameters["Key.$"] == "$.graphRun.pointerKey" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.ReadRunPointer.Catch[0].Next == "FailNoRunPointer" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.ReadRunPointer.Next == "RunPointerBodyPresent" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunPointerBodyPresent.Type == "Choice" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunPointerBodyPresent.Choices[0].And[0].IsPresent == true &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunPointerBodyPresent.Choices[0].And[1].IsString == true &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunPointerBodyPresent.Default == "FailRunNotComplete" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.ParseRunPointer.Type == "Parallel" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.ParseRunPointer.Branches[0].States.ParseBody.Parameters["pointer.$"] == "States.StringToJson($.graphRunPointerRaw.Body)" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.ParseRunPointer.Catch[0].Next == "FailRunNotComplete" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.ParseRunPointer.Next == "RunPointerComplete" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunPointerComplete.Default == "FailRunNotComplete" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.BuildGraphRunRoot.Parameters["root.$"] == "$.graphRunPointer.pointer.outputDir" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.BuildGraphRunRoot.Next == "GraphLoad" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.FailNoRunPointer.Type == "Fail" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.FailRunNotComplete.Type == "Fail"
     )
     error_message = "ReadRunPointer reads the Spark pointer; a missing, unparsable or incomplete pointer reaches NoRunPointer or RunNotComplete before any loader starts."
   }
 
   assert {
     condition = (
-      length(jsondecode(aws_sfn_state_machine.this.definition).States.RunPointerComplete.Choices[0].And) == 9 &&
-      anytrue([for c in jsondecode(aws_sfn_state_machine.this.definition).States.RunPointerComplete.Choices[0].And : try(c.StringEquals, "") == "spark-run-pointer-v1"]) &&
-      anytrue([for c in jsondecode(aws_sfn_state_machine.this.definition).States.RunPointerComplete.Choices[0].And : try(c.Or[0].StringEquals, "") == "COMPLETE" && try(c.Or[1].StringEquals, "") == "ALREADY_COMPLETE"]) &&
-      length([for c in jsondecode(aws_sfn_state_machine.this.definition).States.RunPointerComplete.Choices[0].And : c if try(c.IsPresent, false) == true]) == 4 &&
-      length([for c in jsondecode(aws_sfn_state_machine.this.definition).States.RunPointerComplete.Choices[0].And : c if try(c.IsString, false) == true]) == 3
+      length(jsondecode(aws_sfn_state_machine.this[0].definition).States.RunPointerComplete.Choices[0].And) == 9 &&
+      anytrue([for c in jsondecode(aws_sfn_state_machine.this[0].definition).States.RunPointerComplete.Choices[0].And : try(c.StringEquals, "") == "spark-run-pointer-v1"]) &&
+      anytrue([for c in jsondecode(aws_sfn_state_machine.this[0].definition).States.RunPointerComplete.Choices[0].And : try(c.Or[0].StringEquals, "") == "COMPLETE" && try(c.Or[1].StringEquals, "") == "ALREADY_COMPLETE"]) &&
+      length([for c in jsondecode(aws_sfn_state_machine.this[0].definition).States.RunPointerComplete.Choices[0].And : c if try(c.IsPresent, false) == true]) == 4 &&
+      length([for c in jsondecode(aws_sfn_state_machine.this[0].definition).States.RunPointerComplete.Choices[0].And : c if try(c.IsString, false) == true]) == 3
     )
     error_message = "The pointer must be spark-run-pointer-v1 with status COMPLETE or ALREADY_COMPLETE and a string outputDir, each field guarded by IsPresent and IsString."
   }
 
   assert {
     condition = (
-      jsondecode(aws_sfn_state_machine.this.definition).States.GraphLoad.Parameters.Overrides.ContainerOverrides[0]["Command.$"] == "States.Array('--output-root', $.graphRunRoot.root)" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.GraphLoad.Parameters.Overrides.ContainerOverrides[0]["Environment.$"] == "$.loaders.graph.environment" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunLoad.Parameters.Overrides.ContainerOverrides[0]["Command.$"] == "States.Array('--output-root', $.graphRunRoot.root, '--with-summary-texts')" &&
-      !contains(keys(jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoad.Parameters.Overrides.ContainerOverrides[0]), "Environment.$")
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.GraphLoad.Parameters.Overrides.ContainerOverrides[0]["Command.$"] == "States.Array('--output-root', $.graphRunRoot.root)" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.GraphLoad.Parameters.Overrides.ContainerOverrides[0]["Environment.$"] == "$.loaders.graph.environment" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunLoad.Parameters.Overrides.ContainerOverrides[0]["Command.$"] == "States.Array('--output-root', $.graphRunRoot.root, '--with-summary-texts')" &&
+      !contains(keys(jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoad.Parameters.Overrides.ContainerOverrides[0]), "Environment.$")
     )
     error_message = "The graph loader gets --output-root from the discovered run and its tuning as environment; the run loader adds --with-summary-texts; the vector loader gets no environment override."
   }
@@ -484,20 +500,20 @@ run "pipeline_runs_cluster_h_then_cluster_s_one_after_the_other" {
   # holds out 1 in 11 summaries for experiment C. An allowlist (loaders.vector.onlyKeysUri) adds --only-keys-file.
   assert {
     condition = (
-      jsondecode(aws_sfn_state_machine.this.definition).States.RunLoad.Next == "VectorLoadChoice" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoad.Parameters.Overrides.ContainerOverrides[0]["Command.$"] == "States.Array('--output-root', $.graphRunRoot.root, '--max-requests-per-minute', '55', '--holdout-modulus', '11')" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoad.Next == "Succeeded" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoadChoice.Type == "Choice" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoadChoice.Default == "VectorLoad" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoadChoice.Choices[0].Next == "VectorLoadPriority" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoadChoice.Choices[0].And[0].Variable == "$.loaders.vector.onlyKeysUri" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoadChoice.Choices[0].And[0].IsPresent == true &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoadChoice.Choices[0].And[1].IsString == true &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoadPriority.Parameters.Overrides.ContainerOverrides[0]["Command.$"] == "States.Array('--output-root', $.graphRunRoot.root, '--max-requests-per-minute', '55', '--holdout-modulus', '11', '--only-keys-file', $.loaders.vector.onlyKeysUri)" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoadPriority.Parameters.Overrides.ContainerOverrides[0].Name == "v" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoadPriority.Parameters.TaskDefinition == jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoad.Parameters.TaskDefinition &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoadPriority.Catch[0].Next == "FailPipeline" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.VectorLoadPriority.Next == "Succeeded"
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunLoad.Next == "VectorLoadChoice" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoad.Parameters.Overrides.ContainerOverrides[0]["Command.$"] == "States.Array('--output-root', $.graphRunRoot.root, '--max-requests-per-minute', '55', '--holdout-modulus', '11')" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoad.Next == "Succeeded" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoadChoice.Type == "Choice" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoadChoice.Default == "VectorLoad" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoadChoice.Choices[0].Next == "VectorLoadPriority" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoadChoice.Choices[0].And[0].Variable == "$.loaders.vector.onlyKeysUri" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoadChoice.Choices[0].And[0].IsPresent == true &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoadChoice.Choices[0].And[1].IsString == true &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoadPriority.Parameters.Overrides.ContainerOverrides[0]["Command.$"] == "States.Array('--output-root', $.graphRunRoot.root, '--max-requests-per-minute', '55', '--holdout-modulus', '11', '--only-keys-file', $.loaders.vector.onlyKeysUri)" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoadPriority.Parameters.Overrides.ContainerOverrides[0].Name == "v" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoadPriority.Parameters.TaskDefinition == jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoad.Parameters.TaskDefinition &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoadPriority.Catch[0].Next == "FailPipeline" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.VectorLoadPriority.Next == "Succeeded"
     )
     error_message = "The vector loader command is --output-root, --max-requests-per-minute 55, --holdout-modulus 11; VectorLoadPriority (chosen only when the input names onlyKeysUri) adds --only-keys-file and otherwise behaves the same."
   }
@@ -570,10 +586,10 @@ run "pipeline_cluster_h_java_home_is_an_optional_validated_classification" {
 
   assert {
     condition = (
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Parameters.Configurations[0].Classification == "hadoop-env" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Parameters.Configurations[0].Configurations[0].Classification == "export" &&
-      jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterH.Parameters.Configurations[0].Configurations[0].Properties.JAVA_HOME == "/usr/lib/jvm/jre-21" &&
-      !contains(keys(jsondecode(aws_sfn_state_machine.this.definition).States.CreateClusterS.Parameters), "Configurations")
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Parameters.Configurations[0].Classification == "hadoop-env" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Parameters.Configurations[0].Configurations[0].Classification == "export" &&
+      jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterH.Parameters.Configurations[0].Configurations[0].Properties.JAVA_HOME == "/usr/lib/jvm/jre-21" &&
+      !contains(keys(jsondecode(aws_sfn_state_machine.this[0].definition).States.CreateClusterS.Parameters), "Configurations")
     )
     error_message = "An explicit hadoop java_home becomes the hadoop-env/export classification on cluster H only."
   }

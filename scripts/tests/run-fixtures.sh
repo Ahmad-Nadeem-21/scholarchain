@@ -141,7 +141,7 @@ reset_state() {
     STUB_ECR_EXISTS STUB_S3_EXISTS_SHA STUB_CHECK_RC STUB_ABSTAIN STUB_APPLY_FAIL STUB_GIT_SHA_OVERRIDE \
     STUB_FAIL STUB_PKG_MANIFEST STUB_STATE_SESSION_AFTER STUB_STATE_EMPTY STUB_DESTROY_VARIANT STUB_ZONES STUB_VPCS_NONE \
     STUB_KMS_STATE STUB_KMS_DELETION STUB_LOGGROUPS STUB_NEPTUNE STUB_SNAPSHOTS STUB_EMR STUB_SECRETS STUB_BUCKETS_EMPTY STUB_EMR_STATE STUB_EMR_GATE STUB_SFN_RUNNING STUB_SFN_LIST_FAIL STUB_SFN_GONE \
-    STUB_DELETE_ERRORS STUB_SFN_STATUS STUB_START_FAIL STUB_ECR_REPO STUB_GIT_HOOK STUB_LOADER_RUNNING STUB_RUNTASK_FAIL STUB_LOADER_STATUS STUB_EXIT_RUN STUB_EXIT_GRAPH STUB_EXIT_VECTOR STUB_EXIT_ENQUEUE STUB_EXIT_COUNT STUB_LISTED_KEYS STUB_S3_CP_FILE STUB_GIT_UNTRACKED STUB_GIT_MODIFIED STUB_GIT_UNTRACKED_MATCH STUB_GIT_MODIFIED_MATCH STUB_AWS_HOOK STUB_GIT_IGNORED STUB_GRAPH_NODE STUB_GRAPH_NEIGHBORS STUB_GRAPH_NEIGHBORS_STATUS STUB_GRAPH_PAGED STUB_GRAPH_ENDLESS SCHOLARCHAIN_SMOKE_NODE_ID SCHOLARCHAIN_SMOKE_WINDOW SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS || true
+    STUB_DELETE_ERRORS STUB_SFN_STATUS STUB_START_FAIL STUB_ECR_REPO STUB_GIT_HOOK STUB_LOADER_RUNNING STUB_RUNTASK_FAIL STUB_LOADER_STATUS STUB_EXIT_RUN STUB_EXIT_GRAPH STUB_EXIT_VECTOR STUB_EXIT_ENQUEUE STUB_EXIT_COUNT STUB_LISTED_KEYS STUB_S3_CP_FILE STUB_SM_NONE STUB_SM_UNKNOWN STUB_SM_TWO STUB_SM_KNOWN STUB_SM_NORENDER STUB_VALIDATE_FAIL STUB_VALIDATE_RC STUB_GIT_UNTRACKED STUB_GIT_MODIFIED STUB_GIT_UNTRACKED_MATCH STUB_GIT_MODIFIED_MATCH STUB_AWS_HOOK STUB_GIT_IGNORED STUB_GRAPH_NODE STUB_GRAPH_NEIGHBORS STUB_GRAPH_NEIGHBORS_STATUS STUB_GRAPH_PAGED STUB_GRAPH_ENDLESS SCHOLARCHAIN_SMOKE_NODE_ID SCHOLARCHAIN_SMOKE_WINDOW SCHOLARCHAIN_SMOKE_EXPECT_NEIGHBORS || true
   export STUB_GIT_SHA="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
@@ -275,6 +275,58 @@ has "plan-stub-plan-flags" 'plan -input=false -no-color -lock-timeout=60s -detai
 has "plan-stub-boundary-var" 'permissions_boundary_arn=arn:aws:iam::111122223333:policy/scholarchain-dev-stack-boundary' "$STUB_LOG"
 has "plan-stub-init-lockfile-readonly" 'init -input=false -no-color -lockfile=readonly' "$STUB_LOG"
 no_terraform_apply "plan-real-never-applies"
+# infra-a12: the state machine definitions of the plan are validated by the service (read-only) before the plan can be approved.
+# infra-a12 (review 08): the DEFAULT stub plan is a session create plan: the real definition is unknown until apply, and the
+# stack output pipeline_definition_render (placeholder inputs, same module code) is what the service validates.
+has "plan-definition-render-valid" '::check:: state-machine-definition-valid PASS pipeline_definition_render \(placeholder inputs\)'
+has "plan-definition-render-covers-the-unknown-real-one" 'definition #1 is not known until apply: covered by the validated placeholder render'
+has "plan-definition-manifest-render" '^definition_render_validated=true$' "$R/$PLAN_DIR/plan-manifest.env"
+has "plan-definition-manifest-unknown" '^definition_check_unknown_1=true$' "$R/$PLAN_DIR/plan-manifest.env"
+has "plan-definition-summary-line" '^definition_check=PASS render_validated=1 real_definitions=1 real_validated=0 real_unknown_until_apply=1$' "$R/$PLAN_DIR/plan-summary.txt"
+has "plan-definition-call-is-the-read-only-validate" '^aws stepfunctions validate-state-machine-definition --definition file://.* --type STANDARD --region us-east-1' "$STUB_LOG"
+if grep -Eq 'create-state-machine|update-state-machine' "$STUB_LOG"; then bad "plan-definition-no-state-machine-write"; else ok "plan-definition-no-state-machine-write"; fi
+reset_state
+STUB_SM_KNOWN=1 run plan-definition-known-and-render 0 bash scripts/plan.sh
+has "plan-definition-known-valid" '::check:: state-machine-definition-valid PASS definition=1'
+has "plan-definition-known-manifest" '^definitions_validated=1$' "$R/.ops/dev/$(cat "$R/.ops/dev/LATEST")/plan-manifest.env"
+has "plan-definition-known-summary" '^definition_check=PASS render_validated=1 real_definitions=1 real_validated=1 real_unknown_until_apply=0$' "$R/.ops/dev/$(cat "$R/.ops/dev/LATEST")/plan-summary.txt"
+[ "$(grep -c '^aws stepfunctions validate' "$STUB_LOG")" = 2 ] && ok "plan-definition-known-two-calls" || bad "plan-definition-known-two-calls"
+reset_state
+STUB_VALIDATE_FAIL=1 run plan-definition-refused-by-the-service 3 bash scripts/plan.sh
+has "plan-definition-refused-message" 'the service refuses the state machine definition \(pipeline_definition_render'
+has "plan-definition-refused-diagnostic" "Field 'TimeoutSeconds' is not supported"
+hasnt "plan-definition-refused-prints-no-approval-hint" '::step:: approval-hint'
+reset_state
+STUB_FAIL=stepfunctions run plan-definition-validate-call-denied 1 bash scripts/plan.sh
+has "plan-definition-denied-names-the-permission" 'states:ValidateStateMachineDefinition'
+reset_state
+STUB_VALIDATE_RC=124 run plan-definition-validate-timeout-is-exit-6 6 bash scripts/plan.sh
+has "plan-definition-validate-timeout-message" 'validate-state-machine-definition timed out'
+reset_state
+STUB_SM_NORENDER=1 run plan-definition-unknown-and-no-render-refused 3 bash scripts/plan.sh
+has "plan-definition-no-render-message" 'has no validated pipeline_definition_render output: it cannot be validated, so this plan is refused'
+hasnt "plan-definition-no-render-no-approval-hint" '::step:: approval-hint'
+reset_state
+STUB_SM_NORENDER=1 run plan-definition-unknown-no-render-skip-accepted 0 bash scripts/plan.sh --skip-definition-check
+has "plan-definition-skip-summary-line" '^definition_check=SKIPPED' "$R/.ops/dev/$(cat "$R/.ops/dev/LATEST")/plan-summary.txt"
+reset_state
+STUB_SM_NONE=1 STUB_SM_NORENDER=1 run plan-definition-none-in-plan 0 bash scripts/plan.sh
+has "plan-definition-none-counted" 'state machine definitions in the plan: 0, validated by the service: 0, unknown until apply: 0, placeholder render validated: 0'
+hasnt "plan-definition-none-no-validate-call" '^aws stepfunctions validate' "$STUB_LOG"
+reset_state
+STUB_SM_TWO=1 run plan-definition-two-and-a-deleted-one 0 bash scripts/plan.sh
+has "plan-definition-two-validated" 'state machine definitions in the plan: 2, validated by the service: 2, unknown until apply: 0, placeholder render validated: 1'
+[ "$(grep -c '^aws stepfunctions validate' "$STUB_LOG")" = 3 ] && ok "plan-definition-two-calls-plus-render" || bad "plan-definition-two-calls-plus-render"
+reset_state
+run plan-definition-check-skipped 0 bash scripts/plan.sh --skip-definition-check
+has "plan-definition-skip-warning" 'NOT validated by the service'
+hasnt "plan-definition-skip-no-validate-call" '^aws stepfunctions validate' "$STUB_LOG"
+SK_DIR=".ops/dev/$(cat "$R/.ops/dev/LATEST")"
+has "plan-definition-skip-in-manifest" '^definition_check=skipped$' "$R/$SK_DIR/plan-manifest.env"
+reset_state
+run plan-definition-dry-run 0 bash scripts/plan.sh --dry-run
+has "plan-definition-dry-run-prints-the-call" '::dry-run:: aws stepfunctions validate-state-machine-definition'
+no_tool_calls "plan-definition-dry-run-no-calls"
 reset_state
 STUB_GIT_DIRTY=1 run plan-allow-dirty 0 bash scripts/plan.sh --allow-dirty
 DIRTY_DIR=".ops/dev/$(cat "$R/.ops/dev/LATEST")"
@@ -722,8 +774,8 @@ has "rollback-prints-apply-command" 'deploy\.sh apply --env dev --plan-dir '
 has "rollback-prints-both-approval-checksums" 'approved-checksum [0-9a-f]{64} --approved-manifest-sha256 [0-9a-f]{64}'
 has "rollback-plan-dir-comes-from-plan-sh-output" "rollback plan directory: $RB_DIR "
 no_terraform_apply "rollback-never-applies"
-if grep -E '^aws ' "$STUB_LOG" | grep -Evq '^aws (sts get-caller-identity|iam get-policy|ecr describe-images)'; then
-  bad "rollback-only-read-only-aws-calls" "$(grep -E '^aws ' "$STUB_LOG" | grep -Ev '^aws (sts|iam get-policy|ecr describe-images)' | head -n 3)"
+if grep -E '^aws ' "$STUB_LOG" | grep -Evq '^aws (sts get-caller-identity|iam get-policy|ecr describe-images|stepfunctions validate-state-machine-definition)'; then
+  bad "rollback-only-read-only-aws-calls" "$(grep -E '^aws ' "$STUB_LOG" | grep -Ev '^aws (sts|iam get-policy|ecr describe-images|stepfunctions validate-state-machine-definition)' | head -n 3)"
 else
   ok "rollback-only-read-only-aws-calls"
 fi

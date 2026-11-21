@@ -617,6 +617,20 @@ locals {
       Action   = ["iam:GetPolicy", "iam:GetPolicyVersion"]
       Resource = [local.arn_boundary]
     },
+    # infra-a12 (S1 incident, security change, rule 3): the AWS provider calls states:ValidateStateMachineDefinition
+    # on EVERY plan of an aws_sfn_state_machine, plan -destroy included (the first cleanup plan under this role failed
+    # with AccessDenied), and scripts/plan.sh calls the same API (aws stepfunctions validate-state-machine-definition)
+    # before a plan is approved. It is a read-only syntax check: it creates, changes and reads nothing. The API has no
+    # resource type (Step Functions IAM guide, "Service-Level Permissions"; the apply role holds it the same way), so
+    # the Resource is "*", bound to the Region.
+    # https://docs.aws.amazon.com/step-functions/latest/dg/concept-create-iam-advanced.html
+    {
+      Sid       = "ValidateStateMachineDefinitionNoResourceLevelSupport"
+      Effect    = "Allow"
+      Action    = ["states:ValidateStateMachineDefinition"]
+      Resource  = ["*"]
+      Condition = local.cond_region
+    },
   ]
 }
 

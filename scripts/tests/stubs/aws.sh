@@ -165,6 +165,21 @@ case "$svc $op" in
       exit 254
     fi
     ;;
+  "stepfunctions validate-state-machine-definition")
+    # infra-a12: the read-only definition check. STUB_VALIDATE_FAIL=1 answers a diagnostic.
+    [ -z "${STUB_VALIDATE_RC:-}" ] || exit "$STUB_VALIDATE_RC"
+    if [ "${STUB_VALIDATE_FAIL:-0}" = 1 ]; then
+      case "$*" in
+        *"diagnostics[]"*) printf "ERROR	SCHEMA_VALIDATION_FAILED	Field 'TimeoutSeconds' is not supported	at /States/RunHadoopSizes
+" ;;
+        *) printf 'FAIL	1
+' ;;
+      esac
+    else
+      printf 'OK	0
+'
+    fi
+    ;;
   "s3 cp")
     # Test hook (infra-a6): `aws s3 cp <uri> -` answers with the file STUB_S3_CP_FILE (a load report); any other copy is silent.
     if [ "${!#}" = "-" ] && [ -n "${STUB_S3_CP_FILE:-}" ]; then cat "$STUB_S3_CP_FILE"; fi

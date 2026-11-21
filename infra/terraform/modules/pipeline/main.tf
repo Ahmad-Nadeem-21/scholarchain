@@ -231,9 +231,10 @@ locals {
     Type           = "Map"
     MaxConcurrency = 1
     # Canary rule: the first failed size fails the Map at once (no later size is started), and the
-    # Catch of the caller terminates that cluster.
-    ToleratedFailureCount = 0
-    ItemsPath             = "$.sizes"
+    # Catch of the caller terminates that cluster. That is the INLINE Map default ("the failure of any iteration causes
+    # the Map state to fail", Step Functions guide, Inline Map state). ToleratedFailureCount is a DISTRIBUTED-mode
+    # field and is not allowed here (infra-a12 review 08).
+    ItemsPath = "$.sizes"
     ItemSelector = {
       "ClusterId.$" = "$.clusterH.ClusterId"
       "size.$"      = "$$.Map.Item.Value"
@@ -290,9 +291,10 @@ locals {
     Type           = "Map"
     MaxConcurrency = 1
     # Canary rule: the first failed size fails the Map at once (no later size is started), and the
-    # Catch of the caller terminates that cluster.
-    ToleratedFailureCount = 0
-    ItemsPath             = "$.sizes"
+    # Catch of the caller terminates that cluster. That is the INLINE Map default ("the failure of any iteration causes
+    # the Map state to fail", Step Functions guide, Inline Map state). ToleratedFailureCount is a DISTRIBUTED-mode
+    # field and is not allowed here (infra-a12 review 08).
+    ItemsPath = "$.sizes"
     ItemSelector = {
       "ClusterId.$" = "$.clusterS.ClusterId"
       "size.$"      = "$$.Map.Item.Value"
@@ -324,9 +326,24 @@ locals {
     }
   }
 
+  # Whole-execution bound (infra-a12, S1 incident: ASL does not allow TimeoutSeconds on a Map state, so the former
+  # per-Map bound sizes_timeout_seconds was refused by CreateStateMachine). The bound that IS supported is the top-level
+  # TimeoutSeconds of the definition: the worst case of the single "all" execution, i.e. both clusters created,
+  # both size loops at sizes_timeout_seconds, both terminated, and the three loaders at loader_timeout_seconds. The
+  # tighter, per-step bounds stay on the Task states (step_timeout_seconds on every EMR step, loader_timeout_seconds
+  # on every loader, cluster_start/terminate on the cluster tasks) and, unlike this one, they run the Catch that
+  # terminates the cluster. WHEN THIS FIRES the execution is TIMED_OUT at once and no Catch runs: any cluster still
+  # up is ended by its idle auto-termination and the cleanup running-work gate, so keep it a backstop above the
+  # sum of the step bounds, never the primary limit.
+  execution_timeout_worst_case_seconds = 2 * var.cluster_start_timeout_seconds + 2 * var.sizes_timeout_seconds + 2 * var.terminate_timeout_seconds + 3 * var.loader_timeout_seconds
+  # Never longer than the session wall-clock limit (Phase 15 D-01: S1 6 h, A-3 session plans): a runaway execution is
+  # stopped at the limit instead of running into the next hours of cluster billing.
+  execution_timeout_seconds = min(local.execution_timeout_worst_case_seconds, var.session_wall_clock_seconds)
+
   definition = {
-    Comment = "ScholarChain bounded pipeline (${var.name_prefix}): transient EMR cluster H (Hadoop + ER), then cluster S (Spark), then the three loaders"
-    StartAt = "RoutePhase"
+    Comment        = "ScholarChain bounded pipeline (${var.name_prefix}): transient EMR cluster H (Hadoop + ER), then cluster S (Spark), then the three loaders"
+    StartAt        = "RoutePhase"
+    TimeoutSeconds = local.execution_timeout_seconds
     States = merge(
       {
         # Phase routing (Phase 15 D-03, stop-rule mechanism). The execution input carries "phase":
@@ -352,17 +369,56 @@ locals {
                 { Variable = "$.phase", IsPresent = true },
                 { Variable = "$.phase", StringEquals = "emr" },
               ]
-              Next = "CreateClusterH"
+              Next = "SizesPresent"
             },
             {
               And = [
                 { Variable = "$.phase", IsPresent = true },
                 { Variable = "$.phase", StringEquals = "all" },
               ]
-              Next = "CreateClusterH"
+              Next = "SizesPresent"
             },
           ]
           Default = "FailBadPhase"
+        }
+
+        # Size guard (infra-a12 review 08): ASL has no TimeoutSeconds on a Map, and nothing else capped the number of sizes
+        # the loops walk. At most var.max_sizes sizes are accepted before any cluster is created
+        # (var.max_sizes x 2 steps x step_timeout_seconds is the worst case of one size loop; the top-level
+        # TimeoutSeconds stays the backstop). States.ArrayLength fails with States.Runtime on a non-array: the approved
+        # script always sends an array, and a missing "sizes" is refused here first.
+        SizesPresent = {
+          Type    = "Choice"
+          Choices = [{ Variable = "$.sizes", IsPresent = true, Next = "CountSizes" }]
+          Default = "FailBadSizes"
+        }
+
+        CountSizes = {
+          Type       = "Pass"
+          Parameters = { "count.$" = "States.ArrayLength($.sizes)" }
+          ResultPath = "$.sizeCheck"
+          Next       = "CheckSizeCount"
+        }
+
+        CheckSizeCount = {
+          Type = "Choice"
+          Choices = [
+            { Variable = "$.sizeCheck.count", NumericLessThan = 1, Next = "FailBadSizes" },
+            { Variable = "$.sizeCheck.count", NumericGreaterThan = var.max_sizes, Next = "FailTooManySizes" },
+          ]
+          Default = "CreateClusterH"
+        }
+
+        FailBadSizes = {
+          Type  = "Fail"
+          Error = "BadSizes"
+          Cause = "The execution input has no sizes array. Nothing was started."
+        }
+
+        FailTooManySizes = {
+          Type  = "Fail"
+          Error = "TooManySizes"
+          Cause = "The execution input names more sizes than the approved maximum (var.max_sizes of the pipeline module). Nothing was started."
         }
 
         FailBadPhase = {
@@ -462,6 +518,8 @@ locals {
         ReadRunPointer = {
           Type     = "Task"
           Resource = "arn:${local.partition}:states:::aws-sdk:s3:getObject"
+          # A single small S3 GetObject: bounded so that no Task of the machine runs unbounded (infra-a12).
+          TimeoutSeconds = var.read_pointer_timeout_seconds
           Parameters = {
             "Bucket.$" = "$.graphRun.bucket"
             "Key.$"    = "$.graphRun.pointerKey"
@@ -794,7 +852,25 @@ data "aws_iam_policy_document" "run" {
   }
 }
 
+# The three resources became count-indexed (render_only, infra-a12): keep an existing state address.
+moved {
+  from = aws_iam_role.this
+  to   = aws_iam_role.this[0]
+}
+
+moved {
+  from = aws_iam_role_policy.this
+  to   = aws_iam_role_policy.this[0]
+}
+
+moved {
+  from = aws_sfn_state_machine.this
+  to   = aws_sfn_state_machine.this[0]
+}
+
 resource "aws_iam_role" "this" {
+  count = var.render_only ? 0 : 1
+
   name                 = "${var.name_prefix}-pipeline-states"
   description          = "Bounded pipeline state machine: transient EMR cluster and loader tasks"
   assume_role_policy   = data.aws_iam_policy_document.assume.json
@@ -802,16 +878,20 @@ resource "aws_iam_role" "this" {
 }
 
 resource "aws_iam_role_policy" "this" {
+  count = var.render_only ? 0 : 1
+
   name   = "run-bounded-pipeline"
-  role   = aws_iam_role.this.id
+  role   = aws_iam_role.this[0].id
   policy = data.aws_iam_policy_document.run.json
 }
 
 resource "aws_sfn_state_machine" "this" {
+  count = var.render_only ? 0 : 1
+
   #checkov:skip=CKV_AWS_284: X-Ray tracing is not enabled; execution data is not logged and the definition holds no secret, and X-Ray adds cost
   #checkov:skip=CKV_AWS_285: logging is enabled at ERROR level only (execution data excluded); ALL would copy run inputs into logs
   name     = local.sm_name
-  role_arn = aws_iam_role.this.arn
+  role_arn = aws_iam_role.this[0].arn
   type     = "STANDARD"
 
   definition = jsonencode(local.definition)

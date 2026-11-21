@@ -184,7 +184,34 @@ case "$sub" in
   show)
     # The last argument is the plan file (path relative to the -chdir directory).
     file="${*: -1}"
-    cat "$file"
+    case " $* " in
+      *" -json "*)
+        # infra-a12: the JSON plan. Default: the real definition is UNKNOWN until apply (as on every session create plan)
+        # and the dev root output pipeline_definition_render holds the placeholder render. Variants:
+        # STUB_SM_KNOWN, STUB_SM_TWO (known definitions), STUB_SM_NONE (no state machine), STUB_SM_NORENDER (no render).
+        DEFA='{\"StartAt\":\"A\",\"States\":{\"A\":{\"Type\":\"Succeed\"}}}'
+        DEFB='{\"StartAt\":\"B\",\"States\":{\"B\":{\"Type\":\"Succeed\"}}}'
+        RENDER="\"$DEFA\""
+        [ "${STUB_SM_NORENDER:-0}" != 1 ] || RENDER=null
+        if [ "${STUB_SM_NONE:-0}" = 1 ]; then
+          RC='{"type":"aws_s3_bucket","change":{"actions":["create"],"after":{}}}'
+        elif [ "${STUB_SM_TWO:-0}" = 1 ]; then
+          RC="{\"type\":\"aws_sfn_state_machine\",\"change\":{\"actions\":[\"create\"],\"after\":{\"definition\":\"$DEFA\"}}},{\"type\":\"aws_sfn_state_machine\",\"change\":{\"actions\":[\"delete\"],\"after\":null}},{\"type\":\"aws_sfn_state_machine\",\"change\":{\"actions\":[\"update\"],\"after\":{\"definition\":\"$DEFB\"}}}"
+        elif [ "${STUB_SM_KNOWN:-0}" = 1 ]; then
+          RC="{\"type\":\"aws_sfn_state_machine\",\"change\":{\"actions\":[\"create\"],\"after\":{\"definition\":\"$DEFA\"}}}"
+        else
+          RC='{"type":"aws_sfn_state_machine","change":{"actions":["create"],"after":{"definition":null}}}'
+        fi
+        if [ "${STUB_SM_NORENDER:-0}" = 1 ]; then
+          printf '{"resource_changes":[%s],"output_changes":{}}
+' "$RC"
+        else
+          printf '{"resource_changes":[%s],"output_changes":{"pipeline_definition_render":{"actions":["create"],"after":%s}}}
+' "$RC" "$RENDER"
+        fi
+        ;;
+      *) cat "$file" ;;
+    esac
     ;;
   apply)
     if [ "${STUB_APPLY_FAIL:-0}" = 1 ]; then

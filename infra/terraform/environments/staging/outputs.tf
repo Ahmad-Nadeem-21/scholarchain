@@ -48,6 +48,11 @@ output "contract_outputs" {
   }
 }
 
+output "pipeline_definition_render" {
+  description = "The pipeline state machine definition with placeholder inputs (known at plan time); scripts/plan.sh validates it with the Step Functions API."
+  value       = module.stack.pipeline_definition_render
+}
+
 output "emr_adjudication_config" {
   description = "The EMR adjudication Bedrock grant settings in effect (gate, inference profile, foundation model, destination Regions)."
   value       = module.stack.emr_adjudication_config

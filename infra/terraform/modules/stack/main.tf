@@ -426,6 +426,67 @@ module "pipeline" {
   vector_holdout_modulus         = var.vector_holdout_modulus
 }
 
+# A second, render-only instance of the pipeline module with WELL-FORMED PLACEHOLDER inputs in place of every value that
+# is created in the same apply (cluster, role and task-definition ARNs, log group, subnets, security groups). It creates
+# nothing; its definition_json is known at plan time, so scripts/plan.sh can send it to the Step Functions API
+# (validate-state-machine-definition) even when the real definition is unknown until apply (it always is on a session
+# create plan). The definition code is the SAME module code: only values differ, never fields (infra-a12 review 08).
+module "pipeline_render" {
+  source = "../pipeline"
+
+  render_only              = true
+  name_prefix              = local.name_prefix
+  environment              = var.environment
+  permissions_boundary_arn = var.permissions_boundary_arn
+  region                   = var.region
+  required_tags            = var.required_tags
+
+  emr = {
+    instance_type        = "m5.xlarge"
+    max_total_instances  = var.emr_max_total_instances
+    idle_timeout_seconds = 1800
+    service_role_arn     = "arn:aws:iam::000000000000:role/placeholder-emr-service"
+    service_role_name    = "placeholder-emr-service"
+    bootstrap_script_uri = "s3://placeholder-bucket/emr-code/bootstrap.sh"
+    log_uri              = "s3://placeholder-bucket/logs/"
+  }
+  emr_hadoop = {
+    release_label               = var.emr_hadoop_release_label
+    core_instance_count         = var.emr_hadoop_core_instance_count
+    ec2_role_arn                = "arn:aws:iam::000000000000:role/placeholder-emr-ec2"
+    instance_profile_name       = "placeholder-emr-ec2"
+    security_configuration_name = "placeholder-emr-security"
+    java_home                   = var.emr_hadoop_java_home
+  }
+  emr_spark = {
+    release_label               = var.emr_spark_release_label
+    core_instance_count         = var.emr_spark_core_instance_count
+    ec2_role_arn                = "arn:aws:iam::000000000000:role/placeholder-emr-ec2-spark"
+    instance_profile_name       = "placeholder-emr-ec2-spark"
+    security_configuration_name = "placeholder-emr-security-s"
+  }
+  curated_bucket_arn            = "arn:aws:s3:::placeholder-curated"
+  kms_key_arn                   = "arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000"
+  emr_subnet_id                 = "subnet-00000000"
+  emr_master_security_group_id  = "sg-00000000"
+  emr_core_security_group_id    = "sg-00000001"
+  emr_service_security_group_id = "sg-00000002"
+
+  subnet_ids                      = ["subnet-00000000"]
+  loader_security_group_id        = "sg-00000003"
+  ecs_cluster_arn                 = "arn:aws:ecs:us-east-1:000000000000:cluster/placeholder"
+  ecs_cluster_name                = "placeholder"
+  execution_role_arn              = "arn:aws:iam::000000000000:role/placeholder-exec"
+  loader_role_arns                = { graph = "arn:aws:iam::000000000000:role/placeholder-g", run = "arn:aws:iam::000000000000:role/placeholder-r", vector = "arn:aws:iam::000000000000:role/placeholder-v" }
+  loader_task_definition_arns     = { graph = "arn:aws:ecs:us-east-1:000000000000:task-definition/placeholder-g:1", run = "arn:aws:ecs:us-east-1:000000000000:task-definition/placeholder-r:1", vector = "arn:aws:ecs:us-east-1:000000000000:task-definition/placeholder-v:1" }
+  loader_task_definition_families = { graph = "placeholder-g", run = "placeholder-r", vector = "placeholder-v" }
+  loader_container_names          = { graph = "graph-loader", run = "run-loader", vector = "vector-loader" }
+  log_group_arn                   = "arn:aws:logs:us-east-1:000000000000:log-group:/placeholder"
+
+  vector_max_requests_per_minute = var.vector_max_requests_per_minute
+  vector_holdout_modulus         = var.vector_holdout_modulus
+}
+
 module "monitoring" {
   source = "../monitoring"
 

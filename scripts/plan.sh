@@ -32,6 +32,13 @@
 #                    Any other name or value is refused (exit 2).
 #                    The value is recorded in plan-manifest.env as tfvar_<name>=<value>, so the plan the
 #                    human approves shows it. Applying and destroying flags are never accepted here.
+#   --skip-definition-check
+#                    do not validate the state machine definitions of the plan with the service (infra-a12). Default:
+#                    every aws_sfn_state_machine definition in the plan is sent to
+#                    `aws stepfunctions validate-state-machine-definition --type STANDARD` (read-only; needs
+#                    states:ValidateStateMachineDefinition, bootstrap plan-extra part) and the plan is REFUSED (exit 3)
+#                    on any diagnostic. Needs python3, python or jq to read the definitions from `terraform show -json`.
+#                    The manifest records definitions_validated=N, or definition_check=skipped.
 #   --allow-dirty    plan from a dirty tree (authoring only). The manifest records dirty=true
 #                    and scripts/deploy.sh apply refuses such a plan.
 #   --image-tag TAG  plan with this image tag (40 lowercase hex, a Git SHA) instead of HEAD. Used by
@@ -101,6 +108,7 @@ sc_init plan.sh "${BASH_SOURCE[0]}"
 
 SC_ENV="dev"
 ALLOW_DIRTY=0
+SKIP_DEFINITION_CHECK=0
 VAR_FILES=()
 EXPLICIT_TAG=""
 NOTES=()
@@ -129,6 +137,10 @@ while [ $# -gt 0 ]; do
       ;;
     --allow-dirty)
       ALLOW_DIRTY=1
+      shift
+      ;;
+    --skip-definition-check)
+      SKIP_DEFINITION_CHECK=1
       shift
       ;;
     --image-tag)
@@ -347,6 +359,112 @@ if [ "$SC_DRY_RUN" != 1 ]; then
   sc_info "saved the rendered plan to $PLAN_DIR/plan.txt"
 fi
 
+# infra-a12 (S1 incident, 2026-11-18; review 08): `terraform validate` and the mock-provider tests cannot know the Amazon
+# States Language, so a state machine definition with a field ASL does not allow (TimeoutSeconds on a Map) passed every
+# check and failed only at the apply (CreateStateMachine: SCHEMA_VALIDATION_FAILED). The service itself therefore validates
+# the definitions of the plan before the plan can be approved, read-only (no state machine is created):
+#   - every aws_sfn_state_machine definition that is KNOWN at plan time is validated;
+#   - on a session create plan the real definition is NEVER known (it embeds ARNs and IDs created in the same apply), so
+#     the stack also exposes the output pipeline_definition_render: the same module code with well-formed placeholder
+#     inputs, known at plan time. That render is validated every time (when the plan has the output);
+#   - a real definition that is unknown AND no validated render = REFUSED (exit 3), unless --skip-definition-check.
+# The result is in plan-summary.txt (definition_check=...) and the manifest. The planning role needs
+# states:ValidateStateMachineDefinition (bootstrap plan-extra part).
+DEF_CHECK_LINE="definition_check=not-run"
+validate_definition_file() { # validate_definition_file <file> <label>: exit 3 on a diagnostic, 6 on a timeout, 1 when the call fails
+  local f="$1" label="$2" out rc=0
+  out="$(sc_timeout "$SC_AWS_TIMEOUT_S" aws stepfunctions validate-state-machine-definition --definition "file://$(sc_native_path "$f")" \
+    --type STANDARD --region "$SC_REGION" --query '[result,length(diagnostics)]' --output text </dev/null)" || rc=$?
+  if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+    sc_die "$SC_E_TIMEOUT" "validate-state-machine-definition timed out ($label)"
+  fi
+  [ "$rc" -eq 0 ] || sc_die "$SC_E_FAIL" "validate-state-machine-definition failed to run for $label (the plan role needs states:ValidateStateMachineDefinition)"
+  if [ "${out%%[[:space:]]*}" = OK ] && [ "${out##*[[:space:]]}" = 0 ]; then
+    printf '::check:: state-machine-definition-valid PASS %s\n' "$label"
+    return 0
+  fi
+  printf '::fail:: state machine definition (%s): result=%s diagnostics=%s\n' "$label" "${out%%[[:space:]]*}" "${out##*[[:space:]]}" >&2
+  sc_timeout "$SC_AWS_TIMEOUT_S" aws stepfunctions validate-state-machine-definition --definition "file://$(sc_native_path "$f")" \
+    --type STANDARD --region "$SC_REGION" --query 'diagnostics[].[severity,code,message,location]' --output text </dev/null >&2 || true
+  sc_die "$SC_E_REFUSED" "the service refuses the state machine definition ($label; diagnostics above): do not approve or apply this plan"
+}
+sc_step validate-definition
+DEFINITIONS_VALIDATED=0
+if [ "$SKIP_DEFINITION_CHECK" = 1 ]; then
+  sc_warn "--skip-definition-check: the state machine definitions of this plan were NOT validated by the service"
+  NOTE_LINES+="definition_check=skipped"$'\n'
+  DEF_CHECK_LINE="definition_check=SKIPPED (--skip-definition-check): the definitions were NOT validated by the service"
+elif [ "$SC_DRY_RUN" = 1 ]; then
+  sc_dry_print terraform -chdir="$ENV_DIR" show -json "$PLAN_FILE_FROM_ENV_DIR"
+  sc_dry_print aws stepfunctions validate-state-machine-definition --definition file://\<the pipeline_definition_render output and each known aws_sfn_state_machine definition of the plan\> --type STANDARD --region "$SC_REGION" --query '[result,length(diagnostics)]' --output text
+else
+  sc_private_dir
+  DEF_TOOL=""
+  for t in python3 python jq; do
+    command -v "$t" >/dev/null 2>&1 && { DEF_TOOL="$t"; break; }
+  done
+  [ -n "$DEF_TOOL" ] || sc_die "$SC_E_REFUSED" "python3, python or jq is needed to read the state machine definitions from the plan: install one, or pass --skip-definition-check and validate by hand (infra/terraform/README.md, state machine definition check)"
+  sc_timeout "$SC_TF_TIMEOUT_S" terraform -chdir="$ENV_DIR" show -json "$PLAN_FILE_FROM_ENV_DIR" >"$SC_PRIV/plan.json" </dev/null ||
+    sc_die "$SC_E_FAIL" "terraform show -json failed"
+  # defs.txt: one line per aws_sfn_state_machine that is not deleted: the definition, or UNKNOWN. render.txt: the
+  # pipeline_definition_render output, or NONE.
+  case "$DEF_TOOL" in
+    jq)
+      jq -r '.resource_changes[]? | select(.type == "aws_sfn_state_machine") | select((.change.actions // []) != ["delete"]) | (.change.after.definition // "UNKNOWN")' "$SC_PRIV/plan.json" >"$SC_PRIV/defs.txt"
+      jq -r '(.output_changes.pipeline_definition_render.after // "NONE")' "$SC_PRIV/plan.json" >"$SC_PRIV/render.txt"
+      ;;
+    *)
+      "$DEF_TOOL" -c 'import json,sys
+d=json.load(open(sys.argv[1]))
+defs=[]
+for r in d.get("resource_changes") or []:
+    if r.get("type") != "aws_sfn_state_machine":
+        continue
+    c = r.get("change") or {}
+    if (c.get("actions") or []) == ["delete"]:
+        continue
+    a = c.get("after") or {}
+    defs.append(a.get("definition") or "UNKNOWN")
+open(sys.argv[2], "w").write("".join(x + "\n" for x in defs))
+oc = (d.get("output_changes") or {}).get("pipeline_definition_render") or {}
+v = oc.get("after")
+open(sys.argv[3], "w").write((v if isinstance(v, str) and v else "NONE") + "\n")' "$SC_PRIV/plan.json" "$SC_PRIV/defs.txt" "$SC_PRIV/render.txt"
+      ;;
+  esac
+  RENDER_OK=0
+  RENDER_TEXT="$(head -n 1 "$SC_PRIV/render.txt")"
+  RENDER_TEXT="${RENDER_TEXT%$'\r'}"
+  if [ -n "$RENDER_TEXT" ] && [ "$RENDER_TEXT" != NONE ]; then
+    printf '%s' "$RENDER_TEXT" >"$SC_PRIV/render.json"
+    validate_definition_file "$SC_PRIV/render.json" "pipeline_definition_render (placeholder inputs)"
+    RENDER_OK=1
+    NOTE_LINES+="definition_render_validated=true"$'\n'
+  fi
+  DEF_N=0
+  DEF_UNKNOWN=0
+  while IFS= read -r defline; do
+    defline="${defline%$'\r'}" # python on Windows writes CRLF
+    [ -n "$defline" ] || continue
+    DEF_N=$((DEF_N + 1))
+    if [ "$defline" = UNKNOWN ]; then
+      DEF_UNKNOWN=$((DEF_UNKNOWN + 1))
+      NOTE_LINES+="definition_check_unknown_$DEF_N=true"$'\n'
+      if [ "$RENDER_OK" = 1 ]; then
+        sc_warn "state machine definition #$DEF_N is not known until apply: covered by the validated placeholder render (same module code)"
+      else
+        sc_die "$SC_E_REFUSED" "state machine definition #$DEF_N is not known until apply and the plan has no validated pipeline_definition_render output: it cannot be validated, so this plan is refused (pass --skip-definition-check only after validating by hand)"
+      fi
+      continue
+    fi
+    printf '%s' "$defline" >"$SC_PRIV/sm-$DEF_N.json"
+    validate_definition_file "$SC_PRIV/sm-$DEF_N.json" "definition=$DEF_N"
+    DEFINITIONS_VALIDATED=$((DEFINITIONS_VALIDATED + 1))
+  done <"$SC_PRIV/defs.txt"
+  NOTE_LINES+="definitions_validated=$DEFINITIONS_VALIDATED"$'\n'
+  DEF_CHECK_LINE="definition_check=PASS render_validated=$RENDER_OK real_definitions=$DEF_N real_validated=$DEFINITIONS_VALIDATED real_unknown_until_apply=$DEF_UNKNOWN"
+  sc_info "state machine definitions in the plan: $DEF_N, validated by the service: $DEFINITIONS_VALIDATED, unknown until apply: $DEF_UNKNOWN, placeholder render validated: $RENDER_OK"
+fi
+
 sc_step checksum
 PLAN_SHA="<plan-sha256>"
 LOCK_SHA="<lock-sha256>"
@@ -440,6 +558,7 @@ emit_summary() {
   printf 'stateful_actions=%s stateful_destroy_or_replace=%s\n%s' "$STATEFUL_N" "$STATEFUL_BAD" "$STATEFUL_LINES"
   printf 'security_sensitive_changes=%s (escalation rule 3: security groups, load balancer listeners, endpoints, resource policies, KMS, secrets)\n%s' "$SENSITIVE_N" "$SENSITIVE_LINES"
   printf 'high_cost_resources_in_plan=%s (Neptune, interface endpoints, load balancer, instance, ECS services; see infra/terraform/README.md "Safeguards, cost and teardown")\n%s' "$COST_N" "$COST_LINES"
+  printf '%s\n' "$DEF_CHECK_LINE"
   printf 'plan_sha256=%s\n' "$PLAN_SHA"
 }
 

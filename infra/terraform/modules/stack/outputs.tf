@@ -345,3 +345,8 @@ output "environment_variables_worker" {
   description = "Environment entries given to the embedding-worker container (names and non-secret values)."
   value       = local.worker_environment
 }
+
+output "pipeline_definition_render" {
+  description = "The pipeline state machine definition built with well-formed placeholder inputs (known at plan time). scripts/plan.sh validates it with the Step Functions API when the real definition is unknown until apply; it is the same module code, so it has the same fields."
+  value       = module.pipeline_render.definition_json
+}
