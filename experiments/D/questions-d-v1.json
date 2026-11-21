@@ -1,0 +1,162 @@
+[
+  {
+    "id": "d01",
+    "question": "Which ten researchers have the broadest coauthorship networks in distributed and parallel computing since 2015?",
+    "template": "coauthor-breadth",
+    "topic": "distributed and parallel computing",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues conf/icdcs, conf/ipps, conf/europar, conf/ccgrid, conf/cluster, conf/sc, journals/tpds, journals/jpdc, journals/fgcs); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d02",
+    "question": "Who are the top 5 researchers in distributed and parallel computing by number of distinct coauthors between 2019 and 2023?",
+    "template": "distinct-coauthors",
+    "topic": "distributed and parallel computing",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues conf/icdcs, conf/ipps, conf/europar, conf/ccgrid, conf/cluster, conf/sc, journals/tpds, journals/jpdc, journals/fgcs); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d03",
+    "question": "Which researchers in distributed and parallel computing act as the strongest bridges between communities between 2015 and 2023?",
+    "template": "bridges",
+    "topic": "distributed and parallel computing",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues conf/icdcs, conf/ipps, conf/europar, conf/ccgrid, conf/cluster, conf/sc, journals/tpds, journals/jpdc, journals/fgcs); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d04",
+    "question": "Which researchers in distributed and parallel computing have worked in the largest author teams between 2015 and 2018?",
+    "template": "team-size",
+    "topic": "distributed and parallel computing",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues conf/icdcs, conf/ipps, conf/europar, conf/ccgrid, conf/cluster, conf/sc, journals/tpds, journals/jpdc, journals/fgcs); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d05",
+    "question": "Which research communities are most active in distributed and parallel computing between 2019 and 2023?",
+    "template": "communities",
+    "topic": "distributed and parallel computing",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues conf/icdcs, conf/ipps, conf/europar, conf/ccgrid, conf/cluster, conf/sc, journals/tpds, journals/jpdc, journals/fgcs); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d06",
+    "question": "Which ten researchers have the broadest coauthorship networks in data management and databases since 2015?",
+    "template": "coauthor-breadth",
+    "topic": "data management and databases",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues conf/sigmod, conf/icde, conf/cikm, conf/edbt, conf/dasfaa, journals/pvldb, journals/tkde); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d07",
+    "question": "Who are the top 5 researchers in data management and databases by number of distinct coauthors between 2019 and 2023?",
+    "template": "distinct-coauthors",
+    "topic": "data management and databases",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues conf/sigmod, conf/icde, conf/cikm, conf/edbt, conf/dasfaa, journals/pvldb, journals/tkde); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d08",
+    "question": "Which researchers in data management and databases act as the strongest bridges between communities between 2015 and 2023?",
+    "template": "bridges",
+    "topic": "data management and databases",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues conf/sigmod, conf/icde, conf/cikm, conf/edbt, conf/dasfaa, journals/pvldb, journals/tkde); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d09",
+    "question": "Which researchers in data management and databases have worked in the largest author teams between 2015 and 2018?",
+    "template": "team-size",
+    "topic": "data management and databases",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues conf/sigmod, conf/icde, conf/cikm, conf/edbt, conf/dasfaa, journals/pvldb, journals/tkde); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d10",
+    "question": "Which research communities are most active in data management and databases between 2019 and 2023?",
+    "template": "communities",
+    "topic": "data management and databases",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues conf/sigmod, conf/icde, conf/cikm, conf/edbt, conf/dasfaa, journals/pvldb, journals/tkde); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d11",
+    "question": "Which ten researchers have the broadest coauthorship networks in wireless networks and the Internet of Things since 2015?",
+    "template": "coauthor-breadth",
+    "topic": "wireless networks and the Internet of Things",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues journals/iotj, journals/twc, conf/wcnc, conf/infocom, conf/mobicom, conf/sensys, journals/tmc); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d12",
+    "question": "Who are the top 5 researchers in wireless networks and the Internet of Things by number of distinct coauthors between 2019 and 2023?",
+    "template": "distinct-coauthors",
+    "topic": "wireless networks and the Internet of Things",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues journals/iotj, journals/twc, conf/wcnc, conf/infocom, conf/mobicom, conf/sensys, journals/tmc); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d13",
+    "question": "Which researchers in wireless networks and the Internet of Things act as the strongest bridges between communities between 2015 and 2023?",
+    "template": "bridges",
+    "topic": "wireless networks and the Internet of Things",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues journals/iotj, journals/twc, conf/wcnc, conf/infocom, conf/mobicom, conf/sensys, journals/tmc); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d14",
+    "question": "Which researchers in wireless networks and the Internet of Things have worked in the largest author teams between 2015 and 2018?",
+    "template": "team-size",
+    "topic": "wireless networks and the Internet of Things",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues journals/iotj, journals/twc, conf/wcnc, conf/infocom, conf/mobicom, conf/sensys, journals/tmc); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d15",
+    "question": "Which research communities are most active in wireless networks and the Internet of Things between 2019 and 2023?",
+    "template": "communities",
+    "topic": "wireless networks and the Internet of Things",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venues journals/iotj, journals/twc, conf/wcnc, conf/infocom, conf/mobicom, conf/sensys, journals/tmc); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d16",
+    "question": "Which ten researchers have the broadest coauthorship networks in big data analytics since 2015?",
+    "template": "coauthor-breadth",
+    "topic": "big data analytics",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venue conf/bigdataconf (526 works in the slice), journals/fgcs); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d17",
+    "question": "Who are the top 5 researchers in big data analytics by number of distinct coauthors between 2019 and 2023?",
+    "template": "distinct-coauthors",
+    "topic": "big data analytics",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venue conf/bigdataconf (526 works in the slice), journals/fgcs); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d18",
+    "question": "Which researchers in big data analytics act as the strongest bridges between communities between 2015 and 2023?",
+    "template": "bridges",
+    "topic": "big data analytics",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venue conf/bigdataconf (526 works in the slice), journals/fgcs); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d19",
+    "question": "Which researchers in big data analytics have worked in the largest author teams between 2015 and 2018?",
+    "template": "team-size",
+    "topic": "big data analytics",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venue conf/bigdataconf (526 works in the slice), journals/fgcs); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  },
+  {
+    "id": "d20",
+    "question": "Which research communities are most active in big data analytics between 2019 and 2023?",
+    "template": "communities",
+    "topic": "big data analytics",
+    "status": "PROPOSED by experiment-engineer 2026-11-21 (exp-x16); NOT approved; the human decides whether D runs and must review it independently (Law 8)",
+    "provenance": "deterministic template x topic, no LLM, no researcher names; topic wording from the venue prefixes of the n10000 slice (datasets/.work/subset/ds-db-net-core-2015-2023/n10000/counts.json: venue conf/bigdataconf (526 works in the slice), journals/fgcs); windows match the served windows 2015-2018, 2019-2023, 2015-2023 or 'since 2015'"
+  }
+]

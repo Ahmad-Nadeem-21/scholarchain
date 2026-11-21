@@ -1,10 +1,9 @@
 # Runnable manifest for experiment A, part 3 of 3: smoke with a real-data question, AFTER the loaders finished
-# (design record: experiments/A/manifest.yaml). Parts 1 and 2: exp-a-emr.manifest and experiments/A/commands-s1.txt.
+# (design record: experiments/A/manifest.yaml). Parts 1 and 2: exp-a-emr.manifest and experiments/S1/run-sheet.md (n10000 only, D-22).
 # STATUS: DRAFT - NOT APPROVED, NOT RUN, NOT COMMITTED. LABEL: REAL-DATA when run. Nothing here is a result.
-# The smoke step takes only --poll-attempts. The real-data question itself is part of the smoke script's
-# configuration, not of this manifest: TBD-human states which question smoke-test.sh sends (the question must be
-# answerable from the n100000 graph; if smoke-test.sh has a fixed fixture question, the real-data question is asked
-# by the human with curl and saved as raw: experiments/A/commands-s1.txt, section 4).
+# The smoke step takes only --poll-attempts. The real-data question is NOT in this manifest: the human exports SCHOLARCHAIN_SMOKE_QUESTION
+# (smoke-test.sh:186; it must name a researcher that exists in the loaded n10000 data) and runs the step with the human's SSO profile
+# (the smoke needs secretsmanager:GetSecretValue and ssm:StartSession); the steps are in experiments/S1/run-sheet.md S11.
 # Cost: the baseline hours of the smoke window and a few model calls (about 0.10, UNVERIFIED).
 schema=scholarchain-experiment-manifest/v1
 experiment_id=exp-a-smoke

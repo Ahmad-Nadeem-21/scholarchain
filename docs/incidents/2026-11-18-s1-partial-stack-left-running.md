@@ -37,7 +37,8 @@ Every other resource was created: Neptune, the VPC, about 14 interface endpoints
 | about 2026-11-19T07:40Z to 07:55Z | The human runs `scripts/cleanup.sh apply` (tf-cleanup role). It removes the VPC, the private zone, the Neptune instance, and service discovery; the data tier remains. The script exits 5 on 117 UNEXPECTED listings (stale tagging-API listings). Log groups are UNVERIFIED. | D-20 items 1, 3 |
 | 2026-11-19, after teardown | Describe checks: no Neptune clusters, no VPCs (Project=scholarchain), no load balancers, no VPC endpoints, no EC2 instances | D-20 item 3 |
 | 2026-11-19 | Cost Explorer evidence recorded; new operating rules (item 5) | D-20 continued |
-| 2026-11-20T04:29:43Z | Proper fix committed: `f6dae97` (Nov 20, 22:29:43 -0600; "review-08 APPROVE") | `git show f6dae97` |
+| 2026-11-20 | Log groups checked directly by the human (admin profile): `/scholarchain/dev/bounded/api` 2,029,889 B, embedder 0 B, embedding-worker 0 B, loader 6,650,384 B, all with 30-day retention. RETAINED as evidence (negligible cost), expiring by retention. The log-group open item is CLOSED. | D-22 item 5 |
+| 2026-11-21T04:29:43Z | Proper fix committed: `f6dae97` (Nov 20, 22:29:43 -0600; "review-08 APPROVE") | `git show f6dae97` |
 
 ## Impact
 
@@ -96,11 +97,10 @@ A second latent defect in the same states came to light in review-08: `Tolerated
 
 ## Open items
 
-1. **Log groups UNVERIFIED.** `ops-read` lacks read access to them [D-20 item 3]. They may still exist and add storage cost. Owners: infra-engineer (read grant), human (check).
-2. **117 stale tagging-API listings** made `cleanup.sh` exit 5. This is a Phase 14 backlog item [D-20 item 3]. Owner: infra-engineer.
-3. **A-3 budget revision.** It is moved to Phase 17 [D-21 item 2]. Until then, `docs/agents.md` still states pause 18 / hard stop 22, and D-21 item 2 is the authority for one session only. Factory-engineer's earlier A-3 text (agent-report-95) is superseded [D-20 orchestrator note]. Owners: factory-engineer, then human ratification.
-4. **P2 first live proof** is pending (see the table).
-5. **Instructor headroom request** (up to about USD 27). The answer is pending, and the plan assumes no [D-20 continued].
+1. **117 stale tagging-API listings** made `cleanup.sh` exit 5. This is a Phase 14 backlog item [D-20 item 3]. Owner: infra-engineer.
+2. **A-3 budget revision.** It is moved to Phase 17 [D-21 item 2]. Until then, `docs/agents.md` still states pause 18 / hard stop 22, and D-21 item 2 is the authority for one session only. Factory-engineer's earlier A-3 text (agent-report-95) is superseded [D-20 orchestrator note]. Owners: factory-engineer, then human ratification.
+3. **P2 first live proof** is pending (see the table).
+4. **Instructor headroom request** (up to about USD 27). The answer is pending, and the plan assumes no [D-20 continued].
 
 ## Lessons
 

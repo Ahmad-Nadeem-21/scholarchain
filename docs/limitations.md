@@ -100,3 +100,27 @@ The bucket names `scholarchain-dev-raw-<account>` and `scholarchain-dev-bounded-
 Status: required Phase 17 check that no other tracked source file hardcodes the account ID (owner documentation-engineer, with code-reviewer). Not yet performed.
 
 Impact on Phase 15 results: none.
+
+## 9. Integrated real-data run reduced to 10k works (Phase 15 D-22 decision 1)
+
+Source: `docs/agent-runs/phase-15/decisions.md` (D-22, decision 1, and the orchestrator note under it), `docs/agent-runs/phase-15/agent-report-97-exp-x14.md`, and `docs/incidents/2026-11-18-s1-partial-stack-left-running.md`.
+
+What is reduced: the Phase 15 integrated run (EMR Hadoop, entity resolution and Spark; Neptune load; priority vectors; smoke test; minimal elasticity and failure experiments) uses the `dblp-subset-v1` `n10000` subset, which has 10,000 works. The instructor-approved target was about 100,000 works.
+
+Why: after incident 15-INC-01 the actual AWS cost left about USD 3.5 for one session. Option (b) (`n10000` plus `n100000` through EMR) was projected at USD 3.81 to USD 4.42 in agent-report-97, above the human's USD 3.20 threshold. The orchestrator note under D-22 records that decision 1 resolves to option (a), projected at USD 3.06 (corrected from USD 2.97, an arithmetic slip, in `docs/agent-runs/phase-15/agent-report-99-exp-x15.md`, "Cost" paragraph; still within the USD 3.20 threshold, D-22 unchanged). The human states that the instructor allowed further reductions on this basis (D-22, decision 1). This file cites that as the human's statement and has not verified it independently.
+
+Impact:
+
+- No run of 100,000 or more works goes through Hadoop or Spark.
+- There is no multi-size scaling comparison.
+- Experiment B is not run.
+- Experiment D runs at 2 levels.
+- Experiment E is not run.
+
+Mitigations (as planned in D-22 and report 97; not measured results until the run reports exist):
+
+- A real distributed EMR run with about 6 mappers (1 MiB split size, D-22 decision 2).
+- Real data in Neptune and S3 Vectors.
+- One scale-out and scale-in, and one failure and recovery.
+
+Status: accepted limitation for Phase 15.

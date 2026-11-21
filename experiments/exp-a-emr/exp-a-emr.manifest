@@ -1,11 +1,11 @@
 # Runnable manifest for experiment A, part 1 of 3: the EMR phase only (design record: experiments/A/manifest.yaml).
-# Part 2 is a HUMAN step (start-loaders, scope decided by the D-03 item 9 stop rule): experiments/A/commands-s1.txt.
+# Part 2 is a HUMAN step (start-loaders): experiments/S1/run-sheet.md (experiments/A/commands-s1.txt is historical).
 # Part 3 is the smoke manifest experiments/exp-a-smoke/exp-a-smoke.manifest, run after the loaders finish.
 # STATUS: DRAFT - NOT APPROVED, NOT RUN, NOT COMMITTED. run-experiment.sh refuses it until the working tree
 # is clean and this file is tracked and equal to HEAD.
 # LABEL: REAL-DATA when run (DBLP subset on AWS). Nothing in this file is a result.
 #
-# --phase emr: `start` runs cluster H (Hadoop + ER) and cluster S (Spark) for n10000, n30000, n100000 and ENDS
+# --phase emr: `start` runs cluster H (Hadoop + ER) and cluster S (Spark) for n10000 (the canary, the only size of the Sat 2026-11-21 session, D-22) and ENDS
 # at EmrPhaseDone: no loaders, no graph load. There is deliberately NO smoke step here (the stack has no graph
 # yet, and the loaders are started later by the human).
 #
@@ -43,21 +43,23 @@
 # identity-policy-v1; the api's .ops/dev.tfvars extra_environment must carry the same two values), BRIDGE_SAMPLE_SIZE and BRIDGE_RANDOM_SEED (human decisions,
 # unused by the exact participation-coefficient algorithm), BRIDGE_ALGORITHM=participation-coefficient-v1, QUERY_MAX_GRAPH_LIMIT=100,
 # QUERY_MAX_VECTOR_LIMIT=100, QUERY_MAX_PATH_DEPTH=4. Expected prepare output: ::check:: spark-core-config-params PASS.
-# Cost: estimated_cost_usd is PROVISIONAL and covers the EMR phase plus the baseline hours during it
-# (infra-a1 report 45: EMR ~2.16 + baseline for ~3 h ~1.1 = about 3.3; 3.60 includes a margin). The USD 3.00
-# stop rule compares a number the human states (see the open decision in experiments/A/manifest.yaml).
-# Sizes run in the order given: n10000 (canary) first on both clusters. The loader size is n100000.
+# Cost: estimated_cost_usd 1.20 covers the EMR phase of ONE size plus the baseline hours during it (see the exp-x15 cost line below; the earlier three-size figure 3.60 and
+# the USD 3.00 stop rule are superseded: the stop rule is the projected-spend checkpoints of experiments/S1/run-sheet.md).
+# exp-x15 (D-22, option (a)): ONE size, n10000, which is the canary and the loader size. n30000 and n100000 were removed with their run ids and output prefixes (the ids
+#   run:v1:43e64f88020ce7564c20d914ecfc6eea and run:v1:25d3d85f7f59781881e1fcd9d4478353 are not used). HADOOP_SPLIT_MAX_SIZE=1048576 (1 MiB, D-22 item 2): 5,859,408 bytes / 1,048,576 = 5.59,
+#   so 6 mappers by both readings: the FileInputFormat rule makes 5 cuts and leaves a 0.59 tail (6 splits), and plain ceil(5.59) is 6. The script accepts the value: run-bounded-pipeline.sh:574-575 (1048576 to 134217728 bytes).
+# Cost: estimated_cost_usd 1.20 = EMR clusters 0.92 h x 0.72 = 0.66 + baseline during the phase 0.33 + margin 0.21 (exp-x13/x14/x15 model, UNVERIFIED).
 schema=scholarchain-experiment-manifest/v1
 experiment_id=exp-a-emr
-description=Experiment A part 1: Hadoop and ER on cluster H then Spark on cluster S at 10k, 30k and 100k works, EMR phase only
+description=Experiment A part 1: Hadoop and ER on cluster H then Spark on cluster S at 10k works (canary and only size), EMR phase only
 environment=dev
 region=us-east-1
 scope=bounded
 dataset_snapshot=dblp-2026-11-01
 config_version=cfg-v1
 approval_ref=docs/agent-runs/phase-15/human-gate.md#s1-exp-a-emr
-estimated_cost_usd=3.60
+estimated_cost_usd=1.20
 max_emr_instances=5
 max_concurrent_clients=0
-metric_location=experiments/A/raw/
-step=pipeline --phase emr template_sha256=76e96bd58fa6bc41de14953fc7bfed76c85eee36984042af72583ed38648f9ca --snapshot dblp-2026-11-01 --config-version cfg-v1 --input-template scripts/pipeline-input-template.json --approved-instances 5 --approved-cost-usd 3.60 --approval-ref docs/agent-runs/phase-15/human-gate.md#s1-exp-a-emr --size n10000=run:v1:8153fe37ecf99b60c14f1cc326ab1ab4 --size n30000=run:v1:43e64f88020ce7564c20d914ecfc6eea --size n100000=run:v1:25d3d85f7f59781881e1fcd9d4478353 --loader-size n100000 --output-prefix s3://scholarchain-dev-bounded-curated-529607358843/graph/env=dev/scope=bounded/size=n10000/ --output-prefix s3://scholarchain-dev-bounded-curated-529607358843/graph/env=dev/scope=bounded/size=n30000/ --output-prefix s3://scholarchain-dev-bounded-curated-529607358843/graph/env=dev/scope=bounded/size=n100000/ --param RAW_SUBSET_PREFIX=s3://scholarchain-dev-raw-529607358843/subset/dblp/snapshot_date=2026-11-01/subset_rule=dblp-subset-v1/ --param RAW_DBLP_PREFIX=s3://scholarchain-dev-raw-529607358843/raw/dblp/snapshot_date=2026-11-01/ --param ENRICH_OPENALEX_PREFIX=s3://scholarchain-dev-raw-529607358843/subset/openalex/snapshot_date=2026-11-16/subset_rule=openalex-subset-v1/ --param ENRICH_CROSSREF_PREFIX=s3://scholarchain-dev-raw-529607358843/subset/crossref/snapshot_date=2026-11-16/subset_rule=crossref-subset-v1/ --param ENRICH_ORCID_PREFIX=s3://scholarchain-dev-raw-529607358843/subset/orcid/snapshot_date=2026-11-16/subset_rule=orcid-subset-v1/ --param SNAPSHOT_OPENALEX=2026-11-16 --param SNAPSHOT_CROSSREF=2026-11-16 --param SNAPSHOT_ORCID=2026-11-16 --param ER_DECIDED_AT=2026-11-18T00:00:00Z --param ER_POLICY=er-policy-v2 --param ER_HEAP=8g --param GRAPH_WINDOWS=2015-2018,2019-2023,2015-2023 --param GRAPH_POLICY_VERSION=graph-policy-v1 --param IDENTITY_POLICY_VERSION=identity-policy-v1 --param BRIDGE_ALGORITHM=participation-coefficient-v1 --param BRIDGE_SAMPLE_SIZE=256 --param BRIDGE_RANDOM_SEED=42 --param QUERY_MAX_GRAPH_LIMIT=100 --param QUERY_MAX_VECTOR_LIMIT=100 --param QUERY_MAX_PATH_DEPTH=4 --param HADOOP_INTERMEDIATE_CODEC=org.apache.hadoop.io.compress.DefaultCodec --param HADOOP_REDUCERS=4 --param HADOOP_DBLP_RECORD_ELEMENTS=article,inproceedings,proceedings,book,incollection,phdthesis,mastersthesis,www,data --param HADOOP_DBLP_SELECTED_TYPES=article,inproceedings --param HADOOP_DBLP_MAX_RECORD_BYTES=1048576 --param HADOOP_DBLP_MAX_PROLOGUE_BYTES=65536 --param HADOOP_MAX_IDENTIFIER_GROUP_SIZE=100 --param HADOOP_MAX_BLOCK_SIZE=50 --param HADOOP_MAX_TEAM_SIZE=50 --param HADOOP_BLOCKING_KEY_FAMILIES=mention-normalized-name,work-doi
+metric_location=experiments/A/raw/S1/
+step=pipeline --phase emr template_sha256=76e96bd58fa6bc41de14953fc7bfed76c85eee36984042af72583ed38648f9ca --snapshot dblp-2026-11-01 --config-version cfg-v1 --input-template scripts/pipeline-input-template.json --approved-instances 5 --approved-cost-usd 1.20 --approval-ref docs/agent-runs/phase-15/human-gate.md#s1-exp-a-emr --size n10000=run:v1:8153fe37ecf99b60c14f1cc326ab1ab4 --loader-size n10000 --output-prefix s3://scholarchain-dev-bounded-curated-529607358843/graph/env=dev/scope=bounded/size=n10000/ --param RAW_SUBSET_PREFIX=s3://scholarchain-dev-raw-529607358843/subset/dblp/snapshot_date=2026-11-01/subset_rule=dblp-subset-v1/ --param RAW_DBLP_PREFIX=s3://scholarchain-dev-raw-529607358843/raw/dblp/snapshot_date=2026-11-01/ --param ENRICH_OPENALEX_PREFIX=s3://scholarchain-dev-raw-529607358843/subset/openalex/snapshot_date=2026-11-16/subset_rule=openalex-subset-v1/ --param ENRICH_CROSSREF_PREFIX=s3://scholarchain-dev-raw-529607358843/subset/crossref/snapshot_date=2026-11-16/subset_rule=crossref-subset-v1/ --param ENRICH_ORCID_PREFIX=s3://scholarchain-dev-raw-529607358843/subset/orcid/snapshot_date=2026-11-16/subset_rule=orcid-subset-v1/ --param SNAPSHOT_OPENALEX=2026-11-16 --param SNAPSHOT_CROSSREF=2026-11-16 --param SNAPSHOT_ORCID=2026-11-16 --param ER_DECIDED_AT=2026-11-18T00:00:00Z --param ER_POLICY=er-policy-v2 --param ER_HEAP=8g --param HADOOP_SPLIT_MAX_SIZE=1048576 --param GRAPH_WINDOWS=2015-2018,2019-2023,2015-2023 --param GRAPH_POLICY_VERSION=graph-policy-v1 --param IDENTITY_POLICY_VERSION=identity-policy-v1 --param BRIDGE_ALGORITHM=participation-coefficient-v1 --param BRIDGE_SAMPLE_SIZE=256 --param BRIDGE_RANDOM_SEED=42 --param QUERY_MAX_GRAPH_LIMIT=100 --param QUERY_MAX_VECTOR_LIMIT=100 --param QUERY_MAX_PATH_DEPTH=4 --param HADOOP_INTERMEDIATE_CODEC=org.apache.hadoop.io.compress.DefaultCodec --param HADOOP_REDUCERS=4 --param HADOOP_DBLP_RECORD_ELEMENTS=article,inproceedings,proceedings,book,incollection,phdthesis,mastersthesis,www,data --param HADOOP_DBLP_SELECTED_TYPES=article,inproceedings --param HADOOP_DBLP_MAX_RECORD_BYTES=1048576 --param HADOOP_DBLP_MAX_PROLOGUE_BYTES=65536 --param HADOOP_MAX_IDENTIFIER_GROUP_SIZE=100 --param HADOOP_MAX_BLOCK_SIZE=50 --param HADOOP_MAX_TEAM_SIZE=50 --param HADOOP_BLOCKING_KEY_FAMILIES=mention-normalized-name,work-doi

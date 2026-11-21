@@ -583,3 +583,29 @@ Orchestrator notes (not part of the verbatim message): item 1 placeholders ([SHA
 ### D-21 item 1 and item 5 completed (2026-11-20, the human's message, verbatim)
 
 1. Fix committed: f6dae97. Bootstrap-dev-7: Plan 0 add / 1 change / 0 destroy (plan-extra gains states:ValidateStateMachineDefinition on *, aws:RequestedRegion = us-east-1); applied. Empty snapshot scholarchain-dev-bounded-graph-final-20261118095338 deleted.
+
+## D-22 (2026-11-20): Saturday session decisions (verbatim)
+
+SATURDAY DECISIONS:
+1. Size plan: choose (b) [n10000 canary + n100000 through EMR, Neptune load and smoke from n10000 only] IF its projected session total stays <= USD 3.20 (a 0.30 margin under the 3.50 cap) with the measured 0.36/h baseline; otherwise (a) n10000 only. Post the two totals side by side and say which applies. Under (a), record in docs/limitations.md that the integrated run is 10k works, reduced from the instructor-approved ~100k target, justified by actual AWS cost after incident 15-INC-01 (the instructor allowed further reductions on that basis).
+2. Split size: 1 MiB for n10000 (~6 mappers). Under (b), 8 MiB for n100000 (~7 mappers).
+3. T0: Sat Nov 21 [TIME] CST. I confirm I stay through the whole session, including teardown.
+4. Records committed: 302d803. Docs drafts: committed after the repair re-check, before package.sh.
+5. Log groups (direct check, admin profile, MSYS_NO_PATHCONV=1): /scholarchain/dev/bounded/api 2,029,889 B; embedder 0 B; embedding-worker 0 B; loader 6,650,384 B; all with 30-day retention. RETAINED (evidence, negligible cost); list them in the inventory as retained with expiry by retention. The incident's log-group open item is CLOSED.
+Give me the complete Saturday run sheet as ONE ordered command list (docs commit -> package.sh -> plan.sh with the definition_check -> apply -> ... -> teardown -> laptop vector load), with expected output, cost at each step and the stop rules.
+
+Orchestrator note (not part of the verbatim message): item 1 resolves to (a). The cheapest (b) variant in agent-report-97 is 3.81 (b-lean', no C/F/D) and the full (b) is 4.42, both above the USD 3.20 threshold at 0.36/h; (a) is 2.97. T0 time is still [TIME] as written.
+
+## D-23 (2026-11-21): session go decisions (verbatim)
+
+D-23 DECISIONS:
+1. questions-d-v1.json: APPROVED as proposed (8cf99b71…), so D stays in.
+2. human-gate.md: anchor #s1-exp-s2-scaling added by me (uncommitted; include it in the commit).
+3. Poison order: YES, the clean 0 -> 2 -> 4. experiment-engineer moves the poison after the enqueue; post the new run-sheet and F manifest hashes, and the full final hash table once more.
+4. Profiles for run-sheet section 8: plan = scholarchain-dev-tf-plan; apply = scholarchain-dev-tf-apply; read/verify = scholarchain-dev-ops-read; cleanup = scholarchain-dev-tf-cleanup; admin (only where ops-read lacks a read, and for Cost Explorer) = scholarchain. Exports go in each step.
+5. T0: Sat Nov 21 12:00 CST (18:00 UTC). I stay through teardown. P1-P3 start at 11:00.
+6. Docs drafts (README.md + 7 new docs/*.md): is the documentation-engineer repair + re-check done? If yes, include them in the same commit. If not, give me the exact `git stash push -u` command for those files so the tree is clean for package.sh, and they get committed after the session.
+7. P3: I give my written go past USD 23.5 gross for this session only, up to the 24.5 hard stop.
+Then give me ONE final commit command list covering everything (experiments, load-tests, limitations, incidents, human-gate, decisions, reports, and docs if ready).
+
+Orchestrator note (not part of the verbatim message): item 6 — the README.md and the seven docs drafts (api-reference, architecture, data-lineage, demo-script, runbook, threat-model, tool-versions) were not produced or reviewed in this orchestrator session, so no repair or re-check of them is evidenced here; they are stashed for the session and committed after it, once reviewed.

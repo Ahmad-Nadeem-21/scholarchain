@@ -1,6 +1,8 @@
 # Experiment E manifest: retrieval modes. Owner: experiment-engineer. DRAFT - NOT APPROVED, NOT RUN (2026-11-12, exp-x1).
 # Label (M5): REAL-DATA when run on the dev stack with the real-data graph and vectors; FIXTURE for the scorer self-test.
-# TBD-<owner> marks an interface that is not final; none is invented. Session plan: experiments/S2/session.yaml.
+# TBD-<owner> marks an interface that is not final; none is invented. Session plan: experiments/S1/run-sheet.md.
+# NOT RUN in the Sat 2026-11-21 session (exp-x15, D-21/D-22): E is the last item of the drop order and does not fit the 4.5 h / USD 3.50 session. The manifest stays as a design record; the retrieval
+# evaluation (Phase 16 group 3, docs/course-spec.md:2094-2100) can only be run in a later session, or is reported as not measured (limitation).
 # Feeds Phase 16 evaluation group 3 (retrieval). OpenSearch is not implemented, so there is no fourth mode.
 
 schema: scholarchain-experiment-design/v1
@@ -8,7 +10,7 @@ experiment_id: E
 title: "Retrieval modes: graph-only vs S3-Vectors-only vs fused retrieval on the 30 benchmark questions"
 spec_reference: "docs/course-spec.md Phase 15 Experiment E"
 decisions: [D-01 M2, D-01 M3, D-01 M5]
-session: S2 (fourth)
+session: NOT RUN in the single S1 session (D-21/D-22); was S2 (fourth)
 environment: dev
 region: us-east-1
 approval:

@@ -5,3 +5,6 @@ Approved by Ahmad Nadeem on 2026-11-18: S1 experiment A (EMR two-cluster pipelin
 
 ## s1-exp-a-smoke
 Approved by Ahmad Nadeem on 2026-11-18: real-data smoke after the S1 load per experiments/exp-a-smoke/exp-a-smoke.manifest.
+
+## s1-exp-s2-scaling
+Approved by Ahmad Nadeem on 2026-11-21: the single-session plan (option (a), n10000; D-22) in-session scaling and failure experiments (C, F, D, E as reduced) per experiments/exp-s2-scaling/exp-s2-scaling.manifest at the session commit. Session cap USD 3.50; teardown immediately after; no Neptune snapshot.

@@ -1,6 +1,6 @@
-# Experiment F manifest: failure and recovery. Owner: experiment-engineer. DRAFT - NOT APPROVED, NOT RUN (2026-11-12, exp-x1).
+# Experiment F manifest: failure and recovery. Owner: experiment-engineer. DRAFT - NOT APPROVED, NOT RUN (2026-11-12, exp-x1; exp-x15: merged with C in the single S1 session of Sat 2026-11-21, D-20 item 4, D-21, D-22).
 # Label (M5): REAL-DATA when run on the dev stack; FIXTURE for offline self-tests only.
-# TBD-<owner> marks an interface that is not final; none is invented. Session plan: experiments/S2/session.yaml.
+# TBD-<owner> marks an interface that is not final; none is invented. Session plan: experiments/S1/run-sheet.md (the S2 session file is retired). MERGED SEQUENCE (run sheet step S12, D-23 item 3): (1) C's 300-chunk backlog is enqueued first, from 0 tasks, (2) the one poison message is sent right after it, (3) one embedder task is stopped about 2 minutes into the drain, (4) the replay only if the budget allows.
 # SAFETY: every action is non-destructive in a shared account. No scaling, termination or deletion command
 # is issued by an agent or script (law 7). The one stop-a-task action is performed by the HUMAN with the
 # ECS stop-task API on ONE embedder task of this stack, which the service scheduler replaces. See F2.
@@ -9,8 +9,8 @@ schema: scholarchain-experiment-design/v1
 experiment_id: F
 title: "Failure and recovery: poison message to DLQ, embedder task loss mid-backlog, Idempotency-Key replay"
 spec_reference: "docs/course-spec.md Phase 15 Experiment F ('retry, dead-letter, idempotency, and recovery')"
-decisions: [D-01 M2, D-01 M7, D-03 scope item 2]
-session: S2 (second, after C)
+decisions: [D-01 M2, D-01 M7, D-03 scope item 2, D-20, D-21, D-22]
+session: S1 combined session, Sat 2026-11-21, merged with C (C's backlog first so that C scales from 0, then the F1 poison message right after the enqueue, then the F2 task stop about 2 minutes into the drain; D-23 item 3)
 environment: dev
 region: us-east-1
 approval:
@@ -20,14 +20,13 @@ approval:
 
 hypotheses:
   F1: >
-    A message that cannot be processed (poison) is received 3 times (maxReceiveCount 3, visibility timeout
+    A message that cannot be processed (poison) is received 3 times (maxReceiveCount 5 as deployed (D-07 item 8), visibility timeout
     300 s), is then moved by SQS to the DLQ, never blocks the other messages, and is never written to S3
     Vectors. Timing (storage-s3 report 37, infra-b2 report 38): a malformed body is cut quickly and reaches the DLQ after
     maxReceiveCount quick receives (a few minutes including the embedder start from 0); a well-formed poison message
     (for example a key-bound textHash mismatch) is received once per poison backoff of 20 s, about count x 20 s (about
     60 s at maxReceiveCount 3, about 100 s at 5). Only a hard-crash poison would take about count x 300 s (visibility
-    timeout). The poison message itself raises the visible count to 1, which fires the scale-out alarm, so the embedder
-    starts from 0 by itself (about 2-4 minutes). The DLQ alarm scholarchain-dev-bounded-embedding-dlq-not-empty fires.
+    timeout). In the merged session the poison message is sent right after C's 300-chunk enqueue, so the embedder is already scaling out from 0 because of C's backlog (visible about 301) and is received again and again while the other messages drain; it reaches the DLQ after 5 receives, about 3-6 minutes after it was sent. The DLQ alarm scholarchain-dev-bounded-embedding-dlq-not-empty fires.
   F2: >
     If one embedder task is stopped while the backlog is being processed, ECS sends SIGTERM and the embedder shuts
     down gracefully (stopTimeout 60 s, shutdown grace 25 s: embedded messages are put and acked, unstarted ones are
@@ -41,10 +40,10 @@ hypotheses:
   null: "message loss, duplicate vectors, a poison message that is retried without limit, a replacement task that never starts, or a replay that triggers a second LLM call"
 
 fixed_variables:
-  queue: "embedding queue and DLQ from stack outputs; maxReceiveCount 3; visibility timeout 300 s (infra messaging module)"
+  queue: "embedding queue and DLQ from stack outputs; maxReceiveCount 5 (D-07 item 8); visibility timeout 300 s (infra messaging module)"
   embedder: "ECS service scholarchain-dev-bounded-embedder, min 0, max 4; scale-out alarm scholarchain-dev-bounded-embedder-backlog-scale-out, scale-in alarm scholarchain-dev-bounded-embedder-idle-scale-in (details in experiments/C/manifest.yaml); DLQ alarm scholarchain-dev-bounded-embedding-dlq-not-empty; dashboard scholarchain-dev-bounded-overview"
   api: "ECS api service, max 4; replay uses the load tool 'replay' command with the smoke/load token"
-  backlog_for_F2: "a backlog large enough to still be running when the task is stopped: run-bounded-pipeline.sh enqueue --max-items N (same command as in experiment C), suggested 2,000 items with --ignore-stored (smaller than C; the same stored-vector caveat as C applies: ack-only processing is fast, so a larger N or a slower variant may be needed for the task to still be busy when it is stopped); the exact size is a human decision"
+  backlog_for_F2: "the SAME 300-chunk held-out backlog as experiment C (run-bounded-pipeline.sh enqueue ... --max-items 300 --holdout-modulus 11 --only-holdout, real embeddings, NOT ack-only): there is no separate F backlog. At 13/min per task the 300 chunks keep at least two tasks busy for about 3-5 minutes after they scale out, which is the window in which the human stops one task (about 2 minutes after the enqueue, when at least 2 tasks run and the visible count is falling). The earlier 2,000-item ack-only backlog is dropped (D-20)."
   poison_message: >
     Primary (malformed): one message to the embedding queue whose body is valid JSON that is not an
     embedding-work-item-v2, for example {"experiment":"F","note":"deliberately invalid test message"}. The embedder
@@ -58,18 +57,18 @@ fixed_variables:
 
 procedure:
   F1_poison_to_dlq:
-    - "Precondition: DLQ empty; record queue attributes. The embedder may be at 0: the poison message itself triggers the scale-out alarm (visible >= 1) and the service starts. Record the embedder start time."
+    - "Precondition: DLQ empty and the embedder at 0; record queue attributes. The poison message is sent right AFTER C's enqueue (D-23 item 3), so the scale-out from 0 is C's and is recorded in experiments/C. Record the send time."
     - "Human sends the one poison message (aws sqs send-message --queue-url <embedding_queue_url> --message-body '{\"experiment\":\"F\",\"note\":\"deliberately invalid test message\"}', one message only). Record SentTime UTC and MessageId."
     - "Poll (read-only) queue and DLQ depth every 30 s (cw_export_commands.txt 1b) until the DLQ shows 1 message or 25 minutes pass (expected within a few minutes; 25 minutes covers a hard-crash poison). Also run the scaling-evidence manifest (experiments/exp-s2-scaling) so the embedder start from 0 is recorded."
     - "Read the DLQ message with receive-message (visibility 0 or a short visibility, NOT deleting it); save as raw; confirm the MessageId. Do not delete it (retention keeps it; cleanup removes it with the stack)."
     - "Capture: alarm state history, embedder logs for the message (request and message IDs only), index count unchanged."
   F2_task_stopped_mid_backlog:
-    - "Enqueue the F2 backlog; wait until the service has at least 2 running tasks and the visible count is falling."
+    - "C enqueues the 300-chunk backlog first (experiments/C/manifest.yaml; the F1 poison message follows right after the enqueue); about 2 minutes into the drain wait until the service has at least 2 running tasks and the visible count is falling."
     - "HUMAN stops exactly ONE embedder task with the ECS stop-task API (task ARN from list-tasks of the embedder service, reason string 'experiment F2'). This is a task-level kill of a stateless worker in this stack; the service scheduler replaces it. Never use update-service, set-desired-count, or any scale/terminate/delete-service command."
     - "Record the UTC time of the stop, the stopped task ARN, the time the replacement task reaches RUNNING, and the SQS visible / in-flight series."
     - "After the drain, compare: messages sent, deleted, DLQ count, vector count change vs distinct chunk keys."
-  F3_idempotency_replay:
-    - "python load-tests/query_load.py replay --plan load-tests/plans/D-plan.json --out experiments/F/raw/S2/replay --label REAL-DATA --count 3  (token and URL from SCHOLARCHAIN_API_TOKEN / SCHOLARCHAIN_API_URL; the human runs it)"
+  F3_idempotency_replay:      # OPTIONAL in the single session: only if the projected spend allows (run sheet step S13b, about 3 minutes and USD 0.03); first item of the drop order
+    - "python load-tests/query_load.py replay --plan load-tests/plans/D-plan.json --out .ops/S1/raw/F/replay --label REAL-DATA --count 2  (token and URL from SCHOLARCHAIN_API_TOKEN / SCHOLARCHAIN_API_URL; the human runs it)"
     - "Each question is sent twice with the same key: expect first status 200 (or 202 then 200) without Idempotent-Replay, second with 'Idempotent-Replay: true' and the same result."
     - "Different-body conflict probe: a third request with the same key and a different question is sent by the human with the same tool using a plan variant TBD-experiment-engineer-next (not part of this work order); until then the conflict case is covered only by the services API tests (FIXTURE) and is reported as such."
     - "Count Bedrock invocations before/after the replay (CloudWatch AWS/Bedrock Invocations, ModelId dimension) to show that the replay made no model call."
@@ -82,41 +81,41 @@ metrics:
 
 expected_result:
   note: "Prediction recorded before the run, not tuned afterwards."
-  f1: "embedder starts from 0 within 2-4 min; DLQ shows 1 message within a few minutes (malformed) or about count x 20 s after the first receive (well-formed); alarm fires; other messages unaffected; no vector for the poison message"
+  f1: "the embedder is already scaling from 0 for C's backlog; DLQ shows 1 message within about 3-6 minutes of the send (malformed, 5 receives) or about count x 20 s after the first receive (well-formed); alarm fires; other messages unaffected; no vector for the poison message"
   f2: "replacement RUNNING within 1-3 min; the stopped task releases unstarted messages at once on SIGTERM (up to 300 s only after a hard kill); queue drains; vector count equals distinct keys"
   f3: "second request returns Idempotent-Replay: true, same body, much lower latency, zero extra Bedrock invocations"
 
 cost:
-  estimate_usd: 0.10     # extra Fargate minutes and a few hundred SQS requests; part of the S2 total (experiments/S2/session.yaml), UNVERIFIED prices
+  estimate_usd: 0.10     # extra Fargate minutes and a few hundred SQS requests; F3 about 0.03; part of the S1 session total (experiments/S1/run-sheet.md), UNVERIFIED prices
 stop_conditions:
   - "DLQ receives more than the one poison message, or any non-poison message: stop, keep evidence, report as a finding"
   - "stopped task is not replaced within 10 minutes: record the failure; the human decides; no direct scaling remedy by an agent"
   - "more than one task stopped, or any other resource affected: stop F immediately and report"
   - "F2 not allowed unless the human approval above names the exact stop-task action"
-  - "F hard time box 45 minutes (timeline_plan 1:30-2:15); session stop rules apply"
+  - "F shares the 36-minute C+F box of the run sheet (step S12); projected spend above 3.30 cuts items in the ONE drop order of experiments/S1/run-sheet.md section 3 (F3 replay, neighbour probe, D level 5, rest of D, then the F task stop, then the F poison message, then C); session stop rules apply"
 teardown: "Nothing extra. The poison message stays in the DLQ as evidence until stack cleanup. No deletions."
 
 evidence:
-  raw_root: experiments/F/raw/S2/
+  raw_root: experiments/F/raw/S1/     # written to .ops/S1/raw/F during the session, copied after teardown
   files:
     - "METADATA.json, SHA256SUMS, timeline.txt (one line per action: UTC, actor, action, ARN/ID)"
     - "f1/send-message-output.json, f1/queue-attributes-*.json, f1/dlq-message.json, f1/alarm-history.json (describe-alarm-history)"
     - "f2/stop-task-output.json, f2/list-tasks-*.json, f2/describe-services-*.jsonl, f2/queue-attributes-*.json"
     - "replay/requests.jsonl, replay/run-meta.json (load-tests/query_load.py replay)"
     - "cloudwatch/*.json (SQS, ECS, Bedrock Invocations)"
-  derived_root: experiments/F/derived/S2/
+  derived_root: experiments/F/derived/S1/
 report_file: experiments/F/report/F-report.md
 incident_report_inputs:     # what incident-responder needs to write docs/incidents/<id>.md (it writes it; this agent does not)
   - "timeline.txt with UTC times of: poison send, first receive, DLQ arrival, alarm fire and clear, task stop, replacement running, queue drained"
   - "f1/dlq-message.json (MessageId, ApproximateReceiveCount, attributes; body is the deliberately invalid test body)"
   - "f1/alarm-history.json and the alarm names (embedding-dlq-not-empty)"
   - "f2/stop-task-output.json, ECS service event messages (describe-services events), embedder log excerpts for the stopped task (request/message IDs only, no payload text)"
-  - "queue attributes before/after, DLQ redrive policy (maxReceiveCount 3, visibility 300 s) from get-queue-attributes"
+  - "queue attributes before/after, DLQ redrive policy (maxReceiveCount 5, visibility 300 s) from get-queue-attributes"
   - "vector counts before/after and the distinct-key count (lost/duplicate analysis)"
   - "replay/requests.jsonl and the Bedrock invocation delta"
   - "the experiment manifest sha256, commit SHA, image tags, METADATA.json"
   - "recovery steps taken (none expected beyond waiting) and any manual intervention, disclosed"
 open_placeholders:
-  - "TBD-human: approvals; the F2 stop-task approval naming the exact action; F2 backlog size; maxReceiveCount 3 or 5 (as in C); the optional well-formed poison example"
+  - "TBD-human: approvals; the F2 stop-task approval naming the exact action; the human approves the exact stop-task action BEFORE T0 (D-20 item 5 rules apply); maxReceiveCount is 5; the optional well-formed poison example"
   - "UNVERIFIED: ops-read permission for the DLQ receive-message read and for CloudWatch Logs; whether the replay conflict probe is wanted"
   - "Follow-up for experiment-engineer: same-key different-body conflict probe (needs a plan variant; not built)"

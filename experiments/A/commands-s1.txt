@@ -1,3 +1,5 @@
+HISTORICAL (exp-x15, D-22): superseded by experiments/S1/run-sheet.md for the Sat 2026-11-21 session, which processes n10000 ONLY (n30000 and n100000 dropped), uses
+the projected-spend checkpoints instead of the USD 3.00 stop rule below, and keeps no Neptune snapshot. The text below is kept as the record of the earlier plan.
 EXACT COMMANDS FOR THE HUMAN, EXPERIMENT A (S1). TEXT ONLY: the experiment engineer never runs these.
 Status: DRAFT, not run (work order exp-x2, 2026-11-13). Run in Git Bash from the repository root with the human's
 credentials as each step requires. Replace every <ANGLE> value. Nothing here is a secret.
@@ -80,7 +82,7 @@ bash scripts/run-experiment.sh --manifest experiments/exp-a-smoke/exp-a-smoke.ma
 bash scripts/run-experiment.sh --manifest experiments/exp-a-smoke/exp-a-smoke.manifest --approved-manifest-sha256 <sha256 from the dry-run>
 # Save the smoke output (including abstention.reasonCode) as $RAW/smoke/smoke-output.txt.
 # Then the M3 probe against the API (reads URL and token from the environment, writes nothing secret):
-python experiments/A/tools/neighbour_probe.py --known $RAW/sizes/n100000/known-neighbours.json --out $RAW/retrieval --label REAL-DATA
+python experiments/A/tools/neighbour_probe.py --known $RAW/sizes/n10000/known-neighbours.json --out $RAW/retrieval --label REAL-DATA
 
 ----------------------------------------------------------------------------------------------------
 5. COLLECT, CHECKSUM, DERIVE
