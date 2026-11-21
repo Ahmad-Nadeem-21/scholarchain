@@ -459,3 +459,127 @@ GO: exp-x11 fills both manifests and reports their sha256 values. Then give me O
 S1 start: 09:00 CST if all prep is done by ~02:30; otherwise I move S1 to 11:00 CST, latest teardown start 17:00 CST, and you update the run sheet.
 
 Orchestrator notes (not part of the verbatim message): items 14-15 — the api's extra_environment lives only in the human's untracked .ops/dev.tfvars (human-local; agents do not read it), and per agent-report-84 item 3 it currently holds the Phase 14 smoke values graph-policy-smoke-v1 / identity-policy-smoke-v1, which must not be carried into a real run; so the "none set" branch applies: graph-policy-v1 and identity-policy-v1, and the human sets the same two values in .ops/dev.tfvars (untracked, so not part of the commit). Item 16 — reference-v1.yaml has no bridge default (null, agent-report-86); a Spark-module default is being checked read-only.
+
+## D-19 (2026-11-18): cost option, hash table, S1 time (verbatim; recorded 2026-11-20 after the human's write go, D-21 item 6)
+
+D-19: (b) APPROVED: keep n10000/n30000/n100000; the stop rules hold the USD 5.50 cap (n30000 dropped mid-run if the n10000 canary exceeds 2x its estimate; A12 teardown start moves earlier if the EMR phase reaches 3.60).
+HASH TABLE APPROVED: exp-a-emr.manifest 8df1b313…, exp-a-smoke.manifest a35f70b1…, A/manifest.yaml bb943295…, S1/run-sheet.md aaa204eb…, pipeline-input-template.json 76e96bd5… (rest of the exp-x9 table unchanged).
+S1 MOVED: T0 = 11:00 CST Wed Nov 18; latest teardown start 17:00 CST (A12 cost-driven: 16:37, or 15:47 if the EMR phase reaches 3.60). Update the run sheet text if it states T0, without changing the approved hash if T0 is only a parameter; otherwise give me the new hash.
+Committing now, then bootstrap, .ops/dev.tfvars, package.sh, dev plan. I will paste the plan outputs.
+
+Orchestrator note (not part of the verbatim message): the run sheet states T0 as text, so it was NOT edited (its hash stays approved; no script hashes it, agent-report-81); D-19 is the authority for the new T0 and every step is read T0-relative (T0 = 11:00 CST = 17:00 UTC).
+
+### D-19 continued (2026-11-18, human messages the human asked to record with D-19; verbatim)
+
+Bootstrap applied (plan .ops/bootstrap-dev-6.tfplan): Apply complete! Resources: 6 added, 5 changed, 0 destroyed. Created: apply-neptune-restore, apply-lifecycle, ops-read-observe (+ attachments). Updated in place: cleanup delete-service/delete-network, stack boundary (5,971 chars), tf-apply role, scholarchain-project-budget (limit 23.7, alerts 50/80/100 actual + 100 forecast). Outputs recorded in .ops/bootstrap-dev-6.plan.txt and the terminal.
+Commit b79103c (S1 manifests filled; hashes 8df1b313 / a35f70b1 / 76e96bd5 verified). decisions.md D-19 is uncommitted; I stash it before package.sh.
+Resuming at 09:30 CST: .ops/dev.tfvars edit -> stash -> package.sh -> dev plan (I paste the greps). S1 T0 11:00 CST.
+
+Budget 23.7 is DELIBERATE (amendment M6): USD 25 gross project total minus USD 1.28 of Sep-Oct usage = 23.70 for the November monthly budget, include_credit=false. A-3's 25 total / 22 hard stop are unchanged. The extra 6 add / 5 change were the unapplied change set 1 bootstrap items, approved in D-03 (1a-1d), D-07 (items 1-8) and M6; do the read-only reconciliation after the dev plan as you proposed.
+.ops/dev.tfvars edited (snapshot_label dblp-2026-11-01, graph-policy-v1, identity-policy-v1, GRAPH_WINDOWS removed; check grep clean). decisions.md stashed. package.sh running.
+
+package.sh OK: image scholarchain-dev-services:b79103c84ecfa205e8605070e1fcda8eec77c71c digest sha256:a877143d4f1b73e85af6ccd9a380a6573b1e65cd7a383b7c52a26ae752113a9c; jars under emr-code/env=dev/scope=bounded/jars/b79103c8…/; manifest .ops/dev/package-b79103c84ecf/package-manifest.env.
+Dev plan reviewed and APPROVED: .ops/dev/b79103c84ecf-20261118T081910Z, plan_sha256 10be36a57e6658dba1db4a7fb91c567c53cf3c7db86b06c4bf0d8677a0800125, manifest_sha256 69cc57388dcec53e55403d02a338df86107c14c63180c635fbef8e24bb3adb16. 167 add / 5 change / 0 destroy / 0 replace; Neptune created with skip_final_snapshot=false and no snapshot_identifier; SQS maxReceiveCount 3->5; graph_count role, policy and task definition created; embedder args present. The state-machine definition is not visible in the plan text (holdout-modulus not greppable): add a post-apply check to the run sheet (describe-state-machine | grep 55 and holdout-modulus 11) before the pipeline start.
+NOT applying now (overnight cost). The apply is the first S1 step at T0 11:00 CST, using the deploy.sh command from plan.sh. decisions.md stays stashed until after the apply. Record D-19, the bootstrap mapping and this review after the apply.
+Give me the S1 run sheet's first 30 minutes as an exact command list (apply foreground -> outputs re-indent -> verify -> state-machine check -> smoke), with the expected output for each.
+
+Corrections to the S1 first-30-minutes list before T0 (from the proven Phase 14 procedure in the handoff):
+1. Profiles: the apply runs with AWS_PROFILE=scholarchain-dev-tf-apply; verify with AWS_PROFILE=scholarchain-dev-ops-read; the state-machine describe with ops-read (or scholarchain if ops-read lacks states:DescribeStateMachine; say which). Write the exact export lines into each step.
+2. API tasks: terraform.tfvars has api_min_tasks = 0, so after the first apply there are no API tasks. Phase 14 needed a SECOND plan/apply with --var-file .ops/dev-tasks.tfvars (api_min_tasks = 1 only), a 3-minute wait, then `deploy.sh verify --env dev --allow-zero-tasks` before the smoke. Check the S1 run sheet against this: is the API-on step there, and in what order relative to the EMR phase and the loaders? If the fixtures smoke at step 3 needs the API, insert the API-on plan/apply before it, with its own expected plan (only min_capacity 0->1; no other change), and update the time budget. If the API should stay at 0 until after the loaders to save cost, move the fixtures smoke to after API-on and say so.
+3. smoke-test.sh must run with --local-port 18080 (local Apache owns 8080). Fix it in every smoke command (4.3 and 4.9).
+4. Confirm that the embedder and worker start at 0 tasks and only scale in S2, and that nothing in S1 needs them.
+Post the corrected first-30-minutes list (and any later step these changes touch), with expected output and stop conditions. I run it at 10:50; T0 stays 11:00 CST.
+
+Corrected list APPROVED with one fix in 4.8b: the API-on plan must carry the same --set-var keep_final_snapshot=true as the base plan, otherwise Terraform reverts the Neptune final-snapshot setting (a Neptune diff, which trips your own stop rule, or loses the S1 snapshot if applied). Corrected command:
+  bash scripts/plan.sh --env dev --var-file .ops/dev.tfvars --var-file .ops/dev-tasks.tfvars --set-var keep_final_snapshot=true
+Expected plan: exactly 1 in-place change (API min_capacity 0->1), 0 add, 0 destroy, no Neptune/SQS/IAM diff. Also confirm .ops/dev-tasks.tfvars holds only api_min_tasks = 1 (I will cat it at 10:50).
+Check every other plan in S1 and S2 for the same omission (S2 restore apply, any later API-off plan, teardown) and list the exact commands with the set-var.
+Fold 4.8b/4.8c into the run sheet after the session as planned. T0 stays 11:00 CST.
+
+APPROVED (record with D-19 after the session):
+- The plan table as written, incl. both set-vars on every S2 plan.
+- S2 recommendation 1: API on in the S2 base plan (.ops/dev-tasks.tfvars included).
+- S2 recommendation 2: keep_final_snapshot=true in S2 too; both snapshots are deleted in the final FULL cleanup after grading evidence is archived.
+- S1 teardown stop rule: if the destroy plan for aws_neptune_cluster.this does not show skip_final_snapshot = false, stop.
+dev-tasks.tfvars confirmed: api_min_tasks = 1 only.
+Fold 4.8b/4.8c, the plan table and the snapshot-name lookup into the run sheet and S2 session file after S1; I approve the new hashes before S2.
+T0 11:00 CST.
+
+Orchestrator note (not part of the verbatim messages): the bootstrap-dev-6 apply (6 add / 5 change) maps to change set 1 approvals D-03 1a-1d, D-07 items 1-8 and M6 per the human; the read-only reconciliation by infra-engineer is still owed. The S1 plan of D-19 was superseded by the incident (D-20) and the re-plan (D-21); the S2 snapshot plan rows are void under D-21 item 7 (one session, no snapshot).
+
+## D-20 (2026-11-19): S1 incident and teardown, cost evidence (verbatim)
+
+S1 INCIDENT + TEARDOWN REPORT (record as D-20; nothing written to the repo by agents until I say so).
+
+1. WHAT HAPPENED
+- deploy.sh apply (plan 10be36a5…, commit b79103c) was started at 2026-11-18T09:51Z (03:51 CST), NOT at the agreed T0 11:00 CST. My mistake.
+- It failed at ~10:12Z: "invalid Step Functions State Machine definition: SCHEMA_VALIDATION_FAILED: Field 'TimeoutSeconds' is not supported" (module.stack.module.pipeline.aws_sfn_state_machine.this, modules/pipeline/main.tf:812). Evidence: .ops/dev/b79103c84ecf-20261118T081910Z/apply.log.
+- Everything else was created (Neptune, VPC, ~14 interface endpoints, ALB, demo instance, ECS services at 0 tasks). The partial stack then ran unattended for ~21 h until teardown on 2026-11-19 ~07:40-07:55Z. Expected extra cost ~USD 8 (Cost Explorer confirmation coming in the morning).
+
+2. ROOT CAUSE (confirmed in the file)
+- TimeoutSeconds was set on the two Map states size_map_hadoop and size_map_spark (var.sizes_timeout_seconds, ~main.tf:237 and ~:297). The Amazon States Language does not allow TimeoutSeconds on Map states.
+- Not caught earlier because terraform validate and tftest do not validate the rendered ASL, and the plan showed the definition as "(known after apply)".
+
+3. TEARDOWN — what I did
+- The first cleanup plan (tf-plan role) failed: AccessDenied on states:ValidateStateMachineDefinition (the provider validates the definition even on plan -destroy).
+- A plan with my admin profile then failed on the same invalid definition.
+- HUMAN HOTFIX (manual intervention, disclose in human-gate.md and the final report): I deleted the two "TimeoutSeconds = var.sizes_timeout_seconds" lines from the Map states and committed f75ac42 "HOTFIX (human, manual intervention): remove TimeoutSeconds from Map states size_map_hadoop/size_map_spark (unsupported by ASL); unblocks session teardown; proper fix pending infra-engineer". Inner Task states keep step_timeout_seconds.
+- Cleanup plan (admin profile, read-only) in .ops/dev/cleanup-20261119T072331Z: 0 add, 0 change, 153 destroy; no data-tier resource in the destroy list. plan_sha256 318c5317…, manifest_sha256 d5d3ad69….
+- cleanup.sh apply (tf-cleanup role, unpiped): VPC, private zone Z08221921A8UT5Z9HSTUA, Neptune instance, service discovery REMOVED; data tier REMAINS by design. The script exited 5 on 117 UNEXPECTED: the known stale tagging-API listings (Phase 14 backlog). log-groups UNVERIFIED (ops-read lacks read access).
+- Direct describe checks after teardown: Neptune clusters none; VPCs (tag Project=scholarchain) none; load balancers none; VPC endpoints none; EC2 instances none.
+- Snapshots: only scholarchain-dev-bounded-graph-final-20261118095338 (manual, available), a snapshot of the EMPTY cluster (its timestamp is the cluster creation time, not the teardown). The automated rds: snapshot is already gone. It must be deleted before S2 so the restore lookup cannot pick it up: give me the exact delete command.
+
+4. WORK FOR TODAY (Thu Nov 19), in order. Scope freeze still applies; these are run-blocking fixes.
+a. infra-engineer — proper state-machine fix:
+   - a supported whole-size time bound (e.g. TimeoutSeconds on the outer createCluster/addStep Task states, or an execution-level bound), never silently dropping the limit;
+   - terraform fmt;
+   - a tftest that fails if TimeoutSeconds (or any field the state type does not allow) appears on Map/Parallel/Choice/Pass/Wait/Succeed/Fail states;
+   - a pre-apply check I run: render the definition and call `aws stepfunctions validate-state-machine-definition` (read-only), with the exact command added to the run sheet before every apply;
+   - bootstrap: add states:ValidateStateMachineDefinition (read-only) to the tf-plan role, so plan -destroy and the pre-check work under tf-plan. Small bootstrap plan for me to review.
+   - code-reviewer pass; then I run the affected test suites (or gate, if Scala changed) and commit.
+b. Budget re-plan (experiment-engineer + infra-engineer): I paste Cost Explorer for Nov 17-19 in the morning. Assume ~USD 20 gross already used of the USD 25 limit (hard stop 22) until the numbers say otherwise. Give me 2-3 options for what still fits, each with cost, time and what is lost from the rubric, e.g.:
+   - ONE combined session: apply -> EMR n10000 + n100000 (drop n30000) -> Neptune load -> ~100 priority vectors -> real-data smoke -> a reduced C/F/D/E (D at 1/5 only) -> teardown, no snapshot needed if C/F/D/E run in the same session;
+   - EMR + load + smoke only (A), with C/F/D/E reduced to the minimum the spec requires (one scale-out and one scale-in event, one failure/recovery).
+   Include the laptop vector load (no stack cost) and say which option you recommend.
+c. New schedule to the deadline (Nov 25, 11 PM CST) with Phase 16 and 17 compressed, and the Phase 17 documents that do not depend on results started as early as possible.
+
+5. RULES FROM NOW ON
+- An apply is started only at the agreed T0, after I confirm I will stay through the whole session.
+- Every failed apply is followed by an immediate session teardown, never left up.
+- No AWS calls by agents. Do not run sbt until I say the machine is free. Write nothing to the repo except the fixes in 4a until I approve.
+
+### D-20 continued (2026-11-19, verbatim)
+
+COST EVIDENCE (Cost Explorer, Usage only): Nov 17 0.12, Nov 18 5.50, Nov 19 2.39 (partial). Gross project usage ≈ USD 19.8 (Sep+Oct 1.28, Nov 1-11 10.04, Nov 12-16 ~0.5, Nov 17-19 ~8.0). The incident cost ≈ 7.9.
+Remaining under USD 25: ~4.3 after ~0.9 of idle through Nov 30. Raise the A-3 hard stop from 22 to 24 (pause point 23); factory-engineer prepares the text for my ratification.
+I am emailing the instructor about the incident and asking for headroom (up to ~27); plan as if the answer is no.
+Re-plan for ONE combined session, hard cap USD 3.50, max 4.5 h wall clock:
+- apply (after the proper state-machine fix + validate-state-machine-definition pre-check), EMR n10000 (canary) + n100000 (drop n30000), Neptune load, ~100 priority vectors, real-data smoke;
+- a minimal elasticity/failure set in the same session: one embedder scale-out and scale-in (C with ~300 hold-out chunks), F (one poison message to the DLQ + one task stop), D at concurrency 1/5 on deterministic endpoints plus 1 LLM level, E only if time remains;
+- no Neptune snapshot (single session), teardown immediately after;
+- the laptop vector load (~10k) runs after teardown (no stack cost).
+Give me the run sheet for that session with cost at each step, the stop rule at USD 3.50, and what is lost from the rubric versus the full plan. Also give me the delete command for snapshot scholarchain-dev-bounded-graph-final-20261118095338 (empty cluster). And the proper state-machine fix status (item 4a of D-20).
+
+Orchestrator notes (not part of the verbatim messages): the state-machine fix (item 4a) is agent-reports 93 and 96 with review-report-08 (REQUEST_CHANGES) and review-report-08-recheck (APPROVE); the budget options are agent-reports 92 (exp-x12) and 94 (exp-x13); the A-3 text prepared by factory-engineer (agent-report-95) is superseded by D-21 item 2 (A-3 edit and ratification moved to Phase 17). The incident report is docs/incidents/ (incident-responder).
+
+## D-21 (2026-11-20): decisions (verbatim)
+
+D-21 DECISIONS:
+1. Fix committed: [SHA]. Bootstrap-dev-7: [plan line]; applying after review.
+2. Budget: I explicitly approve going past the A-3 USD 22 hard stop for this ONE session: new hard stop USD 24.5 gross, pause point 23.5, session cap USD 3.50. Record it now; the A-3 text edit and ratification move to Phase 17 (no restart needed today).
+3. Size plan: I do not approve n10000-only yet. Give me, in one table, the cost and time of:
+   (a) n10000 only;
+   (b) EMR at n10000 (canary) + n100000 on the same two clusters, but the Neptune load + smoke from the n10000 run only (reduced graph scope), so Hadoop/Spark still process ~100k real works and show 1 -> ~7 mappers;
+   (c) n10000 + n100000 with the full 100k Neptune load.
+   I lean towards (b): it keeps the core ">=100k real DBLP works through Hadoop/Spark" criterion and the multi-size measurement at almost no extra cluster cost, and cuts the expensive part (the 100k load). Recommend one with numbers.
+4. D waiver: DECLINED as you recommend; keep D minimal (deterministic endpoints at 1/5 + one LLM level).
+5. Snapshot scholarchain-dev-bounded-graph-final-20261118095338 (empty cluster): I delete it myself tonight.
+6. WRITE GO: record D-19, D-20, D-21, the S1 incident report under docs/incidents/ (it is a real incident: unattended partial stack, root cause, hotfix, cost), and archive reports 92-96 incl. reviews 08 and 08-recheck. Give me one commit command list.
+7. SESSION DATE: Sat Nov 21, T0 [time I confirm]. Hard wall clock 4.5 h. Teardown immediately after; no snapshot.
+8. SCHEDULE TO DEADLINE: Sun Nov 22 Phase 15 close + Phase 16 (offline, from session data); Mon Nov 23 Phase 17 docs + final report; Tue Nov 24 video, release manifest, final review, tag; Wed Nov 25 buffer and submit.
+
+Orchestrator notes (not part of the verbatim message): item 1 placeholders ([SHA], [plan line]) are as written by the human; at 2026-11-20 HEAD was f75ac42 and the state-machine fix was still uncommitted in the working tree. Item 4: the existing load generator only issues POST /v1/query (agent-report-94), so "deterministic endpoints" is not available without the declined waiver; D runs at levels 1 and 5 with the existing generator. Item 2 is a one-session human approval; until the A-3 text is revised and ratified, docs/agents.md still states pause 18 / hard stop 22, and this D-21 item 2 is the authority for crossing them in this one session only. The human's stash stash@{0} holds an earlier uncommitted copy of D-19 only; this entry supersedes it, so the stash is to be dropped, not popped.
+
+### D-21 item 1 and item 5 completed (2026-11-20, the human's message, verbatim)
+
+1. Fix committed: f6dae97. Bootstrap-dev-7: Plan 0 add / 1 change / 0 destroy (plan-extra gains states:ValidateStateMachineDefinition on *, aws:RequestedRegion = us-east-1); applied. Empty snapshot scholarchain-dev-bounded-graph-final-20261118095338 deleted.
