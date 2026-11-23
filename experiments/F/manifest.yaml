@@ -1,4 +1,8 @@
 # Experiment F manifest: failure and recovery. Owner: experiment-engineer. DRAFT - NOT APPROVED, NOT RUN (2026-11-12, exp-x1; exp-x15: merged with C in the single S1 session of Sat 2026-11-21, D-20 item 4, D-21, D-22).
+# exp-x18 (2026-11-22; D-27, D-30, D-32; instructor approval docs/agent-runs/phase-15/instructor-approval-2026-11-21.md; run sheet experiments/S1/run-sheet.md = plan B): RE-CUT. T0 = the human-confirmed apply time (D-36: target about 20:00 CST Sun 2026-11-22 = 02:00Z; latest T0 21:14 CST for a same-day teardown; every clock time is T0 plus an offset).
+#   Session cap USD 2.00 additional gross (baseline gross 27.06, D-29). Route 53 line removed (D-32 item 2). Latest teardown start T0+2:13. All figures COMPUTED/ESTIMATED, UNVERIFIED.
+#   Where older text below disagrees (cap 3.50, T0+3:50, Sat 2026-11-21, the 36-minute box, a drop order that contains D), THIS banner and the run sheet win.
+#   F is CONDITIONAL and comes only after the end-to-end demonstration and after C (D-32 item 2: C first, then F). Gate at CP3: F runs only if C was admitted AND P_with_C_and_F <= 2.00 - 0.10 reserve = 1.90, with F about 0.06 USD (COMPUTED) on top of C 0.19 and teardown 0.18, and the F window ends before the latest teardown start T0+2:13. Planned spent at CP3 is 1.66, so P_with_C_and_F is 2.09 at plan: F needs the session about 0.19 USD (about 32 minutes) ahead of plan. F3 (idempotency replay) is NOT RUN in plan B. No C -> no F.
 # Label (M5): REAL-DATA when run on the dev stack; FIXTURE for offline self-tests only.
 # TBD-<owner> marks an interface that is not final; none is invented. Session plan: experiments/S1/run-sheet.md (the S2 session file is retired). MERGED SEQUENCE (run sheet step S12, D-23 item 3): (1) C's 300-chunk backlog is enqueued first, from 0 tasks, (2) the one poison message is sent right after it, (3) one embedder task is stopped about 2 minutes into the drain, (4) the replay only if the budget allows.
 # SAFETY: every action is non-destructive in a shared account. No scaling, termination or deletion command
@@ -92,7 +96,7 @@ stop_conditions:
   - "stopped task is not replaced within 10 minutes: record the failure; the human decides; no direct scaling remedy by an agent"
   - "more than one task stopped, or any other resource affected: stop F immediately and report"
   - "F2 not allowed unless the human approval above names the exact stop-task action"
-  - "F shares the 36-minute C+F box of the run sheet (step S12); projected spend above 3.30 cuts items in the ONE drop order of experiments/S1/run-sheet.md section 3 (F3 replay, neighbour probe, D level 5, rest of D, then the F task stop, then the F poison message, then C); session stop rules apply"
+  - "exp-x18 plan B: F shares the C window and only runs after C; projected spend above 1.90 cuts the F task stop, then the F poison message, then C (run sheet section 3); F3 is not run. (Earlier text follows.) F shares the 36-minute C+F box of the run sheet (step S12); projected spend above 3.30 cuts items in the ONE drop order of experiments/S1/run-sheet.md section 3 (F3 replay, neighbour probe, D level 5, rest of D, then the F task stop, then the F poison message, then C); session stop rules apply"
 teardown: "Nothing extra. The poison message stays in the DLQ as evidence until stack cleanup. No deletions."
 
 evidence:

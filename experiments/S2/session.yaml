@@ -1,4 +1,5 @@
 # Session S2 plan: RETIRED (exp-x15, 2026-11-20). Owner: experiment-engineer.
+# exp-x18 (2026-11-22): still RETIRED. The single session is now plan B (T0 the human-confirmed apply time (D-36: target about 20:00 CST Sun 2026-11-22 = 02:00Z; latest T0 21:14 CST for a same-day teardown; every clock time is T0 plus an offset), cap USD 2.00): experiments/S1/run-sheet.md. D, E, the probe and F3 are not run.
 # The merged C/F/D/E session S2 and the earlier S1 plan are replaced by ONE combined session on Sat 2026-11-21
 # (D-20, D-21 items 2, 4 and 7, D-22): experiments/S1/run-sheet.md. Nothing in this file is current.
 # The earlier text (Neptune snapshot and restore, the S2 count-verification gate, fallback (a) reload, the USD 5.00 / 4.50 limits,

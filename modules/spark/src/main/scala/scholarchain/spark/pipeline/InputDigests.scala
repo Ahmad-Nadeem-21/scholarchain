@@ -93,6 +93,24 @@ object InputDigests:
           found += 1
       out.result().sorted
 
+  /** Input kinds whose path may be absent. Only `oversize-teams`: Hadoop's TeamPairJob creates its
+    * `oversize-teams/` directory (LazyOutputFormat + MultipleOutputs) only when at least one
+    * oversize team exists, so a run with none leaves no directory or S3 prefix. Every other kind is
+    * required and a missing path stays an error (`files`). A missing optional path is an empty
+    * input, counted as `input.<kind>.paths_missing` (Inputs.load) and visible in the run manifest
+    * as a configured input with zero files.
+    */
+  val OptionalKinds: Set[String] = Set("oversize-teams")
+
+  /** True when `kind` is optional and `root` does not exist (checked on the path's own Hadoop
+    * FileSystem: file:// locally, s3:// on EMR).
+    */
+  def missingOptional(conf: Configuration, kind: String, root: String): Boolean =
+    OptionalKinds.contains(kind) && {
+      val p = new Path(root)
+      !p.getFileSystem(conf).exists(p)
+    }
+
   /** One configured input with its listed files: (input kind, configured path, files). */
   type Listed = (InputKind, String, Vector[String])
 
@@ -128,7 +146,9 @@ object InputDigests:
       val it = inputs.iterator
       while overAt.isEmpty && it.hasNext do
         val (kind, root) = it.next()
-        val fs = files(conf, root, maxFiles - total + 1, s"inputs.$kind")
+        val fs =
+          if missingOptional(conf, kind, root) then Vector.empty[String]
+          else files(conf, root, maxFiles - total + 1, s"inputs.$kind")
         total += fs.size
         if total > maxFiles then overAt = Some(s"inputs.$kind")
         else out += ((inputKind(kind).toOption.get, root, fs))

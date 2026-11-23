@@ -51,7 +51,8 @@ final class RunContext(
     * run-scoped (`checkpointRoot` = `<checkpointDir>/run=<runId>`), recorded in run metrics, and
     * deleted when the run is COMPLETE. Use HDFS (cluster-local) for `checkpointDir` on EMR.
     */
-  def cut(df: DataFrame): DataFrame = df.checkpoint(true)
+  def cut(df: DataFrame): DataFrame =
+    scholarchain.spark.graph.Checkpointer.resetEstimate(df.checkpoint(true))
 
   def count(name: String, n: Long): Long =
     counters(name) = counters.getOrElse(name, 0L) + n

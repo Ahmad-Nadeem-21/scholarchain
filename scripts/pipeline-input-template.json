@@ -8,7 +8,6 @@
       "label": "{{SIZE}}",
       "hadoop": {
         "jar": "{{HADOOP_JAR}}",
-        "mainClass": "scholarchain.hadoop.HadoopPipeline",
         "args": [
           "-D", "mapreduce.output.fileoutputformat.compress=false",
           "-D", "scholarchain.hadoop.run-id={{SIZE_RUN_ID}}",

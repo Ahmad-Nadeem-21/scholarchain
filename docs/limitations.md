@@ -114,13 +114,57 @@ Impact:
 - No run of 100,000 or more works goes through Hadoop or Spark.
 - There is no multi-size scaling comparison.
 - Experiment B is not run.
-- Experiment D runs at 2 levels.
-- Experiment E is not run.
+- Experiments D and E are not run (current plan, D-27 to D-32).
+- Experiments C and F are conditional: they run only if the projection stays within the USD 2.00 session cap (D-30). That is not expected at plan.
 
 Mitigations (as planned in D-22 and report 97; not measured results until the run reports exist):
 
 - A real distributed EMR run with about 6 mappers (1 MiB split size, D-22 decision 2).
 - Real data in Neptune and S3 Vectors.
-- One scale-out and scale-in, and one failure and recovery.
+- The D-22 plan for one scale-out and scale-in, and one failure and recovery, is superseded by the current plan above (D and E not run, C and F conditional).
 
 Status: accepted limitation for Phase 15.
+
+Correction (D-26, 2026-11-21): the "USD 3.5 left" and the USD 3.06 to USD 4.42 projections above were in-session estimates made before billing had caught up. Cost Explorer later showed the project total above the USD 25 limit. See section 11. The history above is kept as written.
+
+## 10. No least-privilege operator role for experiment execution (Phase 15 D-24)
+
+Source: `docs/agent-runs/phase-15/decisions.md` (D-24, "Profile: CONFIRMED").
+
+The experiment-execution steps that start Step Functions executions or write run under the human's admin SSO profile (`scholarchain`), as in Phase 14, because no dedicated application or operator role exists. The four least-privilege profiles are plan, apply, ops-read and cleanup. The steps are: `scripts/run-experiment.sh` for the EMR phase and the smoke run, the priority-list S3 reads and puts, `scripts/run-bounded-pipeline.sh` start-loaders, the C enqueue, the F poison message and ECS task stop, the D load, and stop-execution (D-24 names S6, S8, S9, S12, S13 and stop-execution).
+
+Status: Phase 17 limitation. Owner for a future operator role: infra-engineer. A new role is a security change and needs human approval (escalation rule 3 in `docs/agents.md`).
+
+Impact: no effect on results. A broader credential than necessary is used for those steps, by the human only. Agents make no AWS calls.
+
+## 11. Project budget exceeded through billing lag (Phase 15 D-26)
+
+Source: `docs/agent-runs/phase-15/decisions.md` (D-26, human message of 2026-11-21, quoted as the human's figures; this file did not query Cost Explorer) and the incident reports in `docs/incidents/` (15-INC-01: `docs/incidents/2026-11-18-s1-partial-stack-left-running.md`; 15-INC-02: `docs/incidents/2026-11-21-session2-emr-step-argv-and-budget.md`, whose Part B covers the budget overrun, status OPEN).
+
+What the human reported from Cost Explorer for 1 to 21 November, by record type: Usage 25.4119 and Credit -25.4119. With 1.28 for September and October, gross project usage is about USD 26.7. That is above the USD 25 project limit (amendment A-3). Credits are about USD 26.7, so out-of-pocket cost is USD 0.
+
+Why earlier figures were low: the in-session cost estimates (including the remaining-budget figures in section 9) were made while AWS billing lagged, so they understated actual usage.
+
+Consequence at D-26: no further AWS sessions until the instructor replied. Agents make read-only calls only, and none at all for this documentation work.
+
+Update: the instructor approved one final run on 2026-11-21 (D-27; `docs/agent-runs/phase-15/instructor-approval-2026-11-21.md`), up to USD 3 additional. Baseline gross usage is 27.06 at 2026-11-22 00:42 CST (D-29). The ceiling is 30.06 gross including idle cost through Nov 30 (D-32). The session cap is USD 2.00 (D-30). The final-run cost will be added after the session; it is not known yet.
+
+Status: final run approved with the bounds above; closes when the final-run cost is recorded.
+
+## 12. Optional Spark inputs and empty path summaries (Phase 15 D-32 item 3)
+
+Source: `docs/agent-runs/phase-15/decisions.md` (D-32, item 3).
+
+Optional Spark inputs: only oversize-teams is treated as optional. If Hadoop source-normalize writes no `venues/`, `institutions/` or `topics/` directory (a size with no OpenAlex matches), the Spark run fails on the missing required input. `n10000` has all of them. Hardening is deferred and recorded as a known limitation (D-32).
+
+Collaboration-path summaries are 0 because `pathQueries` is empty (D-32 item 3). Path evidence comes from the API's Neptune path query.
+
+Status: known limitation, hardening out of scope.
+
+## 13. Topic-restricted ranking is not supported (Phase 15 D-34 item 3)
+
+Source: `docs/agent-runs/phase-15/decisions.md` (D-34, item 3); evidence `docs/agent-runs/phase-15/agent-report-109-spark-s7.md`.
+
+The query planner's `TOPIC_FILTER` is semantic context only. It never changes a graph metric or a path (`modules/rag/src/main/scala/scholarchain/rag/plan/QueryPlannerAgent.scala:373`, where TopicFilter operations are separated out; the `PlannedQuery` doc at lines 36-38). A question such as "top researchers by distinct coauthors in a topic" therefore returns the global ranking for the window, with the topic used only as semantic context.
+
+Status: known limitation, not planned.

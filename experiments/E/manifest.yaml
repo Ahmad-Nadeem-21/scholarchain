@@ -1,4 +1,8 @@
 # Experiment E manifest: retrieval modes. Owner: experiment-engineer. DRAFT - NOT APPROVED, NOT RUN (2026-11-12, exp-x1).
+# exp-x18 (2026-11-22; D-27, D-30, D-32; instructor approval docs/agent-runs/phase-15/instructor-approval-2026-11-21.md; run sheet experiments/S1/run-sheet.md = plan B): RE-CUT. T0 = the human-confirmed apply time (D-36: target about 20:00 CST Sun 2026-11-22 = 02:00Z; latest T0 21:14 CST for a same-day teardown; every clock time is T0 plus an offset).
+#   Session cap USD 2.00 additional gross (baseline gross 27.06, D-29). Route 53 line removed (D-32 item 2). Latest teardown start T0+2:13. All figures COMPUTED/ESTIMATED, UNVERIFIED.
+#   Where older text below disagrees (cap 3.50, T0+3:50, Sat 2026-11-21, the 36-minute box, a drop order that contains D), THIS banner and the run sheet win.
+#   NOT RUN IN PLAN B (D-30 item 1: E dropped). Design record only; the retrieval evaluation is reported as not measured (limitation) unless a later approved session runs it.
 # Label (M5): REAL-DATA when run on the dev stack with the real-data graph and vectors; FIXTURE for the scorer self-test.
 # TBD-<owner> marks an interface that is not final; none is invented. Session plan: experiments/S1/run-sheet.md.
 # NOT RUN in the Sat 2026-11-21 session (exp-x15, D-21/D-22): E is the last item of the drop order and does not fit the 4.5 h / USD 3.50 session. The manifest stays as a design record; the retrieval

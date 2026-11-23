@@ -1,0 +1,285 @@
+package scholarchain.storage.cli
+
+import java.nio.charset.StandardCharsets.UTF_8
+import java.nio.file.{Files, Path, Paths}
+
+import scala.jdk.CollectionConverters.*
+
+import scholarchain.storage.Fixtures
+import scholarchain.storage.StorageError
+import scholarchain.storage.cli.LoaderTestKit.{Capture, FakeAdapters}
+import scholarchain.core.model.RunScope
+import scholarchain.core.modelcall.DeterministicTextEmbedder
+import scholarchain.storage.dynamodb.RetryPolicy
+import scholarchain.storage.manifest.LoadManifestReader
+import scholarchain.storage.neptune.*
+import scholarchain.storage.neptune.NeptuneManifestReader
+import scholarchain.storage.s3.*
+import scholarchain.storage.tables.ParquetGraphRowSource
+import scholarchain.storage.vectors.*
+
+/** LOCAL rehearsal driver (throwaway, lives under .ops/rehearsal/storage/, not in the module). It
+  * loads the local Spark run into an in-memory object store under a virtual s3 root, then runs the
+  * real loader entry points (RunLoaderMain, GraphLoaderMain, VectorLoaderMain, PriorityKeysMain)
+  * over the fake adapters. Nothing touches AWS.
+  */
+object Rehearse:
+  final class CapturingTarget(inner: InMemoryGraphTarget) extends GraphTarget:
+    val nodes = scala.collection.mutable.ArrayBuffer.empty[GraphNodeRecord]
+    val edges = scala.collection.mutable.ArrayBuffer.empty[GraphEdgeRecord]
+    def limits = inner.limits
+    def recordedScope = inner.recordedScope
+    def claimScope(s: GraphScope) = inner.claimScope(s)
+    def inventory = inner.inventory
+    def upsert(s: GraphScope, b: GraphWriteBatch) =
+      nodes ++= b.nodes
+      edges ++= b.edges
+      inner.upsert(s, b)
+    def currentPointer = inner.currentPointer
+    def advancePointer(s: GraphScope, e: Option[RunPointer], n: RunPointer) =
+      inner.advancePointer(s, e, n)
+
+  def p(s: String): Unit = println(s)
+
+  def main(args: Array[String]): Unit =
+    val dir = Paths.get(args(0))
+    val outDir = Paths.get(args(1))
+    Files.createDirectories(outDir)
+    val dirName = dir.getFileName.toString // run=run_v1_...
+    val prefix = "graph/env=dev/scope=bounded/size=n10000/" + dirName
+    val bucket = Fixtures.SparkBucket
+    val virtual = s"s3://$bucket/$prefix"
+    val store = new InMemoryObjectStore(
+      Set(Fixtures.RawBucket, Fixtures.CuratedBucket, Fixtures.ArtifactBucket, Fixtures.SparkBucket)
+    )
+
+    // ---- 0. copy the run into the in-memory store (manifest outputRoot file:// -> virtual s3://)
+    val fileUri = dir.toUri.toString.stripSuffix("/") // file:///C:/.../run=...
+    var files = 0
+    var bytes = 0L
+    var rewritten = Vector.empty[String]
+    val stream = Files.walk(dir)
+    try
+      stream.iterator.asScala.filter(Files.isRegularFile(_)).foreach { f =>
+        val rel = dir.relativize(f).toString.replace('\\', '/')
+        var body = Files.readAllBytes(f)
+        if rel.startsWith("load-manifests/") && rel.endsWith(".json") then
+          val text = new String(body, UTF_8)
+          val fixed = text.replace(fileUri, virtual)
+          if fixed != text then rewritten :+= rel
+          body = fixed.getBytes(UTF_8)
+        files += 1
+        bytes += body.length
+        val ref = ObjectRef(bucket, prefix + "/" + rel)
+        store.putIfAbsent(ref, body, "application/octet-stream", Map.empty) match
+          case Left(e) => p(s"COPY-FAIL $rel: ${e.message}")
+          case Right(_) => ()
+      }
+    finally stream.close()
+    p(
+      s"[0] copied files=$files bytes=$bytes; manifests with outputRoot rewritten: $rewritten (file URI form: $fileUri)"
+    )
+    val leftovers = Vector("s3", "neptune", "dynamodb", "s3vectors").map { t =>
+      val txt = new String(
+        store.get(
+          ObjectRef(bucket, s"$prefix/load-manifests/$t.json"),
+          Long.MaxValue
+        ).toOption.flatten.get.bytes,
+        UTF_8
+      )
+      t -> txt.contains("file:///")
+    }
+    p(s"[0] manifests still containing file:/// after rewrite: $leftovers")
+
+    val rows = new ParquetGraphRowSource(store)
+    val root = S3Location.parse(virtual).toOption.get
+
+    // ---- 1a. manifests: parse with the real readers; decode every table
+    def text(name: String) =
+      new String(
+        store.get(
+          ObjectRef(bucket, s"$prefix/load-manifests/$name.json"),
+          Long.MaxValue
+        ).toOption.flatten.get.bytes,
+        UTF_8
+      )
+    def countTable(
+        name: String,
+        path: String,
+        declared: Long,
+        t: scholarchain.storage.manifest.ManifestTable
+    ): Unit =
+      val partFiles = ObjectStoreOps
+        .listAll(
+          store,
+          bucket,
+          s"$prefix/$path/",
+          100000
+        ).toOption.get.count(_.ref.key.endsWith(".parquet"))
+      var n = 0L
+      val r = rows.foreachChunk(root, t) { c =>
+        n += c.size; Right(())
+      }
+      p(
+        s"    table $name path=$path parquetFiles=$partFiles declaredRows=$declared decodedRows=$n result=${r.fold(e => "ERROR " + e.message, x => s"ok($x)")}"
+      )
+    p("[1a] S3 manifest")
+    LoadManifestReader.parseS3(text("s3")) match
+      case Left(e) => p("  PARSE ERROR " + e.message)
+      case Right(m) =>
+        p(
+          s"  parsed ok: runId=${m.header.runId} status=${m.header.runStatus} loadable=${m.header.loadable} tables=${m.header.tables.size} runManifest=${m.runManifestPath} runMetrics=${m.runMetricsPath}"
+        )
+        m.header.tables.foreach(t => p(s"    (listed) ${t.name} rows=${t.rowCount} role=${t.role}"))
+    p("[1b] Neptune manifest")
+    NeptuneManifestReader.parse(text("neptune")) match
+      case Left(e) => p("  PARSE ERROR " + e.message)
+      case Right(m) =>
+        p(
+          s"  parsed ok: runId=${m.header.runId} tables=${m.tables.size} loaded=${m.loadedTables.size} notLoaded=${m.notLoadedTables.map(_.table.name)}"
+        )
+        m.tables.foreach(t =>
+          countTable(
+            t.table.name + (if t.spec.loaded then "" else " [not loaded]"),
+            t.table.path,
+            t.table.rowCount,
+            t.table
+          )
+        )
+    p("[1c] DynamoDB manifest")
+    scholarchain.storage.manifest.DynamoManifestReader.parse(text("dynamodb")) match
+      case Left(e) => p("  PARSE ERROR " + e.message)
+      case Right(m) => p(s"  parsed ok: runId=${m.header.runId} record=${m.runRecord}")
+    p("[1d] S3 Vectors manifest")
+    S3VectorsManifestReader.parse(text("s3vectors")) match
+      case Left(e) => p("  PARSE ERROR " + e.message)
+      case Right(m) =>
+        p(
+          s"  parsed ok: runId=${m.header.runId} snapshot=${m.snapshotId} format=${m.summaryFormatVersion}"
+        )
+        countTable(m.summaries.name, m.summaries.path, m.summaries.rowCount, m.summaries)
+
+    // ---- 2. run loader (S3 + DynamoDB), with summary texts
+    val dynamo = Fixtures.ledgerStore()
+    val gTarget = new InMemoryGraphTarget()
+    val capturing = new CapturingTarget(gTarget)
+    val vlayout = VectorFixtures.layout()
+    val admin = VectorFixtures.admin()
+    VectorFixtures.provision(admin, vlayout)
+    val vectors = new InMemoryVectorStore(vlayout.allIndexes.toSet, VectorFixtures.Model.dimension)
+    val embedder = new DeterministicTextEmbedder(VectorFixtures.Model)
+    val ad = new FakeAdapters(
+      store,
+      dynamoStore = dynamo,
+      graphTarget = gTarget,
+      graphOverride = Some(capturing),
+      rows = Right(rows),
+      vectorStore = Some((vectors, admin)),
+      model = Some(embedder)
+    )
+    val retry = RetryPolicy.NoWait
+    val cfg = LoaderTestKit.config()
+    val keysBefore = store.keys(bucket).size
+    val allBefore = Vector(Fixtures.CuratedBucket, Fixtures.ArtifactBucket, Fixtures.RawBucket).map(
+      b => b -> store.keys(b).size
+    )
+
+    def step(name: String)(code: Capture => Int): Unit =
+      val cap = new Capture
+      val t0 = System.nanoTime()
+      val rc =
+        try code(cap)
+        catch case t: Throwable => { p(s"  EXCEPTION ${t.getClass.getName}: ${t.getMessage}"); -1 }
+      p(s"[$name] exit=$rc seconds=${(System.nanoTime() - t0) / 1000000000L}")
+      cap.stdout.linesIterator.foreach(l => p("   out: " + l.take(600)))
+      cap.stderr.linesIterator.foreach(l => p("   err: " + l.take(600)))
+
+    step("2 RunLoaderMain --with-summary-texts") { cap =>
+      RunLoaderMain.run(
+        Seq("--output-root", virtual, "--with-summary-texts"),
+        cfg,
+        () => ad,
+        cap.out,
+        retry
+      )
+    }
+    val after = Vector(Fixtures.CuratedBucket, Fixtures.ArtifactBucket, Fixtures.RawBucket).map(b =>
+      b -> store.keys(b).size
+    )
+    p(s"   objects written by the S3 step per bucket (before->after): ${allBefore.zip(after).map {
+        case ((b, x), (_, y)) => s"$b:$x->$y"
+      }}")
+    val l = Fixtures.ledgerLayout()
+    val table = l.runLedgerTable.toOption.get
+    dynamo.items(table).foreach { it =>
+      p(s"   DYNAMO item table=${table.name} attrs=" + it.attributes.toSeq.sortBy(_._1).map(
+        (k, v) => s"$k=${v.toString.take(160)}"
+      ).mkString("; "))
+    }
+    p(s"   dynamo writes=${dynamo.writeCount} items in RunLedger table=${dynamo.items(table).size}")
+
+    step("2b RunLoaderMain rerun (idempotence)") { cap =>
+      RunLoaderMain.run(
+        Seq("--output-root", virtual, "--with-summary-texts"),
+        cfg,
+        () => ad,
+        cap.out,
+        retry
+      )
+    }
+
+    // ---- 3. graph loader
+    step("3 GraphLoaderMain") { cap =>
+      GraphLoaderMain.run(Seq("--output-root", virtual), cfg, () => ad, cap.out, retry)
+    }
+    p(
+      s"   in-memory Neptune after load: nodes=${gTarget.nodeCount} edges=${gTarget.edgeCount} upserts=${gTarget.upsertCalls} batchSizes(first 5/last)=${gTarget.sizesOfBatches.take(5)}...${gTarget.sizesOfBatches.takeRight(2)} total=${gTarget.sizesOfBatches.size}"
+    )
+    val byNode = capturing.nodes.groupBy(_.nodeType.wire).view.mapValues(_.size).toSeq.sortBy(_._1)
+    val byEdge = capturing.edges.groupBy(_.edgeType.wire).view.mapValues(_.size).toSeq.sortBy(_._1)
+    p(s"   records handed to the target: nodes=$byNode edges=$byEdge")
+    BulkLoadPlan.of(
+      "run",
+      "s3://" + Fixtures.CuratedBucket + "/staging",
+      GraphWriteBatch(capturing.nodes.toVector, capturing.edges.toVector)
+    ) match
+      case Left(e) => p("   BULK PLAN ERROR " + e.message)
+      case Right(plan) =>
+        p(
+          s"   bulk-load plan: files=${plan.files.size} nodeRows=${plan.nodeRows} relationshipRows=${plan.relationshipRows}"
+        )
+        plan.files.foreach(f => p(s"     ${f.kind} ${f.label} rows=${f.rows} key=${f.relativeKey}"))
+        p("   request " + ujson.write(plan.toJson.obj("request")))
+        // edge evidence pointers: every COAUTHORED_WITH edge must carry a support pointer
+        val co = capturing.edges.filter(_.edgeType.wire == "COAUTHORED_WITH")
+        p(
+          s"   COAUTHORED_WITH edges=${co.size}; sample properties=${co.headOption.map(_.properties.keys.toSeq.sorted)}"
+        )
+    step("3b GraphLoaderMain rerun (idempotence)") { cap =>
+      GraphLoaderMain.run(Seq("--output-root", virtual), cfg, () => ad, cap.out, retry)
+    }
+
+    // ---- 4. vector loader (deterministic fake embedder, in-memory vector store)
+    step("4 VectorLoaderMain") { cap =>
+      VectorLoaderMain.run(Seq("--output-root", virtual), cfg, () => ad, cap.out, retry)
+    }
+    p(s"   embedder calls=${embedder.calls} vectors stored per index: " + vlayout.allIndexes.map(
+      r => s"${r}:${vectors.keys(r).size}"
+    ).mkString(", "))
+
+    // ---- 5. priority keys (real PriorityKeysMain, local run via the in-memory store)
+    val runKey = dirName.stripPrefix("run=")
+    val keysOut = outDir.resolve("priority").resolve(runKey + ".txt")
+    Files.createDirectories(keysOut.getParent)
+    Files.deleteIfExists(keysOut)
+    Files.deleteIfExists(keysOut.resolveSibling(keysOut.getFileName.toString + ".sha256"))
+    step("5 PriorityKeysMain (modulus 11)") { cap =>
+      PriorityKeysMain.run(
+        Seq("--output-root", dir.toString, "--output", keysOut.toString, "--holdout-modulus", "11"),
+        cfg,
+        () => throw new IllegalStateException("no adapters for a local run"),
+        cap.out,
+        retry,
+        localRun = _ => Right(LocalRun(store, rows, root))
+      )
+    }

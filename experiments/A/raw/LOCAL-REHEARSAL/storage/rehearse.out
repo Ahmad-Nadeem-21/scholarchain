@@ -1,0 +1,105 @@
+[0] copied files=768 bytes=191889829; manifests with outputRoot rewritten: Vector(load-manifests/dynamodb.json, load-manifests/neptune.json, load-manifests/s3.json, load-manifests/s3vectors.json) (file URI form: file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/graph/env=dev/scope=bounded/size=n10000/run=run_v1_702e6ef6af8b1cdeb1b6b442a62e517d)
+[0] manifests still containing file:/// after rewrite: Vector((s3,false), (neptune,false), (dynamodb,false), (s3vectors,false))
+[1a] S3 manifest
+  parsed ok: runId=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d status=COMPLETE loadable=true tables=36 runManifest=run/run-manifest.json runMetrics=run/run-metrics.json
+    (listed) nodes/researchers rows=39655 role=node
+    (listed) nodes/works rows=10104 role=node
+    (listed) nodes/source_works rows=29354 role=record
+    (listed) nodes/author_mentions rows=123316 role=node
+    (listed) nodes/venues rows=0 role=node
+    (listed) nodes/institutions rows=0 role=node
+    (listed) nodes/topics rows=0 role=node
+    (listed) edges/authored rows=50815 role=edge
+    (listed) edges/authorship_records rows=123316 role=record
+    (listed) edges/resolves_to rows=123316 role=edge
+    (listed) edges/published_in rows=0 role=edge
+    (listed) edges/has_topic rows=0 role=edge
+    (listed) edges/affiliated_with rows=0 role=edge
+    (listed) edges/coauthor rows=175807 role=edge
+    (listed) edges/coauthor_support rows=187640 role=evidence
+    (listed) edges/work_relations rows=0 role=record
+    (listed) identity/internal_disagreements rows=103423 role=audit
+    (listed) identity/contested_person_keys rows=341 role=audit
+    (listed) graph/dropped_pairs rows=168879 role=audit
+    (listed) teams/publication_teams rows=10094 role=record
+    (listed) metrics/researcher rows=66591 role=node-properties
+    (listed) metrics/researcher_works rows=85292 role=evidence
+    (listed) components/members rows=66591 role=node-properties
+    (listed) components/summary rows=8226 role=summary
+    (listed) communities/members rows=66591 role=node-properties
+    (listed) communities/summary rows=15595 role=summary
+    (listed) communities/cross_edges rows=34218 role=summary
+    (listed) paths/results rows=0 role=evidence
+    (listed) paths/hops rows=0 role=evidence
+    (listed) paths/length_histogram rows=18 role=summary
+    (listed) paths/length_estimates rows=3 role=summary
+    (listed) temporal/changes rows=63780 role=summary
+    (listed) temporal/comparisons rows=2 role=summary
+    (listed) windows/summary rows=3 role=summary
+    (listed) semantic/summaries rows=9000 role=document
+    (listed) rejects rows=75688 role=audit
+[1b] Neptune manifest
+  parsed ok: runId=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d tables=16 loaded=13 notLoaded=Vector(components/members, communities/members)
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+    table nodes/researchers path=nodes/researchers parquetFiles=5 declaredRows=39655 decodedRows=39655 result=ok(39655)
+    table nodes/works path=nodes/works parquetFiles=5 declaredRows=10104 decodedRows=10104 result=ok(10104)
+    table nodes/author_mentions path=nodes/author_mentions parquetFiles=5 declaredRows=123316 decodedRows=123316 result=ok(123316)
+    table nodes/venues path=nodes/venues parquetFiles=1 declaredRows=0 decodedRows=0 result=ok(0)
+    table nodes/institutions path=nodes/institutions parquetFiles=1 declaredRows=0 decodedRows=0 result=ok(0)
+    table nodes/topics path=nodes/topics parquetFiles=1 declaredRows=0 decodedRows=0 result=ok(0)
+    table edges/authored path=edges/authored parquetFiles=4 declaredRows=50815 decodedRows=50815 result=ok(50815)
+    table edges/resolves_to path=edges/resolves_to parquetFiles=5 declaredRows=123316 decodedRows=123316 result=ok(123316)
+    table edges/published_in path=edges/published_in parquetFiles=1 declaredRows=0 decodedRows=0 result=ok(0)
+    table edges/has_topic path=edges/has_topic parquetFiles=1 declaredRows=0 decodedRows=0 result=ok(0)
+    table edges/affiliated_with path=edges/affiliated_with parquetFiles=1 declaredRows=0 decodedRows=0 result=ok(0)
+    table edges/coauthor path=edges/coauthor parquetFiles=72 declaredRows=175807 decodedRows=175807 result=ok(175807)
+    table edges/coauthor_support [not loaded] path=edges/coauthor_support parquetFiles=72 declaredRows=187640 decodedRows=187640 result=ok(187640)
+    table metrics/researcher path=metrics/researcher parquetFiles=72 declaredRows=66591 decodedRows=66591 result=ok(66591)
+    table components/members [not loaded] path=components/members parquetFiles=3 declaredRows=66591 decodedRows=66591 result=ok(66591)
+    table communities/members [not loaded] path=communities/members parquetFiles=12 declaredRows=66591 decodedRows=66591 result=ok(66591)
+[1c] DynamoDB manifest
+  parsed ok: runId=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d record=DynamoRunRecordDecl(run-record,run:v1:702e6ef6af8b1cdeb1b6b442a62e517d,spark-analytics,COMPLETE,Bounded,0504839311ab77c0fd8d049edf1c93c20dd5eb6a,sha256:584be433408210a014ed3a844ed0da2d80667d0bb574f86972369f6aa9e9ce84,graph-policy-v1,1,0,run/run-manifest.json,run/run-metrics.json,attribute_not_exists(runId))
+[1d] S3 Vectors manifest
+  parsed ok: runId=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d snapshot=dblp-2026-11-01 format=spark-summary-format-v1
+    table semantic/summaries path=semantic/summaries parquetFiles=7 declaredRows=9000 decodedRows=9000 result=ok(9000)
+[2 RunLoaderMain --with-summary-texts] exit=0 seconds=2
+   out: scholarchain-run-loader: s3 loaded run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d scope=Claimed created=3 unchanged=0 summaryTexts=total:9000/created:9000/unchanged:0
+   out: scholarchain-run-loader: dynamodb loaded run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d scope=Claimed outcome=Created retries=0
+   objects written by the S3 step per bucket (before->after): Vector(sc-test-curated:0->9001, sc-test-artifacts:0->4, sc-test-raw:0->0)
+   DYNAMO item table=sc-test-dev-bounded-run-ledger attrs=attempt=N(1); codeVersion=S(0504839311ab77c0fd8d049edf1c93c20dd5eb6a); configDigest=S(sha256:584be433408210a014ed3a844ed0da2d80667d0bb574f86972369f6aa9e9ce84); environment=S(dev); graphPolicyVersion=S(graph-policy-v1); invariantFailures=N(0); loadManifestHash=S(sha256:57cfe52847a49b283e12f6a8f2c3f6af74f23397c6d5c9f7211a14d7c59c50bb); loadManifestUri=S(s3://sc-test-spark-out/graph/env=dev/scope=bounded/size=n10000/run=run_v1_702e6ef6af8b1cdeb1b6b442a62e517d/load-manifests/dynamodb.json); outputRoot=S(s3://sc-test-spark-out/graph/env=dev/scope=bounded/size=n10000/run=run_v1_702e6ef6af8b1cdeb1b6b442a62e517d); recordVersion=S(dynamodb-run-record-v1); runId=S(run:v1:702e6ef6af8b1cdeb1b6b442a62e517d); runManifest=S(run/run-manifest.json); runManifestHash=S(sha256:adf007c5c7eabf7a77bced432a170499a99cb00e548a2e2a65f274f2d26d9075); runMetrics=S(run/run-metrics.json); runMetricsHash=S(sha256:2baad904b28923f8fdaa5f4e8dba0b8fb52f70700c589163a1222c7ccda180c4); runScope=S(bounded); sk=S(run-record); snapshot=S(dblp-2026-11-01); stage=S(spark-analytics); status=S(COMPLETE)
+   DYNAMO item table=sc-test-dev-bounded-run-ledger attrs=environment=S(dev); recordVersion=S(dynamodb-target-scope-v1); runId=S(scholarchain-target); runScope=S(bounded); sk=S(scope)
+   dynamo writes=2 items in RunLedger table=2
+[2b RunLoaderMain rerun (idempotence)] exit=0 seconds=0
+   out: scholarchain-run-loader: s3 loaded run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d scope=Verified created=0 unchanged=3 summaryTexts=total:9000/created:0/unchanged:9000
+   out: scholarchain-run-loader: dynamodb loaded run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d scope=Verified outcome=Unchanged retries=0
+[3 GraphLoaderMain] exit=0 seconds=83
+   out: scholarchain-graph-loader: {"event":"graph-load-metrics","runId":"run:v1:702e6ef6af8b1cdeb1b6b442a62e517d","mode":"streamed","loadScope":"full","scopeReduced":false,"recordsPerJob":100000,"parallelism":"MEDIUM","deletionPlanComputed":false,"tableRows":{"nodes/researchers":39655,"nodes/works":10104,"nodes/author_mentions":123316,"nodes/venues":0,"nodes/institutions":0,"nodes/topics":0,"edges/authored":50815,"edges/resolves_to":123316,"edges/published_in":0,"edges/has_topic":0,"edges/affiliated_with":0,"edges/coauthor":175807,"metrics/researcher":66591},"labels":[{"kind":"node","label":"AuthorMe
+   out: scholarchain-graph-loader: loaded run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d scope=Claimed loadScope=full mode=streamed nodes(created=173075 updated=66274 unchanged=317) edges(created=349938 updated=0 unchanged=0) batches=119 retries=0 windows=3 pointerGeneration=1 pointerStep=Advanced deletionPlanRequiresApproval=false ledger=recorded-LOADED
+   in-memory Neptune after load: nodes=173075 edges=349938 upserts=119 batchSizes(first 5/last)=Vector(5000, 5000, 5000, 5000, 5000)...Vector(5000, 4938) total=119
+   records handed to the target: nodes=List((AuthorMention,123316), (Researcher,105929), (Work,10104)) edges=List((AUTHORED,50815), (COAUTHORED_WITH,175807), (RESOLVES_TO,123316))
+   bulk-load plan: files=10 nodeRows=239349 relationshipRows=349938
+     nodes AuthorMention rows=100000 key=nodes/AuthorMention/part-00000.csv
+     nodes AuthorMention rows=23316 key=nodes/AuthorMention/part-00001.csv
+     nodes Researcher rows=100000 key=nodes/Researcher/part-00000.csv
+     nodes Researcher rows=5929 key=nodes/Researcher/part-00001.csv
+     nodes Work rows=10104 key=nodes/Work/part-00000.csv
+     relationships AUTHORED rows=50815 key=relationships/AUTHORED/part-00000.csv
+     relationships COAUTHORED_WITH rows=100000 key=relationships/COAUTHORED_WITH/part-00000.csv
+     relationships COAUTHORED_WITH rows=75807 key=relationships/COAUTHORED_WITH/part-00001.csv
+     relationships RESOLVES_TO rows=100000 key=relationships/RESOLVES_TO/part-00000.csv
+     relationships RESOLVES_TO rows=23316 key=relationships/RESOLVES_TO/part-00001.csv
+   request {"source":"s3://sc-test-curated/staging","format":"opencypher","userProvidedEdgeIds":true,"updateSingleCardinalityProperties":true,"failOnError":true,"mode":"NEW","parallelism":"MEDIUM","queueRequest":false}
+   COAUTHORED_WITH edges=175807; sample properties=Some(List(evidenceKey, evidenceTable, firstCollaborationYear, jointPublicationCount, lastCollaborationYear, policyVersion, prov_policyVersion, prov_runId, prov_schemaVersion, prov_snapshot, prov_sourceDataset, prov_sourceRecordId, representativeWorkIdsJson, window, windowEnd, windowStart))
+[3b GraphLoaderMain rerun (idempotence)] exit=0 seconds=121
+   out: scholarchain-graph-loader: {"event":"graph-load-metrics","runId":"run:v1:702e6ef6af8b1cdeb1b6b442a62e517d","mode":"streamed","loadScope":"full","scopeReduced":false,"recordsPerJob":100000,"parallelism":"MEDIUM","deletionPlanComputed":false,"tableRows":{"nodes/researchers":39655,"nodes/works":10104,"nodes/author_mentions":123316,"nodes/venues":0,"nodes/institutions":0,"nodes/topics":0,"edges/authored":50815,"edges/resolves_to":123316,"edges/published_in":0,"edges/has_topic":0,"edges/affiliated_with":0,"edges/coauthor":175807,"metrics/researcher":66591},"labels":[{"kind":"node","label":"AuthorMe
+   out: scholarchain-graph-loader: loaded run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d scope=Verified loadScope=full mode=streamed nodes(created=0 updated=0 unchanged=239666) edges(created=0 updated=0 unchanged=349938) batches=119 retries=0 windows=3 pointerGeneration=1 pointerStep=AlreadyCurrent deletionPlanRequiresApproval=false ledger=recorded-LOADED
+[4 VectorLoaderMain] exit=0 seconds=5
+   out: scholarchain-vector-loader: loaded run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d created=9000 reembedded=0 metadataRewritten=0 unchanged=0 embedCalls=9000 putCalls=18 retries=0 rejected=0 deadLettered=0 deselected=0 allowlistUnmatched=0 pointerGeneration=1 pointerStep=Advanced ledger=recorded-LOADED
+   embedder calls=9000 vectors stored per index: VectorIndexRef(sc-test-vectors,researcher-profile-v1-dev-bounded):3500, VectorIndexRef(sc-test-vectors,collaboration-community-v1-dev-bounded):1500, VectorIndexRef(sc-test-vectors,paper-abstract-v1-dev-bounded):4000, VectorIndexRef(sc-test-vectors,collaboration-path-v1-dev-bounded):0, VectorIndexRef(sc-test-vectors,topic-institution-summary-v1-dev-bounded):0
+[5 PriorityKeysMain (modulus 11)] exit=0 seconds=1
+   out: scholarchain-priority-keys: selected=900 run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d modulus=11 heldOutDropped=826 unparsedProfiles=0 decodeRejects=0 truncatedByCap=0 sha256=4a6ed0d89e60ff699634bc58babc30f3aa0312398869ea7da21f2fad4384d151
+   out: scholarchain-priority-keys: matches distributed-parallel=293 data-management=557 wireless-iot=2
+   out: scholarchain-priority-keys: buckets profile-theme=450 bridge=100 non-accepted=50 community=150 paper=150 topic-path=0
+   out: scholarchain-priority-keys: types researcher-profile=600 community=150 paper=150 collaboration-path=0 topic=0

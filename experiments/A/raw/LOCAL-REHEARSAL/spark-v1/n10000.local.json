@@ -1,0 +1,49 @@
+{
+  "settingsVersion": "spark-job-settings-v2",
+  "codeVersion": "0504839311ab77c0fd8d049edf1c93c20dd5eb6a",
+  "attempt": 1,
+  "writeRunPointer": true,
+  "snapshot": "dblp-2026-11-01",
+  "inputs": {
+    "works": [
+      "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/dblp-extract/works/",
+      "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/source-normalize/works/"
+    ],
+    "teams": ["file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/team-pairs/teams/"],
+    "pairs": ["file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/team-pairs/pairs/"],
+    "oversizeTeams": [],
+    "venues": [],
+    "institutions": [],
+    "topics": [],
+    "erDecisions": ["file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/entity-resolution/decisions.jsonl"]
+  },
+  "outputRoot": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/graph/env=dev/scope=bounded/size=n10000/",
+  "checkpointDir": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/artifact/logs/env=dev/scope=bounded/emr/checkpoints/n10000/",
+  "shufflePartitions": 24,
+  "metricVersion": "metrics-v1",
+  "checkpointInterval": 5,
+  "maxIdentityIterations": 50,
+  "maxComponentIterations": 50,
+  "maxCommunityIterations": 20,
+  "maxCoreIterations": 50,
+  "representativeWorkLimit": 5,
+  "pathQueries": [],
+  "pathSampleSources": 64,
+  "pathSampleSeed": 7,
+  "pathSampleMaxDepth": 6,
+  "summaryTopK": 5,
+  "maxPathQueries": 100,
+  "maxInputFiles": 10000,
+  "maxSummariesPerType": {
+    "paper": 4000,
+    "researcher-profile": 3500,
+    "community": 1500,
+    "topic": 1000,
+    "collaboration-path": 1000
+  },
+  "knownNeighbourCount": 10,
+  "emitRunStats": true,
+  "exportMaxRecordsPerFile": 50000,
+  "exportPartTargetBytes": 16777216,
+  "exportPartHardBytes": 67108864
+}

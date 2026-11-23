@@ -395,7 +395,9 @@ run "pipeline_runs_cluster_h_then_cluster_s_one_after_the_other" {
   assert {
     condition = (
       jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.HadoopStep.Parameters.Step.HadoopJarStep["Jar.$"] == "$.size.hadoop.jar" &&
-      jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.HadoopStep.Parameters.Step.HadoopJarStep["MainClass.$"] == "$.size.hadoop.mainClass" &&
+      !contains(keys(jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.HadoopStep.Parameters.Step.HadoopJarStep), "MainClass.$") &&
+      !contains(keys(jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.HadoopStep.Parameters.Step.HadoopJarStep), "MainClass") &&
+      toset(keys(jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.HadoopStep.Parameters.Step.HadoopJarStep)) == toset(["Jar.$", "Args.$"]) &&
       jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.ErStep.Parameters.Step.HadoopJarStep["Args.$"] == "$.size.er.args" &&
       jsondecode(aws_sfn_state_machine.this[0].definition).States.RunHadoopSizes.ItemProcessor.States.ErStep.Parameters.Step.HadoopJarStep.Jar == "command-runner.jar" &&
       jsondecode(aws_sfn_state_machine.this[0].definition).States.RunSparkSizes.ItemProcessor.States.SparkStep.Parameters.Step.HadoopJarStep["Args.$"] == "$.size.spark.args"

@@ -1,0 +1,223 @@
+[info] welcome to sbt 1.10.11 (Eclipse Adoptium Java 17.0.20.1)
+[info] loading settings for project scholarchain-build-build-build from metals.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project\project\project
+[info] loading settings for project scholarchain-build-build from metals.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project\project
+[info] loading settings for project scholarchain-build from metals.sbt, plugins.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project
+[info] loading settings for project root from build.sbt...
+[info] resolving key references (10259 settings) ...
+[info] set current project to scholarchain (in build file:/C:/Users/konum/Documents/scholarchain/)
+[info] compiling 1 Scala source to C:\Users\konum\Documents\scholarchain\modules\spark\target\scala-3.3.6\test-classes ...
+[info] done compiling
+[info] OptionalOversizeInputSpec:
+14:38:22 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+14:38:38 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+14:39:47 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240331 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:48 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240528 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:48 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240797 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:48 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 237238 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:48 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 237849 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:48 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 238178 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:48 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 236584 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:48 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 236425 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:48 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 236803 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:49 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 238054 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:49 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 238099 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:49 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 238713 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:50 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 239390 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:50 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240365 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:50 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240961 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:50 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241601 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:50 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 243830 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:50 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 244277 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:50 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 244922 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:50 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 245195 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:50 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 245876 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:50 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 246538 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:51 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 250228 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:39:51 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 250258 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - a missing oversize-teams path is an empty input: the run completes and counts it (1 minute, 56 seconds)
+14:41:09 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242305 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:09 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 239133 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:09 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240355 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:09 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240549 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:09 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240974 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:09 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241280 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240844 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 239177 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 239676 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241037 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242772 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241208 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242481 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 244371 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 245282 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:11 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 246259 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:11 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 246429 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:11 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 247010 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:11 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 247810 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:11 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 248501 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:11 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 249137 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:11 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 252826 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:41:12 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 252856 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - a present (empty) oversize-teams path does not count as missing (1 minute, 19 seconds)
+[info] - missing oversize path gives the same outputs as an empty oversize input (2 seconds, 956 milliseconds)
+14:42:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242315 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242621 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242565 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242805 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240504 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240855 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241564 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242002 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:26 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 238875 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:27 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 238381 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:27 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240604 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:27 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241218 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:27 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241729 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:27 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242372 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:27 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 243645 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 246268 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 246960 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 247130 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 247757 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 248511 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 249101 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 252836 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+14:42:28 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 252866 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+[info] - an existing oversize path is still read (1 minute, 13 seconds)
+[info] - a missing required path still fails (3 milliseconds)
+14:42:52 WARN FileStreamSink: Assume no metadata directory. Error while looking for metadata directory in the path: C:\Users\konum\Documents\scholarchain\modules\spark\target\spark-test-runs\optional-oversize6166848696705516061\no-such-works.
+java.io.FileNotFoundException: File C:/Users/konum/Documents/scholarchain/modules/spark/target/spark-test-runs/optional-oversize6166848696705516061/no-such-works does not exist
+	at org.apache.hadoop.fs.RawLocalFileSystem.deprecatedGetFileStatus(RawLocalFileSystem.java:917) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.fs.RawLocalFileSystem.getFileLinkStatusInternal(RawLocalFileSystem.java:1238) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.hadoop.fs.RawLocalFileSystem.getFileStatus(RawLocalFileSystem.java:907) ~[hadoop-client-api-3.4.1.jar:?]
+	at scholarchain.spark.testkit.PermissionlessRawLocalFs.getFileStatus(LocalSpark.scala:87) ~[test-classes/:?]
+	at org.apache.hadoop.fs.FilterFileSystem.getFileStatus(FilterFileSystem.java:462) ~[hadoop-client-api-3.4.1.jar:?]
+	at org.apache.spark.sql.execution.streaming.FileStreamSink$.hasMetadata(FileStreamSink.scala:56) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.execution.datasources.DataSource.resolveRelation(DataSource.scala:381) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.ResolveDataSource.org$apache$spark$sql$catalyst$analysis$ResolveDataSource$$loadV1BatchSource(ResolveDataSource.scala:143) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.ResolveDataSource$$anonfun$apply$1.$anonfun$applyOrElse$2(ResolveDataSource.scala:61) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at scala.Option.getOrElse(Option.scala:201) ~[scala-library-2.13.16.jar:?]
+	at org.apache.spark.sql.catalyst.analysis.ResolveDataSource$$anonfun$apply$1.applyOrElse(ResolveDataSource.scala:61) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.ResolveDataSource$$anonfun$apply$1.applyOrElse(ResolveDataSource.scala:45) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.$anonfun$resolveOperatorsUpWithPruning$3(AnalysisHelper.scala:139) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.trees.CurrentOrigin$.withOrigin(origin.scala:86) ~[spark-sql-api_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.$anonfun$resolveOperatorsUpWithPruning$1(AnalysisHelper.scala:139) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper$.allowInvokingTransformsInAnalyzer(AnalysisHelper.scala:416) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperatorsUpWithPruning(AnalysisHelper.scala:135) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperatorsUpWithPruning$(AnalysisHelper.scala:131) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.plans.logical.LogicalPlan.resolveOperatorsUpWithPruning(LogicalPlan.scala:37) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperatorsUp(AnalysisHelper.scala:112) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.resolveOperatorsUp$(AnalysisHelper.scala:111) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.plans.logical.LogicalPlan.resolveOperatorsUp(LogicalPlan.scala:37) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.ResolveDataSource.apply(ResolveDataSource.scala:45) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.ResolveDataSource.apply(ResolveDataSource.scala:43) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.$anonfun$execute$2(RuleExecutor.scala:242) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at scala.collection.LinearSeqOps.foldLeft(LinearSeq.scala:183) ~[scala-library-2.13.16.jar:?]
+	at scala.collection.LinearSeqOps.foldLeft$(LinearSeq.scala:179) ~[scala-library-2.13.16.jar:?]
+	at scala.collection.immutable.List.foldLeft(List.scala:79) ~[scala-library-2.13.16.jar:?]
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.$anonfun$execute$1(RuleExecutor.scala:239) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.$anonfun$execute$1$adapted(RuleExecutor.scala:231) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at scala.collection.immutable.List.foreach(List.scala:334) ~[scala-library-2.13.16.jar:?]
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.execute(RuleExecutor.scala:231) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.org$apache$spark$sql$catalyst$analysis$Analyzer$$executeSameContext(Analyzer.scala:290) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.$anonfun$execute$1(Analyzer.scala:286) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.AnalysisContext$.withNewAnalysisContext(Analyzer.scala:234) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.execute(Analyzer.scala:286) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.execute(Analyzer.scala:249) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.$anonfun$executeAndTrack$1(RuleExecutor.scala:201) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.QueryPlanningTracker$.withTracker(QueryPlanningTracker.scala:89) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.rules.RuleExecutor.executeAndTrack(RuleExecutor.scala:201) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.resolver.HybridAnalyzer.resolveInFixedPoint(HybridAnalyzer.scala:190) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.resolver.HybridAnalyzer.$anonfun$apply$1(HybridAnalyzer.scala:76) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.resolver.HybridAnalyzer.withTrackedAnalyzerBridgeState(HybridAnalyzer.scala:111) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.resolver.HybridAnalyzer.apply(HybridAnalyzer.scala:71) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.$anonfun$executeAndCheck$1(Analyzer.scala:280) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper$.markInAnalyzer(AnalysisHelper.scala:423) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.analysis.Analyzer.executeAndCheck(Analyzer.scala:280) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.execution.QueryExecution.$anonfun$lazyAnalyzed$2(QueryExecution.scala:110) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.catalyst.QueryPlanningTracker.measurePhase(QueryPlanningTracker.scala:148) ~[spark-catalyst_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.execution.QueryExecution.$anonfun$executePhase$2(QueryExecution.scala:278) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.execution.QueryExecution$.withInternalError(QueryExecution.scala:654) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.execution.QueryExecution.$anonfun$executePhase$1(QueryExecution.scala:278) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.SparkSession.withActive(SparkSession.scala:804) ~[spark-sql-api_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.execution.QueryExecution.executePhase(QueryExecution.scala:277) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.execution.QueryExecution.$anonfun$lazyAnalyzed$1(QueryExecution.scala:110) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at scala.util.Try$.apply(Try.scala:217) ~[scala-library-2.13.16.jar:?]
+	at org.apache.spark.util.Utils$.doTryWithCallerStacktrace(Utils.scala:1378) ~[spark-core_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.util.LazyTry.tryT$lzycompute(LazyTry.scala:46) ~[spark-core_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.util.LazyTry.tryT(LazyTry.scala:46) ~[spark-core_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.util.LazyTry.get(LazyTry.scala:58) ~[spark-core_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.execution.QueryExecution.analyzed(QueryExecution.scala:121) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.execution.QueryExecution.assertAnalyzed(QueryExecution.scala:80) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.classic.Dataset$.$anonfun$ofRows$1(Dataset.scala:115) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.SparkSession.withActive(SparkSession.scala:804) ~[spark-sql-api_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.classic.Dataset$.ofRows(Dataset.scala:113) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.classic.DataFrameReader.load(DataFrameReader.scala:109) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.classic.DataFrameReader.load(DataFrameReader.scala:58) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.DataFrameReader.text(DataFrameReader.scala:535) ~[spark-sql-api_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.classic.DataFrameReader.text(DataFrameReader.scala:329) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at org.apache.spark.sql.classic.DataFrameReader.text(DataFrameReader.scala:58) ~[spark-sql_2.13-4.0.0.jar:4.0.0]
+	at scholarchain.spark.io.Inputs$.lines(Inputs.scala:31) ~[classes/:?]
+	at scholarchain.spark.io.Inputs$.load(Inputs.scala:49) ~[classes/:?]
+	at scholarchain.spark.pipeline.OptionalOversizeInputSpec.f$proxy2$1(OptionalOversizeInputSpec.scala:127) ~[test-classes/:?]
+	at scholarchain.spark.pipeline.OptionalOversizeInputSpec.testFun$proxy6$1$$anonfun$1(OptionalOversizeInputSpec.scala:127) ~[test-classes/:?]
+	at org.scalatest.Assertions.interceptImpl(Assertions.scala:763) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.Assertions.org$scalatest$Assertions$$inline$interceptImpl(Assertions.scala:760) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.Assertions.org$scalatest$Assertions$$inline$interceptImpl$(Assertions.scala:421) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuite.org$scalatest$Assertions$$inline$interceptImpl(AnyFunSuite.scala:1563) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at scholarchain.spark.pipeline.OptionalOversizeInputSpec.testFun$proxy6$1(OptionalOversizeInputSpec.scala:126) ~[test-classes/:?]
+	at scholarchain.spark.pipeline.OptionalOversizeInputSpec.$init$$$anonfun$6(OptionalOversizeInputSpec.scala:114) ~[test-classes/:?]
+	at org.scalatest.Transformer.apply$$anonfun$1(Transformer.scala:22) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.OutcomeOf.outcomeOf(OutcomeOf.scala:85) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.OutcomeOf.outcomeOf$(OutcomeOf.scala:31) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.OutcomeOf$.outcomeOf(OutcomeOf.scala:104) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.Transformer.apply(Transformer.scala:22) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.Transformer.apply(Transformer.scala:21) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuiteLike$$anon$1.apply(AnyFunSuiteLike.scala:206) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.TestSuite.withFixture(TestSuite.scala:196) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.TestSuite.withFixture$(TestSuite.scala:138) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuite.withFixture(AnyFunSuite.scala:1563) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuiteLike.invokeWithFixture$1(AnyFunSuiteLike.scala:212) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuiteLike.runTest$$anonfun$1(AnyFunSuiteLike.scala:216) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.SuperEngine.runTestImpl(Engine.scala:306) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuiteLike.runTest(AnyFunSuiteLike.scala:216) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuiteLike.runTest$(AnyFunSuiteLike.scala:47) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuite.runTest(AnyFunSuite.scala:1563) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuiteLike.runTests$$anonfun$1(AnyFunSuiteLike.scala:249) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.SuperEngine.traverseSubNodes$1$$anonfun$1(Engine.scala:413) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at scala.runtime.function.JProcedure1.apply(JProcedure1.java:15) ~[scala3-library_3-3.3.6.jar:3.3.6]
+	at scala.runtime.function.JProcedure1.apply(JProcedure1.java:10) ~[scala3-library_3-3.3.6.jar:3.3.6]
+	at scala.collection.immutable.List.foreach(List.scala:334) ~[scala-library-2.13.16.jar:?]
+	at org.scalatest.SuperEngine.traverseSubNodes$1(Engine.scala:429) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.SuperEngine.runTestsInBranch(Engine.scala:396) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.SuperEngine.runTestsImpl(Engine.scala:475) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuiteLike.runTests(AnyFunSuiteLike.scala:249) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuiteLike.runTests$(AnyFunSuiteLike.scala:47) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuite.runTests(AnyFunSuite.scala:1563) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.Suite.run(Suite.scala:1114) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.Suite.run$(Suite.scala:564) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuite.org$scalatest$funsuite$AnyFunSuiteLike$$super$run(AnyFunSuite.scala:1563) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuiteLike.run$$anonfun$1(AnyFunSuiteLike.scala:253) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.SuperEngine.runImpl(Engine.scala:535) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuiteLike.run(AnyFunSuiteLike.scala:253) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuiteLike.run$(AnyFunSuiteLike.scala:47) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.funsuite.AnyFunSuite.run(AnyFunSuite.scala:1563) ~[scalatest-funsuite_3-3.2.19.jar:3.2.19]
+	at org.scalatest.tools.Framework.org$scalatest$tools$Framework$$runSuite(Framework.scala:321) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at org.scalatest.tools.Framework$ScalaTestTask.execute(Framework.scala:517) ~[scalatest-core_3-3.2.19.jar:3.2.19]
+	at sbt.ForkMain$Run.lambda$runTest$1(ForkMain.java:414) ~[test-agent-1.10.11.jar:1.10.11]
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264) [?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136) [?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635) [?:?]
+	at java.base/java.lang.Thread.run(Thread.java:840) [?:?]
+[info] - Inputs.load: a missing required path fails, the optional kind returns zero records (1 second, 243 milliseconds)
+[info] CheckpointStatsSpec:
+[info] - checkpointing 45 self-joining iterations keeps the plan size estimate bounded (5 seconds, 165 milliseconds)
+[info] Run completed in 4 minutes, 40 seconds.
+[info] Total number of tests run: 7
+[info] Suites: completed 2, aborted 0
+[info] Tests: succeeded 7, failed 0, canceled 0, ignored 0, pending 0
+[info] All tests passed.
+[success] Total time: 295 s (0:04:55.0), completed Nov 22, 2026, 2:42:58 PM

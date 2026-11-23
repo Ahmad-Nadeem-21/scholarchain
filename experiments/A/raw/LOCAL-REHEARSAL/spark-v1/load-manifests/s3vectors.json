@@ -1,0 +1,60 @@
+{
+  "manifestVersion": "spark-load-manifest-v3",
+  "target": "s3vectors",
+  "runId": "run:v1:702e6ef6af8b1cdeb1b6b442a62e517d",
+  "outputRoot": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/graph/env=dev/scope=bounded/size=n10000/run=run_v1_702e6ef6af8b1cdeb1b6b442a62e517d",
+  "tables": [
+    {
+      "name": "semantic/summaries",
+      "path": "semantic/summaries",
+      "format": "parquet",
+      "rowCount": 9000,
+      "partitionColumns": [],
+      "schemaVersion": "spark-semantic-summary-v2",
+      "role": "document",
+      "label": null,
+      "idColumn": "summaryId",
+      "fromColumn": null,
+      "toColumn": null
+    }
+  ],
+  "runScope": "bounded",
+  "runScopeRule": "Refuse this run unless its runScope equals the runScope recorded on the target (Neptune graph, DynamoDB tables, S3 Vectors index, S3 load target); bounded and full runs never share a target. runScope is never part of any stable entity, edge, chunk or summary ID or key; it IS part of the run ID (via configDigest), and therefore of run-scoped keys such as DynamoDB {runId} and output/checkpoint paths.",
+  "runStatus": "COMPLETE",
+  "loadable": true,
+  "completionMarker": "_RUN_SUCCESS",
+  "requiresCompletionMarker": true,
+  "loadRule": "load only when runStatus is COMPLETE and the completion marker exists in outputRoot",
+  "snapshotId": "dblp-2026-11-01",
+  "snapshotIdRule": "snapshotId is the run's snapshot label (provenance.snapshot): provenance only, never identity or a key; it is overwritten on every load like the other run metadata.",
+  "keyColumn": "summaryId",
+  "keyFormula": "core ChunkId.of(entityId, summaryFormatVersion, documentType, None, textHash)",
+  "summaryFormatVersion": "spark-summary-format-v1",
+  "textColumn": "text",
+  "textHashColumn": "textHash",
+  "metadataColumns": [
+    "documentType",
+    "entityId",
+    "windowKey",
+    "runId",
+    "snapshotId",
+    "sourceVersion",
+    "metricVersion",
+    "evidenceIds"
+  ],
+  "keyBoundMetadataColumns": [
+    "documentType",
+    "entityId",
+    "windowKey"
+  ],
+  "overwrittenMetadataColumns": [
+    "runId",
+    "snapshotId",
+    "sourceVersion",
+    "metricVersion",
+    "evidenceIds"
+  ],
+  "metadataRule": "For an existing summaryId, re-embedding may be skipped (when the embedding model and version are unchanged) but every overwrittenMetadataColumns value is ALWAYS overwritten; never skip a record because its key exists. The key is never recomputed or altered.",
+  "embeddingModel": null,
+  "note": "Embeddings are not computed here; the embedding model is chosen by rag. The key identifies the summary text only (D-02). runScope, runId, snapshotId, and sourceVersion are never part of the key."
+}

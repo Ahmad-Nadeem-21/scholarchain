@@ -1,0 +1,34 @@
+{
+  "manifestVersion": "spark-load-manifest-v3",
+  "target": "dynamodb",
+  "runId": "run:v1:702e6ef6af8b1cdeb1b6b442a62e517d",
+  "outputRoot": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/graph/env=dev/scope=bounded/size=n10000/run=run_v1_702e6ef6af8b1cdeb1b6b442a62e517d",
+  "items": [
+    {
+      "role": "run-record",
+      "key": {
+        "runId": "run:v1:702e6ef6af8b1cdeb1b6b442a62e517d"
+      },
+      "attributes": {
+        "stage": "spark-analytics",
+        "status": "COMPLETE",
+        "runScope": "bounded",
+        "codeVersion": "0504839311ab77c0fd8d049edf1c93c20dd5eb6a",
+        "configDigest": "sha256:584be433408210a014ed3a844ed0da2d80667d0bb574f86972369f6aa9e9ce84",
+        "graphPolicyVersion": "graph-policy-v1",
+        "attempt": 1,
+        "invariantFailures": 0,
+        "runManifest": "run/run-manifest.json",
+        "runMetrics": "run/run-metrics.json"
+      },
+      "condition": "attribute_not_exists(runId)"
+    }
+  ],
+  "runScope": "bounded",
+  "runScopeRule": "Refuse this run unless its runScope equals the runScope recorded on the target (Neptune graph, DynamoDB tables, S3 Vectors index, S3 load target); bounded and full runs never share a target. runScope is never part of any stable entity, edge, chunk or summary ID or key; it IS part of the run ID (via configDigest), and therefore of run-scoped keys such as DynamoDB {runId} and output/checkpoint paths.",
+  "runStatus": "COMPLETE",
+  "loadable": true,
+  "completionMarker": "_RUN_SUCCESS",
+  "requiresCompletionMarker": true,
+  "loadRule": "load only when runStatus is COMPLETE and the completion marker exists in outputRoot"
+}

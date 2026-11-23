@@ -156,23 +156,23 @@ All AWS infrastructure is Terraform under `infra/terraform/` ([CLAUDE.md](../CLA
 
 | Module | Resources (from [infra/terraform/README.md](../infra/terraform/README.md), "Layout", and the module sources named) |
 |---|---|
-| `kms` | one customer-managed key per environment |
-| `network` | VPC, two Availability Zones, private subnets only, endpoints with policies, security groups |
-| `data_lake` | raw, curated and artifact buckets (contract C-1, option A) with access logging; `access_logs` holds the log bucket |
-| `dynamodb` | five tables |
-| `s3_vectors` | vector bucket and five indexes |
-| `neptune` | Neptune Serverless cluster, subnet and parameter groups, bulk-load role |
-| `messaging` | SQS work queue and dead-letter queue |
-| `ecr` | services repository (immutable tags, scan on push) |
-| `api_auth`, `smoke_token` | secret containers with no value; the human writes the value |
-| `observability`, `monitoring` | log groups, alarm SNS topic, DLQ alarm; dashboard and alarms (API latency and errors, ECS, SQS, Neptune, DynamoDB, pipeline, Bedrock) |
-| `iam` | task, loader and deployment roles (all with the permissions boundary) |
-| `alb` | internal application load balancer, fixed-404 default, forwarded paths only |
-| `ecs` | cluster; services `api`, `worker`, `embedder`; loader, `graph_count` and `enqueue` one-off task definitions; autoscaling targets |
-| `emr` | EMR roles and security configurations, bootstrap and ER scripts (no always-on cluster) |
-| `pipeline` | the Step Functions state machine of section 3 |
-| `demo_access` | SSM port-forwarding host (dev only by default) |
-| `foundation` | project AWS Budget, created only by the dev bootstrap root (limit and alert percentages are variables) |
+| `infra/terraform/modules/kms` | one customer-managed key per environment |
+| `infra/terraform/modules/network` | VPC, two Availability Zones, private subnets only, endpoints with policies, security groups |
+| `infra/terraform/modules/data_lake` | raw, curated and artifact buckets (contract C-1, option A) with access logging; `infra/terraform/modules/access_logs` holds the log bucket |
+| `infra/terraform/modules/dynamodb` | five tables |
+| `infra/terraform/modules/s3_vectors` | vector bucket and five indexes |
+| `infra/terraform/modules/neptune` | Neptune Serverless cluster, subnet and parameter groups, bulk-load role |
+| `infra/terraform/modules/messaging` | SQS work queue and dead-letter queue |
+| `infra/terraform/modules/ecr` | services repository (immutable tags, scan on push) |
+| `infra/terraform/modules/api_auth`, `infra/terraform/modules/smoke_token` | secret containers with no value; the human writes the value |
+| `infra/terraform/modules/observability`, `infra/terraform/modules/monitoring` | log groups, alarm SNS topic, DLQ alarm; dashboard and alarms (API latency and errors, ECS, SQS, Neptune, DynamoDB, pipeline, Bedrock) |
+| `infra/terraform/modules/iam` | task, loader and deployment roles (all with the permissions boundary) |
+| `infra/terraform/modules/alb` | internal application load balancer, fixed-404 default, forwarded paths only |
+| `infra/terraform/modules/ecs` | cluster; services `api`, `worker`, `embedder`; loader, `graph_count` and `enqueue` one-off task definitions; autoscaling targets |
+| `infra/terraform/modules/emr` | EMR roles and security configurations, bootstrap and ER scripts (no always-on cluster) |
+| `infra/terraform/modules/pipeline` | the Step Functions state machine of section 3 |
+| `infra/terraform/modules/demo_access` | SSM port-forwarding host (dev only by default) |
+| `infra/terraform/modules/foundation` | project AWS Budget, created only by the dev bootstrap root (limit and alert percentages are variables) |
 
 Stateful resources exist in a protected and an unprotected variant chosen by `protect_stateful` (dev false, staging true) ([Terraform README](../infra/terraform/README.md), "Protected and unprotected variants"). The same image serves `api`, `worker`, `embedder` and the loaders; tags are immutable Git SHAs.
 

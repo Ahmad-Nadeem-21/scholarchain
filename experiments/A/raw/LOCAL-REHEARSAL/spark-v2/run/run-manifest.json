@@ -1,0 +1,70 @@
+{
+  "manifestVersion": "run-manifest-v1",
+  "stage": "spark-analytics",
+  "codeVersion": "0504839311ab77c0fd8d049edf1c93c20dd5eb6a",
+  "configDigest": "sha256:cb81c237cfc148bfca3ae1ed35ac9b72b43055d8cfe4cd21a54a146f7c83ccca",
+  "policyVersion": "graph-policy-v1",
+  "inputs": [
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#works",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/dblp-extract/works/",
+      "sha256": "sha256:d28fc02beb6f0d89571316301ea60354603fcf30fa8a42d27a435ccfcaf58916"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#works",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/source-normalize/works/",
+      "sha256": "sha256:4af9889b8df2f97af0408d592c409295998eb13158caef22b1f969955c7e0d94"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#teams",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/team-pairs/teams/",
+      "sha256": "sha256:74c7f581136a9154b60eba34f17de1b120cfd1ceb0f3b5b1222d02854033f774"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#pairs",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/team-pairs/pairs/",
+      "sha256": "sha256:e2ec4ac14f2611efa8dc364b9dcce16e15716e879aefb4d8663a02fedc15647c"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#oversize-teams",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/team-pairs/oversize-teams/",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#venues",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/dblp-extract/venues/",
+      "sha256": "sha256:86b10e9f48816dd38d7228c6e775c228e5d91ff3c32622a02b2af5a9cc005908"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#venues",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/source-normalize/venues/",
+      "sha256": "sha256:22b03339de39b6e7000ba484e051163cbeb86fd104d0f363802b41b49d8a67e9"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#institutions",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/source-normalize/institutions/",
+      "sha256": "sha256:0d41e3d3d86ea4a8b7a8ba77770092e22d8908f23e8532f8e01b3718e862f709"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#topics",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/source-normalize/topics/",
+      "sha256": "sha256:7f3de27a035dd3ee9a1ef8e5d7375c7f1f3b54571ac51f8e4b07e2b23641bed6"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#er-decisions",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/entity-resolution/decisions.jsonl",
+      "sha256": "sha256:749bdccfea390e89a9ee930d51b19d549de629cb52fee55b6aed3487f5e286f1"
+    }
+  ],
+  "attempt": 1
+}

@@ -1,0 +1,1140 @@
+{
+  "statsVersion": "spark-run-stats-v1",
+  "runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+  "stage": "spark-analytics",
+  "snapshot": "dblp-2026-11-01",
+  "runScope": "bounded",
+  "graphPolicyVersion": "graph-policy-v1",
+  "identityPolicyVersion": "identity-policy-v1",
+  "metricVersion": "metrics-v1",
+  "windowRule": "inclusive; works without a year are in no window",
+  "coauthoredWith": {
+    "edgeRows": 175807,
+    "distinctResearcherPairs": 87373,
+    "perWindow": [
+      {
+        "windowKey": "2015-2018",
+        "startYear": 2015,
+        "endYear": 2018,
+        "rule": "inclusive",
+        "edgeRows": 29389,
+        "jointPublicationsSum": 32710,
+        "activeResearchers": 12981
+      },
+      {
+        "windowKey": "2015-2023",
+        "startYear": 2015,
+        "endYear": 2023,
+        "rule": "inclusive",
+        "edgeRows": 87373,
+        "jointPublicationsSum": 93820,
+        "activeResearchers": 31890
+      },
+      {
+        "windowKey": "2019-2023",
+        "startYear": 2019,
+        "endYear": 2023,
+        "rule": "inclusive",
+        "edgeRows": 59045,
+        "jointPublicationsSum": 61110,
+        "activeResearchers": 21720
+      }
+    ]
+  },
+  "nodeCounts": {
+    "AuthorMention": 123316,
+    "Institution": 7112,
+    "Researcher": 39655,
+    "Topic": 862,
+    "Venue": 254,
+    "Work": 10104
+  },
+  "edgeCounts": {
+    "AFFILIATED_WITH": 36608,
+    "AUTHORED": 50815,
+    "COAUTHORED_WITH": 175807,
+    "HAS_TOPIC": 29070,
+    "PUBLISHED_IN": 10010,
+    "RESOLVES_TO": 123316
+  },
+  "summaries": {
+    "perType": {
+      "researcher-profile": {
+        "beforeCap": 66591,
+        "afterCap": 3500,
+        "cappedOut": 63091,
+        "cap": 3500
+      },
+      "community": {
+        "beforeCap": 15595,
+        "afterCap": 1500,
+        "cappedOut": 14095,
+        "cap": 1500
+      },
+      "collaboration-path": {
+        "beforeCap": 0,
+        "afterCap": 0,
+        "cappedOut": 0,
+        "cap": 1000
+      },
+      "paper": {
+        "beforeCap": 10104,
+        "afterCap": 4000,
+        "cappedOut": 6104,
+        "cap": 4000
+      },
+      "topic": {
+        "beforeCap": 862,
+        "afterCap": 862,
+        "cappedOut": 0,
+        "cap": 1000
+      }
+    },
+    "totalBeforeCap": 93152,
+    "totalAfterCap": 9862,
+    "totalCappedOut": 83290,
+    "capConfigured": true,
+    "capVersion": "spark-semantic-cap-v1",
+    "capRule": "per document type, keep the first N documents of a total order (score1 desc, score2 desc, entityId, window key, sub key); scores come from computed rows. researcher-profile: sum of weighted degree over windows, then sum of publications; community: kept researchers it holds, then size; paper: kept researchers among its authors; topic: kept papers it labels, then works; collaboration-path: kept researchers among its endpoints, then length. No randomness.",
+    "table": "semantic/summaries"
+  },
+  "exportParts": {
+    "maxRecordsPerFile": 50000,
+    "targetBytes": 16777216,
+    "hardBytes": 67108864,
+    "unit": "compressed Parquet file bytes",
+    "largestPartBytes": 7755519,
+    "tables": [
+      {
+        "table": "communities/cross_edges",
+        "parts": 15,
+        "maxPartBytes": 584724,
+        "totalBytes": 4914563
+      },
+      {
+        "table": "communities/members",
+        "parts": 12,
+        "maxPartBytes": 998505,
+        "totalBytes": 7371377
+      },
+      {
+        "table": "communities/summary",
+        "parts": 3,
+        "maxPartBytes": 897191,
+        "totalBytes": 1936797
+      },
+      {
+        "table": "components/members",
+        "parts": 3,
+        "maxPartBytes": 2361478,
+        "totalBytes": 5044061
+      },
+      {
+        "table": "components/summary",
+        "parts": 3,
+        "maxPartBytes": 344108,
+        "totalBytes": 845476
+      },
+      {
+        "table": "edges/affiliated_with",
+        "parts": 3,
+        "maxPartBytes": 2136029,
+        "totalBytes": 5216468
+      },
+      {
+        "table": "edges/authored",
+        "parts": 4,
+        "maxPartBytes": 2793720,
+        "totalBytes": 9598387
+      },
+      {
+        "table": "edges/authorship_records",
+        "parts": 5,
+        "maxPartBytes": 3076722,
+        "totalBytes": 12552169
+      },
+      {
+        "table": "edges/coauthor",
+        "parts": 72,
+        "maxPartBytes": 359742,
+        "totalBytes": 16409236
+      },
+      {
+        "table": "edges/coauthor_support",
+        "parts": 72,
+        "maxPartBytes": 196164,
+        "totalBytes": 8807330
+      },
+      {
+        "table": "edges/has_topic",
+        "parts": 1,
+        "maxPartBytes": 1559534,
+        "totalBytes": 1559534
+      },
+      {
+        "table": "edges/published_in",
+        "parts": 1,
+        "maxPartBytes": 769381,
+        "totalBytes": 769381
+      },
+      {
+        "table": "edges/resolves_to",
+        "parts": 5,
+        "maxPartBytes": 7755519,
+        "totalBytes": 19268834
+      },
+      {
+        "table": "edges/work_relations",
+        "parts": 1,
+        "maxPartBytes": 1768,
+        "totalBytes": 1768
+      },
+      {
+        "table": "graph/dropped_pairs",
+        "parts": 5,
+        "maxPartBytes": 4494540,
+        "totalBytes": 18730607
+      },
+      {
+        "table": "identity/contested_person_keys",
+        "parts": 1,
+        "maxPartBytes": 11561,
+        "totalBytes": 11561
+      },
+      {
+        "table": "identity/internal_disagreements",
+        "parts": 5,
+        "maxPartBytes": 2735551,
+        "totalBytes": 10916415
+      },
+      {
+        "table": "metrics/researcher",
+        "parts": 72,
+        "maxPartBytes": 211825,
+        "totalBytes": 10509936
+      },
+      {
+        "table": "metrics/researcher_works",
+        "parts": 6,
+        "maxPartBytes": 886082,
+        "totalBytes": 3371526
+      },
+      {
+        "table": "nodes/author_mentions",
+        "parts": 5,
+        "maxPartBytes": 5319321,
+        "totalBytes": 21655685
+      },
+      {
+        "table": "nodes/institutions",
+        "parts": 1,
+        "maxPartBytes": 763190,
+        "totalBytes": 763190
+      },
+      {
+        "table": "nodes/researchers",
+        "parts": 5,
+        "maxPartBytes": 2323190,
+        "totalBytes": 9332728
+      },
+      {
+        "table": "nodes/source_works",
+        "parts": 5,
+        "maxPartBytes": 1297101,
+        "totalBytes": 5241055
+      },
+      {
+        "table": "nodes/topics",
+        "parts": 1,
+        "maxPartBytes": 85873,
+        "totalBytes": 85873
+      },
+      {
+        "table": "nodes/venues",
+        "parts": 1,
+        "maxPartBytes": 31790,
+        "totalBytes": 31790
+      },
+      {
+        "table": "nodes/works",
+        "parts": 5,
+        "maxPartBytes": 668044,
+        "totalBytes": 2666617
+      },
+      {
+        "table": "paths/hops",
+        "parts": 1,
+        "maxPartBytes": 2339,
+        "totalBytes": 2339
+      },
+      {
+        "table": "paths/length_estimates",
+        "parts": 3,
+        "maxPartBytes": 6283,
+        "totalBytes": 18849
+      },
+      {
+        "table": "paths/length_histogram",
+        "parts": 3,
+        "maxPartBytes": 4173,
+        "totalBytes": 12515
+      },
+      {
+        "table": "paths/results",
+        "parts": 1,
+        "maxPartBytes": 2412,
+        "totalBytes": 2412
+      },
+      {
+        "table": "rejects",
+        "parts": 1,
+        "maxPartBytes": 1914,
+        "totalBytes": 1914
+      },
+      {
+        "table": "semantic/summaries",
+        "parts": 8,
+        "maxPartBytes": 3087929,
+        "totalBytes": 8481648
+      },
+      {
+        "table": "teams/publication_teams",
+        "parts": 2,
+        "maxPartBytes": 820930,
+        "totalBytes": 1540553
+      },
+      {
+        "table": "temporal/changes",
+        "parts": 5,
+        "maxPartBytes": 1771544,
+        "totalBytes": 7290656
+      },
+      {
+        "table": "temporal/comparisons",
+        "parts": 1,
+        "maxPartBytes": 5844,
+        "totalBytes": 5844
+      },
+      {
+        "table": "windows/summary",
+        "parts": 3,
+        "maxPartBytes": 6730,
+        "totalBytes": 20187
+      }
+    ]
+  },
+  "stageDurations": {
+    "stages": 1517,
+    "sumStageDurationMs": 921785,
+    "stageListLimit": 100,
+    "stageListOrder": "longest stages by duration, listed by stage ID",
+    "stageList": [
+      {
+        "stageId": 1,
+        "name": "checkpoint at RunContext.scala:55",
+        "tasks": 4,
+        "durationMs": 5151,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 22,
+        "name": "checkpoint at RunContext.scala:55",
+        "tasks": 5,
+        "durationMs": 2644,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 51,
+        "name": "checkpoint at RunContext.scala:55",
+        "tasks": 4,
+        "durationMs": 3650,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 72,
+        "name": "checkpoint at RunContext.scala:55",
+        "tasks": 5,
+        "durationMs": 1948,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 171,
+        "name": "checkpoint at RunContext.scala:55",
+        "tasks": 7,
+        "durationMs": 13842,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 179,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 7,
+        "durationMs": 3058,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 121684031
+      },
+      {
+        "stageId": 181,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 1929,
+        "shuffleReadBytes": 121684031,
+        "shuffleWriteBytes": 104025513
+      },
+      {
+        "stageId": 192,
+        "name": "checkpoint at RunContext.scala:55",
+        "tasks": 5,
+        "durationMs": 3774,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 193,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2363,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 295
+      },
+      {
+        "stageId": 204,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2555,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 79200078
+      },
+      {
+        "stageId": 210,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2324,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 37674351
+      },
+      {
+        "stageId": 221,
+        "name": "localCheckpoint at Algorithms.scala:43",
+        "tasks": 10,
+        "durationMs": 2900,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 222,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2620,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 5166273
+      },
+      {
+        "stageId": 223,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2985,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 5166273
+      },
+      {
+        "stageId": 227,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 10,
+        "durationMs": 2352,
+        "shuffleReadBytes": 29307627,
+        "shuffleWriteBytes": 21787602
+      },
+      {
+        "stageId": 329,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2425,
+        "shuffleReadBytes": 12366725,
+        "shuffleWriteBytes": 8727924
+      },
+      {
+        "stageId": 398,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 10,
+        "durationMs": 4084,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 16584054
+      },
+      {
+        "stageId": 400,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 2,
+        "durationMs": 3435,
+        "shuffleReadBytes": 2701521,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 410,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2413,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 8174858
+      },
+      {
+        "stageId": 425,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2593,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 17403408
+      },
+      {
+        "stageId": 441,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2175,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 451496
+      },
+      {
+        "stageId": 548,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2263,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 12972328
+      },
+      {
+        "stageId": 549,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2803,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 552325
+      },
+      {
+        "stageId": 550,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 3403,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 4848103
+      },
+      {
+        "stageId": 552,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 2,
+        "durationMs": 2787,
+        "shuffleReadBytes": 2462846,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 623,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2515,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 26120301
+      },
+      {
+        "stageId": 624,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 3210,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 45987948
+      },
+      {
+        "stageId": 626,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 2488,
+        "shuffleReadBytes": 451464,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 652,
+        "name": "checkpoint at RunContext.scala:55",
+        "tasks": 5,
+        "durationMs": 3967,
+        "shuffleReadBytes": 19164973,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 1786,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 2160,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 4397949
+      },
+      {
+        "stageId": 1787,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 2298,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 290
+      },
+      {
+        "stageId": 1788,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 48,
+        "durationMs": 3011,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 21738554
+      },
+      {
+        "stageId": 1789,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 2,
+        "durationMs": 3770,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 5330137
+      },
+      {
+        "stageId": 1790,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 2,
+        "durationMs": 3641,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 3085661
+      },
+      {
+        "stageId": 1791,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 48,
+        "durationMs": 6047,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 8179869
+      },
+      {
+        "stageId": 1793,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 2,
+        "durationMs": 5724,
+        "shuffleReadBytes": 2501638,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 1795,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 3,
+        "durationMs": 5015,
+        "shuffleReadBytes": 3713522,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 1797,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 4652,
+        "shuffleReadBytes": 4664185,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 1799,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 2,
+        "durationMs": 4452,
+        "shuffleReadBytes": 2389762,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 1801,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 4137,
+        "shuffleReadBytes": 4397949,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 1803,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 4070,
+        "shuffleReadBytes": 290,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 1805,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 3,
+        "durationMs": 2807,
+        "shuffleReadBytes": 3085661,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 1807,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 3385,
+        "shuffleReadBytes": 5330137,
+        "shuffleWriteBytes": 3909692
+      },
+      {
+        "stageId": 1810,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2065,
+        "shuffleReadBytes": 21738554,
+        "shuffleWriteBytes": 5681070
+      },
+      {
+        "stageId": 1812,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 2166,
+        "shuffleReadBytes": 4805000,
+        "shuffleWriteBytes": 4308376
+      },
+      {
+        "stageId": 1815,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 3,
+        "durationMs": 2079,
+        "shuffleReadBytes": 3909692,
+        "shuffleWriteBytes": 3352151
+      },
+      {
+        "stageId": 1828,
+        "name": "checkpoint at RunContext.scala:55",
+        "tasks": 5,
+        "durationMs": 4111,
+        "shuffleReadBytes": 31322667,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 1841,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 10,
+        "durationMs": 2025,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 9665596
+      },
+      {
+        "stageId": 1842,
+        "name": "checkpoint at RunContext.scala:55",
+        "tasks": 48,
+        "durationMs": 3651,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 1961,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 24,
+        "durationMs": 2699,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 2671827
+      },
+      {
+        "stageId": 1963,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 2055,
+        "shuffleReadBytes": 1326236,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2055,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 2951,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 6238573
+      },
+      {
+        "stageId": 2058,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 24,
+        "durationMs": 2858,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 11115769
+      },
+      {
+        "stageId": 2059,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 3340,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 185
+      },
+      {
+        "stageId": 2060,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 3347,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 58794
+      },
+      {
+        "stageId": 2061,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 24,
+        "durationMs": 3232,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 2484012
+      },
+      {
+        "stageId": 2062,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 3706,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 4420098
+      },
+      {
+        "stageId": 2063,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 48,
+        "durationMs": 6020,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 32647009
+      },
+      {
+        "stageId": 2064,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 6308,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 1465272
+      },
+      {
+        "stageId": 2065,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 6639,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 1132237
+      },
+      {
+        "stageId": 2066,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 6641,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 4397949
+      },
+      {
+        "stageId": 2067,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 7420,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 5449175
+      },
+      {
+        "stageId": 2068,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 6724,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 129468
+      },
+      {
+        "stageId": 2069,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 7346,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 2007827
+      },
+      {
+        "stageId": 2070,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 7306,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 86994
+      },
+      {
+        "stageId": 2071,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 8498,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 7305817
+      },
+      {
+        "stageId": 2072,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 8641,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 305492
+      },
+      {
+        "stageId": 2073,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 8296,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2074,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 9083,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 714291
+      },
+      {
+        "stageId": 2075,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 8796,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 7609
+      },
+      {
+        "stageId": 2076,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 8984,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 37956
+      },
+      {
+        "stageId": 2077,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 9268,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 409613
+      },
+      {
+        "stageId": 2078,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 9893,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 39070
+      },
+      {
+        "stageId": 2080,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 9344,
+        "shuffleReadBytes": 37956,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2082,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 2,
+        "durationMs": 9460,
+        "shuffleReadBytes": 2387287,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2084,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 8909,
+        "shuffleReadBytes": 2007827,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2086,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 7674,
+        "shuffleReadBytes": 6238573,
+        "shuffleWriteBytes": 5953347
+      },
+      {
+        "stageId": 2088,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 2,
+        "durationMs": 7321,
+        "shuffleReadBytes": 2484012,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2090,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 7148,
+        "shuffleReadBytes": 58794,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2093,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 4111,
+        "shuffleReadBytes": 1132422,
+        "shuffleWriteBytes": 1131399
+      },
+      {
+        "stageId": 2095,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 3368,
+        "shuffleReadBytes": 4397949,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2097,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 3345,
+        "shuffleReadBytes": 129468,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2099,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 3017,
+        "shuffleReadBytes": 86994,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2101,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 2912,
+        "shuffleReadBytes": 2007827,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2111,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 2328,
+        "shuffleReadBytes": 5581954,
+        "shuffleWriteBytes": 9734005
+      },
+      {
+        "stageId": 2113,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 3116,
+        "shuffleReadBytes": 32647009,
+        "shuffleWriteBytes": 32535829
+      },
+      {
+        "stageId": 2115,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 2816,
+        "shuffleReadBytes": 11115769,
+        "shuffleWriteBytes": 13215798
+      },
+      {
+        "stageId": 2117,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 2530,
+        "shuffleReadBytes": 39070,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2119,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 2483,
+        "shuffleReadBytes": 7305817,
+        "shuffleWriteBytes": 3736940
+      },
+      {
+        "stageId": 2121,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 2682,
+        "shuffleReadBytes": 5449175,
+        "shuffleWriteBytes": 4320271
+      },
+      {
+        "stageId": 2123,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 4,
+        "durationMs": 3061,
+        "shuffleReadBytes": 4420098,
+        "shuffleWriteBytes": 5093492
+      },
+      {
+        "stageId": 2126,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 2349,
+        "shuffleReadBytes": 1097297,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2168,
+        "name": "checkpoint at RunContext.scala:55",
+        "tasks": 8,
+        "durationMs": 4323,
+        "shuffleReadBytes": 64073606,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2184,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 94,
+        "durationMs": 7493,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2190,
+        "name": "parquet at Export.scala:83",
+        "tasks": 5,
+        "durationMs": 3472,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2269,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 5,
+        "durationMs": 2002,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 14058007
+      },
+      {
+        "stageId": 2369,
+        "name": "parquet at Export.scala:83",
+        "tasks": 24,
+        "durationMs": 2093,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2561,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 24,
+        "durationMs": 2189,
+        "shuffleReadBytes": 0,
+        "shuffleWriteBytes": 11152394
+      },
+      {
+        "stageId": 2563,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 2111,
+        "shuffleReadBytes": 880,
+        "shuffleWriteBytes": 0
+      },
+      {
+        "stageId": 2565,
+        "name": "$anonfun$withThreadLocalCaptured$2 at CompletableFuture.java:1768",
+        "tasks": 1,
+        "durationMs": 1986,
+        "shuffleReadBytes": 2007827,
+        "shuffleWriteBytes": 0
+      }
+    ]
+  },
+  "elapsedMsAtWrite": 505327,
+  "collectorMustAdd": [
+    "EMR step start/stop times and cluster provisioning time",
+    "instance-hours and cost",
+    "S3 request counts"
+  ]
+}

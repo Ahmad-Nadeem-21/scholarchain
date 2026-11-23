@@ -4,7 +4,7 @@ import org.apache.spark.sql.{DataFrame, Row, SparkSession}
 import org.apache.spark.sql.functions.*
 import org.apache.spark.sql.types.*
 
-import scholarchain.spark.pipeline.RunContext
+import scholarchain.spark.pipeline.{InputDigests, RunContext}
 
 /** Reads one kind of upstream JSON-lines output into typed columns.
   *
@@ -32,7 +32,19 @@ object Inputs:
         .select(col("value"), col("_metadata.file_path").as("source"))
         .where(length(trim(col("value"))) > 0)
 
-  def load(ctx: RunContext, kind: String, paths: Vector[String]): DataFrame =
+  /** Optional kinds (InputDigests.OptionalKinds, only `oversize-teams`) treat a configured path
+    * that does not exist as an empty input and count it as `input.<kind>.paths_missing` (recorded,
+    * never silent). Every other kind reads its paths as configured, so a missing path still fails.
+    */
+  def load(ctx: RunContext, kind: String, configured: Vector[String]): DataFrame =
+    val paths =
+      if InputDigests.OptionalKinds.contains(kind) then
+        val hconf = ctx.spark.sparkContext.hadoopConfiguration
+        val (gone, here) =
+          configured.partition(p => InputDigests.missingOptional(hconf, kind, p))
+        ctx.count(s"input.$kind.paths_missing", gone.size.toLong)
+        here
+      else configured
     val decoded = lines(ctx.spark, paths)
       .withColumn("r", Decoders.decodeUdf(lit(kind), col("value")))
       .transform(ctx.cut)

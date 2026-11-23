@@ -1,3 +1,3 @@
-*(1) Project [edgeId#3128, researcherA#3129, researcherB#3130, window#3131, jointPublicationCount#3111L, firstCollaborationYear#3112, lastCollaborationYear#3113, representativeWorkIds#3132, policyVersion#3133, provenance#3143, gk#2948]
-+- *(1) Scan ExistingRDD[edgeId#3128,researcherA#3129,researcherB#3130,window#3131,jointPublicationCount#3111L,firstCollaborationYear#3112,lastCollaborationYear#3113,representativeWorkIds#3132,policyVersion#3133,provenance#3143,gk#2948,allWorkIds#3114]
+*(1) Project [edgeId#5798, researcherA#5799, researcherB#5800, window#5801, jointPublicationCount#5802L, firstCollaborationYear#5803, lastCollaborationYear#5804, representativeWorkIds#5805, policyVersion#5806, provenance#5807, gk#5808]
++- *(1) Scan ExistingRDD[edgeId#5798,researcherA#5799,researcherB#5800,window#5801,jointPublicationCount#5802L,firstCollaborationYear#5803,lastCollaborationYear#5804,representativeWorkIds#5805,policyVersion#5806,provenance#5807,gk#5808,allWorkIds#5809]
 

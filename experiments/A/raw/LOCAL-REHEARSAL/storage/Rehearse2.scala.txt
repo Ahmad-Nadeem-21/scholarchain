@@ -1,0 +1,161 @@
+package scholarchain.storage.cli
+
+import java.nio.charset.StandardCharsets.UTF_8
+import java.nio.file.{Files, Paths}
+import java.time.Instant
+
+import scala.jdk.CollectionConverters.*
+
+import scholarchain.storage.Fixtures
+import scholarchain.storage.cli.LoaderTestKit.{Capture, FakeAdapters}
+import scholarchain.core.modelcall.DeterministicTextEmbedder
+import scholarchain.storage.dynamodb.RetryPolicy
+import scholarchain.storage.s3.*
+import scholarchain.storage.tables.ParquetGraphRowSource
+import scholarchain.storage.vectors.*
+
+/** Second local rehearsal: the vector enqueue paths and the vector loader with the allowlist. */
+object Rehearse2:
+  def p(s: String): Unit = println(s)
+
+  def main(args: Array[String]): Unit =
+    val dir = Paths.get(args(0))
+    val short = args(1)
+    val full = args(2)
+    val dirName = dir.getFileName.toString
+    val prefix = "graph/env=dev/scope=bounded/size=n10000/" + dirName
+    val bucket = Fixtures.SparkBucket
+    val virtual = s"s3://$bucket/$prefix"
+    val store = new InMemoryObjectStore(
+      Set(Fixtures.RawBucket, Fixtures.CuratedBucket, Fixtures.ArtifactBucket, Fixtures.SparkBucket)
+    )
+    val fileUri = dir.toUri.toString.stripSuffix("/")
+    val stream = Files.walk(dir)
+    try
+      stream.iterator.asScala.filter(Files.isRegularFile(_)).foreach { f =>
+        val rel = dir.relativize(f).toString.replace('\\', '/')
+        var body = Files.readAllBytes(f)
+        if rel.startsWith("load-manifests/") && rel.endsWith(".json") then
+          body = new String(body, UTF_8).replace(fileUri, virtual).getBytes(UTF_8)
+        store.putIfAbsent(ObjectRef(bucket, prefix + "/" + rel), body, "application/octet-stream", Map.empty)
+      }
+    finally stream.close()
+    val rows = new ParquetGraphRowSource(store)
+    val vlayout = VectorFixtures.layout()
+    val admin = VectorFixtures.admin()
+    VectorFixtures.provision(admin, vlayout)
+    val vectors = new InMemoryVectorStore(vlayout.allIndexes.toSet, VectorFixtures.Model.dimension)
+    val embedder = new DeterministicTextEmbedder(VectorFixtures.Model)
+    val queue = new InMemoryEmbeddingWorkQueue(
+      QueueConfig.of(5000, 3, java.time.Duration.ofMinutes(5)).toOption.get,
+      () => Instant.now()
+    )
+    val ad = new FakeAdapters(
+      store,
+      rows = Right(rows),
+      vectorStore = Some((vectors, admin)),
+      model = Some(embedder),
+      queueParts = Some(WorkQueueParts(queue, () => Right(())))
+    )
+    val cfg = LoaderTestKit.config()
+    val cfgQ = LoaderTestKit.config(extra =
+      Map(
+        "stores.embedding_queue_url" -> "https://sqs.xx-test-1.amazonaws.com/000000000000/sc-test-embedding-work"
+      )
+    )
+    val retry = RetryPolicy.NoWait
+    def step(name: String)(code: Capture => Int): Unit =
+      val cap = new Capture
+      val rc =
+        try code(cap)
+        catch case t: Throwable => { p(s"  EXCEPTION ${t.getClass.getName}: ${t.getMessage}"); -1 }
+      p(s"[$name] exit=$rc")
+      cap.stdout.linesIterator.foreach(l => p("   out: " + l.take(500)))
+      cap.stderr.linesIterator.foreach(l => p("   err: " + l.take(500)))
+    def drain(): Int =
+      Iterator.continually(queue.receive(10).toOption.get).takeWhile(_.nonEmpty).map(_.size).sum
+
+    step("A RunLoaderMain --with-summary-texts")(c =>
+      RunLoaderMain.run(
+        Seq("--output-root", virtual, "--with-summary-texts"),
+        cfg,
+        () => ad,
+        c.out,
+        retry
+      )
+    )
+    step("B EnqueueMain --only-keys-file short (100 priority keys)")(c =>
+      EnqueueMain.run(
+        Seq("--output-root", virtual, "--max-items", "1000", "--only-keys-file", short),
+        cfgQ,
+        () => ad,
+        c.out,
+        retry
+      )
+    )
+    p(s"   queue drained messages=${drain()}")
+    step("C EnqueueMain --holdout-modulus 11 --only-holdout --max-items 300")(c =>
+      EnqueueMain.run(
+        Seq(
+          "--output-root",
+          virtual,
+          "--max-items",
+          "300",
+          "--holdout-modulus",
+          "11",
+          "--only-holdout"
+        ),
+        cfgQ,
+        () => ad,
+        c.out,
+        retry
+      )
+    )
+    p(s"   queue drained messages=${drain()}")
+    step(
+      "D VectorLoaderMain --holdout-modulus 11 --only-keys-file short --max-requests-per-minute 55"
+    )(c =>
+      VectorLoaderMain.run(
+        Seq(
+          "--output-root",
+          virtual,
+          "--holdout-modulus",
+          "11",
+          "--only-keys-file",
+          short,
+          "--max-requests-per-minute",
+          "55"
+        ),
+        cfg,
+        () => ad,
+        c.out,
+        retry
+      )
+    )
+    p(s"   embedder calls=${embedder.calls}; stored total=${vlayout.allIndexes.map(r =>
+        vectors.keys(r).size
+      ).sum}")
+    step("E VectorLoaderMain --holdout-modulus 11 --only-keys-file FULL priority (900)")(c =>
+      VectorLoaderMain.run(
+        Seq("--output-root", virtual, "--holdout-modulus", "11", "--only-keys-file", full),
+        cfg,
+        () => ad,
+        c.out,
+        retry
+      )
+    )
+    p(s"   embedder calls=${embedder.calls}; stored total=${vlayout.allIndexes.map(r =>
+        vectors.keys(r).size
+      ).sum}")
+    step("F VectorLoaderMain --holdout-modulus 11 (all non-held-out; the later bulk load)")(c =>
+      VectorLoaderMain.run(
+        Seq("--output-root", virtual, "--holdout-modulus", "11"),
+        cfg,
+        () => ad,
+        c.out,
+        retry
+      )
+    )
+    p(s"   embedder calls=${embedder.calls}; stored total=${vlayout.allIndexes.map(r =>
+        vectors.keys(r).size
+      ).sum}")

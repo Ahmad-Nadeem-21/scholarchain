@@ -12,9 +12,12 @@
     "teams": ["s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/team-pairs/teams/"],
     "pairs": ["s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/team-pairs/pairs/"],
     "oversizeTeams": ["s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/team-pairs/oversize-teams/"],
-    "venues": [],
-    "institutions": [],
-    "topics": [],
+    "venues": [
+      "s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/dblp-extract/venues/",
+      "s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/source-normalize/venues/"
+    ],
+    "institutions": ["s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/source-normalize/institutions/"],
+    "topics": ["s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/source-normalize/topics/"],
     "erDecisions": ["s3://{{CURATED_BUCKET}}/curated/env={{ENV}}/scope={{SCOPE}}/{{SIZE_RUN_SEGMENT}}/entity-resolution/decisions.jsonl"]
   },
   "outputRoot": "s3://{{CURATED_BUCKET}}/graph/env={{ENV}}/scope={{SCOPE}}/size={{SIZE}}/",

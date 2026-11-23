@@ -131,15 +131,50 @@ object HadoopPipeline:
       indent = 2
     )
 
-  def main(args: Array[String]): Unit =
-    System.exit(ToolRunner.run(new Configuration(), new HadoopPipelineTool, args))
+  /** The stage list from the arguments left after GenericOptionsParser consumed the generic options
+    * (`-D k=v`, `-conf`, `-fs`, ...). Empty means all stages.
+    *
+    * The jar manifest names this class as Main-Class, so `hadoop jar <jar> -D k=v stage...` is the
+    * form. A leading class name (`hadoop jar <jar> scholarchain.hadoop.HadoopPipeline -D ...`) is
+    * refused, not skipped: GenericOptionsParser stops at the first non-option argument, so every
+    * `-D` after the class name would be ignored and the run would use the wrong settings. Silently
+    * dropping the token would hide that a caller built the command line wrongly. An option-like
+    * token among the stages (a generic option placed after a stage) is refused for the same reason.
+    */
+  def parseStages(args: Array[String]): Vector[String] =
+    val rest = args.toVector
+    rest.headOption.filter(a => a == MainClassName || a.endsWith("." + MainClassName)).foreach {
+      a =>
+        throw new IllegalArgumentException(
+          s"unexpected class name argument ${ConfigText.escape(a)}: the jar manifest already " +
+            s"declares Main-Class, so do not repeat it after the jar; use " +
+            s"'hadoop jar <jar> -D key=value ... [stage ...]'. With a class name first, the -D " +
+            s"options after it are not read as generic options"
+        )
+    }
+    rest.find(_.startsWith("-")).foreach { a =>
+      throw new IllegalArgumentException(
+        s"unexpected option-like argument ${ConfigText.escape(a)} among the stages: generic " +
+          s"options (-D key=value) must come before the stage names"
+      )
+    }
+    if rest.isEmpty then Stages else rest
 
-/** `hadoop jar scholarchain-hadoop.jar scholarchain.hadoop.HadoopPipeline -D key=value ... [stage
-  * ...]`. With no stage names, all stages run.
+  val MainClassName: String = "scholarchain.hadoop.HadoopPipeline"
+
+  /** Everything `main` does except the JVM exit; the exit code is returned. */
+  def runCli(base: Configuration, args: Array[String]): Int =
+    ToolRunner.run(base, new HadoopPipelineTool, args)
+
+  def main(args: Array[String]): Unit =
+    System.exit(runCli(new Configuration(), args))
+
+/** `hadoop jar scholarchain-hadoop.jar -D key=value ... [stage ...]` (the jar manifest's Main-Class
+  * is this pipeline). With no stage names, all stages run.
   */
 class HadoopPipelineTool extends Configured with Tool:
   override def run(args: Array[String]): Int =
-    val stages = if args.isEmpty then HadoopPipeline.Stages else args.toVector
+    val stages = HadoopPipeline.parseStages(args)
     val results = HadoopPipeline.run(getConf, stages)
     println(HadoopPipeline.report(results))
     0

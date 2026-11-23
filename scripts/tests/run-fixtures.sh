@@ -1086,7 +1086,12 @@ reset_state
 STUB_PKG_MANIFEST="$PKG_MANIFEST" run pipeline-committed-template-prepare-real 0 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}"
 CT_DIR="$(ls -d "$R"/.ops/dev/pipeline-dev-* | tail -n 1)"
 tr -d '[:space:]' <"$CT_DIR/input.json" >"$T/ct-flat.json"
-has "pipeline-committed-template-hadoop-class" '"mainClass":"scholarchain\.hadoop\.HadoopPipeline"' "$T/ct-flat.json"
+hasnt "pipeline-committed-template-hadoop-has-no-mainclass" 'mainClass|MainClass' "$T/ct-flat.json"
+sed 's|"jar": "{{HADOOP_JAR}}",|"jar": "{{HADOOP_JAR}}", "mainClass": "scholarchain.hadoop.HadoopPipeline",|' "$R/scripts/pipeline-input-template.json" >"$R/scripts/tpl-mainclass.json"
+reset_state
+STUB_PKG_MANIFEST="$PKG_MANIFEST" run a13-template-with-mainclass-refused 3 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/tpl-mainclass.json}" "${TPL_PARAMS[@]}"
+has "a13-mainclass-refusal-message" 'Hadoop jar manifest already declares Main-Class'
+rm -f "$R/scripts/tpl-mainclass.json"
 has "pipeline-committed-template-hadoop-custom-jar" '"jar":"s3://[^"]*/scholarchain-hadoop-[^"]*\.jar"' "$T/ct-flat.json"
 has "pipeline-sizes-expanded-two-entries" '"label":"10k".*"label":"30k"' "$T/ct-flat.json"
 [ "$(grep -o '"label"' "$T/ct-flat.json" | wc -l | tr -d '[:space:]')" = 2 ] && ok "pipeline-sizes-exactly-two-entries" || bad "pipeline-sizes-exactly-two-entries"

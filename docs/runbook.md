@@ -8,8 +8,8 @@ The step-by-step first deployment, with concrete values and expected output, is 
 
 | Who | May do | Source |
 |---|---|---|
-| Human | approves plan and manifest checksums, account, Region and cost; runs `deploy.sh apply`, `cleanup.sh apply`, `cleanup.sh empty-buckets` | [docs/agents.md](agents.md), "Human gates" |
-| deploy-engineer | `deploy.sh verify`, `smoke-test.sh`, `rollback.sh list` and `plan`, `run-bounded-pipeline.sh`, `cleanup.sh inventory`, `plan`, `report`, in `dev` or `staging`, from a clean tree, with an approved plan checksum (constitutional role; while D-20 item 5 is in force the human runs the AWS-calling ones) | [docs/agents.md](agents.md), ownership map |
+| Human | approves plan and manifest checksums, account, Region and cost; runs `deploy.sh apply`, `cleanup.sh apply`, `cleanup.sh empty-buckets`. D-20 item 5: applies only at the agreed T0 and stays present through teardown; any failed apply is followed by immediate SESSION teardown; no AWS calls by agents ([decisions.md](agent-runs/phase-15/decisions.md), D-20 item 5) | [docs/agents.md](agents.md), "Human gates" |
+| deploy-engineer | `deploy.sh verify`, `smoke-test.sh`, `rollback.sh list` and `plan`, `run-bounded-pipeline.sh`, `cleanup.sh inventory`, `plan`, `report`, in `dev` or `staging`, from a clean tree, with an approved plan checksum (constitutional role; while D-20 item 5 is in force the human runs the AWS-calling ones. D-20 item 5: apply only at the agreed T0 with the human present through teardown; any failed apply is followed by immediate SESSION teardown; no AWS calls by agents) | [docs/agents.md](agents.md), ownership map |
 | incident-responder | diagnosis and a report under `docs/incidents/`; `rollback.sh list` and `plan` outside a deployment | same |
 | infra-engineer | authors Terraform and scripts; runs only `scripts/plan.sh` and syntax checks | same |
 | experiment-engineer | `scripts/run-experiment.sh` from an approved manifest | same |
@@ -142,9 +142,9 @@ Review path: [review-report-08-state-machine.md](agent-runs/phase-15/review-repo
 | Log groups possibly remaining (storage cost), `ops-read` read grant | infra-engineer, human |
 | 117 stale tagging-API listings made `cleanup.sh` exit 5 (Phase 14 backlog) | infra-engineer |
 | A-3 budget text revision and ratification (moved to Phase 17) | factory-engineer, then human |
-| First live proof of the `plan.sh` render validation | human (runs `plan.sh` while D-20 item 5 is in force); infra-engineer otherwise |
+| First live proof of the `plan.sh` render validation | human (infra-engineer authors), per D-20 item 5: no AWS calls by agents, the human runs every AWS step |
 | Write the operating rules above into the next session's run sheet as stop rules | experiment-engineer |
-| Instructor headroom request (answer pending; the plan assumes no) | human |
+| Instructor headroom request (approved 2026-11-21, D-27; see `docs/agent-runs/phase-15/instructor-approval-2026-11-21.md`) | human |
 
 ## 7. Cleanup
 

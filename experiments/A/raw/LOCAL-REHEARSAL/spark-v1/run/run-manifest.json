@@ -1,0 +1,40 @@
+{
+  "manifestVersion": "run-manifest-v1",
+  "stage": "spark-analytics",
+  "codeVersion": "0504839311ab77c0fd8d049edf1c93c20dd5eb6a",
+  "configDigest": "sha256:584be433408210a014ed3a844ed0da2d80667d0bb574f86972369f6aa9e9ce84",
+  "policyVersion": "graph-policy-v1",
+  "inputs": [
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#works",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/dblp-extract/works/",
+      "sha256": "sha256:d28fc02beb6f0d89571316301ea60354603fcf30fa8a42d27a435ccfcaf58916"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#works",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/source-normalize/works/",
+      "sha256": "sha256:4af9889b8df2f97af0408d592c409295998eb13158caef22b1f969955c7e0d94"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#teams",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/team-pairs/teams/",
+      "sha256": "sha256:74c7f581136a9154b60eba34f17de1b120cfd1ceb0f3b5b1222d02854033f774"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#pairs",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/team-pairs/pairs/",
+      "sha256": "sha256:e2ec4ac14f2611efa8dc364b9dcce16e15716e879aefb4d8663a02fedc15647c"
+    },
+    {
+      "sourceDataset": "scholarchain",
+      "snapshot": "dblp-2026-11-01#er-decisions",
+      "uri": "file:///C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/entity-resolution/decisions.jsonl",
+      "sha256": "sha256:749bdccfea390e89a9ee930d51b19d549de629cb52fee55b6aed3487f5e286f1"
+    }
+  ],
+  "attempt": 1
+}

@@ -3,13 +3,16 @@
 # written by scripts/collect-scaling-evidence.sh (step kind scaling-evidence). It runs in its OWN terminal for the
 # duration of C, F and D while the human runs the experiments. It writes nothing to AWS.
 # STATUS: DRAFT - NOT APPROVED, NOT RUN, NOT COMMITTED. LABEL: REAL-DATA when run. Nothing here is a result.
-# exp-x15 (single S1 session, D-22): 14000 s at 30 s = 467 samples (limit 500; duration 15-14400 s; interval 15-300 s). The step timeout of
+# exp-x18 (plan B; D-27, D-30, D-32): CONDITIONAL. It is started ONLY when experiment C is admitted at checkpoint CP3 of experiments/S1/run-sheet.md (the scale-out and scale-in evidence exists only if C runs);
+#   if C is not admitted this manifest is not run (and no scaling claim is made). 1800 s at 30 s = 61 samples; it ends by itself at about C start + 30 min (the later calls fail once the stack is gone and are noise).
+#   T0 the human-confirmed apply time (D-36: target about 20:00 CST Sun 2026-11-22 = 02:00Z; latest T0 21:14 CST for a same-day teardown; every clock time is T0 plus an offset). Its approval anchor is human-gate.md#s1-exp-s2-scaling.
+# SUPERSEDED by the exp-x18 lines above (exp-x15 text kept for the record; the step line below is the current one): 14000 s at 30 s = 467 samples (limit 500; duration 15-14400 s; interval 15-300 s). The step timeout of
 # run-experiment.sh is 14400 s by default (scripts/run-experiment.sh:129), so the step ends by itself and is not killed by the timeout. Start it right after apply and verify (about T0 + 0:35): it then covers C, F and D
 # and ends at about T0 + 4:28, the end of the 4.5 h wall clock (the later calls fail once the stack is gone and are noise). The manual polling in experiments/common/cw_export_commands.txt section 1 stays as the independent record.
 # Cost: no AWS write; a few thousand read calls (about 0.00).
 schema=scholarchain-experiment-manifest/v1
 experiment_id=exp-s2-scaling
-description=Experiment S1 scaling evidence: read-only ECS and Application Auto Scaling samples during C, F and D (single combined session)
+description=Experiment S1 scaling evidence: read-only ECS and Application Auto Scaling samples during C and F (conditional, plan B single session)
 environment=dev
 region=us-east-1
 scope=bounded
@@ -20,4 +23,4 @@ estimated_cost_usd=0.01
 max_emr_instances=0
 max_concurrent_clients=0
 metric_location=experiments/A/raw/S1/scaling/
-step=scaling-evidence --duration-s 14000 --interval-s 30
+step=scaling-evidence --duration-s 1800 --interval-s 30

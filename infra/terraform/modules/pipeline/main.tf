@@ -33,7 +33,7 @@
 #   {
 #     "runId": "...",
 #     "sizes": [ { "label": "10k",
-#                  "hadoop": { "jar": "s3://.../job.jar", "mainClass": "...", "args": [ ... ] },   (cluster H)
+#                  "hadoop": { "jar": "s3://.../job.jar", "args": [ ... ] },   (no mainClass: the jar manifest names it)   (cluster H)
 #                  "er":     { "args": [ "bash", "-c", "...", "_", ... ] },                         (cluster H)
 #                  "spark":  { "args": [ "spark-submit", "--deploy-mode", "cluster", ... ] } }, ... ],  (cluster S)
 #     "graphRun": { "bucket": "<curated bucket>", "pointerKey": "graph/env=<env>/scope=<scope>/size=<loader size>/_pointers/scope=<scope>/snapshot=<snapshot>/attempt=<n>.json" },
@@ -254,9 +254,12 @@ locals {
               "Name.$"        = "States.Format('hadoop-{}', $.size.label)"
               ActionOnFailure = "CONTINUE"
               HadoopJarStep = {
-                "Jar.$"       = "$.size.hadoop.jar"
-                "MainClass.$" = "$.size.hadoop.mainClass"
-                "Args.$"      = "$.size.hadoop.args"
+                # NO MainClass (S2 incident 2026-11-21): the Hadoop job jar declares Main-Class in its manifest
+                # (sbt-assembly writes it, the module has exactly one main). `hadoop jar` then runs the manifest
+                # class and passes EVERY remaining argument, a MainClass here included, to it as argv[0]: HadoopPipeline
+                # read "scholarchain.hadoop.HadoopPipeline" and the -D options as stage names.
+                "Jar.$"  = "$.size.hadoop.jar"
+                "Args.$" = "$.size.hadoop.args"
               }
             }
           }
@@ -438,7 +441,7 @@ locals {
         }
 
         # Hadoop -> ER for every size, in order, on cluster H. Each item of $.sizes is
-        #   { "label": "10k", "hadoop": {jar, mainClass, args}, "er": {args}, "spark": {args} };
+        #   { "label": "10k", "hadoop": {jar, args}, "er": {args}, "spark": {args} };
         # cluster H reads "hadoop" and "er" only.
         RunHadoopSizes = merge(local.size_map_hadoop, {
           Catch = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "TerminateClusterHAfterFailure" }]

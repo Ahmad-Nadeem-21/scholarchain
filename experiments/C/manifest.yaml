@@ -1,4 +1,9 @@
 # Experiment C manifest: embedding backlog. Owner: experiment-engineer. DRAFT - NOT APPROVED, NOT RUN (2026-11-12, exp-x1; rewritten 2026-11-14, exp-x5: Titan quota 60 requests/min is fixed, D-06; exp-x6: held-out summaries embedded live at 13/min per task, D-07 items 4, 8, 14, D-08; exp-x15: about 300 held-out chunks in the single S1 session of Sat 2026-11-21, merged with F, D-20 item 5, D-21, D-22).
+# exp-x18 (2026-11-22; D-27, D-30, D-32; instructor approval docs/agent-runs/phase-15/instructor-approval-2026-11-21.md; run sheet experiments/S1/run-sheet.md = plan B): RE-CUT. T0 = the human-confirmed apply time (D-36: target about 20:00 CST Sun 2026-11-22 = 02:00Z; latest T0 21:14 CST for a same-day teardown; every clock time is T0 plus an offset).
+#   Session cap USD 2.00 additional gross (baseline gross 27.06, D-29). Route 53 line removed (D-32 item 2). Latest teardown start T0+2:13. All figures COMPUTED/ESTIMATED, UNVERIFIED.
+#   Where older text below disagrees (cap 3.50, T0+3:50, Sat 2026-11-21, the 36-minute box, a drop order that contains D), THIS banner and the run sheet win.
+#   C is CONDITIONAL and comes only AFTER the end-to-end demonstration (D-32 item 2: freed headroom, C first, then F). Gate at checkpoint CP3 (run sheet): C runs only if P_with_C <= 2.00 - 0.10 reserve = 1.90, where P_with_C = spent at CP3 + 0.19 (C, COMPUTED) + 0.18 (exports and teardown) and the C window ends before the latest teardown start T0+2:13; the planned spent at CP3 is 1.66 (P_with_C 2.03), so C is admitted only if the session is about 0.13 USD (about 22 minutes) ahead of plan. If not admitted: C is NOT RUN and no scaling claim is made.
+#   Hold-out: the n10000 v2 run has summaries totalAfterCap 9,862 (local v2 rehearsal, D-32), so the modulus-11 hold-out is about 896 (rule T/11; the local v1 run measured 826 of 9,000 against T/11 = 818, so the figure is approximate); C enqueues 300 of them (--max-items 300). T/11 >= 300 holds.
 # Label (M5): REAL-DATA when run on the dev stack; FIXTURE for anything produced offline.
 # TBD-<owner> marks an interface that is not final; none is invented. Session plan: experiments/S1/run-sheet.md (the S2 session file is retired).
 
@@ -94,14 +99,14 @@ expected_result:
 
 cost:
   estimate_usd: 0.14      # Titan about 0.003 (300 embeds) + Fargate embedder tasks (<= 4 x ~0.4 h) ~0.10 + baseline of C and F (0.6 h) 0.22 shown in the run sheet; UNVERIFIED prices (M8). Part of the S1 session total in experiments/S1/run-sheet.md, not extra.
-  session_cap_usd: 3.50
+  session_cap_usd: 2.00      # exp-x18, D-30 (was 3.50). C estimate 0.19 USD (COMPUTED; the older estimate_usd above predates the Route 53 and Fargate recompute of report 105)
 stop_conditions:
   - "embedder desired count above 4 or any unexpected scaling target: stop, report (do not intervene by scaling commands)"
   - "DLQ count above 1 (the one deliberate F poison message is expected in the DLQ): stop, keep the evidence, report any further dead letter as a finding"
   - "no embedder task running 15 minutes after the enqueue: record the failure, check alarm state and service events (read-only), stop C, continue with F only if the human agrees"
   - "REVISED exp-x5 (needs human approval with the manifest): the earlier stop 'Bedrock throttling above 20 percent for 5 minutes' is REMOVED for C, because at a fixed 60 requests/min quota heavy throttling is expected and is the measured result. Replacement: stop and report if the DLQ count rises above 0 (rule above), or if the embedded count has not increased for 10 minutes while tasks are running (no progress)"
-  - "session stop rules (experiments/S1/run-sheet.md: projected spend above 3.30 cuts the next item, above 3.50 tears down; teardown start no later than T0+3:50) apply"
-  - "C and F hard time box: 36 minutes together (run sheet step S12, T0+2:30 to T0+3:06); C is the last item of the drop order, the F task stop and F poison come before it"
+  - "session stop rules (experiments/S1/run-sheet.md plan B: P above 1.90 cuts the next item of the drop order, P above 2.00 or spent at or above 1.82 tears down; teardown start no later than T0+2:13) apply"
+  - "C and F time box (exp-x18): C is admitted only if its window (enqueue to scale-in observed, about 20 minutes) ends before T0+2:13; C is the last item of the drop order in plan B (the F task stop and F poison are cut before it); C before F"
 teardown: "Nothing to tear down for C itself. The embedder returns to 0 by its own scale-in; the stack is torn down by the human at the end of the single S1 session (run sheet step S16, never overnight). Vectors written by C remain in the S3 Vectors index, which survives the SESSION teardown."
 evidence:
   raw_root: experiments/C/raw/S1/     # written to .ops/S1/raw/C during the session, copied after teardown

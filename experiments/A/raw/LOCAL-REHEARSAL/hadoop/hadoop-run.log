@@ -1,0 +1,145 @@
+[info] welcome to sbt 1.10.11 (Eclipse Adoptium Java 17.0.20.1)
+[info] loading settings for project scholarchain-build-build-build from metals.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project\project\project
+[info] loading settings for project scholarchain-build-build from metals.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project\project
+[info] loading settings for project scholarchain-build from metals.sbt, plugins.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project
+[info] loading settings for project root from build.sbt...
+[info] resolving key references (10259 settings) ...
+[info] set current project to scholarchain (in build file:/C:/Users/konum/Documents/scholarchain/)
+[info] compiling 1 Scala source to C:\Users\konum\Documents\scholarchain\modules\hadoop\target\scala-3.3.6\test-classes ...
+[info] done compiling
+[info] running (fork) scholarchain.hadoop.PipelineCliRun C:/Users/konum/Documents/scholarchain/.ops/rehearsal/hadoop-argv.txt
+[error] SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
+[error] SLF4J: Defaulting to no-operation (NOP) logger implementation
+[error] SLF4J: See http://www.slf4j.org/codes.html#StaticLoggerBinder for further details.
+[info] [
+[info]   {
+[info]     "job": "dblp-extract",
+[info]     "outputDir": "file:/C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/dblp-extract",
+[info]     "skipped": false,
+[info]     "counters": {
+[info]       "ACCEPTED_RECORDS": 10000,
+[info]       "CONFLICT_RECORDS": 68,
+[info]       "DERIVED_ENTITIES_WRITTEN": 76,
+[info]       "DERIVED_ENTITY_DUPLICATES_MERGED": 9924,
+[info]       "DUPLICATE_RECORDS": 0,
+[info]       "EMITTED_PAIRS": 0,
+[info]       "FLAGGED_RECORDS": 68,
+[info]       "INPUT_RECORDS": 10000,
+[info]       "MENTIONS_WRITTEN": 42032,
+[info]       "MISSING_KEY_RECORDS": 0,
+[info]       "OVERSIZE_AUTHOR_TEAMS": 0,
+[info]       "OVERSIZE_BLOCKS": 0,
+[info]       "REJECTED_RECORDS": 0,
+[info]       "SCHEMA_FAILURE_RECORDS": 0
+[info]     }
+[info]   },
+[info]   {
+[info]     "job": "source-normalize",
+[info]     "outputDir": "file:/C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/source-normalize",
+[info]     "skipped": false,
+[info]     "counters": {
+[info]       "ACCEPTED_RECORDS": 58524,
+[info]       "CONFLICT_RECORDS": 0,
+[info]       "DERIVED_ENTITIES_WRITTEN": 8152,
+[info]       "DERIVED_ENTITY_DUPLICATES_MERGED": 123451,
+[info]       "DUPLICATE_RECORDS": 0,
+[info]       "EMITTED_PAIRS": 0,
+[info]       "INPUT_RECORDS": 58524,
+[info]       "MENTIONS_WRITTEN": 81284,
+[info]       "MISSING_KEY_RECORDS": 0,
+[info]       "OVERSIZE_AUTHOR_TEAMS": 0,
+[info]       "OVERSIZE_BLOCKS": 0,
+[info]       "PROFILES_WRITTEN": 39170,
+[info]       "REJECTED_RECORDS": 0,
+[info]       "SCHEMA_FAILURE_RECORDS": 0
+[info]     }
+[info]   },
+[info]   {
+[info]     "job": "identifier-keys",
+[info]     "outputDir": "file:/C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/identifier-keys",
+[info]     "skipped": false,
+[info]     "counters": {
+[info]       "ACCEPTED_RECORDS": 0,
+[info]       "CONFLICT_RECORDS": 20,
+[info]       "DUPLICATE_RECORDS": 0,
+[info]       "EMITTED_PAIRS": 0,
+[info]       "FLAGGED_RECORDS": 20,
+[info]       "IDENTIFIER_GROUPS_WRITTEN": 22711,
+[info]       "IDENTIFIER_KEYS_EMITTED": 106405,
+[info]       "IDENTIFIER_SINGLETONS": 30869,
+[info]       "INPUT_RECORDS": 29354,
+[info]       "MISSING_KEY_RECORDS": 0,
+[info]       "OVERSIZE_AUTHOR_TEAMS": 0,
+[info]       "OVERSIZE_BLOCKS": 1,
+[info]       "REJECTED_RECORDS": 0,
+[info]       "SCHEMA_FAILURE_RECORDS": 0
+[info]     }
+[info]   },
+[info]   {
+[info]     "job": "blocking",
+[info]     "outputDir": "file:/C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/blocking",
+[info]     "skipped": false,
+[info]     "counters": {
+[info]       "ACCEPTED_RECORDS": 0,
+[info]       "BLOCKS_WRITTEN": 37393,
+[info]       "BLOCK_KEYS_EMITTED": 152319,
+[info]       "BLOCK_SINGLETONS": 2651,
+[info]       "CONFLICT_RECORDS": 0,
+[info]       "DUPLICATE_RECORDS": 0,
+[info]       "EMITTED_PAIRS": 0,
+[info]       "INPUT_RECORDS": 29354,
+[info]       "MISSING_KEY_RECORDS": 0,
+[info]       "OVERSIZE_AUTHOR_TEAMS": 0,
+[info]       "OVERSIZE_BLOCKS": 30,
+[info]       "OVERSIZE_BLOCK_MEMBERS_NOT_EMITTED": 2034,
+[info]       "REJECTED_RECORDS": 0,
+[info]       "SCHEMA_FAILURE_RECORDS": 0
+[info]     }
+[info]   },
+[info]   {
+[info]     "job": "match-candidates",
+[info]     "outputDir": "file:/C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/match-candidates",
+[info]     "skipped": false,
+[info]     "counters": {
+[info]       "ACCEPTED_RECORDS": 413699,
+[info]       "CONFLICT_RECORDS": 0,
+[info]       "DUPLICATE_RECORDS": 0,
+[info]       "EMITTED_PAIRS": 0,
+[info]       "INPUT_RECORDS": 37393,
+[info]       "MATCH_CANDIDATES_GENERATED": 413699,
+[info]       "MATCH_CANDIDATES_WRITTEN": 413699,
+[info]       "MISSING_KEY_RECORDS": 0,
+[info]       "OVERSIZE_AUTHOR_TEAMS": 0,
+[info]       "OVERSIZE_BLOCKS": 0,
+[info]       "REJECTED_RECORDS": 0,
+[info]       "SCHEMA_FAILURE_RECORDS": 0
+[info]     }
+[info]   },
+[info]   {
+[info]     "job": "team-pairs",
+[info]     "outputDir": "file:/C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/team-pairs",
+[info]     "skipped": false,
+[info]     "counters": {
+[info]       "ACCEPTED_RECORDS": 262699,
+[info]       "CONFLICT_RECORDS": 0,
+[info]       "DUPLICATE_RECORDS": 0,
+[info]       "EMITTED_PAIRS": 262699,
+[info]       "INPUT_RECORDS": 29354,
+[info]       "MISSING_KEY_RECORDS": 0,
+[info]       "OVERSIZE_AUTHOR_TEAMS": 0,
+[info]       "OVERSIZE_BLOCKS": 0,
+[info]       "PAIRS_SAME_SOURCE_AUTHOR": 9,
+[info]       "PAIRS_WRITTEN": 262699,
+[info]       "REJECTED_RECORDS": 0,
+[info]       "SCHEMA_FAILURE_RECORDS": 0,
+[info]       "TEAMS_NO_AUTHOR": 10,
+[info]       "TEAMS_SINGLE_AUTHOR": 951,
+[info]       "TEAMS_WRITTEN": 29344
+[info]     }
+[info]   }
+[info] ]
+[info] CLI-RESULT exit=0 argc=64 elapsedMs=132682
+[success] Total time: 141 s (0:02:21.0), completed Nov 21, 2026, 11:33:17 AM

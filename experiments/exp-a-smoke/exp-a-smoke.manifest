@@ -1,6 +1,9 @@
 # Runnable manifest for experiment A, part 3 of 3: smoke with a real-data question, AFTER the loaders finished
 # (design record: experiments/A/manifest.yaml). Parts 1 and 2: exp-a-emr.manifest and experiments/S1/run-sheet.md (n10000 only, D-22).
 # STATUS: DRAFT - NOT APPROVED, NOT RUN, NOT COMMITTED. LABEL: REAL-DATA when run. Nothing here is a result.
+# exp-x18 (plan B; D-27, D-30, D-32): this is the END-TO-END DEMONSTRATION (instructor priority iii). Run it once at S11 of experiments/S1/run-sheet.md (T0 the human-confirmed apply time (D-36: target about 20:00 CST Sun 2026-11-22 = 02:00Z; latest T0 21:14 CST for a same-day teardown; every clock time is T0 plus an offset), planned T0+1:56 to T0+2:11).
+#   The smoke step records status codes and query ids only. The recorded demo question is a SEPARATE human step (S11a) with one port forward on local 18081: it asks how two named n10000 researchers in the same component are connected (path evidence through the API's Neptune path query).
+#   Cost line 0.13 USD for S10-S11 together (COMPUTED, UNVERIFIED); session cap USD 2.00.
 # The smoke step takes only --poll-attempts. The real-data question is NOT in this manifest: the human exports SCHOLARCHAIN_SMOKE_QUESTION
 # (smoke-test.sh:186; it must name a researcher that exists in the loaded n10000 data) and runs the step with the human's SSO profile
 # (the smoke needs secretsmanager:GetSecretValue and ssm:StartSession); the steps are in experiments/S1/run-sheet.md S11.

@@ -39,13 +39,17 @@ Every other resource was created: Neptune, the VPC, about 14 interface endpoints
 | 2026-11-19 | Cost Explorer evidence recorded; new operating rules (item 5) | D-20 continued |
 | 2026-11-20 | Log groups checked directly by the human (admin profile): `/scholarchain/dev/bounded/api` 2,029,889 B, embedder 0 B, embedding-worker 0 B, loader 6,650,384 B, all with 30-day retention. RETAINED as evidence (negligible cost), expiring by retention. The log-group open item is CLOSED. | D-22 item 5 |
 | 2026-11-21T04:29:43Z | Proper fix committed: `f6dae97` (Nov 20, 22:29:43 -0600; "review-08 APPROVE") | `git show f6dae97` |
+| 2026-11-21 | Corrected cumulative cost (Cost Explorer Nov 1-21): gross about USD 26.7, above the USD 25 limit, fully credit-covered. See Impact and 15-INC-02. | D-26 |
 
 ## Impact
 
-- **Cost** (Cost Explorer, usage only) [D-20 continued]: Nov 17 USD 0.12, Nov 18 USD 5.50, Nov 19 USD 2.39 (partial). Incident cost about USD 7.9. Gross project usage is about USD 19.8: Sep+Oct 1.28, Nov 1-11 10.04, Nov 12-16 about 0.5, Nov 17-19 about 8.0.
-  - That is above the A-3 pause point of USD 18 and below the A-3 hard stop of USD 22 (`docs/agents.md`, escalation rule 6).
+- **Cost, the human's figures of 2026-11-19** (Cost Explorer, usage only) [D-20 continued]: Nov 17 USD 0.12, Nov 18 USD 5.50, Nov 19 USD 2.39 (partial). **Incident cost: about USD 7.9 (the human's earlier estimate, kept as recorded).** Gross project usage was then estimated at about USD 19.8: Sep+Oct 1.28, Nov 1-11 10.04, Nov 12-16 about 0.5, Nov 17-19 about 8.0.
+  - On that estimate, spend was above the A-3 pause point of USD 18 and below the A-3 hard stop of USD 22 (`docs/agents.md`, escalation rule 6).
   - It exceeds the S1 session cap of USD 5.50 for a session that produced no result.
   - For the next single session only, the human approved: hard stop USD 24.5 gross, pause point 23.5, session cap 3.50 [D-21 item 2].
+- **Cost, corrected cumulative figures of 2026-11-21** [D-26]: Cost Explorer for Nov 1-21 by record type shows Usage 25.4119 and Credit -25.4119. With Sep+Oct 1.28, gross project usage is about USD 26.7, ABOVE the USD 25 project limit. Credits are about 26.7, so out-of-pocket cost is USD 0 (fully credit-covered). The human states the earlier estimates were low because billing lags.
+  - The billing-lag correction applies to the **cumulative total**. The incident's own figure (about 7.9) has not been re-derived from the corrected data and stays the human's earlier estimate.
+  - Exceeding the USD 25 limit is recorded as incident 15-INC-02 (`docs/incidents/2026-11-21-session2-emr-step-argv-and-budget.md`).
 - **Time:** S1 produced no results, because no pipeline execution ran. The re-planned single session is Sat Nov 21 [D-21 item 7]. Phases 16 and 17 are compressed [D-21 item 8].
 - **Rubric:** the course spec deducts for "cloud resources left running beyond the approved period without explanation" (quoted in work order incident-i1). Resources ran from 09:51Z Nov 18, before the approved window opened at 17:00Z, until about 07:55Z Nov 19, well past the latest teardown start of 17:00 CST (23:00Z) Nov 18 [D-19, D-20]. This report is the explanation. The human is also telling the instructor about the incident [D-20 continued].
 - **Data integrity:** not affected, as far as the evidence shows.

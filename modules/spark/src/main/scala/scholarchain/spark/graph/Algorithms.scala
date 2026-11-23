@@ -39,7 +39,22 @@ final case class IterationStats(
 final class Checkpointer(interval: Int):
   require(interval >= 1, "checkpoint interval must be >= 1")
   def apply(df: DataFrame, iteration: Int): DataFrame =
-    if iteration % interval == 0 then df.checkpoint(true) else df.localCheckpoint(true)
+    Checkpointer.resetEstimate(
+      if iteration % interval == 0 then df.checkpoint(true) else df.localCheckpoint(true)
+    )
+
+object Checkpointer:
+  /** Spark's checkpointed relation keeps the size estimate of the plan it replaced, and the default
+    * (non-CBO) estimate of a join is the product of its children's estimates. An iterative loop
+    * that joins the previous checkpoint with something derived from it therefore squares the
+    * estimate every iteration and fails with "BigInteger would overflow supported range" after
+    * about thirty iterations, whatever the data size (found on the real n10000 rehearsal).
+    * Re-wrapping the checkpointed RDD gives a relation with Spark's flat default estimate, so the
+    * estimate no longer compounds. The data and the cut lineage are unchanged; nothing is
+    * collected.
+    */
+  def resetEstimate(checkpointed: DataFrame): DataFrame =
+    checkpointed.sparkSession.createDataFrame(checkpointed.rdd, checkpointed.schema)
 
 /** Number of vertices whose state column differs between two iterations. */
 object Changes:

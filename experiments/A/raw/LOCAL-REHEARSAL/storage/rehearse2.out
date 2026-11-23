@@ -1,0 +1,23 @@
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+[A RunLoaderMain --with-summary-texts] exit=0
+   out: scholarchain-run-loader: s3 loaded run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d scope=Claimed created=3 unchanged=0 summaryTexts=total:9000/created:9000/unchanged:0
+   out: scholarchain-run-loader: dynamodb loaded run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d scope=Claimed outcome=Created retries=0
+[B EnqueueMain --only-keys-file short (100 priority keys)] exit=0
+   out: scholarchain-enqueue: enqueued run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d maxItems=1000 enqueued=100 duplicates=0 alreadyStored=0 skippedMetadata=0 recordsInRun=9000 sendCalls=10 retries=0 largestMessageBytes=1690 deselected=8900 allowlistUnmatched=0
+   queue drained messages=100
+[C EnqueueMain --holdout-modulus 11 --only-holdout --max-items 300] exit=0
+   out: scholarchain-enqueue: enqueued run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d maxItems=300 enqueued=300 duplicates=0 alreadyStored=0 skippedMetadata=0 recordsInRun=9000 sendCalls=30 retries=0 largestMessageBytes=1992 deselected=8174 allowlistUnmatched=0
+   queue drained messages=300
+[D VectorLoaderMain --holdout-modulus 11 --only-keys-file short --max-requests-per-minute 55] exit=0
+   out: scholarchain-vector-loader: budget maxRequestsPerMinute=55 maxWaitMs=60000
+   out: scholarchain-vector-loader: budget budgetWaits=99 budgetWaitedMs=107179 budgetRefused=0
+   out: scholarchain-vector-loader: loaded run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d created=100 reembedded=0 metadataRewritten=0 unchanged=0 embedCalls=100 putCalls=1 retries=0 rejected=0 deadLettered=0 deselected=8900 allowlistUnmatched=0 pointerGeneration=1 pointerStep=Advanced ledger=recorded-LOADED
+   embedder calls=100; stored total=100
+[E VectorLoaderMain --holdout-modulus 11 --only-keys-file FULL priority (900)] exit=0
+   out: scholarchain-vector-loader: loaded run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d created=800 reembedded=0 metadataRewritten=0 unchanged=100 embedCalls=800 putCalls=3 retries=0 rejected=0 deadLettered=0 deselected=8100 allowlistUnmatched=0 pointerGeneration=2 pointerStep=Advanced ledger=recorded-LOADED
+   embedder calls=900; stored total=900
+[F VectorLoaderMain --holdout-modulus 11 (all non-held-out; the later bulk load)] exit=0
+   out: scholarchain-vector-loader: loaded run=run:v1:702e6ef6af8b1cdeb1b6b442a62e517d created=7274 reembedded=0 metadataRewritten=0 unchanged=900 embedCalls=7274 putCalls=16 retries=0 rejected=0 deadLettered=0 deselected=826 allowlistUnmatched=0 pointerGeneration=3 pointerStep=Advanced ledger=recorded-LOADED
+   embedder calls=8174; stored total=8174

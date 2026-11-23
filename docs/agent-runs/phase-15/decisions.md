@@ -609,3 +609,164 @@ D-23 DECISIONS:
 Then give me ONE final commit command list covering everything (experiments, load-tests, limitations, incidents, human-gate, decisions, reports, and docs if ready).
 
 Orchestrator note (not part of the verbatim message): item 6 — the README.md and the seven docs drafts (api-reference, architecture, data-lineage, demo-script, runbook, threat-model, tool-versions) were not produced or reviewed in this orchestrator session, so no repair or re-check of them is evidenced here; they are stashed for the session and committed after it, once reviewed.
+
+## D-24 (2026-11-21): profiles confirmed, session commit (verbatim; recorded after the session, when writes were allowed again)
+
+Profile: CONFIRMED, scholarchain for S6/S8/S9/S12/S13 and stop-execution, as in Phase 14 (no dedicated application profile exists). Record it as a Phase 17 limitation: no least-privilege operator role for experiment execution.
+Committed: [SHA]; hashes verified against the final table; docs drafts stashed ("phase-17 docs drafts…"), restored after the session.
+P1 starts 11:00 CST, T0 12:00 CST. Post nothing that changes files before then.
+
+Committed: ee492b0 (21 files); all 8 hashes verified against the final table (8acf0c8f, ddbed55a, b441d67a, 23a90fbb, ff2db713, 8c8a8f11, 8cf99b71, ec665eb3); tree clean; docs drafts stashed. P1 at 11:00 CST, T0 12:00 CST.
+
+SESSION LIVE: deploy.sh apply ran at T0 = 2026-11-21T07:14:13Z (01:14 CST), not 12:00. Apply complete: 158 added, 0 changed, 0 destroyed; state machine created; outputs written. I am continuing the session now and stay through teardown.
+All run-sheet times are now relative to T0 = 07:14Z: CP1 T0+1:35 = 02:49 CST; latest teardown start T0+3:50 = 05:04 CST (11:04Z); 4.5 h end 05:44 CST.
+Give me S2 onward as exact commands, one step at a time, starting now.
+
+Orchestrator note (not part of the verbatim messages): the apply was again started before the agreed T0 (12:00 CST, D-23 item 5), contrary to D-20 item 5 ("An apply is started only at the agreed T0"); the human stayed through teardown.
+
+## D-25 (2026-11-21): session 2 result and work for today (verbatim)
+
+STATUS (Sat Nov 21, 11:15 CST). Record as D-25 when writes are allowed (they are allowed now; no session is running).
+
+1. SESSION 2 RESULT: apply at 07:14Z (01:14 CST) succeeded (158 added; state machine created and checked: '55', holdout '11', VectorLoadChoice, VectorLoadPriority). Verify: api not ready (no graph yet, tolerated per S2), worker desired 0 (by design), embedder idle-scale-in alarm (expected). Scaling-evidence step started, then stopped by me. S6 EMR execution dev-ee492b089463-20261121T074337Z FAILED after 479 s.
+2. ROOT CAUSE: cluster H j-02513402H4V0FTJO20OC started fine (EMR network, IAM, release label OK). Step hadoop-n10000 (s-04129601KRVQXA9X8SA6) FAILED: IllegalArgumentException "requirement failed: unknown stages: \"scholarchain.hadoop.HadoopPipeline\", \"-D\", …". The custom-JAR step passes MainClass while the Hadoop jar manifest already declares Main-Class, so `hadoop jar` runs the manifest class with the class name as argv[0]; the -D generic options are then not parsed and everything is read as stage names. Log: s3://scholarchain-dev-bounded-artifact-529607358843/logs/env=dev/scope=bounded/emr/j-02513402H4V0FTJO20OC/steps/s-04129601KRVQXA9X8SA6/stderr.gz. Raw notes in .ops/S1/raw/.
+3. TEARDOWN: cleanup-20261121T082146Z, 158 destroyed, no data-tier destroy. Direct checks this morning: no Neptune, VPC, ALB, endpoints, instances or active EMR clusters. Tree clean. Session 2 cost ≈ USD 1 (to be confirmed in Cost Explorer).
+
+4. WORK TODAY, in order:
+a. FIX (infra-engineer / build-engineer / test-engineer): choose (a) drop MainClass from the Hadoop step (state machine + input template) and rely on the manifest, or (b) remove Main-Class from the Hadoop jar manifest and keep MainClass; justify. Prove with a local test that the EXACT EMR argv (`hadoop jar <jar> [MainClass] -D k=v … stage1 … stage6`) reaches HadoopPipeline with the -D options parsed as generic options and the stages read correctly. Add a fixture/tftest that fails if both MainClass and a manifest Main-Class are used. Check the ER step and the Spark step argv the same way (ER: command-runner + er-step.sh args; Spark: spark-submit args), because the same class of bug could be waiting there.
+b. LOCAL REAL-DATA REHEARSAL (new, mandatory before any more AWS spend): run the full chain locally on the real n10000 data already in datasets/.work: Hadoop stages (local mode, the same args and split size 1 MiB) -> the ER step's CLI with the deterministic policy -> SparkAnalytics with the same settings JSON -> check the run pointer, graph exports, run-stats (edges per window) and summaries. Report counts per stage, any failures, and wall time. No AWS calls (local files only). This must PASS before the next session.
+c. Re-gate as needed (sbt check if Scala/sbt changed), one review, commit, then the next session plan.
+5. BUDGET: I will paste Cost Explorer. Plan the next session as ONE more attempt at option (a) n10000 with the same cap (USD 3.50), on Sun Nov 22, T0 to be set with me; the apply only at T0, never earlier.
+6. SCHEDULE: Sat fix + local rehearsal + commit; Sun session; Mon Phase 15 close + Phase 16; Tue Phase 17 (report, README, video); Wed final review, tag, submit by 11 PM CST.
+
+## D-26 (2026-11-21): budget update, no more AWS sessions (verbatim)
+
+BUDGET UPDATE (Cost Explorer, Nov 1-21, by record type): Usage 25.4119, Credit -25.4119. With Sep+Oct 1.28, gross project usage ≈ USD 26.7, ABOVE the USD 25 limit; out-of-pocket USD 0 (fully credit-covered). My earlier estimates were low because billing lags.
+NO MORE AWS SESSIONS until the instructor replies (emailed today). Read-only commands only.
+Proceed today with: the MainClass fix + the local real-data rehearsal (no AWS) + commits. Prepare BOTH paths:
+(1) instructor approves a credit-covered final run -> a Sunday session at USD 3 cap;
+(2) not approved -> Phase 15 closes on: local real-data rehearsal results (Hadoop/ER/Spark on n10000), the AWS deployment evidence (applies, state-machine validation, EMR cluster start), Phase 14's deployed smoke, and the two incident reports, with the EMR-on-real-data and elasticity gaps stated as limitations.
+Update docs/limitations.md and the incident reports with the corrected cost figures (gross ≈ 26.7, credits ≈ 26.7, net 0).
+
+Orchestrator note (not part of the verbatim message): cumulative gross usage (~USD 26.7) is above the A-3 absolute project total of USD 25 and the D-21 one-session hard stop of USD 24.5. Under escalation rule 6 no action that incurs cost runs; agents make no AWS calls in any case. The "two incident reports" are 15-INC-01 (S1 partial stack) and a new 15-INC-02 (session 2: EMR step argv failure, and the budget limit exceeded through billing lag), to be written by incident-responder.
+
+## D-27 (2026-11-21): instructor decision and its consequences (verbatim; the human labelled this "D-26", which was already used, so it is recorded as D-27)
+
+INSTRUCTOR DECISION (2026-11-21 ~13:00 CST), saved verbatim (human-owned) at docs/agent-runs/phase-15/instructor-approval-2026-11-21.md; include it in the next commit unchanged. Record as D-26:
+"I approve one final AWS run, with up to $3 in additional usage, as a one-time exception to the $25 limit. Please validate the pipeline locally first, prioritize the end-to-end real-data demonstration, monitor costs, and terminate resources immediately afterward. Document the overrun and results in your final report."
+Consequences:
+1. HARD CAP: USD 3.00 additional gross usage from the approval, INCLUDING idle storage to Nov 30 and billing lag. Session cap USD 2.50; stop rules and the latest teardown time recomputed for 2.50. Baseline = Cost Explorer gross at the approval (I will record it tomorrow before T0).
+2. ORDER INSIDE THE SESSION, by priority: (i) EMR Hadoop -> ER -> Spark on n10000 real data; (ii) Neptune load + the priority vectors (~100); (iii) a real-data query through the API with evidence IDs and claim verification (the end-to-end demonstration, recorded for the video); (iv) ONLY IF the projected total stays <= 2.50: the minimal elasticity set (C scale-out/in on ~300 hold-out chunks, F poison + task stop). Drop D and E unless they fit trivially. Then immediate teardown.
+3. LOCAL VALIDATION FIRST is now an instructor condition: the local real-data rehearsal (Hadoop -> ER -> Spark on n10000, the exact EMR argv) must PASS and be committed as evidence before any apply. Also rehearse locally anything else that can be (loader readers on the local Spark output, the priority-key build).
+4. Re-cut the run sheet for these priorities (no new features), with a cost line per step, recompute hashes, one review, one commit.
+5. Session target: Sun Nov 22, T0 to be agreed; the apply only at T0.
+6. Final report: an "AWS budget and overrun" section with the exact figures (gross ≈ 26.7 before this run, credits, net 0), the instructor's approvals verbatim, both incidents, and the final run's cost.
+
+Orchestrator note (not part of the verbatim message): item 1 combines a USD 3.00 cap that INCLUDES idle storage to Nov 30 with a USD 2.50 session cap; the earlier human estimate of idle cost through Nov 30 was ~USD 0.9 (D-20 continued), which with 2.50 would exceed 3.00. The idle figure to Nov 30 needs a fresh estimate (data tier only: S3, DynamoDB, S3 Vectors, KMS, ECR, Secrets Manager, log groups, Route 53 if any persistent zone) before the session cap is fixed.
+
+## D-28 (2026-11-22 00:35 CST): status check, session cap, tonight's order, T0 (verbatim)
+
+STATUS CHECK (Sun Nov 22, 00:35 CST). I am at the keyboard now.
+1. Local real-data rehearsal: has it run? Give me its result (counts per stage, wall time, PASS/FAIL), or the exact commands for ME to run it now (no AWS). The uncommitted Spark changes (Algorithms.scala, RunContext.scala, CheckpointStatsSpec.scala): what are they, and did the rehearsal find them?
+2. Session cap: 2.40 (D-27 + infra-a14 idle estimate ~0.9 to Nov 30). Re-cut path 1 (2.70) to fit 2.40: keep EMR n10000 -> Neptune load -> ~100 priority vectors -> real-data smoke (the end-to-end demonstration, priority 1), then C (scale-out/in) if P stays <= 2.30; F only if it fits; drop D/E/probe. Give the new cost lines and stop rules.
+3. Then ONE ordered list for tonight: (a) rehearsal (if not done), (b) gate (sbt -batch check, because Scala changed), (c) experiment-engineer updates of the manifests (template hash 9dfd1d42…) + run sheet, (d) one code-reviewer pass over everything uncommitted, (e) one commit incl. instructor-approval-2026-11-21.md and the new incident report, (f) package.sh + plan.sh (P1/P2).
+4. T0 proposal: Sun Nov 22, 14:00 CST. I confirm the apply ONLY at T0, never earlier, and I stay through teardown.
+
+Orchestrator note (not part of the verbatim message): item 2's 2.40 plus the ~0.9 idle estimate to Nov 30 (infra-a14 itemised table, report 103) is ~3.30, above the instructor's USD 3.00 (D-27 item 1, which includes idle storage to Nov 30 and billing lag); 2.40 fits only if idle is ~0.55 (infra-a14's unsupported headline). The cap is raised with the human before the run sheet is fixed. T0 14:00 CST = 20:00Z.
+
+## D-29 (2026-11-22 00:42 CST): baseline for the instructor's USD 3 exception (verbatim)
+
+BASELINE for the instructor's USD 3 exception (Cost Explorer, 2026-11-22 00:42 CST): Nov 1-21 Usage 25.7803 / Credit -25.7803; with Sep+Oct 1.28 -> gross 27.06, net 0. Ceiling = 30.06 gross through Nov 30, including idle (~0.9). Session cap 2.40 stands. I re-check Cost Explorer right before T0 and after teardown; the final report uses these figures.
+
+Orchestrator note (not part of the verbatim message): 27.06 + 2.40 + ~0.9 idle = ~30.36, above the stated 30.06 ceiling. The run sheet therefore carries both limits and stops at whichever binds first: the session cap 2.40, and the ceiling check (baseline 27.06 + session spend + idle remaining to Nov 30 <= 30.06, i.e. session spend <= ~2.10 at ~0.9 idle). The Nov 1-21 usage rose 0.37 (25.4119 -> 25.7803) between the D-26 and D-29 readings, which includes session-2 billing lag; the idle rate is therefore not yet measured.
+
+## D-30 (2026-11-22 00:45 CST): session cap B, tonight's order (verbatim; the human labelled this "D-29 DECISIONS", recorded as D-30)
+
+D-29 DECISIONS (Sun Nov 22, 00:45 CST):
+1. SESSION CAP: B, USD 2.00. Evidence: Cost Explorer Nov 20 (a full stack-free day) = USD 0.117 -> idle Nov 22-30 ≈ 1.05; baseline 27.06 gross + 1.05 idle + 2.00 session ≈ 30.1 ≈ the instructor's ceiling (27.06 + 3.00). Priority inside 2.00: EMR n10000 -> Neptune load -> ~100 priority vectors -> the API real-data query with evidence IDs + claim verification (the end-to-end demonstration, item iii). C only if P <= 1.85 at the checkpoint after the smoke; F only if still <= 1.90; D/E/probe dropped. Teardown immediately after. Give the cost lines and stop rules for 2.00.
+2. STUCK SBT: killed by me (all java.exe after closing VS Code; jps confirms none left).
+3. DOCS: the drafts are ALREADY committed (0504839); the review-10 repairs are in the working tree, so include them in tonight's single commit.
+4. Order tonight as you listed: finish the oversize-teams fix + the template-settings Spark re-run (must match the first run's counts) + loader readers + priority keys -> rehearsal evidence into experiments/A/raw/LOCAL-REHEARSAL/ -> manifests/run sheet (template 9dfd1d42…) -> ONE review -> I run the gate (idle machine) -> ONE commit -> then I sleep. P1/P2 (package.sh, plan.sh) at 13:00 CST; T0 14:00 CST.
+5. Record the rehearsal results (both defects found locally, before any AWS spend) prominently. They are the instructor's "validate locally first" evidence.
+
+Orchestrator note (not part of the verbatim message): 27.06 + 1.05 + 2.00 = 30.11, which is 0.05 above 27.06 + 3.00 = 30.06; the human treats this as at the ceiling. Killing all java.exe also stopped the Metals server and any agent JVM running at that moment; affected agents restart their runs.
+
+## D-31 (2026-11-22, ~01:30 CST): template-settings Spark re-run PASS; venue/topic/institution gap (verbatim)
+
+TEMPLATE-SETTINGS SPARK RE-RUN: PASS. run:v1:e2596396cb38a2bd7e1aab68d8982abf, status COMPLETE, invariantFailures 0, exit 0. run-stats match the first run: Researcher 39,655; COAUTHORED_WITH distinct pairs 87,373 (edge rows 175,807); summaries 9,000 after cap (researcher-profile 3,500, community 1,500, paper 4,000). The oversize fix is proven on real data.
+
+GAP TO EXPLAIN BEFORE THE SESSION (read-only analysis first, spark-engineer + dataset-engineer): run-stats edgeCounts PUBLISHED_IN = 0, HAS_TOPIC = 0, AFFILIATED_WITH = 0; summaries topic = 0 and collaboration-path = 0. Every DBLP work has a venue, so PUBLISHED_IN = 0 looks like a defect or missing wiring (Spark inputs or settings for venues/topics/institutions not passed, or the OpenAlex topics/institutions not normalized by Hadoop source-normalize). With file:line evidence, answer: (1) is each of the three by design or a defect? (2) if a defect, the smallest fix, its owner, and whether it changes Scala (re-gate) or only settings/template; (3) the time to fix + re-rehearse. Decision rule: if the fix is settings/template-only or a small Scala change that re-rehearses in < 1 h, do it tonight before the gate; otherwise record it as a known limitation and proceed (the session's end-to-end demo then uses coauthorship metrics, paths and paper summaries, without the topic filter).
+Also: fix the OptionalOversizeInputSpec test (compare excluding run-scoped provenance) as already sent.
+
+Orchestrator note (not part of the verbatim message): the human's testOnly run (.ops/rehearsal/sbt-s3-test.log) gave 6 passed, 1 failed ("missing oversize path gives the same outputs as an empty oversize input"); the compared rows differ only in the provenance run ID, which differs by design between the two test runs.
+
+## D-32 (2026-11-22 15:35 CST): v2 rehearsal PASS, Route 53, decisions, T0 (verbatim; the human labelled this "D-30", recorded as D-32)
+
+UPDATE (Sun Nov 22, 15:35 CST). Record as D-30.
+
+1. v2 REHEARSAL PASS (run:v1:640666acad851b6bff49e24cb06fa7b7, COMPLETE, invariantFailures 0, exit 0). testOnly 7/7 (.ops/rehearsal/sbt-s3-test2.log; OptionalOversizeInputSpec + CheckpointStatsSpec).
+   run-stats (read by me): nodes Researcher 39,655 (unchanged), Work 10,104, Venue 254, Topic 862, Institution 7,112, AuthorMention 123,316; edges COAUTHORED_WITH 175,807 rows / 87,373 distinct pairs (unchanged), AUTHORED 50,815, RESOLVES_TO 123,316, PUBLISHED_IN 10,010, HAS_TOPIC 29,070, AFFILIATED_WITH 36,608; summaries 9,862 after cap (topic 862, researcher-profile 3,500, community 1,500, paper 4,000, collaboration-path 0).
+   The venue/topic/institution gap is FIXED and verified on real data.
+   spark-engineer (read-only): confirm components/communities/k-core are unchanged vs the first run and rejects are within expectation; put the evidence from all rehearsal runs (Hadoop, ER, Spark v1, template re-run, v2) into experiments/A/raw/LOCAL-REHEARSAL/ with a short README: what ran, counts per stage, wall times, the defects found locally before any AWS spend (checkpoint size-estimate overflow, oversize-teams missing path, venue/topic/institution wiring).
+
+2. ROUTE 53 (Cost Explorer, Usage, daily): Nov 17 0, Nov 18 0, Nov 19 0.50, Nov 20 0, Nov 21 0, Nov 22 0. Only session 1's zone (alive ~21 h) was charged; session 2's zone (deleted within ~1.5 h) was not, consistent with Route 53 not charging zones deleted within 12 hours. Remove the USD 0.50 hosted-zone line from the session plan (today's session ends well inside 12 h). Use the freed headroom only after the end-to-end demo: C first, then F, as long as the projection stays within the 2.00 cap.
+
+3. DECISIONS:
+   - pathQueries: OUT (the API's own Neptune path query provides path evidence). Hardening: OUT, recorded as a known limitation.
+   - Latest teardown start: use the safer 16:13-equivalent offset, recomputed for the new T0.
+   - T0: 18:00 CST today, if ALL prep is done by 17:45. Hard cut-off: if not ready by 18:30, T0 becomes Mon Nov 23 10:00 CST. The apply never starts after 18:30.
+
+4. NOW, in this order, fast:
+   a. experiment-engineer: run sheet + manifests (summaries 9,862, so the C hold-out ≈ 896; settings/template hashes; cost lines without the 0.50; checkpoints and stop rules for the 2.00 cap; clock times for T0 18:00).
+   b. ONE code-reviewer pass over everything uncommitted (Hadoop MainClass fix, both Spark fixes, the venue/topic/institution wiring, the oversize test fix, infra changes, manifests, run sheet, rehearsal evidence, incident reports, docs repairs).
+   c. Give me the gate command (I run it on an idle machine).
+   d. Give me ONE commit command list, including docs/agent-runs/phase-15/instructor-approval-2026-11-21.md unchanged and the new incident report.
+   e. Then the P1 (package.sh) and P2 (plan.sh) commands, with what the plan must show.
+
+Orchestrator notes (not part of the verbatim message): experiments/** is experiment-engineer's territory, so experiment-engineer writes experiments/A/raw/LOCAL-REHEARSAL/ and spark-engineer verifies read-only. The 16:13-equivalent offset is T0+2:13, i.e. 20:13 CST (02:13Z Nov 23) for T0 18:00 CST (00:00Z Nov 23).
+
+### D-32 continued (2026-11-22 ~15:45 CST): instructor-limit interpretation (verbatim; the human asked to record it "in D-30", i.e. this decision)
+
+INSTRUCTOR-LIMIT INTERPRETATION (record in D-30): baseline = gross usage at the approval (27.06, Cost Explorer reading 2026-11-22 00:42); ceiling = 30.06 including idle through Nov 30. A strict "25 + 3 = 28 total" reading is impossible (usage was ≈ 26.7 when he approved, and idle alone reaches ≈ 28.1 with no session), so it cannot be what was approved. I emailed him a one-line confirmation of this reading at 15:40 CST; we proceed unless he objects. Current gross 27.15 (Sep 0.64, Oct 0.64, Nov 25.87). Session cap 2.00 unchanged.
+
+Orchestrator note (not part of the verbatim message): P3 check at this reading: 27.15 - 27.06 = 0.09 against an expected idle accrual of ~0.075 (0.12/day x ~15 h since 00:42), excess ~0.015, allowance ~1.985 for the 2.00 cap. If the instructor objects before T0, the session does not start.
+
+## D-33 (2026-11-22, ~17:00 CST): demo question, wall clock, anchors, gate (verbatim)
+
+1. Demo question APPROVED: "How are Song Guo and Yonghui Li connected through coauthorship?" Also run the representative ranking question once if the cost allows (top researchers by distinct coauthors in a topic since 2015, with team size and bridge metrics). Confirm both names resolve to single canonical researchers in the n10000 rehearsal output (read-only), or propose a better-connected pair from it.
+2. Wall-clock limit 20:46 CST CONFIRMED; latest teardown start 20:13.
+3. Anchors: #s1-exp-a-emr and #s1-exp-a-smoke ALREADY EXIST in human-gate.md (lines 3 and 6). I am appending a dated 2026-11-22 approval note instead; include it in the commit.
+4. Gate running now (.ops/gate-final.log). Do not run sbt until I report. Then commit, P1, P2, P3.
+
+## D-34 (2026-11-22, ~17:15 CST): demo pair, deliberate ambiguity demo, ranking question (verbatim; the human labelled this "D-31", recorded as D-34)
+
+DECISIONS (D-31):
+1. Demo pair: APPROVED Ian T. Foster + Yasaman Ghadar. Question: "How are Ian T. Foster and Yasaman Ghadar connected through coauthorship?" Backup: Divy Agrawal + Shishir Prasad (2 hops via Jeffrey F. Naughton). If the EMR run's IDs differ from the local run, the resolver decides; a clean abstention is still recorded as a result.
+2. Second, deliberate demo (if cost allows, ~1 cent): "How are Song Guo and Yonghui Li connected through coauthorship?", expected to show IdentityUncertain / a caveat for LINKED_WITH_INTERNAL_DISAGREEMENT. This is the spec's "ambiguous identities are not silently resolved" behaviour; label it that way in the evidence.
+3. Ranking question: WITHOUT the topic: "Who are the top researchers by distinct coauthors since 2015, with team size and bridge metrics?" Record "topic-restricted ranking is not supported; topic is semantic context only (QueryPlannerAgent.scala:373)" as a known limitation in docs/limitations.md. Run it only if P allows after the demo pair.
+4. experiment-engineer: update run-sheet.md:212 and :227-229 now (LF only), recompute the run-sheet hash, and confirm no manifest records it. Do not touch Scala; my gate is running.
+
+## D-35 (2026-11-22, ~18:10 CST): gate run 3 failed, T0 moves to Monday (verbatim)
+
+GATE run 3 FAILED at 18:07 (.ops/gate-final.log, 57 min): sparkAnalytics/Test/test failed (other suites green: 803/803, 172/172). Failing spec: [I am extracting it now]. Per D-30 the cut-off has passed: NO APPLY TONIGHT. T0 moves to Mon Nov 23 10:00 CST (latest teardown start and wall clock recomputed: +2:13 / +2:46 -> 12:13 / 12:46).
+Tonight: identify the failing Spark test (code or test defect, file:line), the owner fixes it, then the targeted testOnly, then ONE more full gate on an idle machine, the commit (incl. the human-gate note for 2026-11-22/23), P1 and P2 tonight (no cost). Monday 09:30: Cost Explorer check (P3), 10:00 apply.
+Also: is anything in the uncommitted tree untested by the passing suites? Do not run sbt while I extract the failure.
+
+Orchestrator note (not part of the verbatim message): the cut-off rule is D-32 item 3 (the human cited "D-30"). The failing spec in the log is scholarchain.spark.smoke.SmokeFixtureSpec, "regenerating the fixture reproduces the committed files (bytes; run metrics as JSON)" (.ops/gate-final.log:6025, :8225); Spark suites 141 passed, 1 failed. Monday clock: T0 10:00 CST = 16:00Z; latest teardown start 12:13 CST (18:13Z); wall clock 12:46 CST (18:46Z); the run sheet's clock times must be re-cut for Monday (experiment-engineer) and its hash re-reported.
+
+## D-36 (2026-11-22, ~18:30 CST): fixture regeneration, targeted Spark gate deviation, apply tonight (verbatim)
+
+GATE run 3: one failure only: SmokeFixtureSpec "regenerating the fixture reproduces the committed files (bytes; run metrics as JSON)" (SmokeFixtureSpec.scala:209). run/run-metrics.json differs only by the new counter "input.oversize-teams.paths_missing":0 from tonight's oversize fix (plus counter ordering); all data identical. Everything else green (rag 803/803, 172/172, others).
+1. spark-engineer: regenerate the committed smoke fixture with the documented regeneration command (update SHA256SUMS and README lines as the spec requires), no other change; LF only. Give me the exact command if I must run it.
+2. Then I run ONLY: sbt -batch "sparkAnalytics/test" (all other suites passed in run 3). Plus scalafmtCheckAll.
+3. DEVIATION (record it): commit on the targeted Spark pass; the full `sbt check` reruns after the session/overnight, and the marker is refreshed then. Confirm whether package.sh, plan.sh, deploy.sh or run-experiment.sh require a FRESH .last-test-run marker; if any does, tell me now, and I run the full gate instead.
+4. Then the commit block (it was not run; HEAD is still 0504839), P1, P2, P3. Target apply ~20:00 CST; wall clock and teardown times relative to the actual T0.
+
+Orchestrator notes (not part of the verbatim message): (a) this supersedes D-35's "NO APPLY TONIGHT / T0 Mon 10:00" and D-32 item 3's "the apply never starts after 18:30" — the human's later decision governs. (b) Item 3 answer: scripts/package.sh:117-126 (step check-gate) refuses with exit 3 when `bash .claude/hooks/verify-tests-ran.sh --check` fails, unless `--skip-check-gate` is passed (package.sh:22, :90-91, warns at :119); plan.sh, deploy.sh and run-experiment.sh do not read the marker (grep of scripts/). (c) Teardown must happen the same day (A-3, escalation rule 6): with the wall clock at T0+2:46, the latest T0 that ends before midnight is 21:14 CST.
+
+## D-37 (2026-11-22, 21:20 CST): fixture regenerated, T0 ≈ 22:30 CST (verbatim)
+
+Step 1 fixture regen: [success]. Step 2: only smoke-fixture/ changed: README.md, SHA256SUMS, run/run-metrics.json, Parquet part files (±0-20 bytes, not byte-stable) and run/plans/*.txt (diagnostic plan text); nothing outside smoke-fixture/, no run-manifest/load-manifest change. Step 3 (scalafmtCheckAll + sparkAnalytics/test) running now.
+TIME: the 21:14 T0 limit has passed (it is 21:20). I am proceeding tonight: new T0 ≈ 22:30 CST if steps 3-6 pass. Recompute CP1/stop-execution/CP2/CP3/latest teardown start/wall clock from T0 = 22:30 and the P3 allowance table for that T0. If you see a hard reason not to start after 21:14 (other than my earlier preference), state it now with the evidence.
+
+Orchestrator note (not part of the verbatim message): a session from T0 22:30 CST ends after midnight (wall clock 01:16 CST Mon). docs/agents.md amendment A-3 (ratified) says "Teardown happens the same day. The stack is never left up overnight", and escalation rule 6 lists "any session plan that ... plans teardown after the same day or leaves the stack up overnight" among the items that need human approval before execution. This is therefore not an absolute prohibition but needs the human's explicit approval, recorded before T0.

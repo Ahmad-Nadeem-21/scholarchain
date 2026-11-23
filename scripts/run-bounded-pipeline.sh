@@ -832,6 +832,12 @@ do_prepare() {
   printf '%s' "$sm_arn" | grep -Eq "^arn:aws:states:${SC_REGION}:([0-9]{12}|<account-id>):stateMachine:scholarchain-${SC_ENV}-[A-Za-z0-9_-]+$" ||
     sc_die "$SC_E_REFUSED" "pipeline_state_machine_arn is missing or is not a scholarchain-${SC_ENV} state machine in ${SC_REGION}"
   check_deployed_max "$INSTANCES" "$outputs"
+  # S2 incident 2026-11-21: the Hadoop job jar declares Main-Class in its manifest, so a mainClass in the template would be
+  # passed to HadoopPipeline as argv[0] and every -D option read as a stage name (the job then fails after the cluster
+  # started). Refused here, before the bundle is approved.
+  if grep -q '"mainClass"' "$tpl"; then
+    sc_die "$SC_E_REFUSED" "the input template has a \"mainClass\": the Hadoop jar manifest already declares Main-Class (hadoop jar would pass the class name as argv[0]); remove it from the template"
+  fi
   check_spark_core_params "$tpl"
   check_graph_windows "$tpl" "$outputs"
 

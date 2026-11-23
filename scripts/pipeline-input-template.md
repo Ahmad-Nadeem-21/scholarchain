@@ -12,7 +12,7 @@ with the parameters below.
 
 ```
 { "runId", "phase" ("emr" | "all"), "loaderSize",
-  "sizes": [ { "label", "hadoop": {jar, mainClass, args}, "er": {args}, "spark": {args} }, ... ],
+  "sizes": [ { "label", "hadoop": {jar, args}, "er": {args}, "spark": {args} }, ... ],
   "graphRun": { "bucket", "pointerKey" },
   "loaders": { "graph": { "environment": [ {Name, Value}, ... ] } } }
 ```
@@ -76,8 +76,10 @@ The vector loader always gets `--max-requests-per-minute 55` and `--holdout-modu
 
 ## Hadoop (`sizes[].hadoop`) - owner: hadoop-engineer
 
-A custom-JAR step: `Jar` = the SHA-versioned `scholarchain-hadoop-*.jar`, `MainClass`
-`scholarchain.hadoop.HadoopPipeline`, `Args` = `-D key=value ...` then the stage names
+A custom-JAR step: `Jar` = the SHA-versioned `scholarchain-hadoop-*.jar`, NO `MainClass` (S2 incident
+2026-11-21: the jar manifest declares `Main-Class: scholarchain.hadoop.HadoopPipeline`, so `hadoop jar` runs it and would
+hand a MainClass to it as argv[0], where the `-D` options are then not parsed and everything reads as stage names;
+`prepare` refuses a template that has a `mainClass`), `Args` = `-D key=value ...` then the stage names
 `dblp-extract source-normalize identifier-keys blocking match-candidates team-pairs`
 (`HadoopPipeline.scala`: `Stages`, `ToolRunner`). The template also passes
 `-D mapreduce.output.fileoutputformat.compress=false`: the ER step reads the Hadoop job output as text, and a `.snappy`
@@ -119,8 +121,10 @@ refused, nothing is overwritten. `erDecisions` = the size's `entity-resolution/d
 `outputRoot` = `s3://<curated>/graph/env=<env>/scope=<scope>/size=<label>/`; `checkpointDir` under
 `logs/env=<env>/scope=<scope>/emr/checkpoints/<label>/` (the only deletable, writable log prefix).
 PROPOSED template literals for spark-engineer / the human to review: `shufflePartitions` 24, `metricVersion`
-metrics-v1, iteration limits, sampling, `pathQueries` empty, `venues`/`institutions`/`topics` empty (edit the
-committed file to include them). Optional fields are `--param`s with these defaults, the same for every size:
+metrics-v1, iteration limits, sampling, `pathQueries` empty (path queries need a separate human decision). `venues` (dblp-extract/venues and
+source-normalize/venues), `institutions` (source-normalize/institutions) and `topics` (source-normalize/topics) are the Hadoop
+outputs of the run, read recursively; they were `[]` until the S3 rehearsal (spark-s4: 0 Venue, Topic and Institution nodes,
+0 PUBLISHED_IN, HAS_TOPIC and AFFILIATED_WITH edges and 75,688 export rejects). Optional fields are `--param`s with these defaults, the same for every size:
 `SPARK_CAP_PAPER` 4000, `SPARK_CAP_RESEARCHER_PROFILE` 3500, `SPARK_CAP_COMMUNITY` 1500, `SPARK_CAP_TOPIC` 1000,
 `SPARK_CAP_COLLABORATION_PATH` 1000, `SPARK_KNOWN_NEIGHBOURS` 10, `SPARK_EXPORT_MAX_RECORDS` 50000,
 `SPARK_PART_TARGET_BYTES` 16777216, `SPARK_PART_HARD_BYTES` 67108864; `emitRunStats` is true.
