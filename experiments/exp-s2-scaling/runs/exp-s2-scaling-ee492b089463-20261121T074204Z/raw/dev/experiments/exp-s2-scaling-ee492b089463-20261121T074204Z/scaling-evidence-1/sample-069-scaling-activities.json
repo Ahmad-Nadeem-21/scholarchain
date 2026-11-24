@@ -1,0 +1,40 @@
+{
+    "ScalingActivities": [
+        {
+            "ActivityId": "77bf0f83-040f-46e4-97d9-3cf0800f8fb9",
+            "ServiceNamespace": "ecs",
+            "ResourceId": "service/scholarchain-dev-bounded/scholarchain-dev-bounded-api",
+            "ScalableDimension": "ecs:service:DesiredCount",
+            "Description": "Setting desired count to 1.",
+            "Cause": "minimum capacity was set to 1",
+            "StartTime": "2026-11-21T01:18:23.055000-06:00",
+            "EndTime": "2026-11-21T01:20:05.439000-06:00",
+            "StatusCode": "Successful",
+            "StatusMessage": "Successfully set desired count to 1. Change successfully fulfilled by ecs."
+        },
+        {
+            "ActivityId": "20b5881f-7d7c-4246-a986-be33eed75f07",
+            "ServiceNamespace": "ecs",
+            "ResourceId": "service/scholarchain-dev-bounded/scholarchain-dev-bounded-api",
+            "ScalableDimension": "ecs:service:DesiredCount",
+            "Description": "Setting desired count to 1.",
+            "Cause": "minimum capacity was set to 1",
+            "StartTime": "2026-11-11T17:23:40.618000-06:00",
+            "EndTime": "2026-11-11T17:24:43.757000-06:00",
+            "StatusCode": "Successful",
+            "StatusMessage": "Successfully set desired count to 1. Change successfully fulfilled by ecs."
+        },
+        {
+            "ActivityId": "5c7f02e6-3496-45b8-946a-f326396c9dc2",
+            "ServiceNamespace": "ecs",
+            "ResourceId": "service/scholarchain-dev-bounded/scholarchain-dev-bounded-api",
+            "ScalableDimension": "ecs:service:DesiredCount",
+            "Description": "Setting desired count to 1.",
+            "Cause": "minimum capacity was set to 1",
+            "StartTime": "2026-11-10T22:36:55.384000-06:00",
+            "EndTime": "2026-11-10T22:48:17.133000-06:00",
+            "StatusCode": "Successful",
+            "StatusMessage": "Successfully set desired count to 1. Change successfully fulfilled by ecs."
+        }
+    ]
+}

@@ -1,0 +1,50 @@
+::step:: args
+::info:: environment=dev dry_run=1
+::step:: manifest-path
+::step:: git
+::info:: working tree is clean
+::check:: manifest-committed-and-unmodified PASS commit=c88028a22be459522235406e45b1e470d54d7190
+::step:: snapshot
+::info:: manifest_sha256=284c0ad7d189a19cee2ae7dd410dd345fa3cde8424c2b243a266429850b52ea2
+::warn:: dry-run without --approved-manifest-sha256: the checksum above is what the human approves
+::step:: parse
+::step:: bounds
+::check:: pipeline-template-tracked-unmodified-and-approved PASS template=scripts/pipeline-input-template.json sha256=9dfd1d42c011f5e4954fc076dc289c0c5dc90e7937f1d167cf25d8ec80b8f07b
+::check:: bounds-within-escalation-rule-6 PASS cost_usd=1.20 emr_instances=5 clients=0 steps=1
+::step:: identity
+::dry-run:: aws sts get-caller-identity --query \[Account\,Arn\] --output text
+::info:: target account=<account-id> region=us-east-1 caller=<caller-arn>
+::step:: run
+::step:: experiment-step 1 pipeline
+::exec:: bash scripts/run-bounded-pipeline.sh prepare --env dev --phase emr --snapshot dblp-2026-11-01 --config-version cfg-v1 --input-template scripts/pipeline-input-template.json --approved-instances 5 --approved-cost-usd 1.20 --approval-ref docs/agent-runs/phase-15/human-gate.md#s1-exp-a-emr --size n10000=run:v1:8153fe37ecf99b60c14f1cc326ab1ab4 --loader-size n10000 --output-prefix s3://scholarchain-dev-bounded-curated-529607358843/graph/env=dev/scope=bounded/size=n10000/ --param RAW_SUBSET_PREFIX=s3://scholarchain-dev-raw-529607358843/subset/dblp/snapshot_date=2026-11-01/subset_rule=dblp-subset-v1/ --param RAW_DBLP_PREFIX=s3://scholarchain-dev-raw-529607358843/raw/dblp/snapshot_date=2026-11-01/ --param ENRICH_OPENALEX_PREFIX=s3://scholarchain-dev-raw-529607358843/subset/openalex/snapshot_date=2026-11-16/subset_rule=openalex-subset-v1/ --param ENRICH_CROSSREF_PREFIX=s3://scholarchain-dev-raw-529607358843/subset/crossref/snapshot_date=2026-11-16/subset_rule=crossref-subset-v1/ --param ENRICH_ORCID_PREFIX=s3://scholarchain-dev-raw-529607358843/subset/orcid/snapshot_date=2026-11-16/subset_rule=orcid-subset-v1/ --param SNAPSHOT_OPENALEX=2026-11-16 --param SNAPSHOT_CROSSREF=2026-11-16 --param SNAPSHOT_ORCID=2026-11-16 --param ER_DECIDED_AT=2026-11-18T00:00:00Z --param ER_POLICY=er-policy-v2 --param ER_HEAP=8g --param HADOOP_SPLIT_MAX_SIZE=1048576 --param GRAPH_WINDOWS=2015-2018\,2019-2023\,2015-2023 --param GRAPH_POLICY_VERSION=graph-policy-v1 --param IDENTITY_POLICY_VERSION=identity-policy-v1 --param BRIDGE_ALGORITHM=participation-coefficient-v1 --param BRIDGE_SAMPLE_SIZE=256 --param BRIDGE_RANDOM_SEED=42 --param QUERY_MAX_GRAPH_LIMIT=100 --param QUERY_MAX_VECTOR_LIMIT=100 --param QUERY_MAX_PATH_DEPTH=4 --param HADOOP_INTERMEDIATE_CODEC=org.apache.hadoop.io.compress.DefaultCodec --param HADOOP_REDUCERS=4 --param HADOOP_DBLP_RECORD_ELEMENTS=article\,inproceedings\,proceedings\,book\,incollection\,phdthesis\,mastersthesis\,www\,data --param HADOOP_DBLP_SELECTED_TYPES=article\,inproceedings --param HADOOP_DBLP_MAX_RECORD_BYTES=1048576 --param HADOOP_DBLP_MAX_PROLOGUE_BYTES=65536 --param HADOOP_MAX_IDENTIFIER_GROUP_SIZE=100 --param HADOOP_MAX_BLOCK_SIZE=50 --param HADOOP_MAX_TEAM_SIZE=50 --param HADOOP_BLOCKING_KEY_FAMILIES=mention-normalized-name\,work-doi --dry-run
+::step:: args
+::info:: subcommand=prepare environment=dev dry_run=1
+::step:: validate-approval
+::info:: sizes=n10000 loader_size=n10000 (loaders run once, for that size only)
+::check:: scale-and-cost-within-limits PASS instances=5 cost_usd=1.20
+::step:: git
+::info:: working tree is clean
+::step:: template
+::step:: outputs
+::check:: approved-instances-equal-deployed-maximum PASS instances=5
+::check:: spark-core-config-params PASS
+::check:: graph-windows-equal-served PASS 2015-2018,2019-2023,2015-2023
+::step:: package
+::dry-run:: aws s3api head-object --bucket scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/jars/c88028a22be459522235406e45b1e470d54d7190/scholarchain-hadoop-0.1.0.jar --query Metadata.sha256 --output text
+::dry-run:: aws s3api head-object --bucket scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/jars/c88028a22be459522235406e45b1e470d54d7190/scholarchain-entity-resolution-0.1.0.jar --query Metadata.sha256 --output text
+::dry-run:: aws s3api head-object --bucket scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/jars/c88028a22be459522235406e45b1e470d54d7190/scholarchain-spark-analytics-0.1.0.jar --query Metadata.sha256 --output text
+::check:: jars-published-with-recorded-sha256 PASS
+::step:: identity
+::dry-run:: aws sts get-caller-identity --query \[Account\,Arn\] --output text
+::info:: target account=<account-id> region=us-east-1 caller=<caller-arn>
+::step:: build-input
+::check:: input-is-valid-json PASS (python3)
+::check:: input-is-valid-json PASS (python3)
+::info:: dry-run: would write input.json and approved-bundle.txt under .ops/dev/pipeline-dev-c88028a22be4-20261123T052649Z
+::info:: dry-run: execution name would be dev-c88028a22be4-20261123T052649Z, orchestration run id pipeline-dev-dblp-2026-11-01-c88028a22be4-20261123T052649Z
+::result:: OK script=run-bounded-pipeline.sh dry_run=1
+::info:: dry-run: the real run then starts the pipeline with the prepared directory and bundle checksum that prepare prints
+::check:: experiment-step-1-pipeline PASS
+::step:: record
+::info:: dry-run: 1 step(s) validated; nothing was run and nothing was written
+::result:: OK script=run-experiment.sh dry_run=1

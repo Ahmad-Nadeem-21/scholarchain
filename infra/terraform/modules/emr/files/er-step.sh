@@ -72,6 +72,66 @@ ER_HEAP="${10:-8g}"
 case "${RUN_URI#s3://}" in */../* | *//*) die "run uri may not contain .. or //" ;; esac
 case "${OUT_URI#s3://}" in */../* | *//*) die "output uri may not contain .. or //" ;; esac
 
+# Java gate (Phase 15 incident 15-INC-03, D-38). The ER assembly is compiled for Java 17 (class file
+# 61). The primary node's PATH default `java` was Java 8 in the final run, so a bare `java` failed with
+# UnsupportedClassVersionError. This step therefore NEVER runs a bare `java`: it resolves one explicit
+# binary of major version 17 or newer, fails fast (exit 2) when there is none, and launches only that.
+#   1. "$JAVA_HOME/bin/java" when JAVA_HOME is set and reports major >= 17;
+#   2. else the first of the fallback homes below that reports major >= 17. The list is
+#      ER_JAVA_FALLBACK_HOMES (space separated; a test hook, empty = no fallback), default:
+#        /usr/lib/jvm/jre-17   (AWS EMR Release Guide, "Override the JVM", hadoop-env example, EMR on EC2)
+#        /usr/lib/jvm/java-17-amazon-corretto.x86_64 and .aarch64  (AWS EMR Serverless guide, "Using Java 17";
+#                              NOT confirmed in EMR on EC2 documentation, so only tried, never assumed)
+#        /usr/lib/jvm/java-17-amazon-corretto  (unverified generic Corretto 17 link, only tried)
+#   Every candidate is accepted only after `java -version` reports 17 or newer, so a wrong path is skipped.
+
+# java_major <java binary>: prints the major version (1.8.0_392 -> 8, 17.0.9 -> 17, 17 -> 17, 21-ea -> 21).
+java_major() {
+  local out v
+  out="$("$1" -version 2>&1 </dev/null)" || return 1
+  v="$(printf '%s\n' "$out" | sed -n 's/.*version "\([^"]*\)".*/\1/p' | head -n 1)"
+  [ -n "$v" ] || return 1
+  case "$v" in 1.*) v="${v#1.}" ;; esac
+  v="${v%%[!0-9]*}"
+  [[ "$v" =~ ^[0-9]+$ ]] || return 1
+  printf '%s' "$v"
+}
+
+resolve_java() {
+  local -a homes=()
+  local -a fallbacks=()
+  local h major
+  JAVA_BIN=""
+  JAVA_FOUND=""
+  [ -z "${JAVA_HOME:-}" ] || homes+=("$JAVA_HOME")
+  read -r -a fallbacks <<<"${ER_JAVA_FALLBACK_HOMES-/usr/lib/jvm/jre-17 /usr/lib/jvm/java-17-amazon-corretto.x86_64 /usr/lib/jvm/java-17-amazon-corretto.aarch64 /usr/lib/jvm/java-17-amazon-corretto}"
+  homes+=(${fallbacks[@]+"${fallbacks[@]}"})
+  for h in "${homes[@]}"; do
+    if [ ! -x "$h/bin/java" ]; then
+      JAVA_FOUND+=" $h/bin/java=absent"
+      continue
+    fi
+    if major="$(java_major "$h/bin/java")"; then
+      JAVA_FOUND+=" $h/bin/java=major-$major"
+      if [ "$major" -ge 17 ]; then
+        JAVA_BIN="$h/bin/java"
+        return 0
+      fi
+    else
+      JAVA_FOUND+=" $h/bin/java=version-unreadable"
+    fi
+  done
+  return 1
+}
+
+if ! resolve_java; then
+  path_java="$(command -v java 2>/dev/null || true)"
+  path_ver="none"
+  if [ -n "$path_java" ]; then path_ver="major-$(java_major "$path_java" || printf 'unreadable')"; fi
+  die "no Java 17 or newer found (ResolveCli is class file 61); tried:${JAVA_FOUND:- nothing}; PATH default ${path_java:-none} is $path_ver"
+fi
+printf 'ER-STEP: java=%s\n' "$JAVA_BIN"
+
 export AWS_DEFAULT_REGION="$REGION"
 export AWS_PAGER=""
 
@@ -100,7 +160,7 @@ printf 'ER-STEP: input files works=%s candidates=%s\n' "$n_works" "$n_cands"
 [ "$n_works" -gt 0 ] || die "no works files under ${RUN_URI}: the Hadoop stages did not write works" 4
 
 rc=0
-java "-Xmx${ER_HEAP}" -cp "$W/er.jar" scholarchain.er.cli.ResolveCli \
+"$JAVA_BIN" "-Xmx${ER_HEAP}" -cp "$W/er.jar" scholarchain.er.cli.ResolveCli \
   --works "$W/works" --profiles "$W/profiles" --candidates "$W/candidates" \
   --policy "$POLICY" --snapshot "$SNAPSHOT" --code-version "$CODE_VERSION" \
   --decided-at "$DECIDED_AT" --attempt "$ATTEMPT" --output "$W/out" || rc=$?

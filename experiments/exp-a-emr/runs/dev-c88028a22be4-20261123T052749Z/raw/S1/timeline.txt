@@ -1,0 +1,14 @@
+2026-11-18T09:51:51Z T0 apply start
+2026-11-21T07:14:13Z T0 apply start
+2026-11-21T07:41:09Z S2 verify: api not ready (no graph yet, tolerated per S2), worker desired 0 (by design), embedder idle-scale-in alarm (expected); state machine check 4/4 OK
+2026-11-21T07:43:11Z S6 EMR start
+2026-11-21T07:54:36Z S6 EMR execution FAILED after 479 s
+2026-11-21T08:21:39Z S6 root cause: hadoop step got MainClass as first arg (jar manifest Main-Class + step MainClass) -> 'unknown stages'. Decision: teardown.
+2026-11-23T05:08:41Z T0 final-run apply start (P3 reading 27.185 gross, allowance ~1.98)
+2026-11-23T05:27:02Z EMR exp-a-emr start
+2026-11-23T05:29:50Z EMR exec dev-c88028a22be4-20261123T052749Z RUNNING, cluster H j-07803871UKTSN4Y3H192 STARTING
+2026-11-23T05:58:38Z EMR exec FAILED after 1679s
+2026-11-23T05:59:03Z teardown start
+2026-11-23T06:47:21Z teardown done: 158 destroyed; direct checks run
+2026-11-23T07:13:44Z 15-INC-03 er-n10000 UnsupportedClassVersionError: ResolveCli class 61 (Java 17) run by default java 8 (52); hadoop-n10000 COMPLETED
+2026-11-23T21:27:37Z cost check: Nov23 usage 1.0038 = credit; session ~1.00 (cap 2.00); gross ~28.2 (ceiling 30.06); out-of-pocket 0

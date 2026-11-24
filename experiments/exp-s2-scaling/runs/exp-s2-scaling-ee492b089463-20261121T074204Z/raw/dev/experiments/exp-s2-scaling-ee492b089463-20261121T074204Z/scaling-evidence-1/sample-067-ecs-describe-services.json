@@ -1,0 +1,436 @@
+{
+    "services": [
+        {
+            "serviceArn": "arn:aws:ecs:us-east-1:529607358843:service/scholarchain-dev-bounded/scholarchain-dev-bounded-api",
+            "serviceName": "scholarchain-dev-bounded-api",
+            "clusterArn": "arn:aws:ecs:us-east-1:529607358843:cluster/scholarchain-dev-bounded",
+            "loadBalancers": [
+                {
+                    "targetGroupArn": "arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/0ca2e76c92be0427",
+                    "containerName": "api",
+                    "containerPort": 8080
+                }
+            ],
+            "serviceRegistries": [
+                {
+                    "registryArn": "arn:aws:servicediscovery:us-east-1:529607358843:service/srv-5jrna4sfkcmsb6ni"
+                }
+            ],
+            "status": "ACTIVE",
+            "desiredCount": 1,
+            "runningCount": 1,
+            "pendingCount": 0,
+            "launchType": "FARGATE",
+            "platformVersion": "LATEST",
+            "platformFamily": "Linux",
+            "taskDefinition": "arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-api:8",
+            "deploymentConfiguration": {
+                "deploymentCircuitBreaker": {
+                    "enable": true,
+                    "rollback": true,
+                    "resetOnHealthyTask": true,
+                    "thresholdConfiguration": {
+                        "type": "BOUNDED_PERCENT",
+                        "value": 50
+                    }
+                },
+                "maximumPercent": 200,
+                "minimumHealthyPercent": 100,
+                "strategy": "ROLLING",
+                "bakeTimeInMinutes": 0
+            },
+            "deployments": [
+                {
+                    "id": "ecs-svc/6512884514515058726",
+                    "status": "PRIMARY",
+                    "taskDefinition": "arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-api:8",
+                    "desiredCount": 1,
+                    "pendingCount": 0,
+                    "runningCount": 1,
+                    "failedTasks": 3,
+                    "createdAt": "2026-11-21T01:18:21.788000-06:00",
+                    "updatedAt": "2026-11-21T01:29:55.565000-06:00",
+                    "launchType": "FARGATE",
+                    "platformVersion": "1.4.0",
+                    "platformFamily": "Linux",
+                    "networkConfiguration": {
+                        "awsvpcConfiguration": {
+                            "subnets": [
+                                "subnet-0484fd5675465e0fb",
+                                "subnet-0fd0801db75216c5c"
+                            ],
+                            "securityGroups": [
+                                "sg-061710821e96fe035"
+                            ],
+                            "assignPublicIp": "DISABLED"
+                        }
+                    },
+                    "rolloutState": "FAILED",
+                    "rolloutStateReason": "ECS deployment circuit breaker: tasks failed to start."
+                }
+            ],
+            "roleArn": "arn:aws:iam::529607358843:role/aws-service-role/ecs.amazonaws.com/AWSServiceRoleForECS",
+            "events": [
+                {
+                    "id": "995364aa-bab5-4f99-93d5-ec36572d9fa0",
+                    "createdAt": "2026-11-21T01:29:55.571000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) (deployment ecs-svc/6512884514515058726) deployment failed: tasks failed to start."
+                },
+                {
+                    "id": "70eb4849-f248-4cf5-a959-447d08fd46c8",
+                    "createdAt": "2026-11-21T01:29:26.452000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api, taskSet ecs-svc/6512884514515058726) has begun draining connections on 1 tasks."
+                },
+                {
+                    "id": "1b4af86f-f707-4fa5-bf4d-30086dc6974a",
+                    "createdAt": "2026-11-21T01:29:17.131000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/0ca2e76c92be0427)"
+                },
+                {
+                    "id": "5b3555b9-11b5-4232-95f6-72f8484c6aeb",
+                    "createdAt": "2026-11-21T01:29:16.521000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) has stopped 1 running tasks: (task 9ab520a7cff5431faa91d451fa4a1556)."
+                },
+                {
+                    "id": "7b37f865-e9db-4a4a-abce-829f8c857447",
+                    "createdAt": "2026-11-21T01:29:16.492000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) (task 9ab520a7cff5431faa91d451fa4a1556) (port 8080) is unhealthy in (target-group arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/0ca2e76c92be0427) due to (reason Health checks failed with these codes: [503])."
+                },
+                {
+                    "id": "6616b3b2-dd0b-4ff5-8e2e-b68cc7970bd5",
+                    "createdAt": "2026-11-21T01:28:05.834000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/0ca2e76c92be0427)"
+                },
+                {
+                    "id": "37271006-81ac-4fcf-953a-a7c60de79791",
+                    "createdAt": "2026-11-21T01:27:35.448000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) has started 1 tasks: (task 1c05027a4c8448b8ad1d204d3e0c3ce5). Amazon ECS replaced 1 tasks due to an unhealthy status."
+                },
+                {
+                    "id": "b39870db-f685-4747-b23f-db8351e7a05c",
+                    "createdAt": "2026-11-21T01:26:34.635000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api, taskSet ecs-svc/6512884514515058726) has begun draining connections on 1 tasks."
+                },
+                {
+                    "id": "5f249d35-0415-41ef-a013-6868c1582f5e",
+                    "createdAt": "2026-11-21T01:26:24.740000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/0ca2e76c92be0427)"
+                },
+                {
+                    "id": "8347b892-8dae-4d61-ab5e-3c2b3dcf3468",
+                    "createdAt": "2026-11-21T01:26:24.155000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) has stopped 1 running tasks: (task a30e3161956944e4bcbcc8c4b4938759)."
+                },
+                {
+                    "id": "a973b069-ebb2-41d4-9de9-e5b28542f33f",
+                    "createdAt": "2026-11-21T01:26:24.121000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) (task a30e3161956944e4bcbcc8c4b4938759) (port 8080) is unhealthy in (target-group arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/0ca2e76c92be0427) due to (reason Health checks failed with these codes: [503])."
+                },
+                {
+                    "id": "bba1d6b6-dbb7-4c9b-92c0-0dd7ad9ebae6",
+                    "createdAt": "2026-11-21T01:25:13.481000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/0ca2e76c92be0427)"
+                },
+                {
+                    "id": "55d2735b-0dd7-4ccd-9ba7-8c1fb35808a8",
+                    "createdAt": "2026-11-21T01:24:43.855000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) has started 1 tasks: (task 9ab520a7cff5431faa91d451fa4a1556). Amazon ECS replaced 1 tasks due to an unhealthy status."
+                },
+                {
+                    "id": "599fc88b-b511-41bf-a0c9-dec84a01475d",
+                    "createdAt": "2026-11-21T01:23:20.984000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/0ca2e76c92be0427)"
+                },
+                {
+                    "id": "05ac3eb2-d25f-4e1d-9f8a-043a8e7d0523",
+                    "createdAt": "2026-11-21T01:23:20.877000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api, taskSet ecs-svc/6512884514515058726) has begun draining connections on 1 tasks."
+                },
+                {
+                    "id": "6028caf7-f065-4baf-ad5a-5d15c7c654ac",
+                    "createdAt": "2026-11-21T01:23:20.871000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) deregistered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/0ca2e76c92be0427)"
+                },
+                {
+                    "id": "c8469412-a870-48a8-9f7f-80db467fb4a3",
+                    "createdAt": "2026-11-21T01:23:11.217000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) has stopped 1 running tasks: (task 55727325bdda43b7a0efa4cf36a83c03)."
+                },
+                {
+                    "id": "d4f8d564-4319-4d05-b0df-ccbda046b706",
+                    "createdAt": "2026-11-21T01:23:11.182000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) (task 55727325bdda43b7a0efa4cf36a83c03) (port 8080) is unhealthy in (target-group arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/0ca2e76c92be0427) due to (reason Health checks failed with these codes: [503])."
+                },
+                {
+                    "id": "d2626882-ac91-4ca9-bea1-a4581fcdaacf",
+                    "createdAt": "2026-11-21T01:22:00.802000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/0ca2e76c92be0427)"
+                },
+                {
+                    "id": "69390868-c5c9-4a84-90d1-859a0e959201",
+                    "createdAt": "2026-11-21T01:21:30.640000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) has started 1 tasks: (task a30e3161956944e4bcbcc8c4b4938759). Amazon ECS replaced 1 tasks due to an unhealthy status."
+                },
+                {
+                    "id": "6a7f0a0c-74fc-4c48-a1ff-e258c5f58930",
+                    "createdAt": "2026-11-21T01:19:48.851000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) registered 1 targets in (target-group arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/0ca2e76c92be0427)"
+                },
+                {
+                    "id": "2bdb9cff-b74d-4181-af42-8ccd3e1462f7",
+                    "createdAt": "2026-11-21T01:18:38.787000-06:00",
+                    "message": "(service scholarchain-dev-bounded-api) has started 1 tasks: (task 55727325bdda43b7a0efa4cf36a83c03)."
+                }
+            ],
+            "createdAt": "2026-11-21T01:18:21.788000-06:00",
+            "currentServiceRevisions": [
+                {
+                    "arn": "arn:aws:ecs:us-east-1:529607358843:service-revision/scholarchain-dev-bounded/scholarchain-dev-bounded-api/6512884514515058726",
+                    "requestedTaskCount": 1,
+                    "runningTaskCount": 1,
+                    "pendingTaskCount": 0
+                }
+            ],
+            "placementConstraints": [],
+            "placementStrategy": [],
+            "networkConfiguration": {
+                "awsvpcConfiguration": {
+                    "subnets": [
+                        "subnet-0484fd5675465e0fb",
+                        "subnet-0fd0801db75216c5c"
+                    ],
+                    "securityGroups": [
+                        "sg-061710821e96fe035"
+                    ],
+                    "assignPublicIp": "DISABLED"
+                }
+            },
+            "healthCheckGracePeriodSeconds": 90,
+            "schedulingStrategy": "REPLICA",
+            "deploymentController": {
+                "type": "ECS"
+            },
+            "createdBy": "arn:aws:iam::529607358843:role/scholarchain-dev-tf-apply",
+            "enableECSManagedTags": false,
+            "propagateTags": "SERVICE",
+            "enableExecuteCommand": false,
+            "availabilityZoneRebalancing": "ENABLED",
+            "resourceManagementType": "CUSTOMER"
+        },
+        {
+            "serviceArn": "arn:aws:ecs:us-east-1:529607358843:service/scholarchain-dev-bounded/scholarchain-dev-bounded-embedding-worker",
+            "serviceName": "scholarchain-dev-bounded-embedding-worker",
+            "clusterArn": "arn:aws:ecs:us-east-1:529607358843:cluster/scholarchain-dev-bounded",
+            "loadBalancers": [],
+            "serviceRegistries": [],
+            "status": "ACTIVE",
+            "desiredCount": 0,
+            "runningCount": 0,
+            "pendingCount": 0,
+            "launchType": "FARGATE",
+            "platformVersion": "LATEST",
+            "platformFamily": "Linux",
+            "taskDefinition": "arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedding-worker:9",
+            "deploymentConfiguration": {
+                "deploymentCircuitBreaker": {
+                    "enable": true,
+                    "rollback": true,
+                    "resetOnHealthyTask": true,
+                    "thresholdConfiguration": {
+                        "type": "BOUNDED_PERCENT",
+                        "value": 50
+                    }
+                },
+                "maximumPercent": 200,
+                "minimumHealthyPercent": 100,
+                "strategy": "ROLLING",
+                "bakeTimeInMinutes": 0
+            },
+            "deployments": [
+                {
+                    "id": "ecs-svc/1408042099913424359",
+                    "status": "PRIMARY",
+                    "taskDefinition": "arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedding-worker:9",
+                    "desiredCount": 0,
+                    "pendingCount": 0,
+                    "runningCount": 0,
+                    "failedTasks": 0,
+                    "createdAt": "2026-11-21T01:16:06.140000-06:00",
+                    "updatedAt": "2026-11-21T01:16:19.648000-06:00",
+                    "launchType": "FARGATE",
+                    "platformVersion": "1.4.0",
+                    "platformFamily": "Linux",
+                    "networkConfiguration": {
+                        "awsvpcConfiguration": {
+                            "subnets": [
+                                "subnet-0484fd5675465e0fb",
+                                "subnet-0fd0801db75216c5c"
+                            ],
+                            "securityGroups": [
+                                "sg-0e454b78f62d9a6ec"
+                            ],
+                            "assignPublicIp": "DISABLED"
+                        }
+                    },
+                    "rolloutState": "COMPLETED",
+                    "rolloutStateReason": "ECS deployment ecs-svc/1408042099913424359 completed."
+                }
+            ],
+            "roleArn": "arn:aws:iam::529607358843:role/aws-service-role/ecs.amazonaws.com/AWSServiceRoleForECS",
+            "events": [
+                {
+                    "id": "1244716b-0e01-46f0-b6cb-80f77b888334",
+                    "createdAt": "2026-11-21T01:16:19.709000-06:00",
+                    "message": "(service scholarchain-dev-bounded-embedding-worker) has reached a steady state."
+                },
+                {
+                    "id": "bdaa50a4-0728-402f-a6bb-4133ca9c6a42",
+                    "createdAt": "2026-11-21T01:16:19.707000-06:00",
+                    "message": "(service scholarchain-dev-bounded-embedding-worker) (deployment ecs-svc/1408042099913424359) deployment completed."
+                }
+            ],
+            "createdAt": "2026-11-21T01:16:06.140000-06:00",
+            "currentServiceRevisions": [
+                {
+                    "arn": "arn:aws:ecs:us-east-1:529607358843:service-revision/scholarchain-dev-bounded/scholarchain-dev-bounded-embedding-worker/1408042099913424359",
+                    "requestedTaskCount": 0,
+                    "runningTaskCount": 0,
+                    "pendingTaskCount": 0
+                }
+            ],
+            "placementConstraints": [],
+            "placementStrategy": [],
+            "networkConfiguration": {
+                "awsvpcConfiguration": {
+                    "subnets": [
+                        "subnet-0484fd5675465e0fb",
+                        "subnet-0fd0801db75216c5c"
+                    ],
+                    "securityGroups": [
+                        "sg-0e454b78f62d9a6ec"
+                    ],
+                    "assignPublicIp": "DISABLED"
+                }
+            },
+            "healthCheckGracePeriodSeconds": 0,
+            "schedulingStrategy": "REPLICA",
+            "deploymentController": {
+                "type": "ECS"
+            },
+            "createdBy": "arn:aws:iam::529607358843:role/scholarchain-dev-tf-apply",
+            "enableECSManagedTags": false,
+            "propagateTags": "SERVICE",
+            "enableExecuteCommand": false,
+            "availabilityZoneRebalancing": "ENABLED",
+            "resourceManagementType": "CUSTOMER"
+        },
+        {
+            "serviceArn": "arn:aws:ecs:us-east-1:529607358843:service/scholarchain-dev-bounded/scholarchain-dev-bounded-embedder",
+            "serviceName": "scholarchain-dev-bounded-embedder",
+            "clusterArn": "arn:aws:ecs:us-east-1:529607358843:cluster/scholarchain-dev-bounded",
+            "loadBalancers": [],
+            "serviceRegistries": [],
+            "status": "ACTIVE",
+            "desiredCount": 0,
+            "runningCount": 0,
+            "pendingCount": 0,
+            "launchType": "FARGATE",
+            "platformVersion": "LATEST",
+            "platformFamily": "Linux",
+            "taskDefinition": "arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedder:2",
+            "deploymentConfiguration": {
+                "deploymentCircuitBreaker": {
+                    "enable": true,
+                    "rollback": true,
+                    "resetOnHealthyTask": true,
+                    "thresholdConfiguration": {
+                        "type": "BOUNDED_PERCENT",
+                        "value": 50
+                    }
+                },
+                "maximumPercent": 200,
+                "minimumHealthyPercent": 100,
+                "strategy": "ROLLING",
+                "bakeTimeInMinutes": 0
+            },
+            "deployments": [
+                {
+                    "id": "ecs-svc/1494957975256459768",
+                    "status": "PRIMARY",
+                    "taskDefinition": "arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedder:2",
+                    "desiredCount": 0,
+                    "pendingCount": 0,
+                    "runningCount": 0,
+                    "failedTasks": 0,
+                    "createdAt": "2026-11-21T01:16:04.875000-06:00",
+                    "updatedAt": "2026-11-21T01:16:24.512000-06:00",
+                    "launchType": "FARGATE",
+                    "platformVersion": "1.4.0",
+                    "platformFamily": "Linux",
+                    "networkConfiguration": {
+                        "awsvpcConfiguration": {
+                            "subnets": [
+                                "subnet-0484fd5675465e0fb",
+                                "subnet-0fd0801db75216c5c"
+                            ],
+                            "securityGroups": [
+                                "sg-0e454b78f62d9a6ec"
+                            ],
+                            "assignPublicIp": "DISABLED"
+                        }
+                    },
+                    "rolloutState": "COMPLETED",
+                    "rolloutStateReason": "ECS deployment ecs-svc/1494957975256459768 completed."
+                }
+            ],
+            "roleArn": "arn:aws:iam::529607358843:role/aws-service-role/ecs.amazonaws.com/AWSServiceRoleForECS",
+            "events": [
+                {
+                    "id": "d754a431-783f-48a2-be91-9bf0304d5978",
+                    "createdAt": "2026-11-21T01:16:24.571000-06:00",
+                    "message": "(service scholarchain-dev-bounded-embedder) has reached a steady state."
+                },
+                {
+                    "id": "90f87a50-6a51-4e42-bc24-938258873c81",
+                    "createdAt": "2026-11-21T01:16:24.570000-06:00",
+                    "message": "(service scholarchain-dev-bounded-embedder) (deployment ecs-svc/1494957975256459768) deployment completed."
+                }
+            ],
+            "createdAt": "2026-11-21T01:16:04.875000-06:00",
+            "currentServiceRevisions": [
+                {
+                    "arn": "arn:aws:ecs:us-east-1:529607358843:service-revision/scholarchain-dev-bounded/scholarchain-dev-bounded-embedder/1494957975256459768",
+                    "requestedTaskCount": 0,
+                    "runningTaskCount": 0,
+                    "pendingTaskCount": 0
+                }
+            ],
+            "placementConstraints": [],
+            "placementStrategy": [],
+            "networkConfiguration": {
+                "awsvpcConfiguration": {
+                    "subnets": [
+                        "subnet-0484fd5675465e0fb",
+                        "subnet-0fd0801db75216c5c"
+                    ],
+                    "securityGroups": [
+                        "sg-0e454b78f62d9a6ec"
+                    ],
+                    "assignPublicIp": "DISABLED"
+                }
+            },
+            "healthCheckGracePeriodSeconds": 0,
+            "schedulingStrategy": "REPLICA",
+            "deploymentController": {
+                "type": "ECS"
+            },
+            "createdBy": "arn:aws:iam::529607358843:role/scholarchain-dev-tf-apply",
+            "enableECSManagedTags": false,
+            "propagateTags": "SERVICE",
+            "enableExecuteCommand": false,
+            "availabilityZoneRebalancing": "ENABLED",
+            "resourceManagementType": "CUSTOMER"
+        }
+    ],
+    "failures": []
+}

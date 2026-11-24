@@ -1,0 +1,202 @@
+::step:: args
+::info:: subcommand=prepare environment=dev dry_run=0
+::step:: validate-approval
+::info:: sizes=n10000 loader_size=n10000 (loaders run once, for that size only)
+::check:: scale-and-cost-within-limits PASS instances=5 cost_usd=1.20
+::step:: git
+::info:: working tree is clean
+::step:: template
+::step:: outputs
+::check:: approved-instances-equal-deployed-maximum PASS instances=5
+::check:: spark-core-config-params PASS
+::check:: graph-windows-equal-served PASS 2015-2018,2019-2023,2015-2023
+::step:: package
+::check:: jars-published-with-recorded-sha256 PASS
+::step:: identity
+::info:: target account=529607358843 region=us-east-1 caller=arn:aws:sts::529607358843:assumed-role/AWSReservedSSO_AdministratorAccess_2bba6f730bc64584/AhmadScholarChain
+::step:: build-input
+::check:: input-is-valid-json PASS (python3)
+::check:: input-is-valid-json PASS (python3)
+::step:: review
+::info:: execution input follows (it holds no secret)
+::input:: {
+::input::   "runId": "pipeline-dev-dblp-2026-11-01-c88028a22be4-20261123T052749Z",
+::input::   "phase": "emr",
+::input::   "loaderSize": "n10000",
+::input::   "sizes": [
+::input::     {
+::input::       "label": "n10000",
+::input::       "hadoop": {
+::input::         "jar": "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/jars/c88028a22be459522235406e45b1e470d54d7190/scholarchain-hadoop-0.1.0.jar",
+::input::         "args": [
+::input::           "-D", "mapreduce.output.fileoutputformat.compress=false",
+::input::           "-D", "scholarchain.hadoop.run-id=run:v1:8153fe37ecf99b60c14f1cc326ab1ab4",
+::input::           "-D", "scholarchain.hadoop.output-root=s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/",
+::input::           "-D", "scholarchain.hadoop.snapshot.dblp=dblp-2026-11-01",
+::input::           "-D", "mapreduce.input.fileinputformat.split.maxsize=1048576",
+::input::           "-D", "scholarchain.hadoop.input.dblp-xml=s3://scholarchain-dev-raw-529607358843/subset/dblp/snapshot_date=2026-11-01/subset_rule=dblp-subset-v1/size=n10000/dblp-subset.xml",
+::input::           "-D", "scholarchain.hadoop.dblp.dtd-path=s3://scholarchain-dev-raw-529607358843/raw/dblp/snapshot_date=2026-11-01/dblp.dtd",
+::input::           "-D", "scholarchain.hadoop.snapshot.openalex=2026-11-16",
+::input::           "-D", "scholarchain.hadoop.snapshot.crossref=2026-11-16",
+::input::           "-D", "scholarchain.hadoop.snapshot.orcid=2026-11-16",
+::input::           "-D", "scholarchain.hadoop.input.openalex-works=s3://scholarchain-dev-raw-529607358843/subset/openalex/snapshot_date=2026-11-16/subset_rule=openalex-subset-v1/size=n10000/openalex-works.jsonl.gz",
+::input::           "-D", "scholarchain.hadoop.input.openalex-authors=s3://scholarchain-dev-raw-529607358843/subset/openalex/snapshot_date=2026-11-16/subset_rule=openalex-subset-v1/size=n10000/openalex-authors.jsonl.gz",
+::input::           "-D", "scholarchain.hadoop.input.crossref-works=s3://scholarchain-dev-raw-529607358843/subset/crossref/snapshot_date=2026-11-16/subset_rule=crossref-subset-v1/size=n10000/crossref-works.jsonl.gz",
+::input::           "-D", "scholarchain.hadoop.input.orcid-records=s3://scholarchain-dev-raw-529607358843/subset/orcid/snapshot_date=2026-11-16/subset_rule=orcid-subset-v1/size=n10000/orcid-records.jsonl.gz",
+::input::           "-D", "scholarchain.hadoop.intermediate-codec=org.apache.hadoop.io.compress.DefaultCodec",
+::input::           "-D", "scholarchain.hadoop.reducers.dblp-extract=4",
+::input::           "-D", "scholarchain.hadoop.reducers.source-normalize=4",
+::input::           "-D", "scholarchain.hadoop.reducers.identifier-keys=4",
+::input::           "-D", "scholarchain.hadoop.reducers.blocking=4",
+::input::           "-D", "scholarchain.hadoop.reducers.match-candidates=4",
+::input::           "-D", "scholarchain.hadoop.reducers.team-pairs=4",
+::input::           "-D", "scholarchain.hadoop.dblp.record-elements=article,inproceedings,proceedings,book,incollection,phdthesis,mastersthesis,www,data",
+::input::           "-D", "scholarchain.hadoop.dblp.selected-types=article,inproceedings",
+::input::           "-D", "scholarchain.hadoop.dblp.max-record-bytes=1048576",
+::input::           "-D", "scholarchain.hadoop.dblp.max-prologue-bytes=65536",
+::input::           "-D", "scholarchain.hadoop.pairs.max-team-size=50",
+::input::           "-D", "scholarchain.hadoop.blocking.max-block-size=50",
+::input::           "-D", "scholarchain.hadoop.blocking.key-families=mention-normalized-name,work-doi",
+::input::           "-D", "scholarchain.hadoop.identifiers.max-group-size=100",
+::input::           "dblp-extract",
+::input::           "source-normalize",
+::input::           "identifier-keys",
+::input::           "blocking",
+::input::           "match-candidates",
+::input::           "team-pairs"
+::input::         ]
+::input::       },
+::input::       "er": {
+::input::         "args": [
+::input::           "bash", "-c",
+::input::           "d=$(mktemp -d) && aws s3 cp \"$1\" \"$d/er-step.sh\" && exec bash \"$d/er-step.sh\" \"${@:2}\"",
+::input::           "_",
+::input::           "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/step/er-step.sh",
+::input::           "us-east-1",
+::input::           "s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/",
+::input::           "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/jars/c88028a22be459522235406e45b1e470d54d7190/scholarchain-entity-resolution-0.1.0.jar",
+::input::           "dblp-2026-11-01",
+::input::           "c88028a22be459522235406e45b1e470d54d7190",
+::input::           "2026-11-18T00:00:00Z",
+::input::           "er-policy-v2",
+::input::           "s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/entity-resolution/",
+::input::           "1",
+::input::           "8g"
+::input::         ]
+::input::       },
+::input::       "spark": {
+::input::         "args": [
+::input::           "spark-submit",
+::input::           "--deploy-mode", "cluster",
+::input::           "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_RUN_SCOPE=bounded",
+::input::           "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_GRAPH_WINDOWS=2015-2018,2019-2023,2015-2023",
+::input::           "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_GRAPH_POLICY_VERSION=graph-policy-v1",
+::input::           "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_IDENTITY_POLICY_VERSION=identity-policy-v1",
+::input::           "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_BRIDGE_ALGORITHM=participation-coefficient-v1",
+::input::           "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_BRIDGE_SAMPLE_SIZE=256",
+::input::           "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_BRIDGE_RANDOM_SEED=42",
+::input::           "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_QUERY_MAX_GRAPH_LIMIT=100",
+::input::           "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_QUERY_MAX_VECTOR_LIMIT=100",
+::input::           "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH=4",
+::input::           "--class", "scholarchain.spark.SparkAnalytics",
+::input::           "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/jars/c88028a22be459522235406e45b1e470d54d7190/scholarchain-spark-analytics-0.1.0.jar",
+::input::           "--settings", "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/settings/pipeline-dev-dblp-2026-11-01-c88028a22be4-20261123T052749Z/n10000.json"
+::input::         ]
+::input::       }
+::input::     }
+::input::   ],
+::input::   "graphRun": {
+::input::     "bucket": "scholarchain-dev-bounded-curated-529607358843",
+::input::     "pointerKey": "graph/env=dev/scope=bounded/size=n10000/_pointers/scope=bounded/snapshot=dblp-2026-11-01/attempt=1.json"
+::input::   },
+::input::   "loaders": {
+::input::     "graph": { "environment": [{"Name":"SCHOLARCHAIN_STORAGE_GRAPH_LOAD_RECORDS_PER_JOB","Value":"100000"},{"Name":"SCHOLARCHAIN_STORAGE_GRAPH_LOAD_VERIFY_BATCHES","Value":"true"},{"Name":"SCHOLARCHAIN_STORAGE_GRAPH_LOAD_SCOPE","Value":"full"}] }
+::input::   }
+::input:: }
+::info:: approved scale: 5 instances; approved cost: USD 1.20; approval_ref=docs/agent-runs/phase-15/human-gate.md#s1-exp-a-emr
+::info:: prepared_dir=.ops/dev/pipeline-dev-c88028a22be4-20261123T052749Z bundle_sha256=23378ed1456639a2998df6fabe4c73d46f8b713a38c35d3e13eb16feea03803c
+::info:: after the human approves: bash scripts/run-bounded-pipeline.sh start --env dev --prepared-dir .ops/dev/pipeline-dev-c88028a22be4-20261123T052749Z --approved-bundle-sha256 23378ed1456639a2998df6fabe4c73d46f8b713a38c35d3e13eb16feea03803c
+::result:: OK script=run-bounded-pipeline.sh dry_run=0
+::step:: args
+::info:: subcommand=start environment=dev dry_run=0
+::step:: prepared-dir
+::step:: snapshot
+::step:: gate-approval
+::info:: bundle_sha256=23378ed1456639a2998df6fabe4c73d46f8b713a38c35d3e13eb16feea03803c approved=23378ed1456639a2998df6fabe4c73d46f8b713a38c35d3e13eb16feea03803c
+::check:: bundle-checksum-approved PASS
+::check:: input-matches-bundle PASS
+::check:: scale-and-cost-within-limits PASS instances=5 cost_usd=1.20
+::check:: approved-instances-equal-deployed-maximum PASS instances=5
+::step:: gate-git
+::info:: working tree is clean
+::check:: head-equals-prepared-commit PASS
+::step:: identity
+::info:: target account=529607358843 region=us-east-1 caller=arn:aws:sts::529607358843:assumed-role/AWSReservedSSO_AdministratorAccess_2bba6f730bc64584/AhmadScholarChain
+::step:: upload-spark-settings
+::check:: spark-settings-uploaded n10000
+::step:: start-execution
+::info:: input_copy_sha256=0d7d510e344ceb38a812fbb989fdc772be7b0a8d86a5ef1ab32d434e94e3a283
+::info:: execution_arn=arn:aws:states:us-east-1:529607358843:execution:scholarchain-dev-bounded-pipeline:dev-c88028a22be4-20261123T052749Z
+::step:: poll
+::info:: status=RUNNING elapsed=1s
+::info:: status=RUNNING elapsed=33s
+::info:: status=RUNNING elapsed=65s
+::info:: status=RUNNING elapsed=96s
+::info:: status=RUNNING elapsed=128s
+::info:: status=RUNNING elapsed=159s
+::info:: status=RUNNING elapsed=191s
+::info:: status=RUNNING elapsed=223s
+::info:: status=RUNNING elapsed=254s
+::info:: status=RUNNING elapsed=286s
+::info:: status=RUNNING elapsed=318s
+::info:: status=RUNNING elapsed=350s
+::info:: status=RUNNING elapsed=381s
+::info:: status=RUNNING elapsed=413s
+::info:: status=RUNNING elapsed=444s
+::info:: status=RUNNING elapsed=476s
+::info:: status=RUNNING elapsed=507s
+::info:: status=RUNNING elapsed=539s
+::info:: status=RUNNING elapsed=570s
+::info:: status=RUNNING elapsed=601s
+::info:: status=RUNNING elapsed=633s
+::info:: status=RUNNING elapsed=665s
+::info:: status=RUNNING elapsed=698s
+::info:: status=RUNNING elapsed=730s
+::info:: status=RUNNING elapsed=762s
+::info:: status=RUNNING elapsed=794s
+::info:: status=RUNNING elapsed=825s
+::info:: status=RUNNING elapsed=857s
+::info:: status=RUNNING elapsed=888s
+::info:: status=RUNNING elapsed=920s
+::info:: status=RUNNING elapsed=952s
+::info:: status=RUNNING elapsed=983s
+::info:: status=RUNNING elapsed=1015s
+::info:: status=RUNNING elapsed=1047s
+::info:: status=RUNNING elapsed=1078s
+::info:: status=RUNNING elapsed=1110s
+::info:: status=RUNNING elapsed=1141s
+::info:: status=RUNNING elapsed=1173s
+::info:: status=RUNNING elapsed=1205s
+::info:: status=RUNNING elapsed=1237s
+::info:: status=RUNNING elapsed=1268s
+::info:: status=RUNNING elapsed=1300s
+::info:: status=RUNNING elapsed=1331s
+::info:: status=RUNNING elapsed=1363s
+::info:: status=RUNNING elapsed=1394s
+::info:: status=RUNNING elapsed=1426s
+::info:: status=RUNNING elapsed=1458s
+::info:: status=RUNNING elapsed=1489s
+::info:: status=RUNNING elapsed=1521s
+::info:: status=RUNNING elapsed=1552s
+::info:: status=RUNNING elapsed=1584s
+::info:: status=RUNNING elapsed=1616s
+::info:: status=RUNNING elapsed=1647s
+::info:: status=FAILED elapsed=1679s
+::step:: emr-logs
+::warn:: EMR step logs were not copied (status FAILED, or no emr_log_uri in the outputs): copy <LogUri><cluster id>/steps/ by hand
+::step:: evidence
+::info:: wrote .ops/dev/pipeline-dev-c88028a22be4-20261123T052749Z/pipeline-evidence.env
+::fail:: pipeline execution FAILED error=ScholarChainPipelineFailed
+::fail:: cause=A pipeline stage failed; see the execution history. Any EMR cluster (H or S) was terminated.
+::fail:: the execution ended in FAILED (evidence: .ops/dev/pipeline-dev-c88028a22be4-20261123T052749Z/pipeline-evidence.env; the execution history is in the Step Functions console)
+::result:: FAIL script=run-bounded-pipeline.sh code=5 dry_run=0

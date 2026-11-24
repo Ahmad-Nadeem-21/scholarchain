@@ -1,0 +1,183 @@
+{
+    "Cluster": {
+        "Id": "j-07803871UKTSN4Y3H192",
+        "Name": "scholarchain-dev-bounded-pipeline-h",
+        "Status": {
+            "State": "TERMINATED",
+            "StateChangeReason": {
+                "Code": "USER_REQUEST",
+                "Message": "Terminated by user request"
+            },
+            "Timeline": {
+                "CreationDateTime": "2026-11-22T23:28:14.818000-06:00",
+                "ReadyDateTime": "2026-11-22T23:32:34.027000-06:00",
+                "EndDateTime": "2026-11-22T23:55:13.924000-06:00"
+            }
+        },
+        "Ec2InstanceAttributes": {
+            "Ec2SubnetId": "subnet-07af4a52ebcc9599a",
+            "RequestedEc2SubnetIds": [
+                "subnet-07af4a52ebcc9599a"
+            ],
+            "Ec2AvailabilityZone": "us-east-1a",
+            "RequestedEc2AvailabilityZones": [],
+            "IamInstanceProfile": "scholarchain-dev-bounded-emr-ec2",
+            "EmrManagedMasterSecurityGroup": "sg-0908905318d6f5200",
+            "EmrManagedSlaveSecurityGroup": "sg-0852ba1e323f0df48",
+            "ServiceAccessSecurityGroup": "sg-0be233071ff6d3160"
+        },
+        "InstanceCollectionType": "INSTANCE_GROUP",
+        "LogUri": "s3n://scholarchain-dev-bounded-artifact-529607358843/logs/env=dev/scope=bounded/emr/",
+        "ReleaseLabel": "emr-7.14.0",
+        "AutoTerminate": false,
+        "TerminationProtected": false,
+        "UnhealthyNodeReplacement": true,
+        "VisibleToAllUsers": true,
+        "Applications": [
+            {
+                "Name": "Hadoop",
+                "Version": "3.4.2"
+            }
+        ],
+        "Tags": [
+            {
+                "Key": "Project",
+                "Value": "scholarchain"
+            },
+            {
+                "Key": "Owner",
+                "Value": "scholarchain-course"
+            },
+            {
+                "Key": "ManagedBy",
+                "Value": "terraform"
+            },
+            {
+                "Key": "RunScope",
+                "Value": "bounded"
+            },
+            {
+                "Key": "Environment",
+                "Value": "dev"
+            },
+            {
+                "Key": "for-use-with-amazon-emr-managed-policies",
+                "Value": "true"
+            },
+            {
+                "Key": "Contract",
+                "Value": "integration-contract-v4"
+            }
+        ],
+        "ServiceRole": "scholarchain-dev-bounded-emr-service",
+        "NormalizedInstanceHours": 40,
+        "MasterPublicDnsName": "ip-10-20-0-166.ec2.internal",
+        "Configurations": [],
+        "SecurityConfiguration": "scholarchain-dev-bounded-emr-security",
+        "ScaleDownBehavior": "TERMINATE_AT_TASK_COMPLETION",
+        "KerberosAttributes": {},
+        "ClusterArn": "arn:aws:elasticmapreduce:us-east-1:529607358843:cluster/j-07803871UKTSN4Y3H192",
+        "StepConcurrencyLevel": 1,
+        "PlacementGroups": [],
+        "OSReleaseLabel": "2023.12.20261109.0",
+        "SessionEnabled": false,
+        "BootstrapActions": [
+            {
+                "Name": "scholarchain-bootstrap",
+                "ScriptPath": "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/bootstrap/bootstrap.sh",
+                "Args": []
+            }
+        ],
+        "InstanceGroups": [
+            {
+                "Id": "ig-0986205MHYO3JE74O5X",
+                "Name": "core",
+                "Market": "ON_DEMAND",
+                "InstanceGroupType": "CORE",
+                "InstanceType": "m5.xlarge",
+                "RequestedInstanceCount": 2,
+                "RunningInstanceCount": 0,
+                "Status": {
+                    "State": "TERMINATED",
+                    "StateChangeReason": {
+                        "Code": "CLUSTER_TERMINATED",
+                        "Message": "Job flow terminated"
+                    },
+                    "Timeline": {
+                        "CreationDateTime": "2026-11-22T23:28:14.835000-06:00",
+                        "ReadyDateTime": "2026-11-22T23:32:34.027000-06:00",
+                        "EndDateTime": "2026-11-22T23:54:11.103000-06:00"
+                    }
+                },
+                "Configurations": [],
+                "ConfigurationsVersion": 0,
+                "LastSuccessfullyAppliedConfigurations": [],
+                "LastSuccessfullyAppliedConfigurationsVersion": 0,
+                "EbsBlockDevices": [
+                    {
+                        "VolumeSpecification": {
+                            "VolumeType": "gp2",
+                            "SizeInGB": 32
+                        },
+                        "Device": "/dev/sdb"
+                    },
+                    {
+                        "VolumeSpecification": {
+                            "VolumeType": "gp2",
+                            "SizeInGB": 32
+                        },
+                        "Device": "/dev/sdc"
+                    }
+                ],
+                "ShrinkPolicy": {
+                    "InstanceResizePolicy": {
+                        "InstancesToTerminate": [],
+                        "InstancesToProtect": []
+                    }
+                }
+            },
+            {
+                "Id": "ig-03243762ODZ9GDL6A9N4",
+                "Name": "primary",
+                "Market": "ON_DEMAND",
+                "InstanceGroupType": "MASTER",
+                "InstanceType": "m5.xlarge",
+                "RequestedInstanceCount": 1,
+                "RunningInstanceCount": 0,
+                "Status": {
+                    "State": "TERMINATED",
+                    "StateChangeReason": {
+                        "Code": "CLUSTER_TERMINATED",
+                        "Message": "Job flow terminated"
+                    },
+                    "Timeline": {
+                        "CreationDateTime": "2026-11-22T23:28:14.835000-06:00",
+                        "ReadyDateTime": "2026-11-22T23:32:03.777000-06:00",
+                        "EndDateTime": "2026-11-22T23:54:11.103000-06:00"
+                    }
+                },
+                "Configurations": [],
+                "ConfigurationsVersion": 0,
+                "LastSuccessfullyAppliedConfigurations": [],
+                "LastSuccessfullyAppliedConfigurationsVersion": 0,
+                "EbsBlockDevices": [
+                    {
+                        "VolumeSpecification": {
+                            "VolumeType": "gp2",
+                            "SizeInGB": 32
+                        },
+                        "Device": "/dev/sdb"
+                    },
+                    {
+                        "VolumeSpecification": {
+                            "VolumeType": "gp2",
+                            "SizeInGB": 32
+                        },
+                        "Device": "/dev/sdc"
+                    }
+                ],
+                "ShrinkPolicy": {}
+            }
+        ]
+    }
+}

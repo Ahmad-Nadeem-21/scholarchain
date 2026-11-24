@@ -4,8 +4,8 @@
 |---|---|
 | Incident ID | 15-INC-01 (Phase 15, session S1; recorded by the human as D-20, `docs/agent-runs/phase-15/decisions.md`) |
 | Environment | `dev` |
-| Status | **RESOLVED for running resources** (teardown 2026-11-19). The proper fix is committed (`f6dae97`). Open items are listed below. |
-| Start time | 2026-11-18T09:51Z (03:51 CST), when `scripts/deploy.sh apply` started [D-20 item 1] |
+| Status | **RESOLVED for running resources** (teardown 2026-11-19). The proper fix is committed (`f6dae97`). Open items are listed below (updated 2026-11-23, see "Update 2026-11-23"). |
+| Start time | 2026-11-18T09:51Z (03:51 CST), when `scripts/deploy.sh apply` started [D-20 item 1]. The human's session timeline gives 09:51:51Z ("T0 apply start", `experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/timeline.txt` line 1). |
 | Failure time | about 2026-11-18T10:12Z (apply error) [D-20 item 1] |
 | End time | about 2026-11-19T07:55Z (end of session cleanup) [D-20 item 1] |
 | Detection source | Operator. The human saw the apply error, but the partial stack was not torn down until the next day [D-20 items 1, 3] |
@@ -13,7 +13,19 @@
 | Trace and run IDs | Deploy plan `.ops/dev/b79103c84ecf-20261118T081910Z`, plan_sha256 `10be36a5…`, manifest_sha256 `69cc5738…`, commit `b79103c` [D-19 continued]. Apply log `.ops/dev/b79103c84ecf-20261118T081910Z/apply.log` (human-local, not read by agents) [D-20 item 1]. Cleanup plan `.ops/dev/cleanup-20261119T072331Z`, plan_sha256 `318c5317…`, manifest_sha256 `d5d3ad69…` [D-20 item 3]. No pipeline run IDs: no execution started. |
 | Diagnosed by | incident-responder, from the human's recorded facts and repository reads. No AWS calls were made. |
 
-Sources: `docs/agent-runs/phase-15/decisions.md` (D-19, D-20, D-21); `docs/agent-runs/phase-15/agent-report-93-infra-a12.md` and `agent-report-96-infra-a12-fixes.md`; `docs/agent-runs/phase-15/review-report-08-state-machine.md` and `review-report-08-recheck.md`; `infra/terraform/modules/pipeline/main.tf`; `experiments/S1/run-sheet.md`; commits `b79103c`, `f75ac42`, and `f6dae97`. A number in brackets names its source.
+Sources: `docs/agent-runs/phase-15/decisions.md` (D-19, D-20, D-21); `docs/agent-runs/phase-15/agent-report-93-infra-a12.md` and `agent-report-96-infra-a12-fixes.md`; `docs/agent-runs/phase-15/review-report-08-state-machine.md` and `review-report-08-recheck.md`; `infra/terraform/modules/pipeline/main.tf`; `experiments/S1/run-sheet.md`; commits `b79103c`, `f75ac42`, and `f6dae97`. A number in brackets names its source. Short-name pointer: `docs/incidents/15-INC-01.md` points to this file, which is canonical. Related: 15-INC-02 (`docs/incidents/2026-11-21-session2-emr-step-argv-and-budget.md`), 15-INC-03 (`docs/incidents/15-INC-03.md`).
+
+## Spec-format field index
+
+| Spec field | Where in this report |
+|---|---|
+| Incident ID, start and end time, detection source, user-visible impact, trace and run IDs | Header table |
+| Timeline | "Timeline (UTC)" |
+| Root cause | "Root cause" and "Why controls did not catch it" |
+| Recovery action | "Detection and response" (hotfix `f75ac42`, then teardown; no rollback) |
+| Data-integrity assessment | "Impact", data-integrity bullet |
+| Follow-up owner | "Corrective and preventive actions" (Owner column) and "Open items" |
+| Preventive test or control | "Corrective and preventive actions" (P1 to P6) |
 
 ## Summary
 
@@ -96,8 +108,8 @@ A second latent defect in the same states came to light in review-08: `Tolerated
 | P2 | `scripts/plan.sh` validates the placeholder render (`pipeline_definition_render`) and every known definition with the read-only `validate-state-machine-definition`, and refuses an unknown definition without a validated render (exit 3) | infra-engineer | DONE, `f6dae97`. Not yet proven live: the first live plan must show `definition_check=PASS render_validated=1` | `scripts/plan.sh:368-465`; `review-report-08-recheck.md` (d), "Unverified" |
 | P3 | `tf-plan` role gains `states:ValidateStateMachineDefinition`, so destroy plans and the pre-check work under the plan role (a security change, rule 3) | infra-engineer authors; the human applies | DONE. Bootstrap-dev-7 planned 0 add / 1 change / 0 destroy (plan-extra gains states:ValidateStateMachineDefinition on `*`, aws:RequestedRegion = us-east-1), then applied by the human (`infra/terraform/bootstrap/main.tf:620-630`) | "D-21 item 1 and item 5 completed" (2026-11-20); `agent-report-93-infra-a12.md` |
 | P4 | Rules: apply only at the agreed T0, after the human confirms they will stay for the whole session; every failed apply is followed at once by session teardown; no AWS calls by agents | human | IN FORCE from 2026-11-19 | D-20 item 5 |
-| P5 | Write the P4 rules and the confirmed T0 into the re-planned session run sheet as stop rules | experiment-engineer | OPEN | this report |
-| P6 | Runbook entry: a failed apply leaves a partial stack, and the teardown path when a definition is invalid | documentation-engineer | OPEN | this report |
+| P5 | Write the P4 rules and the confirmed T0 into the re-planned session run sheet as stop rules | experiment-engineer | DONE as text: `experiments/S1/run-sheet.md:73` ("Failed apply: immediate SESSION teardown (D-20 item 5) ... An apply starts only at T0 with the human present"). Compliance: in session 2 the apply was again early (15-INC-02). In the final run T0 moved past the sheet's 21:14 CST limit by the human's decision (D-37; 15-INC-03, discrepancy 3). | this report; run sheet |
+| P6 | Runbook entry: a failed apply leaves a partial stack, and the teardown path when a definition is invalid | documentation-engineer | DONE: `docs/runbook.md:120` ("Procedure: a failed apply leaves a partial stack (incident-report item P6)") and `:117` | this report; `docs/runbook.md` |
 
 ## Open items
 
@@ -105,6 +117,17 @@ A second latent defect in the same states came to light in review-08: `Tolerated
 2. **A-3 budget revision.** It is moved to Phase 17 [D-21 item 2]. Until then, `docs/agents.md` still states pause 18 / hard stop 22, and D-21 item 2 is the authority for one session only. Factory-engineer's earlier A-3 text (agent-report-95) is superseded [D-20 orchestrator note]. Owners: factory-engineer, then human ratification.
 3. **P2 first live proof** is pending (see the table).
 4. **Instructor headroom request** (up to about USD 27). The answer is pending, and the plan assumes no [D-20 continued].
+
+## Update 2026-11-23 (Phase 15 close, D-38)
+
+No new fact changes this incident's root cause, impact, or data-integrity assessment. Later records add:
+
+- **Open item 1 (stale tagging-API listings): still OPEN, and it recurred.** The final run's cleanup report lists 168 UNEXPECTED lines (166 `tagged`, 2 `emrcluster`), which D-38 attributes to stale tagging-index entries (`experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/cleanup-20261123T055909Z/cleanup-report.txt`; 15-INC-03, F7). Owner: infra-engineer.
+- **Open item 2 (A-3 budget revision):** `docs/agents.md` now carries A-3 as ratified (pause 18, hard stop 22, project 25, D-01 and D-03). The overrun beyond 25 was handled by the instructor's one-time exception (D-27), not by an A-3 change. Whether the further Phase 17 revision named in D-21 item 2 is still planned is UNKNOWN from the records read. Owners: human, factory-engineer.
+- **Open item 3 (P2 first live proof):** no record of a live `plan.sh` output with `definition_check=PASS render_validated=1` was found in the files read. Still OPEN, evidence UNKNOWN. The state machine was created without error in session 2 and in the final run (15-INC-02; 15-INC-03 evidence E3), which is consistent with P2 but is not the P2 output itself.
+- **Open item 4 (instructor headroom):** answered. The instructor approved one final run with up to USD 3 additional usage as a one-time exception (D-27, `docs/agent-runs/phase-15/instructor-approval-2026-11-21.md`).
+- **Cumulative cost:** gross 27.06 at the exception baseline (D-29). After the final run, the human's note reads "gross ~28.2" (final run `raw/S1/timeline.txt` line 14; a human note, not a billing export). This incident's own figure (about 7.9) is still the human's earlier estimate and has not been re-derived.
+- **P5, P6:** done as text (see the table).
 
 ## Lessons
 

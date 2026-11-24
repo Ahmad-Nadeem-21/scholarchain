@@ -2,6 +2,8 @@
 
 Author: documentation-engineer, from repository state read on 2026-11-12 (Phase 15 change set 2, work order docs-c2). No AWS call, no build and no test run was made for this file: every statement below comes from reading the cited source or decision text. The statements are not live-run results. Paths are relative to the repository root.
 
+Update 2026-11-23 (Phase 15 close, work order D): sections 9 and 11 were updated and sections 14 to 20 were added from the Phase 15 results (`reports/phase-15-results.md`). The same no-AWS-call rule applies, and the result tables are linked to their raw files. Evidence classes for Phases 4, 6 and 8: `docs/evidence-classes.md`.
+
 This file is new. `docs/integration-contract.md` is the approved infrastructure and configuration contract and has no query-contract section that fits a limitations list, so the limitations live here and the contract links to this file.
 
 ## 1. Mixed-researcher questions are refused (Phase 15 D-03 decision 4)
@@ -111,11 +113,11 @@ Why: after incident 15-INC-01 the actual AWS cost left about USD 3.5 for one ses
 
 Impact:
 
-- No run of 100,000 or more works goes through Hadoop or Spark.
+- No run of 100,000 or more works goes through Hadoop or Spark. (Outcome, 2026-11-23: confirmed. The local n100000 run is prepared and not run, section 17.)
 - There is no multi-size scaling comparison.
 - Experiment B is not run.
 - Experiments D and E are not run (current plan, D-27 to D-32).
-- Experiments C and F are conditional: they run only if the projection stays within the USD 2.00 session cap (D-30). That is not expected at plan.
+- Experiments C and F were conditional on the USD 2.00 session cap (D-30). Outcome: NOT RUN (section 17).
 
 Mitigations (as planned in D-22 and report 97; not measured results until the run reports exist):
 
@@ -124,6 +126,8 @@ Mitigations (as planned in D-22 and report 97; not measured results until the ru
 - The D-22 plan for one scale-out and scale-in, and one failure and recovery, is superseded by the current plan above (D and E not run, C and F conditional).
 
 Status: accepted limitation for Phase 15.
+
+Outcome of the mitigations (2026-11-23, `reports/phase-15-results.md`): the EMR Hadoop step ran on real n10000 (REAL-DATA (EMR)); real data did **not** reach Neptune or S3 Vectors in the final run, because the pipeline stopped at the ER step (section 14). Scale and instructor basis: `reports/phase-15-results.md` section 2. The only instructor text in the repository for the 100k target is the reply at `docs/agent-runs/phase-15/decisions.md:15-22`, which accepts a 100k target and allows "further cuts only if justified by measured cost or execution constraints". The 10k reduction itself rests on the human's statement in D-22 decision 1.
 
 Correction (D-26, 2026-11-21): the "USD 3.5 left" and the USD 3.06 to USD 4.42 projections above were in-session estimates made before billing had caught up. Cost Explorer later showed the project total above the USD 25 limit. See section 11. The history above is kept as written.
 
@@ -139,7 +143,7 @@ Impact: no effect on results. A broader credential than necessary is used for th
 
 ## 11. Project budget exceeded through billing lag (Phase 15 D-26)
 
-Source: `docs/agent-runs/phase-15/decisions.md` (D-26, human message of 2026-11-21, quoted as the human's figures; this file did not query Cost Explorer) and the incident reports in `docs/incidents/` (15-INC-01: `docs/incidents/2026-11-18-s1-partial-stack-left-running.md`; 15-INC-02: `docs/incidents/2026-11-21-session2-emr-step-argv-and-budget.md`, whose Part B covers the budget overrun, status OPEN).
+Source: `docs/agent-runs/phase-15/decisions.md` (D-26, human message of 2026-11-21, quoted as the human's figures; this file did not query Cost Explorer) and the incident reports in `docs/incidents/` (15-INC-01: `docs/incidents/2026-11-18-s1-partial-stack-left-running.md`; 15-INC-02: `docs/incidents/2026-11-21-session2-emr-step-argv-and-budget.md`, whose Part B covers the budget overrun; Part B is OPEN per D-40 item 6, see Status below).
 
 What the human reported from Cost Explorer for 1 to 21 November, by record type: Usage 25.4119 and Credit -25.4119. With 1.28 for September and October, gross project usage is about USD 26.7. That is above the USD 25 project limit (amendment A-3). Credits are about USD 26.7, so out-of-pocket cost is USD 0.
 
@@ -147,9 +151,11 @@ Why earlier figures were low: the in-session cost estimates (including the remai
 
 Consequence at D-26: no further AWS sessions until the instructor replied. Agents make read-only calls only, and none at all for this documentation work.
 
-Update: the instructor approved one final run on 2026-11-21 (D-27; `docs/agent-runs/phase-15/instructor-approval-2026-11-21.md`), up to USD 3 additional. Baseline gross usage is 27.06 at 2026-11-22 00:42 CST (D-29). The ceiling is 30.06 gross including idle cost through Nov 30 (D-32). The session cap is USD 2.00 (D-30). The final-run cost will be added after the session; it is not known yet.
+Update: the instructor approved one final run on 2026-11-21 (D-27; `docs/agent-runs/phase-15/instructor-approval-2026-11-21.md`), up to USD 3 additional. Baseline gross usage is 27.06 at 2026-11-22 00:42 CST (D-29). The ceiling is 30.06 gross including idle cost through Nov 30 (D-32). The session cap is USD 2.00 (D-30).
 
-Status: final run approved with the bounds above; closes when the final-run cost is recorded.
+Final run (2026-11-22/23), as recorded by the human: "Nov23 usage 1.0038 = credit; session ~1.00 (cap 2.00); gross ~28.2 (ceiling 30.06); out-of-pocket 0" (`experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/timeline.txt` line 14, 2026-11-23T21:27:37Z). This is a human timeline note, **not a billing export**. Billing lags, so the figure may rise, and the idle cost to Nov 30 is an estimate. The exact final figure is UNKNOWN until the human reads Cost Explorer. Full table: `reports/phase-15-results.md` section 9.
+
+Status: **15-INC-02 Part B is OPEN** (D-40 item 6: close only if the preventive control is in the repository with a test). The only named preventive control, P3 (pre-session billed-usage check with a lag allowance), exists only as a human procedure in `experiments/S1/run-sheet.md:110-113`, with no implementation and no test. Adjacent controls exist and are tested but are not the named control: the run cost guard (`scripts/run-bounded-pipeline.sh:105`, `:416`; tested at `scripts/tests/run-fixtures.sh:850-858`) and AWS Budgets (`infra/terraform/modules/foundation/main.tf:27-49`; `infra/terraform/modules/foundation/tests/budget.tftest.hcl`). Source: "Part B close check (D-40 item 6)" in `docs/incidents/2026-11-21-session2-emr-step-argv-and-budget.md`. What would close it: a mechanical pre-session budget gate plus a test (owner infra-engineer; design is a human decision).
 
 ## 12. Optional Spark inputs and empty path summaries (Phase 15 D-32 item 3)
 
@@ -168,3 +174,72 @@ Source: `docs/agent-runs/phase-15/decisions.md` (D-34, item 3); evidence `docs/a
 The query planner's `TOPIC_FILTER` is semantic context only. It never changes a graph metric or a path (`modules/rag/src/main/scala/scholarchain/rag/plan/QueryPlannerAgent.scala:373`, where TopicFilter operations are separated out; the `PlannedQuery` doc at lines 36-38). A question such as "top researchers by distinct coauthors in a topic" therefore returns the global ranking for the window, with the topic used only as semantic context.
 
 Status: known limitation, not planned.
+
+## 14. The final EMR run stopped at the ER step (Phase 15 D-38, incident 15-INC-03)
+
+Source: `experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/results.md` sections 3, 5 and 6; `docs/incidents/15-INC-03.md`.
+
+- Hadoop step `hadoop-n10000`: COMPLETED on real n10000 (928 s, six jobs). REAL-DATA (EMR).
+- ER step `er-n10000`: FAILED after 8.2 s with `UnsupportedClassVersionError` (class file 61 versus the PATH default `java`, Java 8 per the human's diagnosis).
+- Spark, the Neptune, DynamoDB and S3 Vectors loaders, and the AWS query demo did **not run**. No ER output and no Spark output exists for that execution. There is no real-data AWS answer with evidence IDs.
+- Teardown: 158 destroyed. The 168 `UNEXPECTED` lines in `cleanup-report.txt` are, per D-38, stale tagging-index entries; the human's direct-check outputs are not frozen with the evidence.
+- The ER launcher fix (`infra/terraform/modules/emr/files/er-step.sh`) is **fixed, not re-validated on EMR**. No EMR re-check is approved (D-40 item 3); follow-up F5 (`variables.tf:74` description) is DONE in the working tree (`docs/incidents/15-INC-03.md`). Fixture evidence, as reported by the orchestrator and infra-engineer: the full `scripts/tests/run-fixtures.sh` suite has never completed end to end. The head gave 1401 PASS / 0 FAIL in two runs that stopped after `archive-upload-key-prefix` (line 2300; time limit and memory-pressure reaping; the next case was shown not to hang). A trimmed tail copy (lines 2301 to the end, including the whole er-step section after the n4 repair) gave `passed=431 failed=0`, exit 0, with 38 er-step cases. The diff of `run-fixtures.sh` is additions only, from line 2401. Coverage is partitioned, not one run. The full end-to-end run (F2) is OPEN.
+
+Status: open limitation. Evidence classes for Phases 4, 6 and 8: `docs/evidence-classes.md` (Spark has no REAL-DATA (EMR) evidence; the loaders and vectors have none either).
+
+## 15. Elasticity gate "one scale-out and one scale-in" is only partly met (Phase 15 D-38)
+
+Source: `experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/results.md` sections 4 and 9; plot `capacity-over-time.png` in the same directory; `reports/phase-15-results.md` section 5.
+
+- Scale-out MEASURED: `CoreNodesRunning` 2 to 3 at 23:40 and 4 at 23:41 (UTC-6), `CoreNodesRequested` 2 to 4 at 23:37, `ContainerPending` peak 208 at 23:36 (6 and 8 at 23:34 and 23:35 first).
+- Scale-in NOT measured: `CoreNodesRunning` stayed 4 until termination. Only the requested count fell (23:50). Termination was initiated 23:52:56.570 and the cluster ended 23:55:13.924 (-06:00); the human's "23:53" is the minute of initiation.
+- Execution duration, both values with definitions (D-40 item 2): 1661.6 s = Step Functions execution duration (startDate to stopDate, `pipeline-evidence.env`); 1679 s = run-experiment polling elapsed (human-stated definition, D-40 item 2; `timeline.txt`).
+- The scale-out was driven by the Hadoop MapReduce step, not Spark, on a failed run. One run, n10000, no fixed-size comparison, so no speed-up claim.
+
+Status: PARTIALLY MET. No further run is approved.
+
+## 16. exp-s2-scaling shows no scaling event (Phase 15, 2026-11-21 session)
+
+Source: `experiments/exp-s2-scaling/runs/exp-s2-scaling-ee492b089463-20261121T074204Z/results.md`.
+
+Label: REAL-DATA (AWS dev, ECS observation; no EMR data), observation only. A flat, no-load observation: 72 of 467 designed samples captured; api 1/1, embedding-worker 0/0, embedder 0/0 in all 72. No load reached the embedder because the pipeline failed at Hadoop that day (15-INC-02). It supports no ECS elasticity claim. The reason the collector stopped at 72 samples is UNKNOWN in the raw files. The final run did not run the collector.
+
+Status: observation only.
+
+## 17. Experiments B to F not run; n100000 prepared; Experiment E harness only (Phase 15 D-27, D-30, D-38, D-39)
+
+Source: `experiments/phase-15-results.md`; `experiments/A/local-n100000/run-commands.md` and `comparison.md`; `experiments/E/manifest.yaml` (`offline.blocked`).
+
+- Experiments B, C, D, E and F: NOT RUN. Reason: the budget limit under the instructor exception (D-27, D-30), and 15-INC-03 stopped the pipeline before the loaders, so no loaded stack existed. Manifests are not results.
+- n100000 local run (REAL-DATA (LOCAL), explicitly not cloud elasticity): prepared, **not run**. The 100k column of `comparison.md` is PENDING. No 100k result is reported anywhere.
+- n100000 results, when produced, will be committed as a labelled follow-up commit (D-40 item 7). The 100k column stays PENDING until then.
+- Experiment E offline variant: harness (`experiments/E/tools/offline_e.py`) and manifest only. Deferred to Phase 16 (D-40 item 5): laptop vector load plus new versioned relevance labels; the offline retrieval entry point goes to rag-engineer then.
+
+Status: open. Evidence class of every Phase 15 run: `docs/evidence-classes.md`.
+
+## 18. Gold set is 168 pairs and the benchmark is 28 questions in part 1 (Phase 15 close)
+
+Source: `modules/entity-resolution/gold/labels/` (17 files, 168 lines in total, counted for this file); `docs/agent-runs/phase-15/decisions.md:15-17` (instructor accepted 168 instead of 200, conditional on explaining selection and discussing reliability); `tests/resources/phase9/benchmark-part1.json` (28 entries under `questions`).
+
+- Gold set: 168 pairs against a 200-pair target. The Phase 5 record has 88 pairs in the hold-out (`docs/agent-runs/phase-05/gold-eval-addendum.md:63`).
+- Benchmark: part 1 has 28 questions against the spec's "at least 30" (`docs/course-spec.md:465`). Part 2 (`benchmark-part2.json`) has 48 entries, of which 20 are T2-only `E01` to `E20`, while the Phase 9 gate recorded 43 (`docs/agent-runs/phase-09/human-gate.md:58`); the difference is UNKNOWN. Whether the combined benchmark meets 30 is the human's decision. Both are FIXTURE.
+
+Status: the 30-question benchmark target is NOT MET in Phase 15 and is deferred to Phase 16 (D-40 item 4).
+
+## 19. Phase 15 gate deviations (D-36) and manual actions
+
+Source: `docs/agent-runs/phase-15/human-gate.md` lines 14-15; `docs/agent-runs/phase-15/decisions.md` D-36 and D-37; `reports/phase-15-results.md` section 10.
+
+- Commit `c88028a` was made on a targeted gate (`scalafmtCheckAll` plus `sparkAnalytics/test`), not a full `sbt check`. The full `sbt check` rerun after the session is **not recorded**. A read-only freshness check of the test marker on 2026-11-23 printed `STALE` with nine Scala sources newer than `.claude/.last-test-run`.
+- `scripts/package.sh` was run with `--skip-check-gate` (`scripts/package.sh` lines 22, 90-91, 117-126).
+- Manual actions disclosed by the human: formatting of `Inputs.scala` and `InputDigests.scala`; renaming the rehearsal helper scripts to `*.scala.txt`; regenerating the Spark smoke fixture (only `smoke-fixture/` changed, D-37).
+
+Status: open until a full `sbt check` passes after the last source change.
+
+## 20. Phase 15 incidents
+
+| ID | Status on 2026-11-23 (from the incident pointer files) |
+|---|---|
+| 15-INC-01 (`docs/incidents/15-INC-01.md`) | RESOLVED for running resources. Open: stale tagging-API listings (recurred), P2 live proof, A-3 follow-up |
+| 15-INC-02 (`docs/incidents/15-INC-02.md`) | Part A resolved by evidence. Part B: OPEN (D-40 item 6; control P3 is a human procedure only, no implementation or test; section 11) |
+| 15-INC-03 (`docs/incidents/15-INC-03.md`) | FIXED, NOT RE-VALIDATED ON EMR (no EMR re-check approved, D-40 item 3). F5 DONE; F2 (full fixture run) open |

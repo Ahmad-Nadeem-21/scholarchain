@@ -1,0 +1,77 @@
+::step:: args
+::info:: environment=dev dry_run=0 duration_s=14000 interval_s=30 samples=467
+::step:: preflight
+::step:: identity
+::info:: target account=529607358843 region=us-east-1 caller=arn:aws:sts::529607358843:assumed-role/scholarchain-dev-ops-read/botocore-session-1795246812
+::step:: sample
+::check:: scaling-sample-001 OK
+::check:: scaling-sample-002 OK
+::check:: scaling-sample-003 OK
+::check:: scaling-sample-004 OK
+::check:: scaling-sample-005 OK
+::check:: scaling-sample-006 OK
+::check:: scaling-sample-007 OK
+::check:: scaling-sample-008 OK
+::check:: scaling-sample-009 OK
+::check:: scaling-sample-010 OK
+::check:: scaling-sample-011 OK
+::check:: scaling-sample-012 OK
+::check:: scaling-sample-013 OK
+::check:: scaling-sample-014 OK
+::check:: scaling-sample-015 OK
+::check:: scaling-sample-016 OK
+::check:: scaling-sample-017 OK
+::check:: scaling-sample-018 OK
+::check:: scaling-sample-019 OK
+::check:: scaling-sample-020 OK
+::check:: scaling-sample-021 OK
+::check:: scaling-sample-022 OK
+::check:: scaling-sample-023 OK
+::check:: scaling-sample-024 OK
+::check:: scaling-sample-025 OK
+::check:: scaling-sample-026 OK
+::check:: scaling-sample-027 OK
+::check:: scaling-sample-028 OK
+::check:: scaling-sample-029 OK
+::check:: scaling-sample-030 OK
+::check:: scaling-sample-031 OK
+::check:: scaling-sample-032 OK
+::check:: scaling-sample-033 OK
+::check:: scaling-sample-034 OK
+::check:: scaling-sample-035 OK
+::check:: scaling-sample-036 OK
+::check:: scaling-sample-037 OK
+::check:: scaling-sample-038 OK
+::check:: scaling-sample-039 OK
+::check:: scaling-sample-040 OK
+::check:: scaling-sample-041 OK
+::check:: scaling-sample-042 OK
+::check:: scaling-sample-043 OK
+::check:: scaling-sample-044 OK
+::check:: scaling-sample-045 OK
+::check:: scaling-sample-046 OK
+::check:: scaling-sample-047 OK
+::check:: scaling-sample-048 OK
+::check:: scaling-sample-049 OK
+::check:: scaling-sample-050 OK
+::check:: scaling-sample-051 OK
+::check:: scaling-sample-052 OK
+::check:: scaling-sample-053 OK
+::check:: scaling-sample-054 OK
+::check:: scaling-sample-055 OK
+::check:: scaling-sample-056 OK
+::check:: scaling-sample-057 OK
+::check:: scaling-sample-058 OK
+::check:: scaling-sample-059 OK
+::check:: scaling-sample-060 OK
+::check:: scaling-sample-061 OK
+::check:: scaling-sample-062 OK
+::check:: scaling-sample-063 OK
+::check:: scaling-sample-064 OK
+::check:: scaling-sample-065 OK
+::check:: scaling-sample-066 OK
+::check:: scaling-sample-067 OK
+::check:: scaling-sample-068 OK
+::check:: scaling-sample-069 OK
+::check:: scaling-sample-070 OK
+::check:: scaling-sample-071 OK

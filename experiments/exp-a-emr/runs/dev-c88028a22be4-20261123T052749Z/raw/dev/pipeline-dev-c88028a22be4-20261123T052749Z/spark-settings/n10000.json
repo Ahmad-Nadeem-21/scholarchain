@@ -1,0 +1,52 @@
+{
+  "settingsVersion": "spark-job-settings-v2",
+  "codeVersion": "c88028a22be459522235406e45b1e470d54d7190",
+  "attempt": 1,
+  "writeRunPointer": true,
+  "snapshot": "dblp-2026-11-01",
+  "inputs": {
+    "works": [
+      "s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/dblp-extract/works/",
+      "s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/source-normalize/works/"
+    ],
+    "teams": ["s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/team-pairs/teams/"],
+    "pairs": ["s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/team-pairs/pairs/"],
+    "oversizeTeams": ["s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/team-pairs/oversize-teams/"],
+    "venues": [
+      "s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/dblp-extract/venues/",
+      "s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/source-normalize/venues/"
+    ],
+    "institutions": ["s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/source-normalize/institutions/"],
+    "topics": ["s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/source-normalize/topics/"],
+    "erDecisions": ["s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/entity-resolution/decisions.jsonl"]
+  },
+  "outputRoot": "s3://scholarchain-dev-bounded-curated-529607358843/graph/env=dev/scope=bounded/size=n10000/",
+  "checkpointDir": "s3://scholarchain-dev-bounded-artifact-529607358843/logs/env=dev/scope=bounded/emr/checkpoints/n10000/",
+  "shufflePartitions": 24,
+  "metricVersion": "metrics-v1",
+  "checkpointInterval": 5,
+  "maxIdentityIterations": 50,
+  "maxComponentIterations": 50,
+  "maxCommunityIterations": 20,
+  "maxCoreIterations": 50,
+  "representativeWorkLimit": 5,
+  "pathQueries": [],
+  "pathSampleSources": 64,
+  "pathSampleSeed": 7,
+  "pathSampleMaxDepth": 6,
+  "summaryTopK": 5,
+  "maxPathQueries": 100,
+  "maxInputFiles": 10000,
+  "maxSummariesPerType": {
+    "paper": 4000,
+    "researcher-profile": 3500,
+    "community": 1500,
+    "topic": 1000,
+    "collaboration-path": 1000
+  },
+  "knownNeighbourCount": 10,
+  "emitRunStats": true,
+  "exportMaxRecordsPerFile": 50000,
+  "exportPartTargetBytes": 16777216,
+  "exportPartHardBytes": 67108864
+}

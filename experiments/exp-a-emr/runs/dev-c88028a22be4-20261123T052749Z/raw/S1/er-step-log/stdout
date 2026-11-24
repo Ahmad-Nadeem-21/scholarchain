@@ -1,0 +1,4 @@
+Completed 6.2 KiB/6.2 KiB (54.4 KiB/s) with 1 file(s) remainingdownload: s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/step/er-step.sh to ../../../../../../tmp/tmp.jEkkTNGI3g/er-step.sh
+ER-STEP: start run=s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/ policy=er-policy-v2
+ER-STEP: input files works=12 candidates=8
+ER-STEP: ResolveCli exit=1

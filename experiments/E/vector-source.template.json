@@ -1,0 +1,12 @@
+{
+  "_note": "TEMPLATE, NOT A VALID INPUT. Copy to experiments/E/vector-source.json and fill ONLY after the human decides the local vector source (D-39 B3: no local embedding model or precomputed vector file exists in the repository or datasets; no cloud model may be chosen). offline_e.py check/convert refuse this file while any value is TBD.",
+  "kind": "TBD-human (local-precomputed-file | local-embedding-model)",
+  "embedding_model_id": "TBD-human",
+  "embedding_model_version": "TBD-human",
+  "dimension": 0,
+  "vectors_file": "TBD-human (path of the local vectors, versioned)",
+  "vectors_sha256": "TBD-human",
+  "cloud_call_made": null,
+  "query_embedding_requires_cloud": null,
+  "decision_ref": "TBD-human (decision id in docs/agent-runs/)"
+}

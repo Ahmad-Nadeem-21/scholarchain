@@ -1,0 +1,917 @@
+module.stack.module.network.aws_route_table_association.app[0]: Destroying... [id=rtbassoc-01a7454020de1a124]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["emr_core"]: Destroying... [id=sgr-06a32332c8ec52f73]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_service_from_master: Destroying... [id=sgr-08f5110919a1d74af]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["emr_master"]: Destroying... [id=sgr-0048036649e2898b0]
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_master_to_service: Destroying... [id=sgr-0285e6e90a2395cbd]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.neptune_capacity: Destroying... [id=scholarchain-dev-bounded-neptune-capacity]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_nodes_from_service["master"]: Destroying... [id=sgr-0a11b18f3dafe7042]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.api_from_client: Destroying... [id=sgr-03ba931a581f8b4dd]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.api_5xx: Destroying... [id=scholarchain-dev-bounded-api-5xx]
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_service_to_nodes["core"]: Destroying... [id=sgr-0a9f9deb47b1816c3]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.api_5xx: Destruction complete after 0s
+module.stack.module.ecs.aws_cloudwatch_metric_alarm.embedder_scale_in: Destroying... [id=scholarchain-dev-bounded-embedder-idle-scale-in]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.neptune_capacity: Destruction complete after 0s
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Destroying... [id=vpce-0d224c6c9e033b3cb]
+module.stack.module.ecs.aws_cloudwatch_metric_alarm.embedder_scale_in: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["emr_core"]: Destroying... [id=sgr-03ffb5cf76d30fc07]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.api_from_client: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["api"]: Destroying... [id=sgr-0297815bc3743af63]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_nodes_from_service["master"]: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_nodes_to_service_https["master"]: Destroying... [id=sgr-0a57f56cd2bea586f]
+module.stack.module.network.aws_route_table_association.app[0]: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["emr_master"]: Destruction complete after 1s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.pipeline_timed_out: Destroying... [id=scholarchain-dev-bounded-pipeline-timed-out]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Destroying... [id=vpce-0d238bea1a1fae853]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_service_from_master: Destruction complete after 1s
+module.stack.module.demo_access[0].aws_iam_role_policy_attachment.ssm: Destroying... [id=scholarchain-dev-bounded-demo-access/arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_service_to_nodes["core"]: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_internal["master_from_self"]: Destroying... [id=sgr-0a42307990afb83f1]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["emr_core"]: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["loader"]: Destroying... [id=sgr-0525660264e5db33f]
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_master_to_service: Destruction complete after 1s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.neptune_cpu: Destroying... [id=scholarchain-dev-bounded-neptune-cpu]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.pipeline_timed_out: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_service_https_from_nodes["master"]: Destroying... [id=sgr-0be6872d4a3f57915]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.neptune_cpu: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.neptune_to_s3: Destroying... [id=sgr-0329f58f82f612aec]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["emr_core"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Destroying... [id=vpce-0b0c6d5be29daad58]
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_nodes_to_service_https["master"]: Destruction complete after 0s
+module.stack.module.demo_access[0].aws_iam_role_policy_attachment.ssm: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_nodes_to_service_https["core"]: Destroying... [id=sgr-0021997cea7dc21bb]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_nodes_from_service["core"]: Destroying... [id=sgr-0b0311af9aab3b274]
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_internal["master_from_self"]: Destruction complete after 0s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.api_unhealthy_targets: Destroying... [id=scholarchain-dev-bounded-api-unhealthy-targets]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["api"]: Destruction complete after 0s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.pipeline_failed: Destroying... [id=scholarchain-dev-bounded-pipeline-failed]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["loader"]: Destruction complete after 0s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.api_unhealthy_targets: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["api"]: Destroying... [id=sgr-0879aee497095cd5d]
+module.stack.module.iam.aws_iam_role_policy.graph_loader: Destroying... [id=scholarchain-dev-bounded-graph-loader-task:graph-loader]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_service_https_from_nodes["master"]: Destruction complete after 0s
+module.stack.module.network.aws_iam_role_policy.flow: Destroying... [id=scholarchain-dev-vpc-flow-logs:write-flow-logs]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.pipeline_failed: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_service_https_from_nodes["core"]: Destroying... [id=sgr-043fe6dd3e00a3fc4]
+module.stack.module.network.aws_vpc_security_group_egress_rule.neptune_to_s3: Destruction complete after 0s
+module.stack.module.network.aws_flow_log.this: Destroying... [id=fl-0fdb459bae3f5f4d1]
+module.stack.module.iam.aws_iam_role_policy.graph_loader: Destruction complete after 0s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.bedrock_throttles["us.amazon.nova-2-lite-v1:0"]: Destroying... [id=scholarchain-dev-bounded-bedrock-throttles-c2e19d33]
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_nodes_to_service_https["core"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["api"]: Destroying... [id=sgr-082dfa0f4e521ad52]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_nodes_from_service["core"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["emr_master"]: Destroying... [id=sgr-0e6a9f4f7eec44f92]
+module.stack.module.network.aws_iam_role_policy.flow: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_internal["master_from_core"]: Destroying... [id=sgr-0b3714ac2bb24dd29]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.bedrock_throttles["us.amazon.nova-2-lite-v1:0"]: Destruction complete after 1s
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Destroying... [id=vpce-09ce1e9a76c0b9329]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["api"]: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["worker"]: Destroying... [id=sgr-08e25502f0eaba359]
+module.stack.module.network.aws_flow_log.this: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["emr_core"]: Destroying... [id=sgr-006734d8fc27132e9]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_service_https_from_nodes["core"]: Destruction complete after 1s
+module.stack.module.alb.aws_lb_listener_rule.forward["/v1/*"]: Destroying... [id=arn:aws:elasticloadbalancing:us-east-1:529607358843:listener-rule/app/scholarchain-dev-bounded-alb/30a00c922db25b5d/570cb83cc05bc8d1/3344cb429dfbfe97]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["api"]: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.neptune_from_clients["loader"]: Destroying... [id=sgr-0bdb76c404fc5bd05]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["emr_master"]: Destruction complete after 1s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.worker_cpu: Destroying... [id=scholarchain-dev-bounded-worker-cpu]
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_internal["master_from_core"]: Destruction complete after 0s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.api_cpu: Destroying... [id=scholarchain-dev-bounded-api-cpu]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.worker_cpu: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["worker"]: Destruction complete after 0s
+module.stack.module.network.aws_route_table_association.data[0]: Destroying... [id=rtbassoc-083d482806f91c053]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Destroying... [id=vpce-0db3af5568215ee54]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["emr_core"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Destroying... [id=vpce-01fad0c83a1f56ee5]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.api_cpu: Destruction complete after 0s
+module.stack.module.ecs.aws_appautoscaling_target.worker: Destroying... [id=service/scholarchain-dev-bounded/scholarchain-dev-bounded-embedding-worker]
+module.stack.module.alb.aws_lb_listener_rule.forward["/v1/*"]: Destruction complete after 0s
+module.stack.module.network.aws_route_table_association.data[1]: Destroying... [id=rtbassoc-0286137462afb0fcb]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.neptune_from_clients["loader"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.api_from_alb: Destroying... [id=sgr-072ec56af73695a6c]
+module.stack.module.network.aws_route_table_association.data[0]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Destroying... [id=vpce-01fc189669cae0d40]
+module.stack.module.network.aws_route_table_association.data[1]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.client_to_alb: Destroying... [id=sgr-0e07f6f335f4b76b0]
+module.stack.module.ecs.aws_appautoscaling_target.worker: Destruction complete after 0s
+module.stack.module.network.aws_route_table_association.app[1]: Destroying... [id=rtbassoc-017f7dc8172fa0ee9]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.api_from_alb: Destruction complete after 0s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["query-session"]: Destroying... [id=scholarchain-dev-bounded-ddb-throttles-query-session]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["query-session"]: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_egress_rule.alb_to_api: Destroying... [id=sgr-0b989154995735440]
+module.stack.module.network.aws_route_table_association.app[1]: Destruction complete after 1s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.api_latency_p95: Destroying... [id=scholarchain-dev-bounded-api-latency-p95]
+module.stack.module.network.aws_vpc_security_group_egress_rule.client_to_alb: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["worker"]: Destroying... [id=sgr-0dbfe772a488727d3]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.api_latency_p95: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["client"]: Destroying... [id=sgr-0dc21e318d86e002e]
+module.stack.module.network.aws_vpc_security_group_egress_rule.alb_to_api: Destruction complete after 0s
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Destroying... [id=vpce-075ae4461eb6e0355]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["worker"]: Destruction complete after 0s
+module.stack.module.ecs.aws_appautoscaling_policy.api_cpu: Destroying... [id=scholarchain-dev-bounded-api-cpu]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["client"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["loader"]: Destroying... [id=sgr-0c814f58c9bcbd6c8]
+module.stack.module.ecs.aws_appautoscaling_policy.api_cpu: Destruction complete after 0s
+module.stack.module.alb.aws_lb_listener_rule.deny: Destroying... [id=arn:aws:elasticloadbalancing:us-east-1:529607358843:listener-rule/app/scholarchain-dev-bounded-alb/30a00c922db25b5d/570cb83cc05bc8d1/3f46b2a7a1192609]
+module.stack.module.alb.aws_lb_listener_rule.deny: Destruction complete after 0s
+module.stack.module.monitoring.aws_cloudwatch_dashboard.this: Destroying... [id=scholarchain-dev-bounded-overview]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["loader"]: Destruction complete after 1s
+module.stack.module.pipeline.aws_iam_role_policy.this[0]: Destroying... [id=scholarchain-dev-bounded-pipeline-states:run-bounded-pipeline]
+module.stack.module.pipeline.aws_iam_role_policy.this[0]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_internal["core_from_self"]: Destroying... [id=sgr-0b8bdce9e8ae21cba]
+module.stack.module.monitoring.aws_cloudwatch_dashboard.this: Destruction complete after 0s
+module.stack.module.network.aws_default_security_group.this: Destroying... [id=sg-083f2f0e4f0d04406]
+module.stack.module.network.aws_default_security_group.this: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["client"]: Destroying... [id=sgr-06c8284a3749bd2fd]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_internal["core_from_self"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Destroying... [id=vpce-02b2c9beee956d4f5]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["client"]: Destruction complete after 0s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.queue_age: Destroying... [id=scholarchain-dev-bounded-embedding-queue-age]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.queue_age: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["loader"]: Destroying... [id=sgr-08e1f020fc344790f]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["loader"]: Destruction complete after 1s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["artifact-registry"]: Destroying... [id=scholarchain-dev-bounded-ddb-throttles-artifact-registry]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["artifact-registry"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.neptune_from_clients["api"]: Destroying... [id=sgr-07bcafa201ecdfc4e]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.neptune_from_clients["api"]: Destruction complete after 0s
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Destroying... [id=scholarchain-dev-bounded-graph-1]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 00m10s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 00m20s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 00m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 00m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 00m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 00m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 00m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 00m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 00m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 00m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 00m30s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 00m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 00m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 00m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 00m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 00m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 00m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 00m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 00m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 00m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 00m40s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 00m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 00m50s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 01m00s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 01m10s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 01m20s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 01m30s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 01m40s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 01m50s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 02m00s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 02m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 02m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 02m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 02m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 02m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 02m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 02m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 02m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 02m10s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 02m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 02m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 02m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 02m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 02m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 02m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 02m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 02m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 02m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 02m20s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 02m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Still destroying... [id=vpce-0d224c6c9e033b3cb, 02m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 02m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Still destroying... [id=vpce-0b0c6d5be29daad58, 02m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Still destroying... [id=vpce-09ce1e9a76c0b9329, 02m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Still destroying... [id=vpce-0db3af5568215ee54, 02m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Still destroying... [id=vpce-01fad0c83a1f56ee5, 02m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 02m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]: Destruction complete after 2m31s
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 02m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]: Destruction complete after 2m31s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["emr_core"]: Destroying... [id=sgr-0ee9445b34ef20c20]
+module.stack.module.ecs.aws_ecs_task_definition.graph_count[0]: Destroying... [id=scholarchain-dev-bounded-graph-count]
+module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]: Destruction complete after 2m31s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["entity-link-cache"]: Destroying... [id=scholarchain-dev-bounded-ddb-throttles-entity-link-cache]
+module.stack.module.network.aws_vpc_endpoint.emr_service[0]: Destruction complete after 2m32s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["loader"]: Destroying... [id=sgr-07d989af57f161b1e]
+module.stack.module.ecs.aws_ecs_task_definition.graph_count[0]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["worker"]: Destroying... [id=sgr-0f1dcd7e62b1f7812]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["entity-link-cache"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_internal["core_from_master"]: Destroying... [id=sgr-0ee80de146e5fead9]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["emr_core"]: Destruction complete after 1s
+module.stack.module.ecs.aws_cloudwatch_metric_alarm.embedder_scale_out: Destroying... [id=scholarchain-dev-bounded-embedder-backlog-scale-out]
+module.stack.module.ecs.aws_cloudwatch_metric_alarm.embedder_scale_out: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_neptune["loader"]: Destroying... [id=sgr-0456f4cc775dd1151]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["loader"]: Destruction complete after 1s
+module.stack.module.iam.aws_iam_role_policy.api: Destroying... [id=scholarchain-dev-bounded-api-task:runtime-query]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["worker"]: Destruction complete after 1s
+module.stack.module.demo_access[0].aws_instance.this: Destroying... [id=i-03773aefa0dd7b5f5]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_internal["core_from_master"]: Destruction complete after 1s
+module.stack.module.neptune.aws_iam_role_policy.bulk_load: Destroying... [id=scholarchain-dev-bounded-graph-bulk-load:read-staging-prefix]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Still destroying... [id=vpce-02b2c9beee956d4f5, 02m30s elapsed]
+module.stack.module.iam.aws_iam_role_policy.api: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_service_to_nodes["master"]: Destroying... [id=sgr-0b7a9331a0dfd2d21]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_neptune["loader"]: Destruction complete after 0s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["run-ledger"]: Destroying... [id=scholarchain-dev-bounded-ddb-throttles-run-ledger]
+module.stack.module.neptune.aws_iam_role_policy.bulk_load: Destruction complete after 0s
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Destroying... [id=vpce-0d416e03c7e0dcc8e]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["run-ledger"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_internal["master_from_self"]: Destroying... [id=sgr-02a105ee30d706a4e]
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_service_to_nodes["master"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Destroying... [id=vpce-0534776662b8ce516]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_internal["master_from_self"]: Destruction complete after 1s
+module.stack.module.iam.aws_iam_role_policy.graph_count: Destroying... [id=scholarchain-dev-bounded-graph-count-task:graph-count]
+module.stack.module.iam.aws_iam_role_policy.graph_count: Destruction complete after 0s
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Destroying... [id=vpce-005e7d7355119b490]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 02m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]: Destruction complete after 2m38s
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_internal["core_from_self"]: Destroying... [id=sgr-0b19977d9ea36321f]
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_internal["core_from_self"]: Destruction complete after 0s
+module.stack.module.alb.aws_lb_listener_rule.forward["/healthz"]: Destroying... [id=arn:aws:elasticloadbalancing:us-east-1:529607358843:listener-rule/app/scholarchain-dev-bounded-alb/30a00c922db25b5d/570cb83cc05bc8d1/356700d7a635c504]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Still destroying... [id=vpce-0d238bea1a1fae853, 02m40s elapsed]
+module.stack.module.alb.aws_lb_listener_rule.forward["/healthz"]: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["emr_master"]: Destroying... [id=sgr-0ef8a7a2cf0a26f8a]
+module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]: Destruction complete after 2m37s
+module.stack.module.ecs.aws_ecs_task_definition.enqueue[0]: Destroying... [id=scholarchain-dev-bounded-enqueue]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["emr_master"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["emr_master"]: Destroying... [id=sgr-08b4c099931f28ed3]
+module.stack.module.ecs.aws_ecs_task_definition.enqueue[0]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["api"]: Destroying... [id=sgr-0b3a863012a161a52]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["emr_master"]: Destruction complete after 1s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.bedrock_throttles["amazon.titan-embed-text-v2:0"]: Destroying... [id=scholarchain-dev-bounded-bedrock-throttles-fd0ad1e6]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["api"]: Destruction complete after 1s
+module.stack.module.alb.aws_lb_listener_rule.forward["/readyz"]: Destroying... [id=arn:aws:elasticloadbalancing:us-east-1:529607358843:listener-rule/app/scholarchain-dev-bounded-alb/30a00c922db25b5d/570cb83cc05bc8d1/cbf94ed8f717bcf8]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.bedrock_throttles["amazon.titan-embed-text-v2:0"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_internal["core_from_master"]: Destroying... [id=sgr-0728b13349722b9e4]
+module.stack.module.alb.aws_lb_listener_rule.forward["/readyz"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.alb_from_client: Destroying... [id=sgr-051cdf08c1d441c09]
+module.stack.module.network.aws_vpc_security_group_egress_rule.emr_internal["core_from_master"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Destroying... [id=vpce-02aab52100e1e5236]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Still destroying... [id=vpce-01fc189669cae0d40, 02m40s elapsed]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.alb_from_client: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_internal["master_from_core"]: Destroying... [id=sgr-06c6b4ef540f82b14]
+module.stack.module.network.aws_vpc_endpoint.interface["sqs"]: Destruction complete after 2m42s
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Destroying... [id=vpce-0d056ec9593b5c2da]
+module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_internal["master_from_core"]: Destruction complete after 1s
+module.stack.module.network.aws_vpc_security_group_egress_rule.client_to_api: Destroying... [id=sgr-072c605df52f2ad9b]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Still destroying... [id=vpce-075ae4461eb6e0355, 02m40s elapsed]
+module.stack.module.network.aws_vpc_security_group_egress_rule.client_to_api: Destruction complete after 0s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.pipeline_long_running: Destroying... [id=scholarchain-dev-bounded-pipeline-long-running]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.pipeline_long_running: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_neptune["api"]: Destroying... [id=sgr-037b0b09551be972b]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_neptune["api"]: Destruction complete after 1s
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["evidence-bundle"]: Destroying... [id=scholarchain-dev-bounded-ddb-throttles-evidence-bundle]
+module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["evidence-bundle"]: Destruction complete after 0s
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["worker"]: Destroying... [id=sgr-0841d95a24cb996f3]
+module.stack.module.demo_access[0].aws_instance.this: Still destroying... [id=i-03773aefa0dd7b5f5, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 00m10s elapsed]
+module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["worker"]: Destruction complete after 0s
+module.stack.module.ecs.aws_appautoscaling_policy.embedder_scale_in: Destroying... [id=scholarchain-dev-bounded-embedder-scale-in]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 00m10s elapsed]
+module.stack.module.ecs.aws_appautoscaling_policy.embedder_scale_in: Destruction complete after 1s
+module.stack.module.network.aws_iam_role.flow: Destroying... [id=scholarchain-dev-vpc-flow-logs]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 00m10s elapsed]
+module.stack.module.network.aws_iam_role.flow: Destruction complete after 0s
+module.stack.module.network.aws_cloudwatch_log_group.flow: Destroying... [id=/scholarchain/dev/vpc-flow]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 02m40s elapsed]
+module.stack.module.network.aws_cloudwatch_log_group.flow: Destruction complete after 0s
+module.stack.module.ecs.aws_appautoscaling_target.api: Destroying... [id=service/scholarchain-dev-bounded/scholarchain-dev-bounded-api]
+module.stack.module.ecs.aws_appautoscaling_target.api: Destruction complete after 0s
+module.stack.module.ecs.aws_ecs_service.worker: Destroying... [id=arn:aws:ecs:us-east-1:529607358843:service/scholarchain-dev-bounded/scholarchain-dev-bounded-embedding-worker]
+module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]: Destruction complete after 2m44s
+module.stack.module.ecs.aws_appautoscaling_policy.embedder_scale_out: Destroying... [id=scholarchain-dev-bounded-embedder-scale-out]
+module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]: Destruction complete after 2m43s
+module.stack.module.network.aws_vpc_endpoint.dynamodb: Destroying... [id=vpce-0b3d49a4567880ae2]
+module.stack.module.ecs.aws_appautoscaling_policy.embedder_scale_out: Destruction complete after 0s
+module.stack.module.alb.aws_lb_listener.this: Destroying... [id=arn:aws:elasticloadbalancing:us-east-1:529607358843:listener/app/scholarchain-dev-bounded-alb/30a00c922db25b5d/570cb83cc05bc8d1]
+module.stack.module.alb.aws_lb_listener.this: Destruction complete after 1s
+module.stack.module.pipeline.aws_sfn_state_machine.this[0]: Destroying... [id=arn:aws:states:us-east-1:529607358843:stateMachine:scholarchain-dev-bounded-pipeline]
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 00m10s elapsed]
+module.stack.module.demo_access[0].aws_instance.this: Still destroying... [id=i-03773aefa0dd7b5f5, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 00m20s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 02m50s elapsed]
+module.stack.module.ecs.aws_ecs_service.worker: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...olarchain-dev-bounded-embedding-worker, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.dynamodb: Still destroying... [id=vpce-0b3d49a4567880ae2, 00m10s elapsed]
+module.stack.module.pipeline.aws_sfn_state_machine.this[0]: Still destroying... [id=arn:aws:states:us-east-1:529607358843:s...hine:scholarchain-dev-bounded-pipeline, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.dynamodb: Destruction complete after 11s
+module.stack.module.network.aws_vpc_endpoint.s3: Destroying... [id=vpce-0710186ff9aeb1c24]
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 00m20s elapsed]
+module.stack.module.demo_access[0].aws_instance.this: Still destroying... [id=i-03773aefa0dd7b5f5, 00m30s elapsed]
+module.stack.module.demo_access[0].aws_instance.this: Destruction complete after 30s
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 00m30s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Destroying... [id=arn:aws:ecs:us-east-1:529607358843:service/scholarchain-dev-bounded/scholarchain-dev-bounded-api]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 00m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 00m30s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 03m00s elapsed]
+module.stack.module.ecs.aws_ecs_service.worker: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...olarchain-dev-bounded-embedding-worker, 00m20s elapsed]
+module.stack.module.pipeline.aws_sfn_state_machine.this[0]: Still destroying... [id=arn:aws:states:us-east-1:529607358843:s...hine:scholarchain-dev-bounded-pipeline, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.s3: Still destroying... [id=vpce-0710186ff9aeb1c24, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.s3: Destruction complete after 10s
+module.stack.module.ecs.aws_appautoscaling_target.embedder: Destroying... [id=service/scholarchain-dev-bounded/scholarchain-dev-bounded-embedder]
+module.stack.module.ecs.aws_appautoscaling_target.embedder: Destruction complete after 1s
+module.stack.module.alb.aws_lb.this: Destroying... [id=arn:aws:elasticloadbalancing:us-east-1:529607358843:loadbalancer/app/scholarchain-dev-bounded-alb/30a00c922db25b5d]
+module.stack.module.pipeline.aws_sfn_state_machine.this[0]: Destruction complete after 23s
+module.stack.module.demo_access[0].aws_iam_instance_profile.this: Destroying... [id=scholarchain-dev-bounded-demo-access]
+module.stack.module.demo_access[0].aws_iam_instance_profile.this: Destruction complete after 0s
+module.stack.module.network.aws_security_group.client: Destroying... [id=sg-0cacdc6c424791a0d]
+module.stack.module.network.aws_security_group.client: Destruction complete after 1s
+module.stack.module.network.aws_route_table.data: Destroying... [id=rtb-0af0c90a3b76113cb]
+module.stack.module.ecs.aws_ecs_service.worker: Destruction complete after 27s
+module.stack.module.network.aws_route_table.app: Destroying... [id=rtb-0257776bbc191499e]
+module.stack.module.network.aws_route_table.data: Destruction complete after 1s
+module.stack.module.ecs.aws_ecs_service.embedder: Destroying... [id=arn:aws:ecs:us-east-1:529607358843:service/scholarchain-dev-bounded/scholarchain-dev-bounded-embedder]
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 00m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 00m30s elapsed]
+module.stack.module.network.aws_route_table.app: Destruction complete after 1s
+module.stack.module.network.aws_security_group.emr_core: Destroying... [id=sg-0852ba1e323f0df48]
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 00m40s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 00m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 00m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 00m40s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 03m10s elapsed]
+module.stack.module.network.aws_security_group.emr_core: Destruction complete after 4s
+module.stack.module.ecs.aws_ecs_task_definition.loader["run"]: Destroying... [id=scholarchain-dev-bounded-run-loader]
+module.stack.module.ecs.aws_ecs_task_definition.loader["run"]: Destruction complete after 0s
+module.stack.module.network.aws_security_group.emr_master: Destroying... [id=sg-0908905318d6f5200]
+module.stack.module.alb.aws_lb.this: Still destroying... [id=arn:aws:elasticloadbalancing:us-east-1:...chain-dev-bounded-alb/30a00c922db25b5d, 00m10s elapsed]
+module.stack.module.network.aws_security_group.emr_master: Destruction complete after 2s
+module.stack.module.network.aws_security_group.loader: Destroying... [id=sg-056b63ed801540d6f]
+module.stack.module.network.aws_security_group.loader: Destruction complete after 1s
+module.stack.module.ecs.aws_ecs_task_definition.loader["graph"]: Destroying... [id=scholarchain-dev-bounded-graph-loader]
+module.stack.module.ecs.aws_ecs_task_definition.loader["graph"]: Destruction complete after 0s
+module.stack.module.network.aws_security_group.emr_service: Destroying... [id=sg-0be233071ff6d3160]
+module.stack.module.ecs.aws_ecs_service.embedder: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...nded/scholarchain-dev-bounded-embedder, 00m10s elapsed]
+module.stack.module.network.aws_security_group.emr_service: Destruction complete after 1s
+module.stack.module.ecs.aws_ecs_task_definition.loader["vector"]: Destroying... [id=scholarchain-dev-bounded-vector-loader]
+module.stack.module.ecs.aws_ecs_task_definition.loader["vector"]: Destruction complete after 0s
+module.stack.module.pipeline.aws_iam_role.this[0]: Destroying... [id=scholarchain-dev-bounded-pipeline-states]
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 00m40s elapsed]
+module.stack.module.pipeline.aws_iam_role.this[0]: Destruction complete after 1s
+module.stack.module.demo_access[0].aws_iam_role.this: Destroying... [id=scholarchain-dev-bounded-demo-access]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 00m40s elapsed]
+module.stack.module.demo_access[0].aws_iam_role.this: Destruction complete after 0s
+module.stack.module.ecs.aws_ecs_task_definition.worker: Destroying... [id=scholarchain-dev-bounded-embedding-worker]
+module.stack.module.ecs.aws_ecs_task_definition.worker: Destruction complete after 0s
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 00m50s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 00m50s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 03m20s elapsed]
+module.stack.module.alb.aws_lb.this: Destruction complete after 17s
+module.stack.module.network.aws_security_group.alb: Destroying... [id=sg-0672130e3fae0fb30]
+module.stack.module.network.aws_security_group.alb: Destruction complete after 1s
+module.stack.module.ecs.aws_ecs_service.embedder: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...nded/scholarchain-dev-bounded-embedder, 00m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 01m00s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 00m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 01m00s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 03m30s elapsed]
+module.stack.module.ecs.aws_ecs_service.embedder: Destruction complete after 27s
+module.stack.module.network.aws_security_group.worker: Destroying... [id=sg-02d764091f4916ba4]
+module.stack.module.ecs.aws_ecs_task_definition.embedder: Destroying... [id=scholarchain-dev-bounded-embedder]
+module.stack.module.ecs.aws_ecs_task_definition.embedder: Destruction complete after 0s
+module.stack.module.network.aws_security_group.worker: Destruction complete after 1s
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 01m10s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 00m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 01m10s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 03m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 01m20s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 00m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 01m20s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 03m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 01m30s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 01m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 01m30s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 04m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 01m40s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 01m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 01m40s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 04m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 01m50s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 01m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 01m50s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 04m20s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 02m00s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 01m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 02m00s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 04m30s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Still destroying... [id=vpce-0d416e03c7e0dcc8e, 02m10s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 01m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Still destroying... [id=vpce-0534776662b8ce516, 02m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Still destroying... [id=vpce-005e7d7355119b490, 02m10s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 04m40s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["sts"]: Destruction complete after 2m12s
+module.stack.module.network.aws_vpc_endpoint.interface["kms"]: Destruction complete after 2m12s
+module.stack.module.network.aws_vpc_endpoint.interface["ssm"]: Destruction complete after 2m12s
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Still destroying... [id=vpce-02aab52100e1e5236, 02m10s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 02m10s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 01m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]: Destruction complete after 2m12s
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 04m50s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Still destroying... [id=vpce-0d056ec9593b5c2da, 02m20s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 02m00s elapsed]
+module.stack.module.network.aws_vpc_endpoint.interface["logs"]: Destruction complete after 2m21s
+module.stack.module.network.aws_security_group.endpoints: Destroying... [id=sg-0014a7ed9a275e28b]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 05m00s elapsed]
+module.stack.module.network.aws_security_group.endpoints: Destruction complete after 2s
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 02m10s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 05m10s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 02m20s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 05m20s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 02m30s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 05m30s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Still destroying... [id=arn:aws:ecs:us-east-1:529607358843:serv...v-bounded/scholarchain-dev-bounded-api, 02m40s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 05m40s elapsed]
+module.stack.module.ecs.aws_ecs_service.api: Destruction complete after 2m41s
+module.stack.module.network.aws_subnet.app[0]: Destroying... [id=subnet-07af4a52ebcc9599a]
+module.stack.module.ecs.aws_service_discovery_service.api: Destroying... [id=srv-5jrna4sfkcmsb6ni]
+module.stack.module.ecs.aws_ecs_cluster_capacity_providers.this: Destroying... [id=scholarchain-dev-bounded]
+module.stack.module.network.aws_subnet.app[1]: Destroying... [id=subnet-08dc83055c9c03db5]
+module.stack.module.ecs.aws_ecs_task_definition.api: Destroying... [id=scholarchain-dev-bounded-api]
+module.stack.module.alb.aws_lb_target_group.api: Destroying... [id=arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/988fd758d09f5682]
+module.stack.module.network.aws_security_group.api: Destroying... [id=sg-01bd6dcd89ef82115]
+module.stack.module.ecs.aws_ecs_task_definition.api: Destruction complete after 0s
+module.stack.module.alb.aws_lb_target_group.api: Destruction complete after 0s
+module.stack.module.ecs.aws_service_discovery_service.api: Destruction complete after 0s
+module.stack.module.ecs.aws_service_discovery_private_dns_namespace.this: Destroying... [id=ns-s5fl2hcy5gijf2nb]
+module.stack.module.network.aws_subnet.app[0]: Destruction complete after 1s
+module.stack.module.network.aws_subnet.app[1]: Destruction complete after 1s
+module.stack.module.network.aws_security_group.api: Destruction complete after 1s
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 05m50s elapsed]
+module.stack.module.ecs.aws_ecs_cluster_capacity_providers.this: Still destroying... [id=scholarchain-dev-bounded, 00m10s elapsed]
+module.stack.module.ecs.aws_service_discovery_private_dns_namespace.this: Still destroying... [id=ns-s5fl2hcy5gijf2nb, 00m10s elapsed]
+module.stack.module.ecs.aws_ecs_cluster_capacity_providers.this: Destruction complete after 10s
+module.stack.module.ecs.aws_ecs_cluster.this: Destroying... [id=arn:aws:ecs:us-east-1:529607358843:cluster/scholarchain-dev-bounded]
+module.stack.module.ecs.aws_ecs_cluster.this: Destruction complete after 1s
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 06m00s elapsed]
+module.stack.module.ecs.aws_service_discovery_private_dns_namespace.this: Still destroying... [id=ns-s5fl2hcy5gijf2nb, 00m20s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 06m10s elapsed]
+module.stack.module.ecs.aws_service_discovery_private_dns_namespace.this: Still destroying... [id=ns-s5fl2hcy5gijf2nb, 00m30s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 06m20s elapsed]
+module.stack.module.ecs.aws_service_discovery_private_dns_namespace.this: Still destroying... [id=ns-s5fl2hcy5gijf2nb, 00m40s elapsed]
+module.stack.module.ecs.aws_service_discovery_private_dns_namespace.this: Destruction complete after 44s
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 06m30s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 06m40s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 06m50s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 07m00s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 07m10s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 07m20s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 07m30s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 07m40s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 07m50s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 08m00s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Still destroying... [id=scholarchain-dev-bounded-graph-1, 08m10s elapsed]
+module.stack.module.neptune.aws_neptune_cluster_instance.writer: Destruction complete after 8m11s
+module.stack.module.neptune.aws_neptune_cluster.this: Destroying... [id=scholarchain-dev-bounded-graph]
+module.stack.module.neptune.aws_neptune_cluster.this: Still destroying... [id=scholarchain-dev-bounded-graph, 00m10s elapsed]
+module.stack.module.neptune.aws_neptune_cluster.this: Still destroying... [id=scholarchain-dev-bounded-graph, 00m20s elapsed]
+module.stack.module.neptune.aws_neptune_cluster.this: Still destroying... [id=scholarchain-dev-bounded-graph, 00m30s elapsed]
+module.stack.module.neptune.aws_neptune_cluster.this: Still destroying... [id=scholarchain-dev-bounded-graph, 00m40s elapsed]
+module.stack.module.neptune.aws_neptune_cluster.this: Destruction complete after 41s
+module.stack.module.neptune.aws_neptune_subnet_group.this: Destroying... [id=scholarchain-dev-bounded-graph-subnets]
+module.stack.module.neptune.aws_iam_role.bulk_load: Destroying... [id=scholarchain-dev-bounded-graph-bulk-load]
+module.stack.module.neptune.aws_neptune_cluster_parameter_group.this: Destroying... [id=scholarchain-dev-bounded-graph-params-neptune1-4]
+module.stack.module.network.aws_security_group.neptune: Destroying... [id=sg-0fb37f490dfeee068]
+module.stack.module.neptune.aws_neptune_cluster_parameter_group.this: Destruction complete after 0s
+module.stack.module.neptune.aws_neptune_subnet_group.this: Destruction complete after 0s
+module.stack.module.network.aws_subnet.data[1]: Destroying... [id=subnet-049423f91f9e95344]
+module.stack.module.network.aws_subnet.data[0]: Destroying... [id=subnet-01179cffc19083ede]
+module.stack.module.neptune.aws_iam_role.bulk_load: Destruction complete after 0s
+module.stack.module.network.aws_subnet.data[0]: Destruction complete after 1s
+module.stack.module.network.aws_subnet.data[1]: Destruction complete after 1s
+module.stack.module.network.aws_security_group.neptune: Destruction complete after 1s
+module.stack.module.network.aws_vpc.this: Destroying... [id=vpc-0e545d04256e6f025]
+module.stack.module.network.aws_vpc.this: Destruction complete after 1s
+
+Warning: Applied changes may be incomplete
+
+The plan was created with the -target option in effect, so some changes
+requested in the configuration may have been ignored and the output values
+may not be fully updated. Run the following command to verify that no other
+changes are pending:
+    terraform plan
+
+Note that the -target option is not suitable for routine use, and is provided
+only for exceptional situations such as recovering from errors or mistakes,
+or when Terraform specifically suggests to use it as part of an error
+message.
+
+Apply complete! Resources: 0 added, 0 changed, 158 destroyed.
+
+Outputs:
+
+alb_routing_policy = {
+  "default_action_type" = "fixed-response"
+  "default_status_code" = "404"
+  "deny_action_type" = "fixed-response"
+  "deny_patterns" = [
+    "*..*",
+    "*metrics*",
+  ]
+  "deny_priority" = 1
+  "forward_action_types" = [
+    "forward",
+    "forward",
+    "forward",
+  ]
+  "forward_patterns" = [
+    "/healthz",
+    "/readyz",
+    "/v1/*",
+  ]
+  "forward_priorities" = [
+    11,
+    12,
+    10,
+  ]
+  "forward_rule_count" = 3
+  "internal" = true
+  "listener_protocol_http" = true
+}
+contract_outputs = {
+  "access_log_bucket_name" = "scholarchain-dev-access-logs-529607358843"
+  "alarm_topic_arn" = "arn:aws:sns:us-east-1:529607358843:scholarchain-dev-bounded-alarms"
+  "alb_dns_name" = "internal-scholarchain-dev-bounded-alb-1162387061.us-east-1.elb.amazonaws.com"
+  "alb_listener_port" = 80
+  "api_auth_secret_arn" = "arn:aws:secretsmanager:us-east-1:529607358843:secret:scholarchain/dev/api-auth-0TnltR"
+  "api_auth_secret_name" = "scholarchain/dev/api-auth"
+  "api_internal_dns_name" = "api.scholarchain-dev-bounded.internal"
+  "api_service_name" = "scholarchain-dev-bounded-api"
+  "artifact_bucket_name" = "scholarchain-dev-bounded-artifact-529607358843"
+  "curated_bucket_name" = "scholarchain-dev-bounded-curated-529607358843"
+  "demo_access_instance_id" = "i-03773aefa0dd7b5f5"
+  "dynamodb_table_names" = {
+    "artifact-registry" = "scholarchain-dev-bounded-artifact-registry"
+    "entity-link-cache" = "scholarchain-dev-bounded-entity-link-cache"
+    "evidence-bundle" = "scholarchain-dev-bounded-evidence-bundle"
+    "query-session" = "scholarchain-dev-bounded-query-session"
+    "run-ledger" = "scholarchain-dev-bounded-run-ledger"
+  }
+  "dynamodb_table_prefix" = "scholarchain"
+  "ecr_repository_url" = "529607358843.dkr.ecr.us-east-1.amazonaws.com/scholarchain-dev-services"
+  "ecs_cluster_name" = "scholarchain-dev-bounded"
+  "embedder_service_name" = "scholarchain-dev-bounded-embedder"
+  "embedding_dlq_url" = "https://sqs.us-east-1.amazonaws.com/529607358843/scholarchain-dev-bounded-embedding-work-dlq"
+  "embedding_queue_arn" = "arn:aws:sqs:us-east-1:529607358843:scholarchain-dev-bounded-embedding-work"
+  "embedding_queue_url" = "https://sqs.us-east-1.amazonaws.com/529607358843/scholarchain-dev-bounded-embedding-work"
+  "emr_code_prefix_uri" = "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/"
+  "emr_log_uri" = "s3://scholarchain-dev-bounded-artifact-529607358843/logs/env=dev/scope=bounded/emr/"
+  "emr_max_total_instances" = 5
+  "emr_max_total_vcpus" = 20
+  "enqueue_container_name" = "enqueue"
+  "enqueue_task_definition_family" = "scholarchain-dev-bounded-enqueue"
+  "graph_count_container_name" = "graph-count"
+  "graph_count_task_definition_family" = "scholarchain-dev-bounded-graph-count"
+  "graph_windows" = "2015-2018,2019-2023,2015-2023"
+  "kms_key_arn" = "arn:aws:kms:us-east-1:529607358843:key/aabb884d-be18-4603-be4f-f5f6e4f74117"
+  "loader_security_group_id" = "sg-056b63ed801540d6f"
+  "loader_subnet_ids" = [
+    "subnet-07af4a52ebcc9599a",
+    "subnet-08dc83055c9c03db5",
+  ]
+  "loader_task_definition_arns" = {
+    "graph" = "arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-loader:9"
+    "run" = "arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-run-loader:9"
+    "vector" = "arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-vector-loader:9"
+  }
+  "neptune_bulk_load_role_arn" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-graph-bulk-load"
+  "neptune_cluster_resource_id" = "cluster-N3GLR4UPHN4QDAVFOXA3M6JM4M"
+  "neptune_endpoint_with_port" = "scholarchain-dev-bounded-graph.cluster-ro-can8kcu0ud9k.us-east-1.neptune.amazonaws.com:8182"
+  "neptune_loader_role_arn" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-graph-loader-task"
+  "neptune_reader_endpoint" = "scholarchain-dev-bounded-graph.cluster-ro-can8kcu0ud9k.us-east-1.neptune.amazonaws.com"
+  "neptune_reader_role_arn" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-api-task"
+  "neptune_staging_prefix" = "graph/env=dev/scope=bounded/staging"
+  "pipeline_state_machine_arn" = "arn:aws:states:us-east-1:529607358843:stateMachine:scholarchain-dev-bounded-pipeline"
+  "raw_bucket_name" = "scholarchain-dev-raw-529607358843"
+  "role_arns" = {
+    "api" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-api-task"
+    "deploy" = null
+    "embedder" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-embedder-task"
+    "execution" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-ecs-execution"
+    "graph_loader" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-graph-loader-task"
+    "run_loader" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-run-loader-task"
+    "vector_loader" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-vector-loader-task"
+    "worker" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-embedding-worker-task"
+  }
+  "smoke_token_secret_arn" = "arn:aws:secretsmanager:us-east-1:529607358843:secret:scholarchain/dev/smoke-token-TE569U"
+  "smoke_token_secret_name" = "scholarchain/dev/smoke-token"
+  "vector_bucket_name" = "scholarchain-dev-vectors-529607358843"
+  "vector_index_arns" = {
+    "collaboration-community-v1" = "arn:aws:s3vectors:us-east-1:529607358843:bucket/scholarchain-dev-vectors-529607358843/index/collaboration-community-v1-dev-bounded"
+    "collaboration-path-v1" = "arn:aws:s3vectors:us-east-1:529607358843:bucket/scholarchain-dev-vectors-529607358843/index/collaboration-path-v1-dev-bounded"
+    "paper-abstract-v1" = "arn:aws:s3vectors:us-east-1:529607358843:bucket/scholarchain-dev-vectors-529607358843/index/paper-abstract-v1-dev-bounded"
+    "researcher-profile-v1" = "arn:aws:s3vectors:us-east-1:529607358843:bucket/scholarchain-dev-vectors-529607358843/index/researcher-profile-v1-dev-bounded"
+    "topic-institution-summary-v1" = "arn:aws:s3vectors:us-east-1:529607358843:bucket/scholarchain-dev-vectors-529607358843/index/topic-institution-summary-v1-dev-bounded"
+  }
+  "worker_service_name" = "scholarchain-dev-bounded-embedding-worker"
+}
+embedder_scaling = {
+  "command" = [
+    "--visibility-timeout-seconds",
+    "300",
+    "--max-receive-count",
+    "5",
+    "--concurrency",
+    "2",
+    "--receive-batch",
+    "5",
+    "--wait-seconds",
+    "10",
+    "--max-requests-per-minute",
+    "13",
+  ]
+  "max_tasks" = 4
+  "min_tasks" = 0
+  "scale_in_alarm" = "scholarchain-dev-bounded-embedder-idle-scale-in"
+  "scale_in_cooldown_sec" = 300
+  "scale_out_alarm" = "scholarchain-dev-bounded-embedder-backlog-scale-out"
+  "scale_out_cooldown_sec" = 90
+}
+emr_adjudication_config = {
+  "destination_regions" = tolist([
+    "us-east-1",
+    "us-east-2",
+    "us-west-2",
+  ])
+  "enabled" = false
+  "foundation_model_id" = "amazon.nova-2-lite-v1:0"
+  "inference_profile_id" = "us.amazon.nova-2-lite-v1:0"
+}
+environment_variables_api = {
+  "SCHOLARCHAIN_API_AUTH_SECRET_ARN" = "arn:aws:secretsmanager:us-east-1:529607358843:secret:scholarchain/dev/api-auth-0TnltR"
+  "SCHOLARCHAIN_ARTIFACT_BUCKET" = "scholarchain-dev-bounded-artifact-529607358843"
+  "SCHOLARCHAIN_AWS_ACCOUNT_ID" = "529607358843"
+  "SCHOLARCHAIN_AWS_REGION" = "us-east-1"
+  "SCHOLARCHAIN_CURATED_BUCKET" = "scholarchain-dev-bounded-curated-529607358843"
+  "SCHOLARCHAIN_DYNAMODB_TABLE_PREFIX" = "scholarchain"
+  "SCHOLARCHAIN_EMBEDDING_DIMENSION" = "1024"
+  "SCHOLARCHAIN_EMBEDDING_DISTANCE_METRIC" = "cosine"
+  "SCHOLARCHAIN_EMBEDDING_MODEL_ID" = "amazon.titan-embed-text-v2:0"
+  "SCHOLARCHAIN_EMBEDDING_MODEL_VERSION" = "v2"
+  "SCHOLARCHAIN_EMBEDDING_QUEUE_URL" = "https://sqs.us-east-1.amazonaws.com/529607358843/scholarchain-dev-bounded-embedding-work"
+  "SCHOLARCHAIN_ENV" = "dev"
+  "SCHOLARCHAIN_GRAPH_POLICY_VERSION" = "graph-policy-v1"
+  "SCHOLARCHAIN_GRAPH_WINDOWS" = "2015-2018,2019-2023,2015-2023"
+  "SCHOLARCHAIN_HTTP_PORT" = "8080"
+  "SCHOLARCHAIN_IDENTITY_POLICY_VERSION" = "identity-policy-v1"
+  "SCHOLARCHAIN_NEPTUNE_ENDPOINT" = "scholarchain-dev-bounded-graph.cluster-ro-can8kcu0ud9k.us-east-1.neptune.amazonaws.com:8182"
+  "SCHOLARCHAIN_NEPTUNE_READER_ROLE_ARN" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-api-task"
+  "SCHOLARCHAIN_QUERY_MAX_GRAPH_LIMIT" = "100"
+  "SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH" = "4"
+  "SCHOLARCHAIN_QUERY_MAX_VECTOR_LIMIT" = "100"
+  "SCHOLARCHAIN_RAW_BUCKET" = "scholarchain-dev-raw-529607358843"
+  "SCHOLARCHAIN_RUN_SCOPE" = "bounded"
+  "SCHOLARCHAIN_SERVICES_EVALUATION_ENABLED" = "false"
+  "SCHOLARCHAIN_SERVICES_SNAPSHOT_LABEL" = "dblp-2026-11-01"
+  "SCHOLARCHAIN_SYNTHESIS_MODEL_ID" = "us.amazon.nova-2-lite-v1:0"
+  "SCHOLARCHAIN_VECTOR_BUCKET" = "scholarchain-dev-vectors-529607358843"
+}
+environment_variables_loader = {
+  "SCHOLARCHAIN_ARTIFACT_BUCKET" = "scholarchain-dev-bounded-artifact-529607358843"
+  "SCHOLARCHAIN_AWS_ACCOUNT_ID" = "529607358843"
+  "SCHOLARCHAIN_AWS_REGION" = "us-east-1"
+  "SCHOLARCHAIN_CURATED_BUCKET" = "scholarchain-dev-bounded-curated-529607358843"
+  "SCHOLARCHAIN_DYNAMODB_TABLE_PREFIX" = "scholarchain"
+  "SCHOLARCHAIN_EMBEDDING_DIMENSION" = "1024"
+  "SCHOLARCHAIN_EMBEDDING_DISTANCE_METRIC" = "cosine"
+  "SCHOLARCHAIN_EMBEDDING_MODEL_ID" = "amazon.titan-embed-text-v2:0"
+  "SCHOLARCHAIN_EMBEDDING_MODEL_VERSION" = "v2"
+  "SCHOLARCHAIN_EMBEDDING_QUEUE_URL" = "https://sqs.us-east-1.amazonaws.com/529607358843/scholarchain-dev-bounded-embedding-work"
+  "SCHOLARCHAIN_ENV" = "dev"
+  "SCHOLARCHAIN_GRAPH_POLICY_VERSION" = "graph-policy-v1"
+  "SCHOLARCHAIN_GRAPH_WINDOWS" = "2015-2018,2019-2023,2015-2023"
+  "SCHOLARCHAIN_IDENTITY_POLICY_VERSION" = "identity-policy-v1"
+  "SCHOLARCHAIN_NEPTUNE_BULK_LOAD_ROLE_ARN" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-graph-bulk-load"
+  "SCHOLARCHAIN_NEPTUNE_ENDPOINT" = "scholarchain-dev-bounded-graph.cluster-can8kcu0ud9k.us-east-1.neptune.amazonaws.com:8182"
+  "SCHOLARCHAIN_NEPTUNE_WRITER_ROLE_ARN" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-graph-loader-task"
+  "SCHOLARCHAIN_RAW_BUCKET" = "scholarchain-dev-raw-529607358843"
+  "SCHOLARCHAIN_RUN_SCOPE" = "bounded"
+  "SCHOLARCHAIN_VECTOR_BUCKET" = "scholarchain-dev-vectors-529607358843"
+}
+environment_variables_worker = {
+  "SCHOLARCHAIN_ARTIFACT_BUCKET" = "scholarchain-dev-bounded-artifact-529607358843"
+  "SCHOLARCHAIN_AWS_ACCOUNT_ID" = "529607358843"
+  "SCHOLARCHAIN_AWS_REGION" = "us-east-1"
+  "SCHOLARCHAIN_CURATED_BUCKET" = "scholarchain-dev-bounded-curated-529607358843"
+  "SCHOLARCHAIN_DYNAMODB_TABLE_PREFIX" = "scholarchain"
+  "SCHOLARCHAIN_EMBEDDING_DIMENSION" = "1024"
+  "SCHOLARCHAIN_EMBEDDING_DISTANCE_METRIC" = "cosine"
+  "SCHOLARCHAIN_EMBEDDING_DLQ_URL" = "https://sqs.us-east-1.amazonaws.com/529607358843/scholarchain-dev-bounded-embedding-work-dlq"
+  "SCHOLARCHAIN_EMBEDDING_MODEL_ID" = "amazon.titan-embed-text-v2:0"
+  "SCHOLARCHAIN_EMBEDDING_MODEL_VERSION" = "v2"
+  "SCHOLARCHAIN_EMBEDDING_QUEUE_URL" = "https://sqs.us-east-1.amazonaws.com/529607358843/scholarchain-dev-bounded-embedding-work"
+  "SCHOLARCHAIN_ENV" = "dev"
+  "SCHOLARCHAIN_GRAPH_POLICY_VERSION" = "graph-policy-v1"
+  "SCHOLARCHAIN_GRAPH_WINDOWS" = "2015-2018,2019-2023,2015-2023"
+  "SCHOLARCHAIN_IDENTITY_POLICY_VERSION" = "identity-policy-v1"
+  "SCHOLARCHAIN_RAW_BUCKET" = "scholarchain-dev-raw-529607358843"
+  "SCHOLARCHAIN_RUN_SCOPE" = "bounded"
+  "SCHOLARCHAIN_VECTOR_BUCKET" = "scholarchain-dev-vectors-529607358843"
+}
+evaluation_flag_by_service = {
+  "api" = "false"
+  "embedder" = null
+  "loader" = null
+  "worker" = null
+}
+graph_count_task = {
+  "container" = "graph-count"
+  "environment" = tomap({
+    "SCHOLARCHAIN_AWS_ACCOUNT_ID" = "529607358843"
+    "SCHOLARCHAIN_AWS_REGION" = "us-east-1"
+    "SCHOLARCHAIN_ENV" = "dev"
+    "SCHOLARCHAIN_NEPTUNE_ENDPOINT" = "scholarchain-dev-bounded-graph.cluster-ro-can8kcu0ud9k.us-east-1.neptune.amazonaws.com:8182"
+    "SCHOLARCHAIN_NEPTUNE_READER_ROLE_ARN" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-graph-count-task"
+    "SCHOLARCHAIN_RUN_SCOPE" = "bounded"
+  })
+  "family" = "scholarchain-dev-bounded-graph-count"
+  "role_arn" = "arn:aws:iam::529607358843:role/scholarchain-dev-bounded-graph-count-task"
+}
+loader_entry_points = {
+  "graph" = [
+    "java",
+    "-XX:InitialRAMPercentage=50.0",
+    "-XX:MaxRAMPercentage=75.0",
+    "-XX:+ExitOnOutOfMemoryError",
+    "-cp",
+    "/app/app.jar",
+    "scholarchain.storage.cli.GraphLoaderMain",
+  ]
+  "run" = [
+    "java",
+    "-XX:InitialRAMPercentage=50.0",
+    "-XX:MaxRAMPercentage=75.0",
+    "-XX:+ExitOnOutOfMemoryError",
+    "-cp",
+    "/app/app.jar",
+    "scholarchain.storage.cli.RunLoaderMain",
+  ]
+  "vector" = [
+    "java",
+    "-XX:InitialRAMPercentage=50.0",
+    "-XX:MaxRAMPercentage=75.0",
+    "-XX:+ExitOnOutOfMemoryError",
+    "-cp",
+    "/app/app.jar",
+    "scholarchain.storage.cli.VectorLoaderMain",
+  ]
+}
+pipeline_definition_render = "{\"Comment\":\"ScholarChain bounded pipeline (scholarchain-dev-bounded): transient EMR cluster H (Hadoop + ER), then cluster S (Spark), then the three loaders\",\"StartAt\":\"RoutePhase\",\"States\":{\"AfterEmrPhase\":{\"Choices\":[{\"And\":[{\"IsPresent\":true,\"Variable\":\"$.phase\"},{\"StringEquals\":\"emr\",\"Variable\":\"$.phase\"}],\"Next\":\"EmrPhaseDone\"},{\"And\":[{\"IsPresent\":true,\"Variable\":\"$.phase\"},{\"StringEquals\":\"all\",\"Variable\":\"$.phase\"}],\"Next\":\"ReadRunPointer\"}],\"Default\":\"FailBadPhase\",\"Type\":\"Choice\"},\"BuildGraphRunRoot\":{\"Next\":\"GraphLoad\",\"Parameters\":{\"root.$\":\"$.graphRunPointer.pointer.outputDir\"},\"ResultPath\":\"$.graphRunRoot\",\"Type\":\"Pass\"},\"CheckSizeCount\":{\"Choices\":[{\"Next\":\"FailBadSizes\",\"NumericLessThan\":1,\"Variable\":\"$.sizeCheck.count\"},{\"Next\":\"FailTooManySizes\",\"NumericGreaterThan\":5,\"Variable\":\"$.sizeCheck.count\"}],\"Default\":\"CreateClusterH\",\"Type\":\"Choice\"},\"CountSizes\":{\"Next\":\"CheckSizeCount\",\"Parameters\":{\"count.$\":\"States.ArrayLength($.sizes)\"},\"ResultPath\":\"$.sizeCheck\",\"Type\":\"Pass\"},\"CreateClusterH\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"FailPipeline\",\"ResultPath\":\"$.error\"}],\"Next\":\"RunHadoopSizes\",\"Parameters\":{\"Applications\":[{\"Name\":\"Hadoop\"}],\"AutoTerminationPolicy\":{\"IdleTimeout\":1800},\"BootstrapActions\":[{\"Name\":\"scholarchain-bootstrap\",\"ScriptBootstrapAction\":{\"Path\":\"s3://placeholder-bucket/emr-code/bootstrap.sh\"}}],\"Instances\":{\"Ec2SubnetId\":\"subnet-00000000\",\"EmrManagedMasterSecurityGroup\":\"sg-00000000\",\"EmrManagedSlaveSecurityGroup\":\"sg-00000001\",\"InstanceGroups\":[{\"InstanceCount\":1,\"InstanceRole\":\"MASTER\",\"InstanceType\":\"m5.xlarge\",\"Market\":\"ON_DEMAND\",\"Name\":\"primary\"},{\"InstanceCount\":2,\"InstanceRole\":\"CORE\",\"InstanceType\":\"m5.xlarge\",\"Market\":\"ON_DEMAND\",\"Name\":\"core\"}],\"KeepJobFlowAliveWhenNoSteps\":true,\"ServiceAccessSecurityGroup\":\"sg-00000002\",\"TerminationProtected\":false},\"JobFlowRole\":\"placeholder-emr-ec2\",\"LogUri\":\"s3://placeholder-bucket/logs/\",\"ManagedScalingPolicy\":{\"ComputeLimits\":{\"MaximumCapacityUnits\":4,\"MaximumCoreCapacityUnits\":4,\"MaximumOnDemandCapacityUnits\":4,\"MinimumCapacityUnits\":2,\"UnitType\":\"Instances\"}},\"Name\":\"scholarchain-dev-bounded-pipeline-h\",\"ReleaseLabel\":\"emr-7.14.0\",\"SecurityConfiguration\":\"placeholder-emr-security\",\"ServiceRole\":\"placeholder-emr-service\",\"StepConcurrencyLevel\":1,\"Tags\":[{\"Key\":\"Contract\",\"Value\":\"integration-contract-v4\"},{\"Key\":\"Environment\",\"Value\":\"dev\"},{\"Key\":\"ManagedBy\",\"Value\":\"terraform\"},{\"Key\":\"Owner\",\"Value\":\"scholarchain-course\"},{\"Key\":\"Project\",\"Value\":\"scholarchain\"},{\"Key\":\"RunScope\",\"Value\":\"bounded\"},{\"Key\":\"for-use-with-amazon-emr-managed-policies\",\"Value\":\"true\"}],\"VisibleToAllUsers\":false},\"Resource\":\"arn:aws:states:::elasticmapreduce:createCluster.sync\",\"ResultPath\":\"$.clusterH\",\"TimeoutSeconds\":1800,\"Type\":\"Task\"},\"CreateClusterS\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"FailPipeline\",\"ResultPath\":\"$.error\"}],\"Next\":\"RunSparkSizes\",\"Parameters\":{\"Applications\":[{\"Name\":\"Spark\"}],\"AutoTerminationPolicy\":{\"IdleTimeout\":1800},\"BootstrapActions\":[{\"Name\":\"scholarchain-bootstrap\",\"ScriptBootstrapAction\":{\"Path\":\"s3://placeholder-bucket/emr-code/bootstrap.sh\"}}],\"Instances\":{\"Ec2SubnetId\":\"subnet-00000000\",\"EmrManagedMasterSecurityGroup\":\"sg-00000000\",\"EmrManagedSlaveSecurityGroup\":\"sg-00000001\",\"InstanceGroups\":[{\"InstanceCount\":1,\"InstanceRole\":\"MASTER\",\"InstanceType\":\"m5.xlarge\",\"Market\":\"ON_DEMAND\",\"Name\":\"primary\"},{\"InstanceCount\":2,\"InstanceRole\":\"CORE\",\"InstanceType\":\"m5.xlarge\",\"Market\":\"ON_DEMAND\",\"Name\":\"core\"}],\"KeepJobFlowAliveWhenNoSteps\":true,\"ServiceAccessSecurityGroup\":\"sg-00000002\",\"TerminationProtected\":false},\"JobFlowRole\":\"placeholder-emr-ec2-spark\",\"LogUri\":\"s3://placeholder-bucket/logs/\",\"ManagedScalingPolicy\":{\"ComputeLimits\":{\"MaximumCapacityUnits\":4,\"MaximumCoreCapacityUnits\":4,\"MaximumOnDemandCapacityUnits\":4,\"MinimumCapacityUnits\":2,\"UnitType\":\"Instances\"}},\"Name\":\"scholarchain-dev-bounded-pipeline-s\",\"ReleaseLabel\":\"emr-spark-8.0.0\",\"SecurityConfiguration\":\"placeholder-emr-security-s\",\"ServiceRole\":\"placeholder-emr-service\",\"StepConcurrencyLevel\":1,\"Tags\":[{\"Key\":\"Contract\",\"Value\":\"integration-contract-v4\"},{\"Key\":\"Environment\",\"Value\":\"dev\"},{\"Key\":\"ManagedBy\",\"Value\":\"terraform\"},{\"Key\":\"Owner\",\"Value\":\"scholarchain-course\"},{\"Key\":\"Project\",\"Value\":\"scholarchain\"},{\"Key\":\"RunScope\",\"Value\":\"bounded\"},{\"Key\":\"for-use-with-amazon-emr-managed-policies\",\"Value\":\"true\"}],\"VisibleToAllUsers\":false},\"Resource\":\"arn:aws:states:::elasticmapreduce:createCluster.sync\",\"ResultPath\":\"$.clusterS\",\"TimeoutSeconds\":1800,\"Type\":\"Task\"},\"EmrPhaseDone\":{\"Type\":\"Succeed\"},\"FailBadPhase\":{\"Cause\":\"The execution input has no phase, or a phase other than emr, loaders or all. Nothing was started.\",\"Error\":\"BadPhase\",\"Type\":\"Fail\"},\"FailBadSizes\":{\"Cause\":\"The execution input has no sizes array. Nothing was started.\",\"Error\":\"BadSizes\",\"Type\":\"Fail\"},\"FailNoRunPointer\":{\"Cause\":\"The Spark run pointer of the loader size could not be read (missing object, or no read access). Both EMR clusters were already terminated. See the Spark step log; a rerun of the same snapshot and scope needs a new attempt.\",\"Error\":\"NoRunPointer\",\"Type\":\"Fail\"},\"FailPipeline\":{\"Cause\":\"A pipeline stage failed; see the execution history. Any EMR cluster (H or S) was terminated.\",\"Error\":\"ScholarChainPipelineFailed\",\"Type\":\"Fail\"},\"FailRunNotComplete\":{\"Cause\":\"The Spark run pointer could not be parsed, or is not a spark-run-pointer-v1 document with status COMPLETE or ALREADY_COMPLETE and a string outputDir. The loaders were not started.\",\"Error\":\"RunNotComplete\",\"Type\":\"Fail\"},\"FailTooManySizes\":{\"Cause\":\"The execution input names more sizes than the approved maximum (var.max_sizes of the pipeline module). Nothing was started.\",\"Error\":\"TooManySizes\",\"Type\":\"Fail\"},\"GraphLoad\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"FailPipeline\",\"ResultPath\":\"$.error\"}],\"Next\":\"RunLoad\",\"Parameters\":{\"Cluster\":\"arn:aws:ecs:us-east-1:000000000000:cluster/placeholder\",\"LaunchType\":\"FARGATE\",\"NetworkConfiguration\":{\"AwsvpcConfiguration\":{\"AssignPublicIp\":\"DISABLED\",\"SecurityGroups\":[\"sg-00000003\"],\"Subnets\":[\"subnet-00000000\"]}},\"Overrides\":{\"ContainerOverrides\":[{\"Command.$\":\"States.Array('--output-root', $.graphRunRoot.root)\",\"Environment.$\":\"$.loaders.graph.environment\",\"Name\":\"graph-loader\"}]},\"TaskDefinition\":\"arn:aws:ecs:us-east-1:000000000000:task-definition/placeholder-g:1\"},\"Resource\":\"arn:aws:states:::ecs:runTask.sync\",\"ResultPath\":\"$.graphLoaderResult\",\"TimeoutSeconds\":3600,\"Type\":\"Task\"},\"ParseRunPointer\":{\"Branches\":[{\"StartAt\":\"ParseBody\",\"States\":{\"ParseBody\":{\"End\":true,\"Parameters\":{\"pointer.$\":\"States.StringToJson($.graphRunPointerRaw.Body)\"},\"Type\":\"Pass\"}}}],\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"FailRunNotComplete\",\"ResultPath\":\"$.error\"}],\"Next\":\"RunPointerComplete\",\"ResultPath\":\"$.graphRunPointer\",\"ResultSelector\":{\"pointer.$\":\"$[0].pointer\"},\"Type\":\"Parallel\"},\"ReadRunPointer\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"FailNoRunPointer\",\"ResultPath\":\"$.error\"}],\"Next\":\"RunPointerBodyPresent\",\"Parameters\":{\"Bucket.$\":\"$.graphRun.bucket\",\"Key.$\":\"$.graphRun.pointerKey\"},\"Resource\":\"arn:aws:states:::aws-sdk:s3:getObject\",\"ResultPath\":\"$.graphRunPointerRaw\",\"TimeoutSeconds\":60,\"Type\":\"Task\"},\"RoutePhase\":{\"Choices\":[{\"And\":[{\"IsPresent\":true,\"Variable\":\"$.phase\"},{\"StringEquals\":\"loaders\",\"Variable\":\"$.phase\"}],\"Next\":\"ReadRunPointer\"},{\"And\":[{\"IsPresent\":true,\"Variable\":\"$.phase\"},{\"StringEquals\":\"emr\",\"Variable\":\"$.phase\"}],\"Next\":\"SizesPresent\"},{\"And\":[{\"IsPresent\":true,\"Variable\":\"$.phase\"},{\"StringEquals\":\"all\",\"Variable\":\"$.phase\"}],\"Next\":\"SizesPresent\"}],\"Default\":\"FailBadPhase\",\"Type\":\"Choice\"},\"RunHadoopSizes\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"TerminateClusterHAfterFailure\",\"ResultPath\":\"$.error\"}],\"ItemProcessor\":{\"ProcessorConfig\":{\"Mode\":\"INLINE\"},\"StartAt\":\"HadoopStep\",\"States\":{\"ErStep\":{\"End\":true,\"Parameters\":{\"ClusterId.$\":\"$.ClusterId\",\"Step\":{\"ActionOnFailure\":\"CONTINUE\",\"HadoopJarStep\":{\"Args.$\":\"$.size.er.args\",\"Jar\":\"command-runner.jar\"},\"Name.$\":\"States.Format('er-{}', $.size.label)\"}},\"Resource\":\"arn:aws:states:::elasticmapreduce:addStep.sync\",\"ResultPath\":\"$.erResult\",\"TimeoutSeconds\":7200,\"Type\":\"Task\"},\"HadoopStep\":{\"Next\":\"ErStep\",\"Parameters\":{\"ClusterId.$\":\"$.ClusterId\",\"Step\":{\"ActionOnFailure\":\"CONTINUE\",\"HadoopJarStep\":{\"Args.$\":\"$.size.hadoop.args\",\"Jar.$\":\"$.size.hadoop.jar\"},\"Name.$\":\"States.Format('hadoop-{}', $.size.label)\"}},\"Resource\":\"arn:aws:states:::elasticmapreduce:addStep.sync\",\"ResultPath\":\"$.hadoopResult\",\"TimeoutSeconds\":7200,\"Type\":\"Task\"}}},\"ItemSelector\":{\"ClusterId.$\":\"$.clusterH.ClusterId\",\"size.$\":\"$$.Map.Item.Value\"},\"ItemsPath\":\"$.sizes\",\"MaxConcurrency\":1,\"Next\":\"TerminateClusterH\",\"ResultPath\":\"$.hadoopSizeResults\",\"Type\":\"Map\"},\"RunLoad\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"FailPipeline\",\"ResultPath\":\"$.error\"}],\"Next\":\"VectorLoadChoice\",\"Parameters\":{\"Cluster\":\"arn:aws:ecs:us-east-1:000000000000:cluster/placeholder\",\"LaunchType\":\"FARGATE\",\"NetworkConfiguration\":{\"AwsvpcConfiguration\":{\"AssignPublicIp\":\"DISABLED\",\"SecurityGroups\":[\"sg-00000003\"],\"Subnets\":[\"subnet-00000000\"]}},\"Overrides\":{\"ContainerOverrides\":[{\"Command.$\":\"States.Array('--output-root', $.graphRunRoot.root, '--with-summary-texts')\",\"Name\":\"run-loader\"}]},\"TaskDefinition\":\"arn:aws:ecs:us-east-1:000000000000:task-definition/placeholder-r:1\"},\"Resource\":\"arn:aws:states:::ecs:runTask.sync\",\"ResultPath\":\"$.runLoaderResult\",\"TimeoutSeconds\":3600,\"Type\":\"Task\"},\"RunPointerBodyPresent\":{\"Choices\":[{\"And\":[{\"IsPresent\":true,\"Variable\":\"$.graphRunPointerRaw.Body\"},{\"IsString\":true,\"Variable\":\"$.graphRunPointerRaw.Body\"}],\"Next\":\"ParseRunPointer\"}],\"Default\":\"FailRunNotComplete\",\"Type\":\"Choice\"},\"RunPointerComplete\":{\"Choices\":[{\"And\":[{\"IsPresent\":true,\"Variable\":\"$.graphRunPointer.pointer\"},{\"IsPresent\":true,\"Variable\":\"$.graphRunPointer.pointer.pointerVersion\"},{\"IsString\":true,\"Variable\":\"$.graphRunPointer.pointer.pointerVersion\"},{\"StringEquals\":\"spark-run-pointer-v1\",\"Variable\":\"$.graphRunPointer.pointer.pointerVersion\"},{\"IsPresent\":true,\"Variable\":\"$.graphRunPointer.pointer.status\"},{\"IsString\":true,\"Variable\":\"$.graphRunPointer.pointer.status\"},{\"Or\":[{\"StringEquals\":\"COMPLETE\",\"Variable\":\"$.graphRunPointer.pointer.status\"},{\"StringEquals\":\"ALREADY_COMPLETE\",\"Variable\":\"$.graphRunPointer.pointer.status\"}]},{\"IsPresent\":true,\"Variable\":\"$.graphRunPointer.pointer.outputDir\"},{\"IsString\":true,\"Variable\":\"$.graphRunPointer.pointer.outputDir\"}],\"Next\":\"BuildGraphRunRoot\"}],\"Default\":\"FailRunNotComplete\",\"Type\":\"Choice\"},\"RunSparkSizes\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"TerminateClusterSAfterFailure\",\"ResultPath\":\"$.error\"}],\"ItemProcessor\":{\"ProcessorConfig\":{\"Mode\":\"INLINE\"},\"StartAt\":\"SparkStep\",\"States\":{\"SparkStep\":{\"End\":true,\"Parameters\":{\"ClusterId.$\":\"$.ClusterId\",\"Step\":{\"ActionOnFailure\":\"CONTINUE\",\"HadoopJarStep\":{\"Args.$\":\"$.size.spark.args\",\"Jar\":\"command-runner.jar\"},\"Name.$\":\"States.Format('spark-{}', $.size.label)\"}},\"Resource\":\"arn:aws:states:::elasticmapreduce:addStep.sync\",\"ResultPath\":\"$.sparkResult\",\"TimeoutSeconds\":7200,\"Type\":\"Task\"}}},\"ItemSelector\":{\"ClusterId.$\":\"$.clusterS.ClusterId\",\"size.$\":\"$$.Map.Item.Value\"},\"ItemsPath\":\"$.sizes\",\"MaxConcurrency\":1,\"Next\":\"TerminateClusterS\",\"ResultPath\":\"$.sparkSizeResults\",\"Type\":\"Map\"},\"SizesPresent\":{\"Choices\":[{\"IsPresent\":true,\"Next\":\"CountSizes\",\"Variable\":\"$.sizes\"}],\"Default\":\"FailBadSizes\",\"Type\":\"Choice\"},\"Succeeded\":{\"Type\":\"Succeed\"},\"TerminateClusterH\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"FailPipeline\",\"ResultPath\":\"$.error\"}],\"Next\":\"CreateClusterS\",\"Parameters\":{\"ClusterId.$\":\"$.clusterH.ClusterId\"},\"Resource\":\"arn:aws:states:::elasticmapreduce:terminateCluster.sync\",\"ResultPath\":\"$.terminateHResult\",\"Retry\":[{\"BackoffRate\":2,\"ErrorEquals\":[\"States.ALL\"],\"IntervalSeconds\":30,\"MaxAttempts\":2}],\"TimeoutSeconds\":900,\"Type\":\"Task\"},\"TerminateClusterHAfterFailure\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"FailPipeline\",\"ResultPath\":\"$.terminateError\"}],\"Next\":\"FailPipeline\",\"Parameters\":{\"ClusterId.$\":\"$.clusterH.ClusterId\"},\"Resource\":\"arn:aws:states:::elasticmapreduce:terminateCluster.sync\",\"ResultPath\":\"$.terminateAfterFailureResult\",\"Retry\":[{\"BackoffRate\":2,\"ErrorEquals\":[\"States.ALL\"],\"IntervalSeconds\":30,\"MaxAttempts\":2}],\"TimeoutSeconds\":900,\"Type\":\"Task\"},\"TerminateClusterS\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"FailPipeline\",\"ResultPath\":\"$.error\"}],\"Next\":\"AfterEmrPhase\",\"Parameters\":{\"ClusterId.$\":\"$.clusterS.ClusterId\"},\"Resource\":\"arn:aws:states:::elasticmapreduce:terminateCluster.sync\",\"ResultPath\":\"$.terminateSResult\",\"Retry\":[{\"BackoffRate\":2,\"ErrorEquals\":[\"States.ALL\"],\"IntervalSeconds\":30,\"MaxAttempts\":2}],\"TimeoutSeconds\":900,\"Type\":\"Task\"},\"TerminateClusterSAfterFailure\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"FailPipeline\",\"ResultPath\":\"$.terminateError\"}],\"Next\":\"FailPipeline\",\"Parameters\":{\"ClusterId.$\":\"$.clusterS.ClusterId\"},\"Resource\":\"arn:aws:states:::elasticmapreduce:terminateCluster.sync\",\"ResultPath\":\"$.terminateAfterFailureResult\",\"Retry\":[{\"BackoffRate\":2,\"ErrorEquals\":[\"States.ALL\"],\"IntervalSeconds\":30,\"MaxAttempts\":2}],\"TimeoutSeconds\":900,\"Type\":\"Task\"},\"VectorLoad\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"FailPipeline\",\"ResultPath\":\"$.error\"}],\"Next\":\"Succeeded\",\"Parameters\":{\"Cluster\":\"arn:aws:ecs:us-east-1:000000000000:cluster/placeholder\",\"LaunchType\":\"FARGATE\",\"NetworkConfiguration\":{\"AwsvpcConfiguration\":{\"AssignPublicIp\":\"DISABLED\",\"SecurityGroups\":[\"sg-00000003\"],\"Subnets\":[\"subnet-00000000\"]}},\"Overrides\":{\"ContainerOverrides\":[{\"Command.$\":\"States.Array('--output-root', $.graphRunRoot.root, '--max-requests-per-minute', '55', '--holdout-modulus', '11')\",\"Name\":\"vector-loader\"}]},\"TaskDefinition\":\"arn:aws:ecs:us-east-1:000000000000:task-definition/placeholder-v:1\"},\"Resource\":\"arn:aws:states:::ecs:runTask.sync\",\"ResultPath\":\"$.vectorLoaderResult\",\"TimeoutSeconds\":3600,\"Type\":\"Task\"},\"VectorLoadChoice\":{\"Choices\":[{\"And\":[{\"IsPresent\":true,\"Variable\":\"$.loaders.vector.onlyKeysUri\"},{\"IsString\":true,\"Variable\":\"$.loaders.vector.onlyKeysUri\"}],\"Next\":\"VectorLoadPriority\"}],\"Default\":\"VectorLoad\",\"Type\":\"Choice\"},\"VectorLoadPriority\":{\"Catch\":[{\"ErrorEquals\":[\"States.ALL\"],\"Next\":\"FailPipeline\",\"ResultPath\":\"$.error\"}],\"Next\":\"Succeeded\",\"Parameters\":{\"Cluster\":\"arn:aws:ecs:us-east-1:000000000000:cluster/placeholder\",\"LaunchType\":\"FARGATE\",\"NetworkConfiguration\":{\"AwsvpcConfiguration\":{\"AssignPublicIp\":\"DISABLED\",\"SecurityGroups\":[\"sg-00000003\"],\"Subnets\":[\"subnet-00000000\"]}},\"Overrides\":{\"ContainerOverrides\":[{\"Command.$\":\"States.Array('--output-root', $.graphRunRoot.root, '--max-requests-per-minute', '55', '--holdout-modulus', '11', '--only-keys-file', $.loaders.vector.onlyKeysUri)\",\"Name\":\"vector-loader\"}]},\"TaskDefinition\":\"arn:aws:ecs:us-east-1:000000000000:task-definition/placeholder-v:1\"},\"Resource\":\"arn:aws:states:::ecs:runTask.sync\",\"ResultPath\":\"$.vectorLoaderResult\",\"TimeoutSeconds\":3600,\"Type\":\"Task\"}},\"TimeoutSeconds\":21600}"
+role_permissions_boundaries = {
+  "api" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "demo_access" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "embedder" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "emr_ec2" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "emr_ec2_s" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "emr_service" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "execution" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "graph_count" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "graph_loader" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "neptune_bulk_load" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "pipeline_states" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "run_loader" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "vector_loader" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "vpc_flow_logs" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+  "worker" = "arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary"
+}
+s3_endpoint_delete_resources = [
+  "arn:aws:s3:::scholarchain-dev-*/curated/env=dev/*",
+  "arn:aws:s3:::scholarchain-dev-*/graph/env=dev/scope=bounded/*",
+  "arn:aws:s3:::scholarchain-dev-*/logs/env=dev/scope=bounded/*",
+]
+stateful_protection = {
+  "alb" = false
+  "buckets" = false
+  "dynamodb" = false
+  "dynamodb_any" = false
+  "ecr" = false
+  "endpoints" = 1
+  "kms" = false
+  "neptune" = false
+  "neptune_restored_from" = tostring(null)
+  "neptune_skip_snap" = true
+  "tables" = false
+  "vectors" = false
+}

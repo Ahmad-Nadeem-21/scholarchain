@@ -1,0 +1,94 @@
+{
+  "runId": "pipeline-dev-dblp-2026-11-01-c88028a22be4-20261123T052749Z",
+  "phase": "emr",
+  "loaderSize": "n10000",
+  "sizes": [
+    {
+      "label": "n10000",
+      "hadoop": {
+        "jar": "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/jars/c88028a22be459522235406e45b1e470d54d7190/scholarchain-hadoop-0.1.0.jar",
+        "args": [
+          "-D", "mapreduce.output.fileoutputformat.compress=false",
+          "-D", "scholarchain.hadoop.run-id=run:v1:8153fe37ecf99b60c14f1cc326ab1ab4",
+          "-D", "scholarchain.hadoop.output-root=s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/",
+          "-D", "scholarchain.hadoop.snapshot.dblp=dblp-2026-11-01",
+          "-D", "mapreduce.input.fileinputformat.split.maxsize=1048576",
+          "-D", "scholarchain.hadoop.input.dblp-xml=s3://scholarchain-dev-raw-529607358843/subset/dblp/snapshot_date=2026-11-01/subset_rule=dblp-subset-v1/size=n10000/dblp-subset.xml",
+          "-D", "scholarchain.hadoop.dblp.dtd-path=s3://scholarchain-dev-raw-529607358843/raw/dblp/snapshot_date=2026-11-01/dblp.dtd",
+          "-D", "scholarchain.hadoop.snapshot.openalex=2026-11-16",
+          "-D", "scholarchain.hadoop.snapshot.crossref=2026-11-16",
+          "-D", "scholarchain.hadoop.snapshot.orcid=2026-11-16",
+          "-D", "scholarchain.hadoop.input.openalex-works=s3://scholarchain-dev-raw-529607358843/subset/openalex/snapshot_date=2026-11-16/subset_rule=openalex-subset-v1/size=n10000/openalex-works.jsonl.gz",
+          "-D", "scholarchain.hadoop.input.openalex-authors=s3://scholarchain-dev-raw-529607358843/subset/openalex/snapshot_date=2026-11-16/subset_rule=openalex-subset-v1/size=n10000/openalex-authors.jsonl.gz",
+          "-D", "scholarchain.hadoop.input.crossref-works=s3://scholarchain-dev-raw-529607358843/subset/crossref/snapshot_date=2026-11-16/subset_rule=crossref-subset-v1/size=n10000/crossref-works.jsonl.gz",
+          "-D", "scholarchain.hadoop.input.orcid-records=s3://scholarchain-dev-raw-529607358843/subset/orcid/snapshot_date=2026-11-16/subset_rule=orcid-subset-v1/size=n10000/orcid-records.jsonl.gz",
+          "-D", "scholarchain.hadoop.intermediate-codec=org.apache.hadoop.io.compress.DefaultCodec",
+          "-D", "scholarchain.hadoop.reducers.dblp-extract=4",
+          "-D", "scholarchain.hadoop.reducers.source-normalize=4",
+          "-D", "scholarchain.hadoop.reducers.identifier-keys=4",
+          "-D", "scholarchain.hadoop.reducers.blocking=4",
+          "-D", "scholarchain.hadoop.reducers.match-candidates=4",
+          "-D", "scholarchain.hadoop.reducers.team-pairs=4",
+          "-D", "scholarchain.hadoop.dblp.record-elements=article,inproceedings,proceedings,book,incollection,phdthesis,mastersthesis,www,data",
+          "-D", "scholarchain.hadoop.dblp.selected-types=article,inproceedings",
+          "-D", "scholarchain.hadoop.dblp.max-record-bytes=1048576",
+          "-D", "scholarchain.hadoop.dblp.max-prologue-bytes=65536",
+          "-D", "scholarchain.hadoop.pairs.max-team-size=50",
+          "-D", "scholarchain.hadoop.blocking.max-block-size=50",
+          "-D", "scholarchain.hadoop.blocking.key-families=mention-normalized-name,work-doi",
+          "-D", "scholarchain.hadoop.identifiers.max-group-size=100",
+          "dblp-extract",
+          "source-normalize",
+          "identifier-keys",
+          "blocking",
+          "match-candidates",
+          "team-pairs"
+        ]
+      },
+      "er": {
+        "args": [
+          "bash", "-c",
+          "d=$(mktemp -d) && aws s3 cp \"$1\" \"$d/er-step.sh\" && exec bash \"$d/er-step.sh\" \"${@:2}\"",
+          "_",
+          "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/step/er-step.sh",
+          "us-east-1",
+          "s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/",
+          "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/jars/c88028a22be459522235406e45b1e470d54d7190/scholarchain-entity-resolution-0.1.0.jar",
+          "dblp-2026-11-01",
+          "c88028a22be459522235406e45b1e470d54d7190",
+          "2026-11-18T00:00:00Z",
+          "er-policy-v2",
+          "s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/entity-resolution/",
+          "1",
+          "8g"
+        ]
+      },
+      "spark": {
+        "args": [
+          "spark-submit",
+          "--deploy-mode", "cluster",
+          "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_RUN_SCOPE=bounded",
+          "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_GRAPH_WINDOWS=2015-2018,2019-2023,2015-2023",
+          "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_GRAPH_POLICY_VERSION=graph-policy-v1",
+          "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_IDENTITY_POLICY_VERSION=identity-policy-v1",
+          "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_BRIDGE_ALGORITHM=participation-coefficient-v1",
+          "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_BRIDGE_SAMPLE_SIZE=256",
+          "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_BRIDGE_RANDOM_SEED=42",
+          "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_QUERY_MAX_GRAPH_LIMIT=100",
+          "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_QUERY_MAX_VECTOR_LIMIT=100",
+          "--conf", "spark.yarn.appMasterEnv.SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH=4",
+          "--class", "scholarchain.spark.SparkAnalytics",
+          "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/jars/c88028a22be459522235406e45b1e470d54d7190/scholarchain-spark-analytics-0.1.0.jar",
+          "--settings", "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/settings/pipeline-dev-dblp-2026-11-01-c88028a22be4-20261123T052749Z/n10000.json"
+        ]
+      }
+    }
+  ],
+  "graphRun": {
+    "bucket": "scholarchain-dev-bounded-curated-529607358843",
+    "pointerKey": "graph/env=dev/scope=bounded/size=n10000/_pointers/scope=bounded/snapshot=dblp-2026-11-01/attempt=1.json"
+  },
+  "loaders": {
+    "graph": { "environment": [{"Name":"SCHOLARCHAIN_STORAGE_GRAPH_LOAD_RECORDS_PER_JOB","Value":"100000"},{"Name":"SCHOLARCHAIN_STORAGE_GRAPH_LOAD_VERIFY_BATCHES","Value":"true"},{"Name":"SCHOLARCHAIN_STORAGE_GRAPH_LOAD_SCOPE","Value":"full"}] }
+  }
+}

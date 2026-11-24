@@ -1,0 +1,537 @@
+REMAINS    bucket scholarchain-dev-access-logs-529607358843 | retained by design: session teardown keeps the data tier (objects=1159 bytes=3489988)
+REMAINS    bucket scholarchain-dev-bounded-artifact-529607358843 | retained by design: session teardown keeps the data tier (objects=2669 bytes=174040261)
+REMAINS    bucket scholarchain-dev-bounded-curated-529607358843 | retained by design: session teardown keeps the data tier (objects=250 bytes=891096714)
+REMAINS    bucket scholarchain-dev-raw-529607358843 | retained by design: session teardown keeps the data tier (objects=105 bytes=1498605307)
+REMAINS    ecr scholarchain-dev-services | retained by design: session teardown keeps the data tier (images=7)
+UNEXPECTED emrcluster j-02513402H4V0FTJO20OC | EMR cluster is not terminated (state=)
+UNEXPECTED emrcluster j-07803871UKTSN4Y3H192 | EMR cluster is not terminated (state=)
+REMAINS    kms aabb884d-be18-4603-be4f-f5f6e4f74117 | retained by design: session teardown keeps the data tier
+REMOVED    neptune scholarchain-dev-bounded-graph
+REMAINS    secret scholarchain/dev/api-auth | retained by design: session teardown keeps the data tier
+REMAINS    secret scholarchain/dev/smoke-token | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.access_logs.aws_s3_bucket.this | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.access_logs.aws_s3_bucket_lifecycle_configuration.this | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.access_logs.aws_s3_bucket_ownership_controls.this | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.access_logs.aws_s3_bucket_policy.this | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.access_logs.aws_s3_bucket_public_access_block.this | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.access_logs.aws_s3_bucket_server_side_encryption_configuration.this | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.access_logs.aws_s3_bucket_versioning.this | retained by design: session teardown keeps the data tier
+REMOVED    state module.stack.module.alb.aws_lb.this
+REMOVED    state module.stack.module.alb.aws_lb_listener.this
+REMOVED    state module.stack.module.alb.aws_lb_listener_rule.deny
+REMOVED    state module.stack.module.alb.aws_lb_listener_rule.forward["/healthz"]
+REMOVED    state module.stack.module.alb.aws_lb_listener_rule.forward["/readyz"]
+REMOVED    state module.stack.module.alb.aws_lb_listener_rule.forward["/v1/*"]
+REMOVED    state module.stack.module.alb.aws_lb_target_group.api
+REMAINS    state module.stack.module.api_auth.aws_secretsmanager_secret.this | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket.unprotected["artifact"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket.unprotected["curated"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket.unprotected["raw"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_lifecycle_configuration.artifact | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_lifecycle_configuration.curated | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_lifecycle_configuration.raw | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_logging.this["artifact"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_logging.this["curated"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_logging.this["raw"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_ownership_controls.this["artifact"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_ownership_controls.this["curated"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_ownership_controls.this["raw"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_policy.tls_only["artifact"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_policy.tls_only["curated"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_policy.tls_only["raw"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_public_access_block.this["artifact"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_public_access_block.this["curated"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_public_access_block.this["raw"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_server_side_encryption_configuration.this["artifact"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_server_side_encryption_configuration.this["curated"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_server_side_encryption_configuration.this["raw"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_versioning.this["artifact"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.data_lake.aws_s3_bucket_versioning.this["curated"] | retained by design: session teardown keeps the data tier
+REMOVED    state module.stack.module.demo_access[0].aws_iam_instance_profile.this
+REMOVED    state module.stack.module.demo_access[0].aws_iam_role.this
+REMOVED    state module.stack.module.demo_access[0].aws_iam_role_policy_attachment.ssm
+REMOVED    state module.stack.module.demo_access[0].aws_instance.this
+REMAINS    state module.stack.module.dynamodb.aws_dynamodb_table.durable_unprotected["artifact-registry"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.dynamodb.aws_dynamodb_table.durable_unprotected["entity-link-cache"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.dynamodb.aws_dynamodb_table.durable_unprotected["evidence-bundle"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.dynamodb.aws_dynamodb_table.durable_unprotected["run-ledger"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.dynamodb.aws_dynamodb_table.session | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.ecr.aws_ecr_lifecycle_policy.services | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.ecr.aws_ecr_repository.unprotected[0] | retained by design: session teardown keeps the data tier
+REMOVED    state module.stack.module.ecs.aws_appautoscaling_policy.api_cpu
+REMOVED    state module.stack.module.ecs.aws_appautoscaling_policy.embedder_scale_in
+REMOVED    state module.stack.module.ecs.aws_appautoscaling_policy.embedder_scale_out
+REMOVED    state module.stack.module.ecs.aws_appautoscaling_target.api
+REMOVED    state module.stack.module.ecs.aws_appautoscaling_target.embedder
+REMOVED    state module.stack.module.ecs.aws_appautoscaling_target.worker
+REMOVED    state module.stack.module.ecs.aws_cloudwatch_metric_alarm.embedder_scale_in
+REMOVED    state module.stack.module.ecs.aws_cloudwatch_metric_alarm.embedder_scale_out
+REMOVED    state module.stack.module.ecs.aws_ecs_cluster.this
+REMOVED    state module.stack.module.ecs.aws_ecs_cluster_capacity_providers.this
+REMOVED    state module.stack.module.ecs.aws_ecs_service.api
+REMOVED    state module.stack.module.ecs.aws_ecs_service.embedder
+REMOVED    state module.stack.module.ecs.aws_ecs_service.worker
+REMOVED    state module.stack.module.ecs.aws_ecs_task_definition.api
+REMOVED    state module.stack.module.ecs.aws_ecs_task_definition.embedder
+REMOVED    state module.stack.module.ecs.aws_ecs_task_definition.enqueue[0]
+REMOVED    state module.stack.module.ecs.aws_ecs_task_definition.graph_count[0]
+REMOVED    state module.stack.module.ecs.aws_ecs_task_definition.loader["graph"]
+REMOVED    state module.stack.module.ecs.aws_ecs_task_definition.loader["run"]
+REMOVED    state module.stack.module.ecs.aws_ecs_task_definition.loader["vector"]
+REMOVED    state module.stack.module.ecs.aws_ecs_task_definition.worker
+REMOVED    state module.stack.module.ecs.aws_service_discovery_private_dns_namespace.this
+REMOVED    state module.stack.module.ecs.aws_service_discovery_service.api
+REMAINS    state module.stack.module.emr.aws_emr_security_configuration.spark | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_emr_security_configuration.this | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_iam_instance_profile.ec2 | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_iam_instance_profile.ec2_spark | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_iam_role.ec2 | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_iam_role.ec2_spark | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_iam_role.service | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_iam_role_policy.ec2 | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_iam_role_policy.ec2_spark | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_iam_role_policy.service_kms | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_iam_role_policy.service_passrole | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_iam_role_policy_attachment.service | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_s3_object.bootstrap | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.aws_s3_object.er_step | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.emr.terraform_data.capacity_ceiling | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role.api | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role.embedder | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role.execution | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role.graph_count | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role.graph_loader | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role.run_loader | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role.vector_loader | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role.worker | retained by design: session teardown keeps the data tier
+REMOVED    state module.stack.module.iam.aws_iam_role_policy.api
+REMAINS    state module.stack.module.iam.aws_iam_role_policy.embedder | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role_policy.execution | retained by design: session teardown keeps the data tier
+REMOVED    state module.stack.module.iam.aws_iam_role_policy.graph_count
+REMOVED    state module.stack.module.iam.aws_iam_role_policy.graph_loader
+REMAINS    state module.stack.module.iam.aws_iam_role_policy.graph_loader_ledger | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role_policy.run_loader | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role_policy.run_loader_ledger | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role_policy.vector_loader | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role_policy.vector_loader_ledger | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.iam.aws_iam_role_policy.worker | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.kms.aws_kms_alias.env | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.kms.aws_kms_key.unprotected[0] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.messaging.aws_sqs_queue.dlq | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.messaging.aws_sqs_queue.work | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.messaging.aws_sqs_queue_policy.tls_only["dlq"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.messaging.aws_sqs_queue_policy.tls_only["work"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.messaging.aws_sqs_queue_redrive_allow_policy.dlq | retained by design: session teardown keeps the data tier
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_dashboard.this
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.api_5xx
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.api_cpu
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.api_latency_p95
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.api_unhealthy_targets
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.bedrock_throttles["amazon.titan-embed-text-v2:0"]
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.bedrock_throttles["us.amazon.nova-2-lite-v1:0"]
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["artifact-registry"]
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["entity-link-cache"]
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["evidence-bundle"]
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["query-session"]
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.dynamodb_throttles["run-ledger"]
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.neptune_capacity
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.neptune_cpu
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.pipeline_failed
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.pipeline_long_running
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.pipeline_timed_out
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.queue_age
+REMOVED    state module.stack.module.monitoring.aws_cloudwatch_metric_alarm.worker_cpu
+REMOVED    state module.stack.module.neptune.aws_iam_role.bulk_load
+REMOVED    state module.stack.module.neptune.aws_iam_role_policy.bulk_load
+REMOVED    state module.stack.module.neptune.aws_neptune_cluster.this
+REMOVED    state module.stack.module.neptune.aws_neptune_cluster_instance.writer
+REMOVED    state module.stack.module.neptune.aws_neptune_cluster_parameter_group.this
+REMOVED    state module.stack.module.neptune.aws_neptune_subnet_group.this
+REMOVED    state module.stack.module.network.aws_cloudwatch_log_group.flow
+REMOVED    state module.stack.module.network.aws_default_security_group.this
+REMOVED    state module.stack.module.network.aws_flow_log.this
+REMOVED    state module.stack.module.network.aws_iam_role.flow
+REMOVED    state module.stack.module.network.aws_iam_role_policy.flow
+REMOVED    state module.stack.module.network.aws_route_table.app
+REMOVED    state module.stack.module.network.aws_route_table.data
+REMOVED    state module.stack.module.network.aws_route_table_association.app[0]
+REMOVED    state module.stack.module.network.aws_route_table_association.app[1]
+REMOVED    state module.stack.module.network.aws_route_table_association.data[0]
+REMOVED    state module.stack.module.network.aws_route_table_association.data[1]
+REMOVED    state module.stack.module.network.aws_security_group.alb
+REMOVED    state module.stack.module.network.aws_security_group.api
+REMOVED    state module.stack.module.network.aws_security_group.client
+REMOVED    state module.stack.module.network.aws_security_group.emr_core
+REMOVED    state module.stack.module.network.aws_security_group.emr_master
+REMOVED    state module.stack.module.network.aws_security_group.emr_service
+REMOVED    state module.stack.module.network.aws_security_group.endpoints
+REMOVED    state module.stack.module.network.aws_security_group.loader
+REMOVED    state module.stack.module.network.aws_security_group.neptune
+REMOVED    state module.stack.module.network.aws_security_group.worker
+REMOVED    state module.stack.module.network.aws_subnet.app[0]
+REMOVED    state module.stack.module.network.aws_subnet.app[1]
+REMOVED    state module.stack.module.network.aws_subnet.data[0]
+REMOVED    state module.stack.module.network.aws_subnet.data[1]
+REMOVED    state module.stack.module.network.aws_vpc.this
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.dynamodb
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.emr_service[0]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["bedrock-runtime"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["ec2messages"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["ecr.api"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["ecr.dkr"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["elasticmapreduce"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["kms"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["logs"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["s3vectors"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["secretsmanager"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["sqs"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["ssm"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["ssmmessages"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.interface["sts"]
+REMOVED    state module.stack.module.network.aws_vpc_endpoint.s3
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.alb_to_api
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.client_to_alb
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.client_to_api
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["api"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["emr_core"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["emr_master"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["loader"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_dynamodb["worker"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["api"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["client"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["emr_core"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["emr_master"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["loader"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_endpoints["worker"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_neptune["api"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_neptune["loader"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["api"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["emr_core"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["emr_master"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["loader"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.clients_to_s3["worker"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.emr_internal["core_from_master"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.emr_internal["core_from_self"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.emr_internal["master_from_core"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.emr_internal["master_from_self"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.emr_master_to_service
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.emr_nodes_to_service_https["core"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.emr_nodes_to_service_https["master"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.emr_service_to_nodes["core"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.emr_service_to_nodes["master"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_egress_rule.neptune_to_s3
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.alb_from_client
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.api_from_alb
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.api_from_client
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_internal["core_from_master"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_internal["core_from_self"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_internal["master_from_core"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_internal["master_from_self"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_nodes_from_service["core"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_nodes_from_service["master"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_service_from_master
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_service_https_from_nodes["core"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.emr_service_https_from_nodes["master"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["api"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["client"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["emr_core"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["emr_master"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["loader"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.endpoints_from_clients["worker"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.neptune_from_clients["api"]
+REMOVED    state module.stack.module.network.aws_vpc_security_group_ingress_rule.neptune_from_clients["loader"]
+REMAINS    state module.stack.module.observability.aws_cloudwatch_log_group.pipeline | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.observability.aws_cloudwatch_log_group.service["api"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.observability.aws_cloudwatch_log_group.service["embedder"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.observability.aws_cloudwatch_log_group.service["embedding-worker"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.observability.aws_cloudwatch_log_group.service["loader"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.observability.aws_cloudwatch_metric_alarm.dlq_not_empty | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.observability.aws_sns_topic.alarms | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.observability.aws_sns_topic_subscription.email["ahmadnadeem2030@gmail.com"] | retained by design: session teardown keeps the data tier
+REMOVED    state module.stack.module.pipeline.aws_iam_role.this[0]
+REMOVED    state module.stack.module.pipeline.aws_iam_role_policy.this[0]
+REMOVED    state module.stack.module.pipeline.aws_sfn_state_machine.this[0]
+REMAINS    state module.stack.module.s3_vectors.aws_s3vectors_index.unprotected["collaboration-community-v1"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.s3_vectors.aws_s3vectors_index.unprotected["collaboration-path-v1"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.s3_vectors.aws_s3vectors_index.unprotected["paper-abstract-v1"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.s3_vectors.aws_s3vectors_index.unprotected["researcher-profile-v1"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.s3_vectors.aws_s3vectors_index.unprotected["topic-institution-summary-v1"] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.s3_vectors.aws_s3vectors_vector_bucket.unprotected[0] | retained by design: session teardown keeps the data tier
+REMAINS    state module.stack.module.smoke_token[0].aws_secretsmanager_secret.this | retained by design: session teardown keeps the data tier
+REMOVED    tagged arn:aws:application-autoscaling:us-east-1:529607358843:scalable-target/0ec54d3bad774d534530a0bca5010921ec51
+REMOVED    tagged arn:aws:application-autoscaling:us-east-1:529607358843:scalable-target/0ec569b0ddeccb67420c97fccc3628f4d84d
+REMOVED    tagged arn:aws:application-autoscaling:us-east-1:529607358843:scalable-target/0ec5d12fc428239f40c2b30e99dd30ed90de
+REMAINS    tagged arn:aws:budgets::529607358843:budget/scholarchain-project-budget | bootstrap-owned project budget
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-api-5xx
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-api-cpu
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-api-latency-p95
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-api-unhealthy-targets
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-bedrock-throttles-c2e19d33
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-bedrock-throttles-fd0ad1e6
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-ddb-throttles-artifact-registry
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-ddb-throttles-entity-link-cache
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-ddb-throttles-evidence-bundle
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-ddb-throttles-query-session
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-ddb-throttles-run-ledger
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-embedder-backlog-scale-out
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-embedder-idle-scale-in
+REMAINS    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-embedding-dlq-not-empty | retained by design: session teardown keeps the data tier and its roles
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-embedding-queue-age
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-neptune-capacity
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-neptune-cpu
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-pipeline-failed
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-pipeline-long-running
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-pipeline-timed-out
+REMOVED    tagged arn:aws:cloudwatch:us-east-1:529607358843:alarm:scholarchain-dev-bounded-worker-cpu
+REMAINS    tagged arn:aws:dynamodb:us-east-1:529607358843:table/scholarchain-dev-bounded-artifact-registry | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:dynamodb:us-east-1:529607358843:table/scholarchain-dev-bounded-entity-link-cache | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:dynamodb:us-east-1:529607358843:table/scholarchain-dev-bounded-evidence-bundle | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:dynamodb:us-east-1:529607358843:table/scholarchain-dev-bounded-query-session | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:dynamodb:us-east-1:529607358843:table/scholarchain-dev-bounded-run-ledger | retained by design: session teardown keeps the data tier and its roles
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:instance/i-02efac8cd94923390 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:instance/i-03773aefa0dd7b5f5 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:instance/i-082eb28b71a6463b3 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:instance/i-0a6788be5ae334a77 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:instance/i-0bcca5fffe4dcdfe8 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:instance/i-0f2751d72ac25e525 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:instance/i-0f4d134e639cd06c7 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:network-interface/eni-000b1eb1817829af6 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:network-interface/eni-0071fa052043768ef | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:network-interface/eni-009687ade218bd6d4 | a ec2 resource of the environment still exists after a session teardown
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:network-interface/eni-00c5f5b554f4c3cf3
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:network-interface/eni-02db75beffed57cc2 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:network-interface/eni-08cd88c9d004c33dc | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:network-interface/eni-0e0e38a9f571bf4c6 | a ec2 resource of the environment still exists after a session teardown
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:route-table/rtb-0257776bbc191499e
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:route-table/rtb-0af0c90a3b76113cb
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0021997cea7dc21bb | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0048036649e2898b0 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-006734d8fc27132e9 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0285e6e90a2395cbd | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0297815bc3743af63 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-02a105ee30d706a4e | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0329f58f82f612aec | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-037b0b09551be972b | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-03ba931a581f8b4dd | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-03ffb5cf76d30fc07 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-043fe6dd3e00a3fc4 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0456f4cc775dd1151 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-051cdf08c1d441c09 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0525660264e5db33f | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-06a32332c8ec52f73 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-06c6b4ef540f82b14 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-06c8284a3749bd2fd | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0728b13349722b9e4 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-072c605df52f2ad9b | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-072ec56af73695a6c | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-07bcafa201ecdfc4e | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-07d989af57f161b1e | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-082dfa0f4e521ad52 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0841d95a24cb996f3 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0879aee497095cd5d | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-08b4c099931f28ed3 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-08e1f020fc344790f | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-08e25502f0eaba359 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-08f5110919a1d74af | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0a11b18f3dafe7042 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0a42307990afb83f1 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0a57f56cd2bea586f | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0a9f9deb47b1816c3 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0b0311af9aab3b274 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0b19977d9ea36321f | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0b3714ac2bb24dd29 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0b3a863012a161a52 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0b7a9331a0dfd2d21 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0b8bdce9e8ae21cba | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0b989154995735440 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0bdb76c404fc5bd05 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0be6872d4a3f57915 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0c814f58c9bcbd6c8 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0dbfe772a488727d3 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0dc21e318d86e002e | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0e07f6f335f4b76b0 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0e6a9f4f7eec44f92 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0ee80de146e5fead9 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0ee9445b34ef20c20 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0ef8a7a2cf0a26f8a | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group-rule/sgr-0f1dcd7e62b1f7812 | a ec2 resource of the environment still exists after a session teardown
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:security-group/sg-0014a7ed9a275e28b
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:security-group/sg-01bd6dcd89ef82115
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:security-group/sg-02d764091f4916ba4
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:security-group/sg-056b63ed801540d6f
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:security-group/sg-0672130e3fae0fb30
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:security-group/sg-083f2f0e4f0d04406 | a ec2 resource of the environment still exists after a session teardown
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:security-group/sg-0852ba1e323f0df48
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:security-group/sg-0908905318d6f5200
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:security-group/sg-0be233071ff6d3160
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:security-group/sg-0cacdc6c424791a0d
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:security-group/sg-0fb37f490dfeee068
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:subnet/subnet-01179cffc19083ede
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:subnet/subnet-049423f91f9e95344
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:subnet/subnet-07af4a52ebcc9599a
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:subnet/subnet-08dc83055c9c03db5
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-00c09cd5d6994c165 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-01634a08ec794a6ba | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-01a9788d424a7ccbe | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-026264dc703d3bb02 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-03dee48ba55898dab | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-054adca92321d918d | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-0733b5778610d1df4 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-0847e47b330e4d4f1 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-088aeeb71eecc6268 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-099a33f7a5997fa0a | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-0a65f940c3c29c1be | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-0a729e8f22e4791c1 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-0a9fe2b61d6a524ce | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-0b4e59d94d18faf36 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-0b84b87363490fc3c | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-0ba1e55c3462d28ce | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-0d7ea50b06e555c51 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-0dd55919fc6eadfc8 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:volume/vol-0e823ccc595dc56c2 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-005e7d7355119b490 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-01fad0c83a1f56ee5 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-01fc189669cae0d40 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-02aab52100e1e5236 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-02b2c9beee956d4f5 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-0534776662b8ce516 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-0710186ff9aeb1c24 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-075ae4461eb6e0355 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-09ce1e9a76c0b9329 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-0b0c6d5be29daad58 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-0b3d49a4567880ae2 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-0d056ec9593b5c2da | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-0d224c6c9e033b3cb | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-0d238bea1a1fae853 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-0d416e03c7e0dcc8e | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-endpoint/vpce-0db3af5568215ee54 | a ec2 resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ec2:us-east-1:529607358843:vpc-flow-log/fl-0fdb459bae3f5f4d1 | a ec2 resource of the environment still exists after a session teardown
+REMOVED    tagged arn:aws:ec2:us-east-1:529607358843:vpc/vpc-0e545d04256e6f025
+REMAINS    tagged arn:aws:ecr:us-east-1:529607358843:repository/scholarchain-dev-services | retained by design: session teardown keeps the data tier and its roles
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:cluster/scholarchain-dev-bounded | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:service/scholarchain-dev-bounded/scholarchain-dev-bounded-api | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:service/scholarchain-dev-bounded/scholarchain-dev-bounded-embedder | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:service/scholarchain-dev-bounded/scholarchain-dev-bounded-embedding-worker | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-api:1 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-api:2 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-api:3 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-api:4 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-api:5 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-api:6 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-api:7 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-api:8 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-api:9 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedder:1 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedder:2 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedder:3 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedding-worker:1 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedding-worker:10 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedding-worker:2 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedding-worker:3 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedding-worker:4 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedding-worker:5 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedding-worker:6 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedding-worker:7 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedding-worker:8 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-embedding-worker:9 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-enqueue:1 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-enqueue:2 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-enqueue:3 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-count:1 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-count:2 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-count:3 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-loader:1 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-loader:2 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-loader:3 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-loader:4 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-loader:5 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-loader:6 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-loader:7 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-loader:8 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-graph-loader:9 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-run-loader:1 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-run-loader:2 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-run-loader:3 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-run-loader:4 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-run-loader:5 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-run-loader:6 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-run-loader:7 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-run-loader:8 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-run-loader:9 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-vector-loader:1 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-vector-loader:2 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-vector-loader:3 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-vector-loader:4 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-vector-loader:5 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-vector-loader:6 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-vector-loader:7 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-vector-loader:8 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task-definition/scholarchain-dev-bounded-vector-loader:9 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task/scholarchain-dev-bounded/5fa14869c7f84804b3deb2cdd6998856 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task/scholarchain-dev-bounded/6e4b72bdf9fb4198bf5f160ffff95e33 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task/scholarchain-dev-bounded/c7312bdb59fa452d9c5c6e2078b1d888 | a ecs resource of the environment still exists after a session teardown
+UNEXPECTED tagged arn:aws:ecs:us-east-1:529607358843:task/scholarchain-dev-bounded/fcbf5721c883409f810130fa619ac4dd | a ecs resource of the environment still exists after a session teardown
+REMOVED    tagged arn:aws:elasticloadbalancing:us-east-1:529607358843:listener-rule/app/scholarchain-dev-bounded-alb/30a00c922db25b5d/570cb83cc05bc8d1/3344cb429dfbfe97
+REMOVED    tagged arn:aws:elasticloadbalancing:us-east-1:529607358843:listener-rule/app/scholarchain-dev-bounded-alb/30a00c922db25b5d/570cb83cc05bc8d1/356700d7a635c504
+REMOVED    tagged arn:aws:elasticloadbalancing:us-east-1:529607358843:listener-rule/app/scholarchain-dev-bounded-alb/30a00c922db25b5d/570cb83cc05bc8d1/3f46b2a7a1192609
+REMOVED    tagged arn:aws:elasticloadbalancing:us-east-1:529607358843:listener-rule/app/scholarchain-dev-bounded-alb/30a00c922db25b5d/570cb83cc05bc8d1/cbf94ed8f717bcf8
+REMOVED    tagged arn:aws:elasticloadbalancing:us-east-1:529607358843:listener/app/scholarchain-dev-bounded-alb/30a00c922db25b5d/570cb83cc05bc8d1
+REMOVED    tagged arn:aws:elasticloadbalancing:us-east-1:529607358843:loadbalancer/app/scholarchain-dev-bounded-alb/30a00c922db25b5d
+REMOVED    tagged arn:aws:elasticloadbalancing:us-east-1:529607358843:targetgroup/scholarchain-dev-bounded-api/988fd758d09f5682
+UNEXPECTED tagged arn:aws:elasticmapreduce:us-east-1:529607358843:cluster/j-02513402H4V0FTJO20OC | EMR cluster state is state=, not TERMINATED: stop or terminate it first
+UNEXPECTED tagged arn:aws:elasticmapreduce:us-east-1:529607358843:cluster/j-07803871UKTSN4Y3H192 | EMR cluster state is state=, not TERMINATED: stop or terminate it first
+REMOVED    tagged arn:aws:iam::529607358843:instance-profile/scholarchain-dev-bounded-demo-access
+REMAINS    tagged arn:aws:iam::529607358843:instance-profile/scholarchain-dev-bounded-emr-ec2 | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:instance-profile/scholarchain-dev-bounded-emr-ec2-spark | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-ops-read-inventory | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-ops-read-observe | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-ops-read-verify | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-stack-boundary | bootstrap-owned permissions boundary
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-apply-data | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-apply-iam-scoped | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-apply-lifecycle | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-apply-neptune-restore | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-apply-network-compute | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-apply-refresh-read | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-cleanup-delete-iam | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-cleanup-delete-network | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-cleanup-delete-service | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-cleanup-delete-stores | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-cleanup-inventory | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-cleanup-refresh-read | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-plan-plan-extra | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-plan-refresh-read | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:iam::529607358843:policy/scholarchain-dev-tf-plan-state-plan | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:kms:us-east-1:529607358843:key/aabb884d-be18-4603-be4f-f5f6e4f74117 | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:logs:us-east-1:529607358843:log-group:/aws/vendedlogs/states/scholarchain-dev-bounded-pipeline | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:logs:us-east-1:529607358843:log-group:/scholarchain/dev/bounded/api | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:logs:us-east-1:529607358843:log-group:/scholarchain/dev/bounded/embedder | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:logs:us-east-1:529607358843:log-group:/scholarchain/dev/bounded/embedding-worker | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:logs:us-east-1:529607358843:log-group:/scholarchain/dev/bounded/loader | retained by design: session teardown keeps the data tier and its roles
+REMOVED    tagged arn:aws:logs:us-east-1:529607358843:log-group:/scholarchain/dev/vpc-flow
+REMOVED    tagged arn:aws:rds:us-east-1:529607358843:cluster-pg:scholarchain-dev-bounded-graph-params-neptune1-4
+REMOVED    tagged arn:aws:rds:us-east-1:529607358843:cluster:cluster-n3glr4uphn4qdavfoxa3m6jm4m
+REMOVED    tagged arn:aws:rds:us-east-1:529607358843:cluster:scholarchain-dev-bounded-graph
+REMOVED    tagged arn:aws:rds:us-east-1:529607358843:db:scholarchain-dev-bounded-graph-1
+REMOVED    tagged arn:aws:rds:us-east-1:529607358843:subgrp:scholarchain-dev-bounded-graph-subnets
+REMAINS    tagged arn:aws:s3:::scholarchain-dev-access-logs-529607358843 | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:s3:::scholarchain-dev-bounded-artifact-529607358843 | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:s3:::scholarchain-dev-bounded-curated-529607358843 | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:s3:::scholarchain-dev-raw-529607358843 | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:s3vectors:us-east-1:529607358843:bucket/scholarchain-dev-vectors-529607358843 | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:s3vectors:us-east-1:529607358843:bucket/scholarchain-dev-vectors-529607358843/index/collaboration-community-v1-dev-bounded | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:s3vectors:us-east-1:529607358843:bucket/scholarchain-dev-vectors-529607358843/index/collaboration-path-v1-dev-bounded | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:s3vectors:us-east-1:529607358843:bucket/scholarchain-dev-vectors-529607358843/index/paper-abstract-v1-dev-bounded | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:s3vectors:us-east-1:529607358843:bucket/scholarchain-dev-vectors-529607358843/index/researcher-profile-v1-dev-bounded | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:s3vectors:us-east-1:529607358843:bucket/scholarchain-dev-vectors-529607358843/index/topic-institution-summary-v1-dev-bounded | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:secretsmanager:us-east-1:529607358843:secret:scholarchain/dev/api-auth-0TnltR | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:secretsmanager:us-east-1:529607358843:secret:scholarchain/dev/smoke-token-TE569U | retained by design: session teardown keeps the data tier and its roles
+REMOVED    tagged arn:aws:servicediscovery:us-east-1:529607358843:namespace/ns-s5fl2hcy5gijf2nb
+REMOVED    tagged arn:aws:servicediscovery:us-east-1:529607358843:service/srv-5jrna4sfkcmsb6ni
+REMAINS    tagged arn:aws:sns:us-east-1:529607358843:scholarchain-dev-bounded-alarms | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:sqs:us-east-1:529607358843:scholarchain-dev-bounded-embedding-work | retained by design: session teardown keeps the data tier and its roles
+REMAINS    tagged arn:aws:sqs:us-east-1:529607358843:scholarchain-dev-bounded-embedding-work-dlq | retained by design: session teardown keeps the data tier and its roles
+REMOVED    tagged arn:aws:states:us-east-1:529607358843:stateMachine:scholarchain-dev-bounded-pipeline
+REMOVED    vpc vpc-0e545d04256e6f025
+REMOVED    zone Z0110655UKDXZQ8SIV0Q
+counts removed=219 remains=149 unexpected=168 unverified=0

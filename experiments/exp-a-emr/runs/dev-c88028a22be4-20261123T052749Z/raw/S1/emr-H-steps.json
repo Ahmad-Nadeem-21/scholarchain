@@ -1,0 +1,126 @@
+{
+    "Steps": [
+        {
+            "Id": "s-02166851CDLPU0FPKIRP",
+            "Name": "er-n10000",
+            "Config": {
+                "Jar": "command-runner.jar",
+                "Properties": {},
+                "Args": [
+                    "bash",
+                    "-c",
+                    "d=$(mktemp -d) && aws s3 cp \"$1\" \"$d/er-step.sh\" && exec bash \"$d/er-step.sh\" \"${@:2}\"",
+                    "_",
+                    "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/step/er-step.sh",
+                    "us-east-1",
+                    "s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/",
+                    "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/jars/c88028a22be459522235406e45b1e470d54d7190/scholarchain-entity-resolution-0.1.0.jar",
+                    "dblp-2026-11-01",
+                    "c88028a22be459522235406e45b1e470d54d7190",
+                    "2026-11-18T00:00:00Z",
+                    "er-policy-v2",
+                    "s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4/entity-resolution/",
+                    "1",
+                    "8g"
+                ]
+            },
+            "ActionOnFailure": "CONTINUE",
+            "Status": {
+                "State": "FAILED",
+                "FailureDetails": {
+                    "Reason": "Unknown Error.",
+                    "LogFile": "s3://scholarchain-dev-bounded-artifact-529607358843/logs/env=dev/scope=bounded/emr/j-07803871UKTSN4Y3H192/steps/s-02166851CDLPU0FPKIRP/"
+                },
+                "Timeline": {
+                    "CreationDateTime": "2026-11-22T23:51:57.413000-06:00",
+                    "StartDateTime": "2026-11-22T23:51:57.984000-06:00",
+                    "EndDateTime": "2026-11-22T23:52:06.134000-06:00"
+                }
+            }
+        },
+        {
+            "Id": "s-060880614X7XDU3WO4O4",
+            "Name": "hadoop-n10000",
+            "Config": {
+                "Jar": "s3://scholarchain-dev-bounded-artifact-529607358843/emr-code/env=dev/scope=bounded/jars/c88028a22be459522235406e45b1e470d54d7190/scholarchain-hadoop-0.1.0.jar",
+                "Properties": {},
+                "Args": [
+                    "-D",
+                    "mapreduce.output.fileoutputformat.compress=false",
+                    "-D",
+                    "scholarchain.hadoop.run-id=run:v1:8153fe37ecf99b60c14f1cc326ab1ab4",
+                    "-D",
+                    "scholarchain.hadoop.output-root=s3://scholarchain-dev-bounded-curated-529607358843/curated/env=dev/scope=bounded/",
+                    "-D",
+                    "scholarchain.hadoop.snapshot.dblp=dblp-2026-11-01",
+                    "-D",
+                    "mapreduce.input.fileinputformat.split.maxsize=1048576",
+                    "-D",
+                    "scholarchain.hadoop.input.dblp-xml=s3://scholarchain-dev-raw-529607358843/subset/dblp/snapshot_date=2026-11-01/subset_rule=dblp-subset-v1/size=n10000/dblp-subset.xml",
+                    "-D",
+                    "scholarchain.hadoop.dblp.dtd-path=s3://scholarchain-dev-raw-529607358843/raw/dblp/snapshot_date=2026-11-01/dblp.dtd",
+                    "-D",
+                    "scholarchain.hadoop.snapshot.openalex=2026-11-16",
+                    "-D",
+                    "scholarchain.hadoop.snapshot.crossref=2026-11-16",
+                    "-D",
+                    "scholarchain.hadoop.snapshot.orcid=2026-11-16",
+                    "-D",
+                    "scholarchain.hadoop.input.openalex-works=s3://scholarchain-dev-raw-529607358843/subset/openalex/snapshot_date=2026-11-16/subset_rule=openalex-subset-v1/size=n10000/openalex-works.jsonl.gz",
+                    "-D",
+                    "scholarchain.hadoop.input.openalex-authors=s3://scholarchain-dev-raw-529607358843/subset/openalex/snapshot_date=2026-11-16/subset_rule=openalex-subset-v1/size=n10000/openalex-authors.jsonl.gz",
+                    "-D",
+                    "scholarchain.hadoop.input.crossref-works=s3://scholarchain-dev-raw-529607358843/subset/crossref/snapshot_date=2026-11-16/subset_rule=crossref-subset-v1/size=n10000/crossref-works.jsonl.gz",
+                    "-D",
+                    "scholarchain.hadoop.input.orcid-records=s3://scholarchain-dev-raw-529607358843/subset/orcid/snapshot_date=2026-11-16/subset_rule=orcid-subset-v1/size=n10000/orcid-records.jsonl.gz",
+                    "-D",
+                    "scholarchain.hadoop.intermediate-codec=org.apache.hadoop.io.compress.DefaultCodec",
+                    "-D",
+                    "scholarchain.hadoop.reducers.dblp-extract=4",
+                    "-D",
+                    "scholarchain.hadoop.reducers.source-normalize=4",
+                    "-D",
+                    "scholarchain.hadoop.reducers.identifier-keys=4",
+                    "-D",
+                    "scholarchain.hadoop.reducers.blocking=4",
+                    "-D",
+                    "scholarchain.hadoop.reducers.match-candidates=4",
+                    "-D",
+                    "scholarchain.hadoop.reducers.team-pairs=4",
+                    "-D",
+                    "scholarchain.hadoop.dblp.record-elements=article,inproceedings,proceedings,book,incollection,phdthesis,mastersthesis,www,data",
+                    "-D",
+                    "scholarchain.hadoop.dblp.selected-types=article,inproceedings",
+                    "-D",
+                    "scholarchain.hadoop.dblp.max-record-bytes=1048576",
+                    "-D",
+                    "scholarchain.hadoop.dblp.max-prologue-bytes=65536",
+                    "-D",
+                    "scholarchain.hadoop.pairs.max-team-size=50",
+                    "-D",
+                    "scholarchain.hadoop.blocking.max-block-size=50",
+                    "-D",
+                    "scholarchain.hadoop.blocking.key-families=mention-normalized-name,work-doi",
+                    "-D",
+                    "scholarchain.hadoop.identifiers.max-group-size=100",
+                    "dblp-extract",
+                    "source-normalize",
+                    "identifier-keys",
+                    "blocking",
+                    "match-candidates",
+                    "team-pairs"
+                ]
+            },
+            "ActionOnFailure": "CONTINUE",
+            "Status": {
+                "State": "COMPLETED",
+                "FailureDetails": {},
+                "Timeline": {
+                    "CreationDateTime": "2026-11-22T23:33:20.089000-06:00",
+                    "StartDateTime": "2026-11-22T23:33:20.912000-06:00",
+                    "EndDateTime": "2026-11-22T23:48:49.147000-06:00"
+                }
+            }
+        }
+    ]
+}

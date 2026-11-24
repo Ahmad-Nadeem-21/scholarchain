@@ -1,0 +1,32 @@
+::step:: args
+::info:: subcommand=verify environment=dev dry_run=0
+::step:: preflight
+::step:: inputs
+::info:: plan_dir=.ops/dev/ee492b089463-20261121T064118Z
+::info:: plan_commit=ee492b08946348ef66a6d22618518e3246c00bf4
+::info:: cluster=scholarchain-dev-bounded api=scholarchain-dev-bounded-api worker=scholarchain-dev-bounded-embedding-worker embedder=scholarchain-dev-bounded-embedder repository=scholarchain-dev-services image_tag=ee492b08946348ef66a6d22618518e3246c00bf4
+::step:: identity
+::info:: target account=529607358843 region=us-east-1 caller=arn:aws:sts::529607358843:assumed-role/scholarchain-dev-ops-read/botocore-session-1795246812
+::step:: ecr-image
+::check:: ecr-image-digest PASS
+::step:: ecs-api
+::info:: api service=scholarchain-dev-bounded-api taskdef=scholarchain-dev-bounded-api:8 desired=1 running=1 rollout=FAILED
+::check:: api-ecs-stable PASS
+::check:: api-ecs-desired-running FAIL desired=1 running=1 rollout=FAILED
+::check:: api-taskdef-image PASS
+::check:: api-running-task-digest PASS
+::step:: ecs-worker
+::info:: worker service=scholarchain-dev-bounded-embedding-worker taskdef=scholarchain-dev-bounded-embedding-worker:9 desired=0 running=0 rollout=COMPLETED
+::check:: worker-ecs-stable PASS
+::check:: worker-ecs-desired-running FAIL desiredCount is 0: nothing is deployed (use --allow-zero-tasks for an infrastructure-only apply)
+::step:: ecs-embedder
+::info:: embedder service=scholarchain-dev-bounded-embedder taskdef=scholarchain-dev-bounded-embedder:2 desired=0 running=0 rollout=COMPLETED
+::check:: embedder-ecs-stable PASS
+::check:: embedder-ecs-desired-running PASS
+::check:: embedder-taskdef-image PASS
+::step:: alarms
+::check:: cloudwatch-alarms FAIL in ALARM: scholarchain-dev-bounded-api-unhealthy-targets	scholarchain-dev-bounded-embedder-idle-scale-in
+::step:: records
+::info:: wrote reports/deployments/dev-ee492b089463-20261121T074035Z.md
+::fail:: 3 verification check(s) failed (see the ::check:: lines and the deployment report)
+::result:: FAIL script=deploy.sh code=5 dry_run=0

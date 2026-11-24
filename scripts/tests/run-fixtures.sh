@@ -2398,6 +2398,24 @@ reset_state
 run pipeline-graph-reduced-window-out-of-order-refused 2 bash scripts/run-bounded-pipeline.sh prepare "${P_COMMON[@]/tpl.json/scripts/pipeline-input-template.json}" "${TPL_PARAMS[@]}" --param GRAPH_LOAD_SCOPE=reduced --param GRAPH_REDUCED_WINDOW=2023-2020 --dry-run
 reset_state
 ER_OK=(us-east-1 s3://bkt/curated/env=dev/scope=bounded/run=run_v1_a/ s3://bkt/emr-code/jars/sha/scholarchain-entity-resolution-0.1.0.jar snap sha 2026-11-14T00:00:00Z er-policy-v2)
+# mk_stub_java <dir> <version line>: a stub java that prints the line on stderr, as `java -version` does.
+mk_stub_java() {
+  mkdir -p "$1/bin"
+  {
+    echo '#!/usr/bin/env bash'
+    echo "cat >&2 <<'JV'"
+    echo "$2"
+    echo 'JV'
+  } >"$1/bin/java"
+  chmod +x "$1/bin/java"
+}
+ER_JAVA17="$T/java17"
+mk_stub_java "$ER_JAVA17" 'openjdk version "17.0.9" 2023-10-17 LTS'
+# n4 (D-38): the two variables are scoped to this block and restored after it (see the end of the block).
+ER_SAVED_FALLBACK="${ER_JAVA_FALLBACK_HOMES-__unset__}"
+ER_SAVED_JAVA_HOME="${JAVA_HOME-__unset__}"
+export ER_JAVA_FALLBACK_HOMES=""
+export JAVA_HOME="$ER_JAVA17"
 run er-step-valid-arguments-pass-validation-then-stop-at-missing-works 4 bash er-step.sh "${ER_OK[@]}" s3://bkt/curated/env=dev/scope=bounded/run=run_v1_a/entity-resolution/ 1
 has "er-step-valid-arguments-reach-the-copy" 'ER-STEP: start'
 has "er-step-stops-with-a-clear-message" 'no works files'
@@ -2410,6 +2428,37 @@ run er-step-heap-above-ceiling-refused 2 bash er-step.sh "${ER_OK[@]}" s3://bkt/
 has "er-step-heap-refusal-message" 'bad ER heap'
 run er-step-heap-not-a-size-refused 2 bash er-step.sh "${ER_OK[@]}" s3://bkt/curated/env=dev/scope=bounded/run=run_v1_a/entity-resolution/ 1 '8g;id'
 run er-step-eleven-arguments-refused 2 bash er-step.sh "${ER_OK[@]}" s3://bkt/curated/env=dev/scope=bounded/run=run_v1_a/entity-resolution/ 1 8g extra
+# 15-INC-03 (D-38): ResolveCli is class file 61 and must never be launched by a bare `java` (EMR primary PATH default was Java 8).
+ER_SH="$SCRIPTS/../infra/terraform/modules/emr/files/er-step.sh"
+if grep -v '^[[:space:]]*#' "$ER_SH" | grep -Eq '(^|[;&|(`]|[[:space:]])java[[:space:]]+["-]'; then bad "er-step-static-no-bare-java" "a bare java invocation remains"; else ok "er-step-static-no-bare-java"; fi
+if grep -v '^[[:space:]]*#' "$ER_SH" | grep -E -- ' -cp ' | grep -vq "^\"\$JAVA_BIN\" "; then bad "er-step-static-cp-line-uses-resolved-java" "a -cp launch is not through \$JAVA_BIN"; else ok "er-step-static-cp-line-uses-resolved-java"; fi
+ER_ARGS=("${ER_OK[@]}" s3://bkt/curated/env=dev/scope=bounded/run=run_v1_a/entity-resolution/ 1)
+mk_stub_java "$T/java8" 'openjdk version "1.8.0_392"'
+# Host independence: the refusal message also probes the PATH default `java`, so the refusal cases put a
+# stub Java 8 first on PATH (the host's real java, if any, is never run).
+ER_PATH_JAVA8="$T/path-java8/bin:$PATH"
+mk_stub_java "$T/path-java8" 'openjdk version "1.8.0_001"'
+reset_state
+PATH="$ER_PATH_JAVA8" JAVA_HOME="$T/java8" run er-step-java8-refused 2 bash er-step.sh "${ER_ARGS[@]}"
+has "er-step-java8-message" 'ER-STEP FAIL: no Java 17 or newer found'
+has "er-step-java8-reports-found-version" 'major-8'
+has "er-step-java8-reports-path-default" "PATH default $T/path-java8/bin/java is major-8"
+hasnt "er-step-java8-fails-before-any-copy" 'ER-STEP: start'
+no_tool_calls "er-step-java8-makes-no-aws-call"
+mk_stub_java "$T/java21" 'openjdk version "21.0.2" 2024-01-16 LTS'
+JAVA_HOME="$T/java21" run er-step-java21-proceeds 4 bash er-step.sh "${ER_ARGS[@]}"
+has "er-step-java21-resolved-printed" "ER-STEP: java=$T/java21/bin/java"
+mk_stub_java "$T/java17b" 'openjdk version "17" 2021-09-14'
+JAVA_HOME="$T/java17b" run er-step-java17-bare-version-proceeds 4 bash er-step.sh "${ER_ARGS[@]}"
+has "er-step-java17-proceeds-to-copy" 'ER-STEP: start'
+JAVA_HOME="$T/java8" ER_JAVA_FALLBACK_HOMES="$T/java17b" run er-step-java8-home-falls-back-to-17 4 bash er-step.sh "${ER_ARGS[@]}"
+has "er-step-fallback-resolved" "ER-STEP: java=$T/java17b/bin/java"
+PATH="$ER_PATH_JAVA8" JAVA_HOME="" run er-step-no-java-at-all-refused 2 bash er-step.sh "${ER_ARGS[@]}"
+has "er-step-no-java-message" 'ER-STEP FAIL: no Java 17 or newer found'
+has "er-step-no-java-tried-nothing" 'tried: nothing'
+if [ "$ER_SAVED_FALLBACK" = "__unset__" ]; then unset ER_JAVA_FALLBACK_HOMES; else export ER_JAVA_FALLBACK_HOMES="$ER_SAVED_FALLBACK"; fi
+if [ "$ER_SAVED_JAVA_HOME" = "__unset__" ]; then unset JAVA_HOME; else export JAVA_HOME="$ER_SAVED_JAVA_HOME"; fi
+reset_state
 echo "== M. Phase 15 change set 1 / infra-i2 (FIXTURE: stubs only): json readers, ER step arguments, cleanup EMR checks and gate"
 reset_state
 # 8a: sc_json_get reads pretty-printed and compact outputs; sc_json_pretty makes two-space JSON.
