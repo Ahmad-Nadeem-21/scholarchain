@@ -1,0 +1,42 @@
+id	path	status	note
+P001	.ops/rehearsal/er-out/decisions.jsonl	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P002	experiments/A/raw/LOCAL-REHEARSAL/spark-v2/run/run-stats.json	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P003	experiments/A/raw/LOCAL-REHEARSAL/spark-v2/run/run-manifest.json	unused, recorded for provenance	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P004	experiments/A/raw/LOCAL-REHEARSAL/README.md	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P005	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/cw-emr-H-CoreNodesRunning.json	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P006	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/cw-emr-H-CoreNodesRequested.json	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P007	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/cw-emr-H-ContainerPending.json	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P008	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/cw-emr-H-ContainerAllocated.json	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P009	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/emr-H-steps.json	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P010	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/emr-H-describe.json	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P011	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/timeline.txt	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P012	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/pipeline-dev-c88028a22be4-20261123T052749Z/pipeline-evidence.env	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P013	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/experiments/exp-a-emr-c88028a22be4-20261123T052728Z/run-record.env	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P014	experiments/A/raw/LOCAL-REHEARSAL/hadoop/hadoop-run.log	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P015	experiments/A/raw/LOCAL-REHEARSAL/spark-v1/spark-start.txt	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P016	experiments/A/raw/LOCAL-REHEARSAL/spark-v1/spark-end.txt	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P017	experiments/A/raw/LOCAL-REHEARSAL/spark-template-rerun/spark-template-start.txt	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P018	experiments/A/raw/LOCAL-REHEARSAL/spark-template-rerun/spark-template-end.txt	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P019	experiments/A/raw/LOCAL-REHEARSAL/spark-v2/spark-v2-start.txt	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P020	experiments/A/raw/LOCAL-REHEARSAL/spark-v2/spark-v2-end.txt	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P021	experiments/A/raw/LOCAL-REHEARSAL/spark-v1/run/run-stats.json	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P022	experiments/A/raw/LOCAL-REHEARSAL/spark-template-rerun/run/run-stats.json	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P023	experiments/A/raw/LOCAL-REHEARSAL/spark-v2/run/run-stats.json	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P024	experiments/A/local-n100000/raw/timings.tsv	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P025	experiments/A/local-n100000/raw/exit-codes.tsv	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P026	experiments/A/local-n100000/raw/hadoop-run.log	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P027	experiments/A/local-n100000/raw/er-run.log	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P028	experiments/A/local-n100000/raw/disk-usage-kib.txt	unused, recorded for provenance	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P029	experiments/A/local-n100000/raw/hadoop-stage-success-mtimes.tsv	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P030	experiments/exp-s2-scaling/runs/exp-s2-scaling-ee492b089463-20261121T074204Z/results.md	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P031	docs/agent-runs/phase-15/decisions.md	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P032	docs/agent-runs/phase-15/decisions.md	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P033	docs/agent-runs/phase-15/human-gate-close-draft.md	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P034	reports/deployments/phase-14-smoke-deploy-dev-e33dcc9d7520.md	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P035	reports/deployments/dev-e33dcc9d7520-20261111T232957Z.md	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P036	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/cleanup-20261123T055909Z/plan-session/apply-record.env	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P037	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/cleanup-20261123T055909Z/plan-session/plan-manifest.env	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P038	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/experiments/exp-a-emr-c88028a22be4-20261123T052728Z/run-record.env	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P039	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/pipeline-dev-c88028a22be4-20261123T052749Z/approved-bundle.txt	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P040	experiments/A/raw/LOCAL-REHEARSAL/README.md	used	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file
+P041	experiments/A/raw/LOCAL-REHEARSAL/SHA256SUMS	unused, recorded for provenance	v1.1 measurement: groups 1, 5, 7 executed; group 2 reads no pointer file

@@ -1,0 +1,15 @@
+# Review report 11: code-reviewer, review-11 (Phase 15: everything uncommitted before the gate, commit and the final session)
+
+The orchestrator archived this read-only review from the subagent hand-back (condensed). Verdict: REQUEST_CHANGES. Critical 0, major 1, minor 9, nit 2. No finding requires a Scala change. No commands run.
+
+M1 (major, blocking): experiments/exp-a-emr/exp-a-emr.manifest:71 has no space between `template_sha256=<hash>` and `--snapshot`; run-experiment.sh:295 splits on whitespace and :346-347 refuses the token, so S6 would fail. Fix: one space; recompute the manifest hash; replace 5465a3d7... at run-sheet.md:301. Owner experiment-engineer.
+m1: LOCAL-REHEARSAL/README.md:7, :12 lists the MainClass defect as found locally before AWS spend; it was found on AWS (D-25, 15-INC-02) and only its fix was proven locally. m2: README.md:11 says the venue/topic/institution fix is in the Spark input code; it is template only (spark-settings-template.json:15-20). Owner experiment-engineer (recompute SHA256SUMS).
+m3: docs/limitations.md §11 (:140-152) and §9 (:112-124) stale after D-27/D-29/D-32; the D-32 "hardening OUT" limitation entry missing. m5: docs/runbook.md:147 "answer pending" stale. Owner documentation-engineer.
+m4: docs/incidents/2026-11-21-session2-emr-step-argv-and-budget.md status lines :7, :94-99, :105, :109 and citation :81 stale. Owner incident-responder.
+m6: run-sheet.md:64-67 EMR wait threshold ambiguity (1.90 vs 2.00 vs stop-execution 19:48). Owner experiment-engineer.
+m7: untracked bash.exe.stackdump at the repository root makes the tree dirty (P0, package.sh, plan.sh, run-experiment.sh refuse, exit 3). Owner human (delete; do not commit).
+m8 (informational): Checkpointer.resetEstimate (Algorithms.scala:56-57, RunContext.scala:55) is correct (lineage cut kept, no driver collection) but loses checkpoint output partitioning and uses defaultSizeInBytes (no static broadcast joins; AQE still applies); probably explains the bridgeScore ulp noise; record for Phase 17. Owner spark-engineer.
+m9 (informational): RunContext.cut has no direct test; CheckpointStatsSpec and OptionalOversizeInputSpec test 1 fail without their fixes; the provenance/runId exclusion is justified.
+n1: 29 -D pairs + 6 stages = 64 arguments, OK. n2: run-sheet S11a:224 add "no curl -v / --trace" for the recording.
+Verified OK: Hadoop parseStages and its tests (fail on old code); PipelineCliRun in the test tree acceptable; Spark venues/institutions/topics paths match OutputDirs (EntityReducer.scala:265, JobSupport.scala:54-55); only oversize-teams optional; infra HadoopJarStep keys and tftest; prepare refuses mainClass with a fixture; run-sheet arithmetic (1.84; C gate 2.03; F gate 2.09; spent >= 1.82; P3; ceiling 1.95; clock times); every AWS step human-run with a profile; README figures match reports 104-107 and D-31/D-32; INC-01 cost correction; README:302 caller list.
+Unverified: fixture-load-lib.sh:211, :363 also calls sc_require_clean_tree (README:302 list); sha256 values (human P3 dry-run); step costs (report-101 model).

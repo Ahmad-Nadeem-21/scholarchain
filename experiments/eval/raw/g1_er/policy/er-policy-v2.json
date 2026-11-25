@@ -1,0 +1,114 @@
+{
+  "policyVersion": "er-policy-v2",
+  "featureVersion": "er-features-v2",
+  "normalizerVersion": "er-normalize-v2",
+  "researcher": {
+    "acceptThreshold": 0.9,
+    "rejectThreshold": 0.2,
+    "llmBand": { "low": 0.5, "high": 0.9 },
+    "bias": -6.0,
+    "weights": {
+      "name.jaro_winkler": 1.5,
+      "name.surname_equal": 1.5,
+      "name.given_compatibility": 3.0,
+      "name.order_swapped": 0.5,
+      "author.position_equal": 1.0,
+      "coauthor.overlap": 3.0,
+      "affiliation.id_overlap": 2.0,
+      "affiliation.name_similarity": 1.0,
+      "work.title_similarity": 0.5,
+      "work.year_closeness": 0.25,
+      "work.venue_compatibility": 0.5,
+      "work.same": -6.0,
+      "work.linked": 0.5,
+      "citation.overlap": 2.0,
+      "id.asserted.agree": 1.5,
+      "id.asserted.disagree": -3.0
+    },
+    "llmRequiresAnyOf": [
+      "coauthor.overlap",
+      "affiliation.id_overlap",
+      "work.linked",
+      "id.asserted.agree",
+      "citation.overlap"
+    ],
+    "acceptRequiresAnyOf": [
+      "coauthor.overlap",
+      "affiliation.id_overlap",
+      "work.linked",
+      "citation.overlap"
+    ]
+  },
+  "work": {
+    "acceptThreshold": 0.95,
+    "rejectThreshold": 0.2,
+    "llmBand": { "low": 0.5, "high": 0.95 },
+    "bias": -5.0,
+    "weights": {
+      "title.similarity": 5.0,
+      "year.closeness": 1.0,
+      "venue.compatibility": 1.0,
+      "authors.overlap": 2.5,
+      "authors.first_author_match": 1.0,
+      "authors.count_ratio": 0.5,
+      "id.repository.agree": 1.0,
+      "citation.overlap": 2.0
+    },
+    "llmRequiresAnyOf": [
+      "authors.overlap",
+      "id.repository.agree",
+      "citation.overlap"
+    ],
+    "acceptRequiresAnyOf": [
+      "authors.overlap",
+      "id.repository.agree",
+      "citation.overlap"
+    ]
+  },
+  "exactIdConfidence": 0.99,
+  "deterministicConfidence": 0.97,
+  "sourceReliability": {
+    "dblp": 1.0,
+    "orcid": 1.0,
+    "crossref": 0.97,
+    "openalex": 0.95,
+    "semantic_scholar": 0.93,
+    "scholarchain": 0.97
+  },
+  "deterministic": {
+    "givenNameMin": 0.6,
+    "workTitleMin": 1.0,
+    "workVenueMin": 0.5,
+    "workAuthorsOverlapMin": 1.0
+  },
+  "llm": {
+    "enabled": true,
+    "maxCallsPerRun": 50,
+    "maxPromptChars": 12000,
+    "maxResponseChars": 2000
+  },
+  "rules": {
+    "profileIdsAsFeatures": true,
+    "versionOfRelation": true,
+    "ambiguousLinkedNameCap": true,
+    "identityAmbiguityGuard": true,
+    "componentConsistency": true,
+    "assertedDblpRequiresKey": true
+  },
+  "featureParams": {
+    "affiliationStopWords": [
+      "a", "academia", "academy", "akademie", "an", "and", "association", "at", "center",
+      "centre", "centro", "centrum", "college", "company", "corp", "corporation", "ctr", "da",
+      "das", "de", "del", "della", "departamento", "departement", "department", "dept", "der",
+      "des", "di", "die", "dipartimento", "division", "do", "dos", "du", "e", "ecole", "el", "en",
+      "escola", "escuela", "et", "faculdade", "facultad", "faculte", "faculty", "fakultat", "for",
+      "foundation", "fur", "gmbh", "graduate", "group", "het", "hochschule", "hopital", "hospital",
+      "in", "inc", "inst", "institut", "institute", "institution", "instituto", "istituto", "la",
+      "lab", "laboratoire", "laboratories", "laboratorio", "laboratory", "labs", "le", "les",
+      "llc", "ltd", "of", "on", "politecnico", "polytechnic", "polytechnique", "research",
+      "school", "scuola", "society", "the", "to", "und", "unit", "univ", "universidad",
+      "universidade", "universita", "universitat", "universite", "universiteit", "universitet",
+      "university", "van", "voor", "y", "zentrum"
+    ]
+  }
+}

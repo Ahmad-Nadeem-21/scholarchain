@@ -1,0 +1,13 @@
+{
+  "er_overall": {"labeled": 5, "decided": 4, "ambiguous": 1, "tp": 1, "fp": 1, "tn": 1, "fn": 1,
+                 "unresolved_match": 1, "unresolved_non_match": 0, "match": 3, "non_match": 2,
+                 "precision": 0.5, "recall": 0.3333333333333333, "f1": 0.4, "coverage": 0.8},
+  "er_probe_ids": ["erp:v1:fx07"],
+  "er_sweep_at_0.90": {"precision": 0.0, "recall": 0.0, "coverage": 0.75},
+  "retrieval": {"q1_recall_at_2": 0.5, "q1_precision_at_2": 0.5, "q1_mrr": 1.0, "q2_mrr": 0.5},
+  "review_line": {"text": "**Verdict: REQUEST_CHANGES.** Critical 0, major 2, minor 14, nit 6.", "verdict": "REQUEST_CHANGES",
+                  "severity": {"critical": 0, "major": 2, "minor": 14, "nit": 6}},
+  "review_line_alt": {"text": "Verdict: APPROVE. 0 critical, 0 major, 4 minor, 1 nit.", "verdict": "APPROVE",
+                      "severity": {"critical": 0, "major": 0, "minor": 4, "nit": 1}},
+  "ratings": {"groundedness_mean": 1.5, "questions_rated": 2}
+}

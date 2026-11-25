@@ -1,0 +1,1777 @@
+{
+  "reportFormat": "er-eval-report-v2",
+  "policyVersion": "er-policy-v2",
+  "queuePolicyVersion": "er-policy-v2",
+  "labelSet": "modules/entity-resolution/gold/labels",
+  "labelCount": 168,
+  "labelErrors": [],
+  "partitions": [
+    {
+      "partition": "holdout",
+      "labelCount": 88,
+      "kinds": [
+        {
+          "entityKind": "RESEARCHER",
+          "overall": {
+            "labeled": 67,
+            "ambiguous": 1,
+            "tp": 32,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "unresolvedMatch": 32,
+            "unresolvedNonMatch": 2,
+            "conflictMatch": 0,
+            "conflictNonMatch": 0,
+            "precision": 1,
+            "recall": 0.5,
+            "f1": 0.6666666666666666,
+            "coverage": 0.48484848484848486
+          },
+          "byPath": {
+            "EXACT_ID": {
+              "labeled": 13,
+              "ambiguous": 0,
+              "tp": 13,
+              "fp": 0,
+              "tn": 0,
+              "fn": 0,
+              "unresolvedMatch": 0,
+              "unresolvedNonMatch": 0,
+              "conflictMatch": 0,
+              "conflictNonMatch": 0,
+              "precision": 1,
+              "recall": 1,
+              "f1": 1,
+              "coverage": 1
+            },
+            "DETERMINISTIC_BIBLIOGRAPHIC": {
+              "labeled": 18,
+              "ambiguous": 0,
+              "tp": 16,
+              "fp": 0,
+              "tn": 0,
+              "fn": 0,
+              "unresolvedMatch": 2,
+              "unresolvedNonMatch": 0,
+              "conflictMatch": 0,
+              "conflictNonMatch": 0,
+              "precision": 1,
+              "recall": 0.8888888888888888,
+              "f1": 0.9411764705882353,
+              "coverage": 0.8888888888888888
+            },
+            "PROBABILISTIC": {
+              "labeled": 36,
+              "ambiguous": 1,
+              "tp": 3,
+              "fp": 0,
+              "tn": 0,
+              "fn": 0,
+              "unresolvedMatch": 30,
+              "unresolvedNonMatch": 2,
+              "conflictMatch": 0,
+              "conflictNonMatch": 0,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "f1": 0.16666666666666669,
+              "coverage": 0.08571428571428572
+            },
+            "LLM_ADJUDICATED": {
+              "labeled": 0,
+              "ambiguous": 0,
+              "tp": 0,
+              "fp": 0,
+              "tn": 0,
+              "fn": 0,
+              "unresolvedMatch": 0,
+              "unresolvedNonMatch": 0,
+              "conflictMatch": 0,
+              "conflictNonMatch": 0,
+              "precision": null,
+              "recall": null,
+              "f1": null,
+              "coverage": null
+            }
+          },
+          "confusion": {
+            "rows": {
+              "MATCH": {
+                "ACCEPTED": 32,
+                "REJECTED": 0,
+                "UNRESOLVED": 32,
+                "CONFLICT": 0
+              },
+              "NON_MATCH": {
+                "ACCEPTED": 0,
+                "REJECTED": 0,
+                "UNRESOLVED": 2,
+                "CONFLICT": 0
+              },
+              "AMBIGUOUS": {
+                "ACCEPTED": 0,
+                "REJECTED": 0,
+                "UNRESOLVED": 1,
+                "CONFLICT": 0
+              }
+            }
+          },
+          "byOrigin": {
+            "recall-probe-random": {
+              "labeled": 3,
+              "matches": 0,
+              "nonMatches": 3,
+              "ambiguous": 0
+            },
+            "hadoop-candidate": {
+              "labeled": 67,
+              "matches": 64,
+              "nonMatches": 2,
+              "ambiguous": 1
+            }
+          },
+          "endToEnd": {
+            "matchLabels": 64,
+            "matchLabelsOnCandidates": 64,
+            "blockingMisses": 0,
+            "resolverTp": 32,
+            "inSampleRecall": 0.5,
+            "weightedMatches": 111.7,
+            "weightedTp": 53.00000000000001,
+            "weightedRecall": 0.47448522829006273,
+            "unobservedPairs": 3
+          },
+          "falsePositives": [],
+          "falseNegatives": [],
+          "unresolvedMatches": [
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:000dc56328da5327b443bc503950523e",
+              "entityKind": "RESEARCHER",
+              "matchPath": "DETERMINISTIC_BIBLIOGRAPHIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.9537205554646249,
+              "reasonCodes": [
+                "ambiguous-linked-name"
+              ],
+              "rulesFired": [
+                "path:DETERMINISTIC_BIBLIOGRAPHIC",
+                "det:linked-work-ambiguous-name"
+              ],
+              "leftId": "mnt:v1:5a262bc2c0195d1a0c1087014fe0851f",
+              "rightId": "mnt:v1:71b42a9885a1bb62d2ac095674c68e81",
+              "leftSource": "dblp",
+              "rightSource": "semantic_scholar"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:0959f67ac51ac905b07a99158c76a1cd",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.8266121119582798,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-disabled"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:51a749243fa403edeeb04c7788bb5600",
+              "rightId": "mnt:v1:f163e9519457fd977d28d46900bd0f29",
+              "leftSource": "semantic_scholar",
+              "rightSource": "dblp"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:0c4ec97ff6b268e36c59bfa65ce79615",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.8201284686849148,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-disabled"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:346ea4da8e185122a22e668814943ca2",
+              "rightId": "mnt:v1:521fa2a8341581ea7f1ed285f6ba73ff",
+              "leftSource": "openalex",
+              "rightSource": "semantic_scholar"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:18ca3d59843d37634aa962b0b1179144",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.6216578471215208,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:0699e55f302f7e57112fa2a3176b8f8f",
+              "rightId": "mnt:v1:626232c4c88998b90704457ea55372d5",
+              "leftSource": "semantic_scholar",
+              "rightSource": "crossref"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:1d69c61a9d72fb01c4417b4db11a3bd2",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.5595751257506726,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:626232c4c88998b90704457ea55372d5",
+              "rightId": "mnt:v1:ce21c44981d9dc6259cc34a386fdacdc",
+              "leftSource": "crossref",
+              "rightSource": "semantic_scholar"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:2d904be86918a25c5e0d1815d1244162",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.6428701107878612,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:562cc05dc9352bff1d5a7ac214989f88",
+              "rightId": "mnt:v1:76c51f5cd2f8e6cfeb5cc6c6809c8e03",
+              "leftSource": "dblp",
+              "rightSource": "crossref"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:2f05aba6bd460d6bd3499829aef4d8e8",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.4657070890129886,
+              "reasonCodes": [
+                "score-in-unresolved-band"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:52a912aea97d5c881b599dfa2aa72e20",
+              "rightId": "mnt:v1:da61c018858075a5e852ba536b21b180",
+              "leftSource": "openalex",
+              "rightSource": "dblp"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:31b5c2b04068332b64f312a2336b0193",
+              "entityKind": "RESEARCHER",
+              "matchPath": "DETERMINISTIC_BIBLIOGRAPHIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.9616395543089167,
+              "reasonCodes": [
+                "ambiguous-linked-name"
+              ],
+              "rulesFired": [
+                "path:DETERMINISTIC_BIBLIOGRAPHIC",
+                "det:linked-work-ambiguous-name"
+              ],
+              "leftId": "mnt:v1:25fc54a83204609721762d747e09cf09",
+              "rightId": "mnt:v1:5a262bc2c0195d1a0c1087014fe0851f",
+              "leftSource": "openalex",
+              "rightSource": "dblp"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:32f39de290d20554a5ed3eb3506a8cc5",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.4657070890129886,
+              "reasonCodes": [
+                "score-in-unresolved-band"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:52a912aea97d5c881b599dfa2aa72e20",
+              "rightId": "mnt:v1:5a262bc2c0195d1a0c1087014fe0851f",
+              "leftSource": "openalex",
+              "rightSource": "dblp"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:35b1723e47fc8921fd45208581291d87",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.6399243353076991,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:562cc05dc9352bff1d5a7ac214989f88",
+              "rightId": "mnt:v1:9a8d5e736713a802a948e825d642728b",
+              "leftSource": "dblp",
+              "rightSource": "openalex"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:3b757a1ee25a00c2f3abb0de7889f05f",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.5449897372359347,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:57dec07d301a1e71518c9c0dd3a709ee",
+              "rightId": "mnt:v1:7b94f11d68e9bb104fbfc48b825f4ff7",
+              "leftSource": "crossref",
+              "rightSource": "openalex"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:41b6b5affc01cd090549cd8ba3aa0111",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.3166290892177622,
+              "reasonCodes": [
+                "score-in-unresolved-band"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:52a912aea97d5c881b599dfa2aa72e20",
+              "rightId": "mnt:v1:626232c4c88998b90704457ea55372d5",
+              "leftSource": "openalex",
+              "rightSource": "crossref"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:447a631d3979638e87af75d7edd00270",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.5423704536622188,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:5a262bc2c0195d1a0c1087014fe0851f",
+              "rightId": "mnt:v1:626232c4c88998b90704457ea55372d5",
+              "leftSource": "dblp",
+              "rightSource": "crossref"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:44a1b6e0df1145b84c3de756a4e556a1",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.5400345676185433,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:7c5d61dbc99d87fc152e23528591dce4",
+              "rightId": "mnt:v1:ce21c44981d9dc6259cc34a386fdacdc",
+              "leftSource": "crossref",
+              "rightSource": "semantic_scholar"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:45dadbad658cf4885d46c3a9b32fe643",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.8219967961461401,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-disabled"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:0699e55f302f7e57112fa2a3176b8f8f",
+              "rightId": "mnt:v1:25fc54a83204609721762d747e09cf09",
+              "leftSource": "semantic_scholar",
+              "rightSource": "openalex"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:495fdb9a155193c267d1fca2d83dd5df",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.8727844979054618,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-disabled"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:5a262bc2c0195d1a0c1087014fe0851f",
+              "rightId": "mnt:v1:ce21c44981d9dc6259cc34a386fdacdc",
+              "leftSource": "dblp",
+              "rightSource": "semantic_scholar"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:5007b16f262cbfbbb456ff899c15360a",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.6577807056543293,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:25fc54a83204609721762d747e09cf09",
+              "rightId": "mnt:v1:ce21c44981d9dc6259cc34a386fdacdc",
+              "leftSource": "openalex",
+              "rightSource": "semantic_scholar"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:53a244ded7b227850e9bda740866f82b",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.5449897372359347,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:7b94f11d68e9bb104fbfc48b825f4ff7",
+              "rightId": "mnt:v1:e247457e7e6a58ca2936f2f57d7264b4",
+              "leftSource": "openalex",
+              "rightSource": "dblp"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:55ffeb199693acc7238c44ca8c61c606",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.8392220261692547,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-disabled"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:5c896c424c991bf681122b14c75c79c1",
+              "rightId": "mnt:v1:71b42a9885a1bb62d2ac095674c68e81",
+              "leftSource": "dblp",
+              "rightSource": "semantic_scholar"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:5d60027b250917aa21a5006f9fba9261",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.8289214584288528,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-disabled"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:25fc54a83204609721762d747e09cf09",
+              "rightId": "mnt:v1:5c896c424c991bf681122b14c75c79c1",
+              "leftSource": "openalex",
+              "rightSource": "dblp"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:69a6a09435f03c5c00022761c43dfa66",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.6734143719932133,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-disabled"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:346ea4da8e185122a22e668814943ca2",
+              "rightId": "mnt:v1:51a749243fa403edeeb04c7788bb5600",
+              "leftSource": "openalex",
+              "rightSource": "semantic_scholar"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:738d6832284826b6cf8d9551c54c8b97",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.5459368895987965,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:54b4bf9448461a8ebb7db54e5254d4f7",
+              "rightId": "mnt:v1:e247457e7e6a58ca2936f2f57d7264b4",
+              "leftSource": "crossref",
+              "rightSource": "dblp"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:932b7b4300ddef1874229b68ad255315",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.62689044269664,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:5c896c424c991bf681122b14c75c79c1",
+              "rightId": "mnt:v1:626232c4c88998b90704457ea55372d5",
+              "leftSource": "dblp",
+              "rightSource": "crossref"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:97a9cd03e3c245bbd84c94f9796da49a",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.7613921256581062,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-disabled"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:5a262bc2c0195d1a0c1087014fe0851f",
+              "rightId": "mnt:v1:7c5d61dbc99d87fc152e23528591dce4",
+              "leftSource": "dblp",
+              "rightSource": "crossref"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:9cf3389526342396c86ec3a4d318cb47",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.7613921256581062,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-disabled"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:7c5d61dbc99d87fc152e23528591dce4",
+              "rightId": "mnt:v1:da61c018858075a5e852ba536b21b180",
+              "leftSource": "crossref",
+              "rightSource": "dblp"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:a6f570415dff368621691904271cf2d4",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.6734143719932133,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-disabled"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:51a749243fa403edeeb04c7788bb5600",
+              "rightId": "mnt:v1:e247457e7e6a58ca2936f2f57d7264b4",
+              "leftSource": "semantic_scholar",
+              "rightSource": "dblp"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:b450a6fd8741f83551d8ee16542e7cd1",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.8358461207115655,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-disabled"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:54b4bf9448461a8ebb7db54e5254d4f7",
+              "rightId": "mnt:v1:cc5ac649129f20197ce5f8fb519f1021",
+              "leftSource": "crossref",
+              "rightSource": "dblp"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:bd0cd7516895bc3e8495f0594b7e36a7",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.34022422522130646,
+              "reasonCodes": [
+                "score-in-unresolved-band"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:51a749243fa403edeeb04c7788bb5600",
+              "rightId": "mnt:v1:57dec07d301a1e71518c9c0dd3a709ee",
+              "leftSource": "semantic_scholar",
+              "rightSource": "crossref"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:c13b122675b075c302e70a75a730cb12",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.2544642469627344,
+              "reasonCodes": [
+                "score-in-unresolved-band"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:626232c4c88998b90704457ea55372d5",
+              "rightId": "mnt:v1:71b42a9885a1bb62d2ac095674c68e81",
+              "leftSource": "crossref",
+              "rightSource": "semantic_scholar"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:d51e74b0b3d6c50de0dcb58fd5f36129",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.5440425848730729,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:521fa2a8341581ea7f1ed285f6ba73ff",
+              "rightId": "mnt:v1:57dec07d301a1e71518c9c0dd3a709ee",
+              "leftSource": "semantic_scholar",
+              "rightSource": "crossref"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:e31f0ec619fb1c8bcc852368dac8048d",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.8266121119582798,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-disabled"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score"
+              ],
+              "leftId": "mnt:v1:51a749243fa403edeeb04c7788bb5600",
+              "rightId": "mnt:v1:54b4bf9448461a8ebb7db54e5254d4f7",
+              "leftSource": "semantic_scholar",
+              "rightSource": "crossref"
+            },
+            {
+              "error": "unresolved-match",
+              "pairId": "erp:v1:e81c200ef6fc6e204b47c9c68fc4e6ef",
+              "entityKind": "RESEARCHER",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "gold": "MATCH",
+              "score": 0.5414968360609359,
+              "reasonCodes": [
+                "score-in-llm-band",
+                "llm-ineligible-no-non-name-evidence"
+              ],
+              "rulesFired": [
+                "path:PROBABILISTIC",
+                "rule:score",
+                "rule:llm-eligibility"
+              ],
+              "leftId": "mnt:v1:25fc54a83204609721762d747e09cf09",
+              "rightId": "mnt:v1:626232c4c88998b90704457ea55372d5",
+              "leftSource": "openalex",
+              "rightSource": "crossref"
+            }
+          ],
+          "blockingMisses": [],
+          "acceptSweep": [
+            {
+              "acceptThreshold": 0.25,
+              "rejectThreshold": 0.2,
+              "precision": 0.9428571428571428,
+              "recall": 1,
+              "coverage": 1,
+              "accepted": 36,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.3,
+              "rejectThreshold": 0.2,
+              "precision": 0.9411764705882353,
+              "recall": 0.9696969696969697,
+              "coverage": 0.9714285714285714,
+              "accepted": 35,
+              "rejected": 0,
+              "unresolved": 1
+            },
+            {
+              "acceptThreshold": 0.35,
+              "rejectThreshold": 0.2,
+              "precision": 0.9375,
+              "recall": 0.9090909090909091,
+              "coverage": 0.9142857142857143,
+              "accepted": 33,
+              "rejected": 0,
+              "unresolved": 3
+            },
+            {
+              "acceptThreshold": 0.4,
+              "rejectThreshold": 0.2,
+              "precision": 1,
+              "recall": 0.9090909090909091,
+              "coverage": 0.8571428571428571,
+              "accepted": 31,
+              "rejected": 0,
+              "unresolved": 5
+            },
+            {
+              "acceptThreshold": 0.45,
+              "rejectThreshold": 0.2,
+              "precision": 1,
+              "recall": 0.9090909090909091,
+              "coverage": 0.8571428571428571,
+              "accepted": 31,
+              "rejected": 0,
+              "unresolved": 5
+            },
+            {
+              "acceptThreshold": 0.5,
+              "rejectThreshold": 0.2,
+              "precision": 1,
+              "recall": 0.8484848484848485,
+              "coverage": 0.8,
+              "accepted": 29,
+              "rejected": 0,
+              "unresolved": 7
+            },
+            {
+              "acceptThreshold": 0.55,
+              "rejectThreshold": 0.2,
+              "precision": 1,
+              "recall": 0.6363636363636364,
+              "coverage": 0.6,
+              "accepted": 22,
+              "rejected": 0,
+              "unresolved": 14
+            },
+            {
+              "acceptThreshold": 0.6,
+              "rejectThreshold": 0.2,
+              "precision": 1,
+              "recall": 0.6060606060606061,
+              "coverage": 0.5714285714285714,
+              "accepted": 21,
+              "rejected": 0,
+              "unresolved": 15
+            },
+            {
+              "acceptThreshold": 0.65,
+              "rejectThreshold": 0.2,
+              "precision": 1,
+              "recall": 0.48484848484848486,
+              "coverage": 0.45714285714285713,
+              "accepted": 17,
+              "rejected": 0,
+              "unresolved": 19
+            },
+            {
+              "acceptThreshold": 0.7,
+              "rejectThreshold": 0.2,
+              "precision": 1,
+              "recall": 0.3939393939393939,
+              "coverage": 0.37142857142857144,
+              "accepted": 13,
+              "rejected": 0,
+              "unresolved": 23
+            },
+            {
+              "acceptThreshold": 0.75,
+              "rejectThreshold": 0.2,
+              "precision": 1,
+              "recall": 0.3939393939393939,
+              "coverage": 0.37142857142857144,
+              "accepted": 13,
+              "rejected": 0,
+              "unresolved": 23
+            },
+            {
+              "acceptThreshold": 0.8,
+              "rejectThreshold": 0.2,
+              "precision": 1,
+              "recall": 0.3333333333333333,
+              "coverage": 0.3142857142857143,
+              "accepted": 11,
+              "rejected": 0,
+              "unresolved": 25
+            },
+            {
+              "acceptThreshold": 0.85,
+              "rejectThreshold": 0.2,
+              "precision": 1,
+              "recall": 0.12121212121212122,
+              "coverage": 0.11428571428571428,
+              "accepted": 4,
+              "rejected": 0,
+              "unresolved": 32
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.2,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.08571428571428572,
+              "accepted": 3,
+              "rejected": 0,
+              "unresolved": 33
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": 0,
+              "coverage": 0,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 36
+            },
+            {
+              "acceptThreshold": 0.99,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": 0,
+              "coverage": 0,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 36
+            }
+          ],
+          "rejectSweep": [
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.05,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.08571428571428572,
+              "accepted": 3,
+              "rejected": 0,
+              "unresolved": 33
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.1,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.08571428571428572,
+              "accepted": 3,
+              "rejected": 0,
+              "unresolved": 33
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.15,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.08571428571428572,
+              "accepted": 3,
+              "rejected": 0,
+              "unresolved": 33
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.2,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.08571428571428572,
+              "accepted": 3,
+              "rejected": 0,
+              "unresolved": 33
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.25,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.08571428571428572,
+              "accepted": 3,
+              "rejected": 0,
+              "unresolved": 33
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.3,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.11428571428571428,
+              "accepted": 3,
+              "rejected": 1,
+              "unresolved": 32
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.35,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.17142857142857143,
+              "accepted": 3,
+              "rejected": 3,
+              "unresolved": 30
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.4,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.22857142857142856,
+              "accepted": 3,
+              "rejected": 5,
+              "unresolved": 28
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.45,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.22857142857142856,
+              "accepted": 3,
+              "rejected": 5,
+              "unresolved": 28
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.5,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.2857142857142857,
+              "accepted": 3,
+              "rejected": 7,
+              "unresolved": 26
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.55,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.4857142857142857,
+              "accepted": 3,
+              "rejected": 14,
+              "unresolved": 19
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.6,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.5142857142857142,
+              "accepted": 3,
+              "rejected": 15,
+              "unresolved": 18
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.65,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.6285714285714286,
+              "accepted": 3,
+              "rejected": 19,
+              "unresolved": 14
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.7,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.7142857142857143,
+              "accepted": 3,
+              "rejected": 23,
+              "unresolved": 10
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.75,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.7142857142857143,
+              "accepted": 3,
+              "rejected": 23,
+              "unresolved": 10
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.8,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.7714285714285715,
+              "accepted": 3,
+              "rejected": 25,
+              "unresolved": 8
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.85,
+              "precision": 1,
+              "recall": 0.09090909090909091,
+              "coverage": 0.9714285714285714,
+              "accepted": 3,
+              "rejected": 32,
+              "unresolved": 1
+            }
+          ],
+          "calibration": [
+            {
+              "low": 0,
+              "high": 0.1,
+              "count": 0,
+              "matchRate": null
+            },
+            {
+              "low": 0.1,
+              "high": 0.2,
+              "count": 0,
+              "matchRate": null
+            },
+            {
+              "low": 0.2,
+              "high": 0.3,
+              "count": 1,
+              "matchRate": 1
+            },
+            {
+              "low": 0.3,
+              "high": 0.4,
+              "count": 4,
+              "matchRate": 0.5
+            },
+            {
+              "low": 0.4,
+              "high": 0.5,
+              "count": 2,
+              "matchRate": 1
+            },
+            {
+              "low": 0.5,
+              "high": 0.6,
+              "count": 8,
+              "matchRate": 1
+            },
+            {
+              "low": 0.6,
+              "high": 0.7,
+              "count": 7,
+              "matchRate": 1
+            },
+            {
+              "low": 0.7,
+              "high": 0.8,
+              "count": 2,
+              "matchRate": 1
+            },
+            {
+              "low": 0.8,
+              "high": 0.9,
+              "count": 8,
+              "matchRate": 1
+            },
+            {
+              "low": 0.9,
+              "high": 1,
+              "count": 3,
+              "matchRate": 1
+            }
+          ],
+          "labelsWithoutDecision": []
+        },
+        {
+          "entityKind": "WORK",
+          "overall": {
+            "labeled": 8,
+            "ambiguous": 0,
+            "tp": 8,
+            "fp": 0,
+            "tn": 0,
+            "fn": 0,
+            "unresolvedMatch": 0,
+            "unresolvedNonMatch": 0,
+            "conflictMatch": 0,
+            "conflictNonMatch": 0,
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "coverage": 1
+          },
+          "byPath": {
+            "EXACT_ID": {
+              "labeled": 8,
+              "ambiguous": 0,
+              "tp": 8,
+              "fp": 0,
+              "tn": 0,
+              "fn": 0,
+              "unresolvedMatch": 0,
+              "unresolvedNonMatch": 0,
+              "conflictMatch": 0,
+              "conflictNonMatch": 0,
+              "precision": 1,
+              "recall": 1,
+              "f1": 1,
+              "coverage": 1
+            },
+            "DETERMINISTIC_BIBLIOGRAPHIC": {
+              "labeled": 0,
+              "ambiguous": 0,
+              "tp": 0,
+              "fp": 0,
+              "tn": 0,
+              "fn": 0,
+              "unresolvedMatch": 0,
+              "unresolvedNonMatch": 0,
+              "conflictMatch": 0,
+              "conflictNonMatch": 0,
+              "precision": null,
+              "recall": null,
+              "f1": null,
+              "coverage": null
+            },
+            "PROBABILISTIC": {
+              "labeled": 0,
+              "ambiguous": 0,
+              "tp": 0,
+              "fp": 0,
+              "tn": 0,
+              "fn": 0,
+              "unresolvedMatch": 0,
+              "unresolvedNonMatch": 0,
+              "conflictMatch": 0,
+              "conflictNonMatch": 0,
+              "precision": null,
+              "recall": null,
+              "f1": null,
+              "coverage": null
+            },
+            "LLM_ADJUDICATED": {
+              "labeled": 0,
+              "ambiguous": 0,
+              "tp": 0,
+              "fp": 0,
+              "tn": 0,
+              "fn": 0,
+              "unresolvedMatch": 0,
+              "unresolvedNonMatch": 0,
+              "conflictMatch": 0,
+              "conflictNonMatch": 0,
+              "precision": null,
+              "recall": null,
+              "f1": null,
+              "coverage": null
+            }
+          },
+          "confusion": {
+            "rows": {
+              "MATCH": {
+                "ACCEPTED": 8,
+                "REJECTED": 0,
+                "UNRESOLVED": 0,
+                "CONFLICT": 0
+              },
+              "NON_MATCH": {
+                "ACCEPTED": 0,
+                "REJECTED": 0,
+                "UNRESOLVED": 0,
+                "CONFLICT": 0
+              },
+              "AMBIGUOUS": {
+                "ACCEPTED": 0,
+                "REJECTED": 0,
+                "UNRESOLVED": 0,
+                "CONFLICT": 0
+              }
+            }
+          },
+          "byOrigin": {
+            "recall-probe-name-affinity": {
+              "labeled": 7,
+              "matches": 0,
+              "nonMatches": 7,
+              "ambiguous": 0
+            },
+            "recall-probe-random": {
+              "labeled": 3,
+              "matches": 0,
+              "nonMatches": 3,
+              "ambiguous": 0
+            },
+            "hadoop-candidate": {
+              "labeled": 8,
+              "matches": 8,
+              "nonMatches": 0,
+              "ambiguous": 0
+            }
+          },
+          "endToEnd": {
+            "matchLabels": 8,
+            "matchLabelsOnCandidates": 8,
+            "blockingMisses": 0,
+            "resolverTp": 8,
+            "inSampleRecall": 1,
+            "weightedMatches": 13,
+            "weightedTp": 13,
+            "weightedRecall": 1,
+            "unobservedPairs": 0
+          },
+          "falsePositives": [],
+          "falseNegatives": [],
+          "unresolvedMatches": [],
+          "blockingMisses": [],
+          "acceptSweep": [
+            {
+              "acceptThreshold": 0.25,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.3,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.35,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.4,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.45,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.5,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.55,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.6,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.65,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.7,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.75,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.8,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.85,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.9,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.99,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            }
+          ],
+          "rejectSweep": [
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.05,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.1,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.15,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.2,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.25,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.3,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.35,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.4,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.45,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.5,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.55,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.6,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.65,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.7,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.75,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.8,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.85,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            },
+            {
+              "acceptThreshold": 0.95,
+              "rejectThreshold": 0.9,
+              "precision": null,
+              "recall": null,
+              "coverage": null,
+              "accepted": 0,
+              "rejected": 0,
+              "unresolved": 0
+            }
+          ],
+          "calibration": [
+            {
+              "low": 0,
+              "high": 0.1,
+              "count": 0,
+              "matchRate": null
+            },
+            {
+              "low": 0.1,
+              "high": 0.2,
+              "count": 0,
+              "matchRate": null
+            },
+            {
+              "low": 0.2,
+              "high": 0.3,
+              "count": 0,
+              "matchRate": null
+            },
+            {
+              "low": 0.3,
+              "high": 0.4,
+              "count": 0,
+              "matchRate": null
+            },
+            {
+              "low": 0.4,
+              "high": 0.5,
+              "count": 0,
+              "matchRate": null
+            },
+            {
+              "low": 0.5,
+              "high": 0.6,
+              "count": 0,
+              "matchRate": null
+            },
+            {
+              "low": 0.6,
+              "high": 0.7,
+              "count": 0,
+              "matchRate": null
+            },
+            {
+              "low": 0.7,
+              "high": 0.8,
+              "count": 0,
+              "matchRate": null
+            },
+            {
+              "low": 0.8,
+              "high": 0.9,
+              "count": 0,
+              "matchRate": null
+            },
+            {
+              "low": 0.9,
+              "high": 1,
+              "count": 0,
+              "matchRate": null
+            }
+          ],
+          "labelsWithoutDecision": []
+        }
+      ]
+    }
+  ]
+}

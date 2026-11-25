@@ -1,0 +1,299 @@
+{
+  "bounded_pipeline_replay": {
+    "argv_record": "experiments/A/raw/LOCAL-REHEARSAL/hadoop/hadoop-argv.txt (the exact EMR argv, 64 arguments per the README)",
+    "defects_found_before_aws": 3,
+    "defects_heading_agrees_with_numbered_items": true,
+    "defects_source": "parsed from experiments/A/raw/LOCAL-REHEARSAL/README.md:7 (heading says 'three') and the 3 numbered items under it",
+    "defects_stated_in_heading": 3,
+    "emr_replay": "The EMR run reproduced the same Hadoop counters as the local run (REAL-DATA EMR vs LOCAL; an observation, not an independent check); ER, Spark and loaders did not run on EMR (15-INC-03).",
+    "label": "REAL-DATA (LOCAL) rehearsal of the bounded pipeline, no AWS",
+    "n100000": "The same pipeline at n100000 completed Hadoop and failed in ER (SF-1); reported in group 5.",
+    "stage_count": 6,
+    "stages": [
+      {
+        "result": "exit 0",
+        "run_id": "run:v1:8153fe37ecf99b60c14f1cc326ab1ab4",
+        "stage": "Hadoop (six stages)",
+        "step": 1,
+        "wall": "132,682 ms in the CLI (141 s in sbt)"
+      },
+      {
+        "result": "413,699 decisions, 0 errors, 0 input errors",
+        "run_id": "run:v1:03aa19cf03437758a0da587d01b59ee5",
+        "stage": "Entity resolution",
+        "step": 2,
+        "wall": "not recorded (no start time was captured)"
+      },
+      {
+        "result": "COMPLETE, invariantFailures 0, exit 0",
+        "run_id": "run:v1:702e6ef6af8b1cdeb1b6b442a62e517d",
+        "stage": "Spark v1",
+        "step": 3,
+        "wall": "479 s (start/end files); 453,642 ms at stats write"
+      },
+      {
+        "result": "COMPLETE, invariantFailures 0, exit 0 (D-31: counts match the first run)",
+        "run_id": "run:v1:e2596396cb38a2bd7e1aab68d8982abf",
+        "stage": "Spark template re-run",
+        "step": 4,
+        "wall": "380 s; 359,724 ms at stats write"
+      },
+      {
+        "result": "COMPLETE, invariantFailures 0, exit 0 (D-32)",
+        "run_id": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "stage": "Spark v2",
+        "step": 5,
+        "wall": "527 s; 505,327 ms at stats write"
+      },
+      {
+        "result": "all exit 0; see below. NOT repeated on the v1/template/v2 runs 4 and 5",
+        "run_id": "the step-3 run",
+        "stage": "Loader readers and priority keys",
+        "step": 6,
+        "wall": "Neptune load 83 s (rerun 121 s); other timings in `storage/rehearse.out`"
+      }
+    ]
+  },
+  "deployment_from_approved_plan": {
+    "final_run_manifest": {
+      "approval_ref": "docs/agent-runs/phase-15/human-gate.md#s1-exp-a-emr",
+      "approved_manifest_sha256": "284c0ad7d189a19cee2ae7dd410dd345fa3cde8424c2b243a266429850b52ea2",
+      "commit": "c88028a22be459522235406e45b1e470d54d7190",
+      "equal": true,
+      "manifest_sha256": "284c0ad7d189a19cee2ae7dd410dd345fa3cde8424c2b243a266429850b52ea2"
+    },
+    "final_run_pipeline_bundle": {
+      "bundle_sha256_derived": "23378ed1456639a2998df6fabe4c73d46f8b713a38c35d3e13eb16feea03803c",
+      "commit_equal": true,
+      "template_sha256": "9dfd1d42c011f5e4954fc076dc289c0c5dc90e7937f1d167cf25d8ec80b8f07b",
+      "template_sha256_equals_run_record": true
+    },
+    "not_verified": "The Terraform apply plan checksum of the final-run stack (apply, not teardown) is not among the frozen files; the human ran apply (human-only step).",
+    "phase14_apply_exits": [
+      "1",
+      "1",
+      "1",
+      "1",
+      "not applied",
+      "0",
+      "0",
+      "0",
+      "0",
+      "0"
+    ],
+    "phase14_final_verify": {
+      "file": "reports/deployments/dev-e33dcc9d7520-20261111T232957Z.md",
+      "note": "FAIL in the record (cloudwatch-alarms: scholarchain-dev-bounded-neptune-capacity in ALARM); retained, not hidden",
+      "status": "FAIL"
+    },
+    "phase14_plan_checksum_rows": 10,
+    "phase14_statement": "Every apply record shows approved_checksum equal to plan_sha256 and stateful_accepted=0 (reports/deployments/phase-14-smoke-deploy-dev-e33dcc9d7520.md, section 2); the apply records themselves are in the local .ops archive and were NOT re-read here",
+    "rows": [
+      {
+        "add_change_destroy_replace": "226/0/0/0",
+        "apply_exit": "1",
+        "plan_dir": "62f354700591-20261109T232719Z (apply 1)",
+        "plan_sha256": "74fd134b1b00770179b2e2d38585bc96370d032116777e93e666e953fb993e51"
+      },
+      {
+        "add_change_destroy_replace": "32/1/3/3",
+        "apply_exit": "1",
+        "plan_dir": "419c05d9b119-20261110T005451Z (apply 2)",
+        "plan_sha256": "d1facb3a850b723a2265bf8f8073dde11757e8c532d2da72537b499f0620adbf"
+      },
+      {
+        "add_change_destroy_replace": "15/1/7/6",
+        "apply_exit": "1",
+        "plan_dir": "d803e879ef10-20261110T030526Z (apply 3)",
+        "plan_sha256": "8f8d71b88a1cee7d8283679b718e6f51c5b580aaed956dc6a5b8089f14e16e50"
+      },
+      {
+        "add_change_destroy_replace": "10/3/7/6",
+        "apply_exit": "1",
+        "plan_dir": "8107c7dffe49-20261110T054242Z (apply 4)",
+        "plan_sha256": "f2a6b5273dc5996358118dbcbc42a14b1f321fbc510f014bd4decb1adcab0132"
+      },
+      {
+        "add_change_destroy_replace": "7/3/7/6",
+        "apply_exit": "not applied",
+        "plan_dir": "4985a1feb89d-20261110T064621Z (gate failed)",
+        "plan_sha256": "d1a9cd1552664ffabbf673a6b68a665dc5eb0d47e7edfb8d73dbe42d79a9a226"
+      },
+      {
+        "add_change_destroy_replace": "6/3/6/5",
+        "apply_exit": "0",
+        "plan_dir": "62623449db02-20261110T073114Z (apply 5)",
+        "plan_sha256": "4e5eef78c7c1fe53e22337e85fa430f7e...46cf26cb321c3e4a7a0 (prefix and suffix only; D-14 gives 4e5eef78...c3e4a7a0. The middle was mangled by redaction while reading, so not reproduced here; the full value is in the archive)"
+      },
+      {
+        "add_change_destroy_replace": "5/3/5/5",
+        "apply_exit": "0",
+        "plan_dir": "5e7f433d5682-20261111T041301Z",
+        "plan_sha256": "ac32c45f1124d7d2f6251dfb2a0baa4ca2cc097571f5fed4945873c67c65c185"
+      },
+      {
+        "add_change_destroy_replace": "0/1/0/0",
+        "apply_exit": "0",
+        "plan_dir": "5e7f433d5682-20261111T043302Z (S7)",
+        "plan_sha256": "0290041dbf864e7b8efefcf36e90a5fa38d9c020789fc36fa91c32258d1947f8"
+      },
+      {
+        "add_change_destroy_replace": "136/0/5/5, 10 IAM",
+        "apply_exit": "0",
+        "plan_dir": "e33dcc9d7520-20261111T220835Z (full redeploy)",
+        "plan_sha256": "7c8462ac38a421ac4f1f1c70286056c35ab6e431b3d2d10ee24c2ca41b8bd8a7"
+      },
+      {
+        "add_change_destroy_replace": "0/1/0/0",
+        "apply_exit": "0",
+        "plan_dir": "e33dcc9d7520-20261111T230438Z (S7, final)",
+        "plan_sha256": "c0e0fb007e868596b79216f952226edc9d912bca5030e9230d2b3bee0d6de97d"
+      }
+    ],
+    "rows_with_full_64_hex_checksum": 9,
+    "teardown_plan": {
+      "apply_record_plan_sha256": "b6c1cd2d3bb887a74c57f9895fbc067724958bc86774a5e3b713a5e0d73e60b7",
+      "destroy": "158",
+      "equal": true,
+      "plan_sha256": "b6c1cd2d3bb887a74c57f9895fbc067724958bc86774a5e3b713a5e0d73e60b7",
+      "terraform_exit": "0"
+    }
+  },
+  "full_sbt_check": {
+    "cited": [
+      {
+        "file": "docs/agent-runs/phase-15/decisions.md",
+        "line": 799,
+        "text": "Correction: the BLOCKED-ON evidence in the D-41 report (\"last-test-run older than 9 hadoop/spark files\") is false as of 2026-11-24 00:20 local; verify-tests-ran.sh --check returned FRESH, exit 0, afte"
+      },
+      {
+        "file": "docs/agent-runs/phase-15/human-gate-close-draft.md",
+        "line": 33,
+        "text": "- `sbt check`: full gate run by the human at 20:44 CST on 2026-11-23, 3279 tests, 0 failed (human's figure, D-42). `verify-tests-ran.sh --check` FRESH, exit 0 (marker completed-utc 2026-11-24T02:44:05"
+      }
+    ],
+    "figure": "3279 tests, 0 failed, full `sbt check`, 2026-11-23 20:44 CST (local)",
+    "figure_found_in_both": true,
+    "marker": {
+      "completed-utc": "2026-11-24T02:44:05Z",
+      "file": "raw/g7_repro/last-test-run-marker.txt (copy of .claude/.last-test-run)",
+      "scholarchain-test-marker": "1",
+      "source-digest-sha256": "8b2164b12a392f2a90743bd0d1f297c038917eb705ff7634f39b4e0b7a0cc3b1",
+      "source-files": "692"
+    },
+    "marker_completed_utc_matches_2026_11_23_20_44_cst": true,
+    "marker_note": "The marker records time, source count and a source digest, NOT test counts. 3279 / 0 failed is the human's figure (D-42 orchestrator note, decisions.md line 801).",
+    "not_re_run_here": "Phase 16 ran no sbt command; no Scala source changed.",
+    "per_suite_counts": "NOT RECORDED for the full run. The only per-suite log frozen is the sparkAnalytics/test run of 2026-11-22 (142 tests, 19 suites, 0 failed; raw/g2_graph/gate-spark.log).",
+    "status": "RECORDED BY THE HUMAN; not re-run in Phase 16"
+  },
+  "group": 7,
+  "other_existing_commands": [
+    {
+      "command": "python experiments/exp-a-emr/tools/plot_capacity.py --raw-dir experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1 --out-dir experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z",
+      "name": "EMR capacity plot (existing, committed)"
+    }
+  ],
+  "regeneration_commands": [
+    {
+      "command": "python experiments/eval/scripts/freeze.py --resolve-dir <dir> --resolve-log <file>",
+      "name": "freeze (run once, before any result; refuses to run when raw/SHA256SUMS exists)",
+      "outputs": "raw/**, raw/SHA256SUMS, raw/POINTERS.tsv",
+      "script_exists": true,
+      "sha256": "55f84ad58b60849fcdc0a9d23a159028afc0e28f345debc9a778faa3da6e8a1f"
+    },
+    {
+      "command": "python experiments/eval/scripts/addendum_v1_1.py",
+      "name": "raw addendum v1.1 (run once; append-only, never overwrites)",
+      "outputs": "raw/g1_er/real-n10000/gold-overlap-probe-v2.json, raw/POINTERS-ADDENDUM-v1.1.tsv, raw/SHA256SUMS-ADDENDUM-v1.1",
+      "script_exists": true,
+      "sha256": "bd0def65d485f577b55ac3b5fe3730a6002bd46b4e0425f42e5431ececbf2862"
+    },
+    {
+      "command": "python experiments/eval/scripts/eval_g1_er.py",
+      "name": "G1 entity resolution (PRELIMINARY)",
+      "outputs": "results/g1_er/",
+      "script_exists": true,
+      "sha256": "fa176654782bb9fbb4bc8b961f05bc9956ba740720d43c3e8cb7f253661d4c3d"
+    },
+    {
+      "command": "python experiments/eval/scripts/eval_g2_graph.py",
+      "name": "G2 graph correctness",
+      "outputs": "results/g2_graph/",
+      "script_exists": true,
+      "sha256": "3d6f43964e3115b7bc30f9082923ee673ae619df42514b5cc425f7e8bfe7c82c"
+    },
+    {
+      "command": "python experiments/eval/scripts/eval_g3_retrieval.py [--run FILE.json]",
+      "name": "G3 retrieval (PRELIMINARY)",
+      "outputs": "results/g3_retrieval/",
+      "script_exists": true,
+      "sha256": "323b0abd04e11e7f4112a24ab25153c981a0094031c12f9725822c2d0c29be9b"
+    },
+    {
+      "command": "python experiments/eval/scripts/eval_g4_answers.py",
+      "name": "G4 answer quality (PRELIMINARY)",
+      "outputs": "results/g4_answers/",
+      "script_exists": true,
+      "sha256": "f08063c9224f964140dfb1e9d6a49fa6951113c2b112014a74c9d23fbf2e6392"
+    },
+    {
+      "command": "python experiments/eval/scripts/eval_g5_perf.py",
+      "name": "G5 performance and elasticity",
+      "outputs": "results/g5_perf/",
+      "script_exists": true,
+      "sha256": "c4eb41a874c572f68da88b567c15b23ab8fe7afa0665eaa4923d68b900ed4bae"
+    },
+    {
+      "command": "python experiments/eval/scripts/eval_g6_factory.py",
+      "name": "G6 agentic factory",
+      "outputs": "results/g6_factory/",
+      "script_exists": true,
+      "sha256": "54dca1792f081406bf0970ce3626433e5ddffc015e56430bbb3c051023be9650"
+    },
+    {
+      "command": "python experiments/eval/scripts/eval_g7_repro.py",
+      "name": "G7 reproducibility",
+      "outputs": "results/g7_repro/",
+      "script_exists": true,
+      "sha256": "fbc7641462595663d1e15f0a894d4de047b282b18dd7e1f7ff1fb11495a5897c"
+    },
+    {
+      "command": "python experiments/eval/scripts/eval_plots.py",
+      "name": "plots",
+      "outputs": "results/plots/*.png, *.svg",
+      "script_exists": true,
+      "sha256": "5690116e4b3351f995893296953eadb0a067890a68005d22cca732b39fc2d180"
+    },
+    {
+      "command": "python -m unittest discover -s experiments/eval/tests -v",
+      "name": "self-test of the metric functions",
+      "outputs": "stdout",
+      "script_exists": null,
+      "sha256": null
+    },
+    {
+      "command": "bash experiments/eval/scripts/run_all.sh",
+      "name": "everything (not freeze)",
+      "outputs": "results/**",
+      "script_exists": true,
+      "sha256": "4a26f1729bc0f2e5d4ea04460352c66530f34bc55171c28afc7e10e586d53ceb"
+    },
+    {
+      "command": "cd experiments/eval/raw && sha256sum -c SHA256SUMS && sha256sum -c SHA256SUMS-ADDENDUM-v1.1",
+      "name": "verify raw files",
+      "outputs": "stdout",
+      "script_exists": null,
+      "sha256": null
+    },
+    {
+      "command": "python experiments/eval/scripts/hash_results.py --check",
+      "name": "verify derived results are byte-identical after a rerun",
+      "outputs": "IDENTICAL or DIFFERENT",
+      "script_exists": true,
+      "sha256": "f070306c5a600fa63f74774b87e6b0cd6359a876c5f3a2c0d55aee21d0d180f7"
+    }
+  ],
+  "status": "COMPLETE",
+  "working_directory": "repository root; Python 3.13.5; pyarrow, pandas, matplotlib 3.10.6, PyYAML present (G2 needs pyarrow and pandas; plots need matplotlib)"
+}

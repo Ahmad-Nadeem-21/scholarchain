@@ -1,0 +1,91 @@
+# Phase 16 evaluation suite: manifest (DRAFT v1.1, 2026-11-25; v1.1 = repairs P16-X2 after review P16-R1).
+# Owner: experiment-engineer. No AWS call, no model call, no production-code change, no Scala/sbt edit.
+# Every number in results/ is computed by a script named here from files in raw/ (or a path recorded with its
+# sha256 in raw/POINTERS.tsv). Raw files are immutable: a correction is a new file.
+schema: scholarchain-eval-manifest/v1
+suite: phase-16-evaluation
+version: draft-v1.1
+created: 2026-11-25
+repo_commit_at_freeze: 0777760676e92aa6559464e8a05d635c88c94575   # HEAD; working tree held uncommitted Phase 15 follow-up files only
+approval:
+  cost_usd: 0
+  aws_calls: none
+  model_calls: none
+  note: "Read-only analysis of frozen evidence. The one ResolveCli run (group 1) used the committed phase4-sample on the laptop, no model, no AWS."
+tooling:
+  python: "3.13.5"
+  libraries: [stdlib, pyarrow, pandas, matplotlib 3.10.6, PyYAML]   # pyarrow and pandas only in group 2; matplotlib only in plots
+  region: "n/a (no cloud call); source evidence ran in us-east-1 (EMR) and on the local laptop"
+versions_frozen:
+  gold_set: {name: er-gold-set-v1, pairs: 168, files: 17, target: 200, target_met: false, record: raw/g1_er/GOLD-SET-V1.json,
+             note: "The work order named 5 files (ahmad-01..05); the labels directory holds 17 files (16 x 10 + 8 = 168). All 17 are frozen."}
+  benchmark: {name: phase9-benchmark-part1-v1, questions: 28, target: 30, target_met: false, record: raw/g4_answers/BENCHMARK-V1.json,
+              note: "The work order named experiments/D/questions-d-v1.json; that file is a different set of 20 PROPOSED template questions for experiment D (not approved). Both are frozen; the 28-question set is tests/resources/phase9/benchmark-part1.json."}
+  er_policy: er-policy-v2
+raw_integrity: "cd experiments/eval/raw && sha256sum -c SHA256SUMS && sha256sum -c SHA256SUMS-ADDENDUM-v1.1"
+raw_addendum_v1_1: "raw/ is append-only. SHA256SUMS and POINTERS.tsv are unchanged. v1.1 adds, via scripts/addendum_v1_1.py, raw/g1_er/real-n10000/gold-overlap-probe-v2.json (all ID shapes, mention IDs and work IDs separate, actual input path), raw/POINTERS-ADDENDUM-v1.1.tsv (used / unused per pointer path) and raw/SHA256SUMS-ADDENDUM-v1.1. The v1 probe stays."
+reruns: "Rerun outputs go to experiments/eval/reruns/<name>/ (outside results/, so they never enter results/SHA256SUMS); hash_results.py additionally ignores any directory named *_rerun under results/."
+groups:
+  - id: 1
+    name: Entity resolution
+    status: PRELIMINARY
+    reason: "gold set N=168 < 200; gold labels were drawn from the synthetic Phase 4 sample and do not overlap the real-data run (0 of 168 pairs); ER will be fixed and a 100k integrated run produced"
+    inputs: [raw/g1_er/gold-labels-v1/, raw/g1_er/queue-v2/, raw/g1_er/policy/er-policy-v2.json, raw/g1_er/synthetic-sample-resolve-v2/, raw/g1_er/phase5-holdout-eval/, raw/g1_er/real-n10000/ (summary.json, gold-overlap-probe.json v1, gold-overlap-probe-v2.json)]
+    pointers: [".ops/rehearsal/er-out/decisions.jsonl (861 MB, run:v1:03aa19cf03437758a0da587d01b59ee5; sha256 in raw/POINTERS.tsv, P001, verified by eval_g1_er.py against the sha256 recorded in the frozen probe, or re-hashed when --real-decisions is given)"]
+    script: scripts/eval_g1_er.py
+    outputs: [results/g1_er/g1_er_results.json, results/g1_er/g1_er_tables.md, results/plots/g1_threshold_sensitivity_PRELIMINARY.*]
+    rerun: "python experiments/eval/scripts/eval_g1_er.py --gold-dir <200-pair gold dir> --decisions <decisions.jsonl of the run the gold set was drawn from> --strata <strata.jsonl> --policy <er-policy json the decisions were made with> --recorded-eval <Phase 5 eval-report.json for that policy> --real-decisions <100k integrated decisions.jsonl> --real-summary <summary.json> --out experiments/eval/reruns/g1_er   # --policy and --recorded-eval default to er-policy-v2 and its frozen hold-out report; with a different policy version the cross-check is reported NOT APPLICABLE, not as a failure"
+  - id: 2
+    name: Graph correctness
+    status: COMPLETE
+    run_id: "run:v1:640666acad851b6bff49e24cb06fa7b7"
+    inputs: [raw/g2_graph/gate-spark.log, raw/g2_graph/spark-v2-run-file-index.tsv]
+    pointers: [".ops/rehearsal/curated/graph-v2/env=dev/scope=bounded/size=n10000/run=run_v1_640666acad851b6bff49e24cb06fa7b7/ (190 MB parquet, 389 files verified by sha256 before use)"]
+    script: scripts/eval_g2_graph.py
+    outputs: [results/g2_graph/g2_graph_results.json, results/g2_graph/g2_graph_tables.md]
+    note: "The duplicate checks are ID-level only (identifier equality). A cross-source work-duplicate check (normalised title plus year) is NOT YET RUN; see review P16-R1 finding M1, under separate diagnosis."
+    rerun: "python experiments/eval/scripts/eval_g2_graph.py [--run-dir <Spark run dir>] [--out experiments/eval/reruns/g2_graph]"
+  - id: 3
+    name: Retrieval
+    status: PRELIMINARY
+    reason: "no real-data vectors loaded (19 fixture vectors only); real-data graph-only, vector-only and fused retrieval NOT EVALUATED; harness ready for a frozen run"
+    inputs: [raw/g3_retrieval/, raw/g6_factory/agent-runs/phase-15/prompt.md (the FROZEN copy; the live docs file is never read)]
+    script: scripts/eval_g3_retrieval.py
+    outputs: [results/g3_retrieval/g3_retrieval_results.json, results/g3_retrieval/g3_retrieval_tables.md]
+    rerun: "python experiments/eval/scripts/eval_g3_retrieval.py --run <frozen retrieval run .json> --out experiments/eval/reruns/g3_retrieval"
+  - id: 4
+    name: Answer quality
+    status: PRELIMINARY
+    reason: "fixture-class spike of 2026-11-18 on 15 of 28 benchmark questions; benchmark will grow to 30; human ratings NOT PERFORMED"
+    inputs: [raw/g4_answers/]
+    script: scripts/eval_g4_answers.py
+    outputs: [results/g4_answers/g4_answers_results.json, results/g4_answers/g4_answers_tables.md]
+    rubric: rubric/human-rating-rubric.md
+    rerun: "python experiments/eval/scripts/eval_g4_answers.py --spike <new spike json> --benchmark <30-question benchmark json> --part2 <benchmark part 2 json, the fixture oracle for the abstention agreement> --ratings-dir experiments/eval/ratings --out experiments/eval/reruns/g4_answers"
+  - id: 5
+    name: Performance and elasticity
+    status: COMPLETE
+    note: "scale-in not measured; no query-load numbers exist; ER, Spark, loaders never ran on EMR"
+    inputs: ["pointers in raw/POINTERS.tsv (group g5): committed experiments/exp-a-emr/**, experiments/A/**"]
+    script: scripts/eval_g5_perf.py
+    outputs: [results/g5_perf/g5_perf_results.json, results/g5_perf/g5_perf_tables.md, results/plots/g5_*]
+    rerun: "python experiments/eval/scripts/eval_g5_perf.py [--out experiments/eval/reruns/g5_perf]"
+  - id: 6
+    name: Agentic factory
+    status: COMPLETE
+    note: "regex-based; patterns written into the result JSON; ambiguous items listed, never guessed. Severity counts are read from count-shaped contexts only (<n> <label>s, <label>s: <n>, a tally of two or more <label> <n> on one line, spelled-out numbers one to twenty) over the whole verdict section (first verdict line to the next heading); a finding ID such as nit 14 is not a count; a section with two distinct verdict tokens, or with conflicting counts, is ambiguous and its counts are withheld"
+    inputs: [raw/g6_factory/agent-runs/]
+    script: scripts/eval_g6_factory.py
+    outputs: [results/g6_factory/g6_factory_results.json, results/g6_factory/g6_factory_tables.md, results/plots/g6_reviewer_verdicts.*]
+    rerun: "python experiments/eval/scripts/eval_g6_factory.py [--out experiments/eval/reruns/g6_factory]"
+  - id: 7
+    name: Reproducibility
+    status: COMPLETE
+    inputs: ["pointers in raw/POINTERS.tsv (group g7)", raw/g7_repro/last-test-run-marker.txt]
+    script: scripts/eval_g7_repro.py
+    outputs: [results/g7_repro/g7_repro_results.json, results/g7_repro/g7_repro_tables.md]
+    rerun: "python experiments/eval/scripts/eval_g7_repro.py [--out experiments/eval/reruns/g7_repro]"
+run_all: "bash experiments/eval/scripts/run_all.sh"
+self_test: "python -m unittest discover -s experiments/eval/tests -v   # test_eval.py (v1) + test_eval_groups.py (v1.1: groups 1, 2, 4, 5, 6, 7, probe, hasher)"
+derived_integrity: "python experiments/eval/scripts/hash_results.py --check   # results/SHA256SUMS"
+stop_conditions: ["a raw file's sha256 differs from raw/SHA256SUMS or POINTERS.tsv", "the Spark run directory differs from raw/g2_graph/spark-v2-run-file-index.tsv"]

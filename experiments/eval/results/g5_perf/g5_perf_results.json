@@ -1,0 +1,296 @@
+{
+  "cost": {
+    "approved_bound_usd": 1.2,
+    "ceiling_note": "as recorded (docs/agent-runs/phase-15/decisions.md:679): instructor exception, ceiling 30.06 gross = baseline 27.06 + USD 3. docs/agents.md A-3 states a USD 25 project total and a USD 22 hard stop; the recorded gross (~28.2) is above both A-3 figures and inside the instructor's exception. See discrepancies.",
+    "final_run_recorded_note": "2026-11-23T21:27:37Z cost check: Nov23 usage 1.0038 = credit; session ~1.00 (cap 2.00); gross ~28.2 (ceiling 30.06); out-of-pocket 0",
+    "final_run_recorded_note_source": "as recorded (experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/timeline.txt:14)",
+    "first_emr_attempt_2026_11_21": {
+      "note": "FAILED (MainClass argv defect per the next timeline line); cost not recorded in the frozen files",
+      "seconds_recorded": 479,
+      "source": "as recorded (experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/timeline.txt:5)"
+    },
+    "local_runs_cost": "no AWS call (REAL-DATA LOCAL); marginal cost 0 as recorded in the rehearsal README",
+    "recorded_ceiling_usd": 30.06,
+    "recorded_gross_usd": 28.2,
+    "session_cap_source": "parsed from experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/timeline.txt:14 '(cap ...)'",
+    "session_cap_usd_per_note": 2.0,
+    "status": "AS RECORDED, human-entered note; not a billing export. No billing file is frozen."
+  },
+  "ecs_no_load_observation": {
+    "captured_samples": 72,
+    "captured_samples_source": "experiments/exp-s2-scaling/runs/exp-s2-scaling-ee492b089463-20261121T074204Z/results.md:14",
+    "designed_samples": 467,
+    "designed_samples_source": "experiments/exp-s2-scaling/runs/exp-s2-scaling-ee492b089463-20261121T074204Z/results.md:13",
+    "services_desired_running_pending": {
+      "api": {
+        "desired": 1,
+        "pending": 0,
+        "running": 1,
+        "source": "experiments/exp-s2-scaling/runs/exp-s2-scaling-ee492b089463-20261121T074204Z/results.md:26"
+      },
+      "embedder": {
+        "desired": 0,
+        "pending": 0,
+        "running": 0,
+        "source": "experiments/exp-s2-scaling/runs/exp-s2-scaling-ee492b089463-20261121T074204Z/results.md:28"
+      },
+      "embedding-worker": {
+        "desired": 0,
+        "pending": 0,
+        "running": 0,
+        "source": "experiments/exp-s2-scaling/runs/exp-s2-scaling-ee492b089463-20261121T074204Z/results.md:27"
+      }
+    },
+    "source": "experiments/exp-s2-scaling/runs/exp-s2-scaling-ee492b089463-20261121T074204Z/results.md"
+  },
+  "emr_elasticity": {
+    "cluster": {
+      "created": "2026-11-22T23:28:14.818000-06:00",
+      "ended": "2026-11-22T23:55:13.924000-06:00",
+      "normalized_instance_hours": 40,
+      "provisioning_seconds": 259.209,
+      "ready": "2026-11-22T23:32:34.027000-06:00",
+      "state": "TERMINATED"
+    },
+    "container_pending": {
+      "first_above_zero": "23:34",
+      "first_value": 6.0,
+      "first_zero_after_peak": "23:50",
+      "peak": 208.0,
+      "peak_at": "23:36"
+    },
+    "core_nodes_requested": {
+      "first_at_4": "23:37",
+      "first_decrease_after_4": "23:50"
+    },
+    "core_nodes_requested_distinct_values": [
+      2,
+      4,
+      2
+    ],
+    "core_nodes_running": {
+      "first_at_3": "23:40",
+      "first_at_4": "23:41",
+      "first_decrease": null,
+      "last_datapoint": "23:53",
+      "last_value": 4.0,
+      "max": 4.0
+    },
+    "core_nodes_running_distinct_values": [
+      2,
+      3,
+      4
+    ],
+    "datapoints": {
+      "allocated": 21,
+      "pending": 21,
+      "period_seconds": 60,
+      "requested": 21,
+      "running": 21,
+      "statistic": "Maximum",
+      "utc_offset": "-06:00"
+    },
+    "execution": {
+      "error": "ScholarChainPipelineFailed",
+      "note": "1661.581 s = Step Functions start to stop stamps in pipeline-evidence.env (computed); the polling value is as recorded. Both values are reported per the human decision at docs/agent-runs/phase-15/decisions.md:791",
+      "polling_elapsed_seconds_recorded": 1679,
+      "polling_elapsed_source": "as recorded (experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/timeline.txt:10): run-experiment polling elapsed",
+      "seconds_from_stamps": 1661.581,
+      "started": "2026-11-22T23:28:14.657000-06:00",
+      "status": "FAILED",
+      "stopped": "2026-11-22T23:55:56.238000-06:00"
+    },
+    "gate": "PARTIALLY MET: one scale-out measured, no scale-in of running nodes measured",
+    "hadoop_step_seconds": 928.235,
+    "label": "REAL-DATA (EMR), Hadoop step only, execution FAILED at the ER step",
+    "limits": [
+      "single run, n10000, Hadoop-triggered (not Spark)",
+      "60 s resolution, statistic Maximum",
+      "export ends 23:53, before the recorded end (23:55:13)",
+      "no fixed-size comparison, so no speed-up claim"
+    ],
+    "request_to_running_lag_seconds": 240.0,
+    "scale_in": "NOT MEASURED: CoreNodesRunning never decreased in the exported window",
+    "scale_in_request_observed": true,
+    "scale_out": "MEASURED (Running 2 -> 3 -> 4 driven by ContainerPending, Requested 2 -> 4 -> 2; values computed from the CloudWatch series, driver attribution is an interpretation)",
+    "steps": {
+      "er-n10000": {
+        "end": "2026-11-22T23:52:06.134000-06:00",
+        "seconds": 8.15,
+        "start": "2026-11-22T23:51:57.984000-06:00",
+        "state": "FAILED"
+      },
+      "hadoop-n10000": {
+        "end": "2026-11-22T23:48:49.147000-06:00",
+        "seconds": 928.235,
+        "start": "2026-11-22T23:33:20.912000-06:00",
+        "state": "COMPLETED"
+      }
+    }
+  },
+  "group": 5,
+  "local_scaling_10k_vs_100k": {
+    "corrections": [
+      "D-41 report said the test marker was older than 9 Hadoop/Spark files (BLOCKED-ON evidence); D-42 records that this was false as of 2026-11-24 00:20 local: verify-tests-ran.sh --check returned FRESH after the full sbt check of 2026-11-23 (as recorded, docs/agent-runs/phase-15/decisions.md:797 to docs/agent-runs/phase-15/decisions.md:801)",
+      "D-43 item 2: n30000 NOT run (SF-2 predicts the ER write exceeds the JVM String limit); experiments/A/local-n30000/ is prepared, not run (as recorded, docs/agent-runs/phase-15/decisions.md:806)"
+    ],
+    "counters": [
+      {
+        "counter": "INPUT_RECORDS",
+        "n10000": 10000,
+        "n100000": 100000,
+        "ratio": 10.0,
+        "stage": "dblp-extract"
+      },
+      {
+        "counter": "MENTIONS_WRITTEN",
+        "n10000": 42032,
+        "n100000": 420569,
+        "ratio": 10.005924057860678,
+        "stage": "dblp-extract"
+      },
+      {
+        "counter": "INPUT_RECORDS",
+        "n10000": 58524,
+        "n100000": 356102,
+        "ratio": 6.084717380903561,
+        "stage": "source-normalize"
+      },
+      {
+        "counter": "MENTIONS_WRITTEN",
+        "n10000": 81284,
+        "n100000": 811587,
+        "ratio": 9.984584912159834,
+        "stage": "source-normalize"
+      },
+      {
+        "counter": "PROFILES_WRITTEN",
+        "n10000": 39170,
+        "n100000": 163015,
+        "ratio": 4.161730916517743,
+        "stage": "source-normalize"
+      },
+      {
+        "counter": "INPUT_RECORDS",
+        "n10000": 29354,
+        "n100000": 293087,
+        "ratio": 9.984567690945015,
+        "stage": "identifier-keys"
+      },
+      {
+        "counter": "BLOCKS_WRITTEN",
+        "n10000": 37393,
+        "n100000": 233864,
+        "ratio": 6.254218704035515,
+        "stage": "blocking"
+      },
+      {
+        "counter": "OVERSIZE_BLOCKS",
+        "n10000": 30,
+        "n100000": 3279,
+        "ratio": 109.3,
+        "stage": "blocking"
+      },
+      {
+        "counter": "MATCH_CANDIDATES_WRITTEN",
+        "n10000": 413699,
+        "n100000": 5995333,
+        "ratio": 14.49201714289858,
+        "stage": "match-candidates"
+      },
+      {
+        "counter": "TEAMS_WRITTEN",
+        "n10000": 29344,
+        "n100000": 293005,
+        "ratio": 9.98517584514722,
+        "stage": "team-pairs"
+      },
+      {
+        "counter": "PAIRS_WRITTEN",
+        "n10000": 262699,
+        "n100000": 2574388,
+        "ratio": 9.799763227115443,
+        "stage": "team-pairs"
+      },
+      {
+        "counter": "OVERSIZE_AUTHOR_TEAMS",
+        "n10000": 0,
+        "n100000": 13,
+        "ratio": null,
+        "stage": "team-pairs"
+      }
+    ],
+    "er_n100000": {
+      "error": "java.lang.OutOfMemoryError: UTF16 String size is 1294024187, should be less than 1073741823",
+      "exit": "1",
+      "finding": "SF-1: whole-file read into one JVM String; see experiments/A/local-n100000/scalability-finding-SF-1.md",
+      "status": "FAILED"
+    },
+    "exit_codes_n100000": {
+      "er": "1",
+      "hadoop": "0",
+      "hadoop-layout-check": "0",
+      "spark-v2": "SKIPPED"
+    },
+    "hadoop_cli_elapsed_ms": {
+      "exit": {
+        "n10000": 0,
+        "n100000": 0
+      },
+      "n10000": 132682,
+      "n100000": 1777025,
+      "ratio": 13.39311285630304
+    },
+    "label": "REAL-DATA (LOCAL), Windows laptop, LocalJobRunner, no AWS; NOT cloud elasticity",
+    "n100000_stage_seconds_from_mtimes": {
+      "blocking": 229.5,
+      "dblp-extract": 98.1,
+      "identifier-keys": 145.2,
+      "match-candidates": 839.7,
+      "source-normalize": 157.1,
+      "team-pairs": 323.3
+    },
+    "n100000_wall_seconds": {
+      "er_until_failure": 50,
+      "hadoop": 1794,
+      "whole_run": 1846
+    },
+    "n10000_stage_seconds": "NOT RECORDED in committed evidence (the README of experiments/A/local-n100000/comparison.md derives them from local _SUCCESS mtimes that are not committed)",
+    "spark_n100000": "SKIPPED because ER failed (exit-codes.tsv)"
+  },
+  "query_load": "NOT EVALUATED: no query-load test was run (no concurrent-client latency, throughput or API scaling numbers exist). exp-s2-scaling is a flat no-load observation (api 1/1, embedding-worker 0/0, embedder 0/0 desired/running; 467 designed samples, 72 captured; as recorded in experiments/exp-s2-scaling/runs/exp-s2-scaling-ee492b089463-20261121T074204Z/results.md).",
+  "rehearsal_stage_times": {
+    "entity-resolution": {
+      "decisions": 413699,
+      "decisions_source": "raw/g1_er/real-n10000/gold-overlap-probe.json decision_rows_scanned (rows of the 861 MB decisions file, line count at freeze)",
+      "wall_time": "NOT RECORDED (no start time captured; README says so)"
+    },
+    "hadoop-six-stages": {
+      "cli_elapsed_ms": 132682
+    },
+    "note": "local[4], -Xmx8g, noisy laptop wall times; not comparable with EMR.",
+    "spark-template-rerun": {
+      "elapsed_ms_at_stats_write": 359724,
+      "runId": "run:v1:e2596396cb38a2bd7e1aab68d8982abf",
+      "spark_stages": 1463,
+      "sum_stage_duration_ms": 618801,
+      "wall_seconds": 380
+    },
+    "spark-v1": {
+      "elapsed_ms_at_stats_write": 453642,
+      "runId": "run:v1:702e6ef6af8b1cdeb1b6b442a62e517d",
+      "spark_stages": 1460,
+      "sum_stage_duration_ms": 772584,
+      "wall_seconds": 479
+    },
+    "spark-v2": {
+      "elapsed_ms_at_stats_write": 505327,
+      "runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+      "spark_stages": 1517,
+      "sum_stage_duration_ms": 921785,
+      "wall_seconds": 527
+    }
+  },
+  "status": "COMPLETE",
+  "status_note": "COMPLETE for the evidence that exists. Scale-in NOT measured; no query-load numbers exist; ER, Spark and loaders never ran on EMR."
+}

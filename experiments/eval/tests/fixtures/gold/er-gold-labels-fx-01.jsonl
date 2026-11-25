@@ -1,0 +1,7 @@
+{"labelFormat":"er-gold-label-v1","queueItemId":"erp:v1:fx01","entityKind":"RESEARCHER","leftId":"mnt:v1:a1","rightId":"mnt:v1:b1","label":"MATCH","labeler":"FX","labeledAt":"2026-01-01","notes":null}
+{"labelFormat":"er-gold-label-v1","queueItemId":"erp:v1:fx02","entityKind":"RESEARCHER","leftId":"mnt:v1:a2","rightId":"mnt:v1:b2","label":"NON_MATCH","labeler":"FX","labeledAt":"2026-01-01","notes":null}
+{"labelFormat":"er-gold-label-v1","queueItemId":"erp:v1:fx03","entityKind":"RESEARCHER","leftId":"mnt:v1:a3","rightId":"mnt:v1:b3","label":"NON_MATCH","labeler":"FX","labeledAt":"2026-01-01","notes":null}
+{"labelFormat":"er-gold-label-v1","queueItemId":"erp:v1:fx04","entityKind":"RESEARCHER","leftId":"mnt:v1:a4","rightId":"mnt:v1:b4","label":"MATCH","labeler":"FX","labeledAt":"2026-01-01","notes":null}
+{"labelFormat":"er-gold-label-v1","queueItemId":"erp:v1:fx05","entityKind":"RESEARCHER","leftId":"mnt:v1:a5","rightId":"mnt:v1:b5","label":"MATCH","labeler":"FX","labeledAt":"2026-01-01","notes":null}
+{"labelFormat":"er-gold-label-v1","queueItemId":"erp:v1:fx06","entityKind":"RESEARCHER","leftId":"mnt:v1:a6","rightId":"mnt:v1:b6","label":"AMBIGUOUS","labeler":"FX","labeledAt":"2026-01-01","notes":null}
+{"labelFormat":"er-gold-label-v1","queueItemId":"erp:v1:fx07","entityKind":"RESEARCHER","leftId":"mnt:v1:a7","rightId":"mnt:v1:b7","label":"MATCH","labeler":"FX","labeledAt":"2026-01-01","notes":null}

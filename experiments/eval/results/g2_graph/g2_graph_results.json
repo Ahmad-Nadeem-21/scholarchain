@@ -1,0 +1,1247 @@
+{
+  "coauthor_edge_support": {
+    "count_match_rate": 1.0,
+    "definition": "verified = both endpoint researchers have an authorship_records row on a source work of the supporting canonical work AND the work year lies inside the edge window",
+    "edge_rows": 175807,
+    "edges_all_support_rows_verified": 175807,
+    "edges_jointPublicationCount_equals_support_rows": 175807,
+    "edges_with_ge1_verified_support": 175807,
+    "fully_verified_rate": 1.0,
+    "support_rate": 1.0,
+    "support_rows": 187640,
+    "support_rows_verified": 187640,
+    "unverified_support_row_examples": []
+  },
+  "demo_path": {
+    "bfs_shortest_path_on_stored_edges": {
+      "2015-2018": {
+        "length": null,
+        "names": null
+      },
+      "2015-2023": {
+        "length": 2,
+        "names": [
+          "Ian T. Foster",
+          "Vitali A. Morozov",
+          "Yasaman Ghadar"
+        ]
+      },
+      "2019-2023": {
+        "length": null,
+        "names": null
+      }
+    },
+    "edge_Foster_Ghadar_direct": [],
+    "edge_Foster_Morozov": [
+      {
+        "edgeId": "cae:v1:8742193f5c5069a2cb59ae93e0f0b28c",
+        "firstCollaborationYear": 2016,
+        "jointPublicationCount": 1,
+        "lastCollaborationYear": 2016,
+        "runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "supporting_works": [
+          {
+            "canonicalWorkId": "dblp:conf/icpp/BalaprakashMKKF16",
+            "source_records": [
+              "dblp:conf/icpp/BalaprakashMKKF16",
+              "crossref:10.1109/icpp.2016.36",
+              "openalex:W2523251154"
+            ],
+            "title": "Improving Data Transfer Throughput with Direct Search Optimization.",
+            "year": 2016
+          }
+        ],
+        "window": "2015-2018"
+      },
+      {
+        "edgeId": "cae:v1:73d49760f59a85a5564b1504f150caa0",
+        "firstCollaborationYear": 2016,
+        "jointPublicationCount": 1,
+        "lastCollaborationYear": 2016,
+        "runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "supporting_works": [
+          {
+            "canonicalWorkId": "dblp:conf/icpp/BalaprakashMKKF16",
+            "source_records": [
+              "dblp:conf/icpp/BalaprakashMKKF16",
+              "crossref:10.1109/icpp.2016.36",
+              "openalex:W2523251154"
+            ],
+            "title": "Improving Data Transfer Throughput with Direct Search Optimization.",
+            "year": 2016
+          }
+        ],
+        "window": "2015-2023"
+      }
+    ],
+    "edge_Morozov_Ghadar": [
+      {
+        "edgeId": "cae:v1:08da9792312f07e75ca3441aed23bb54",
+        "firstCollaborationYear": 2020,
+        "jointPublicationCount": 1,
+        "lastCollaborationYear": 2020,
+        "runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "supporting_works": [
+          {
+            "canonicalWorkId": "dblp:conf/ipps/BertoniKAGHKVZM20",
+            "source_records": [
+              "openalex:W3046786790",
+              "crossref:10.1109/ipdpsw50202.2020.00067",
+              "dblp:conf/ipps/BertoniKAGHKVZM20"
+            ],
+            "title": "Performance Portability Evaluation of OpenCL Benchmarks across Intel and NVIDIA Platforms.",
+            "year": 2020
+          }
+        ],
+        "window": "2015-2023"
+      },
+      {
+        "edgeId": "cae:v1:b35741ae21bd8806fc7c36bf88afdf2a",
+        "firstCollaborationYear": 2020,
+        "jointPublicationCount": 1,
+        "lastCollaborationYear": 2020,
+        "runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "supporting_works": [
+          {
+            "canonicalWorkId": "dblp:conf/ipps/BertoniKAGHKVZM20",
+            "source_records": [
+              "openalex:W3046786790",
+              "crossref:10.1109/ipdpsw50202.2020.00067",
+              "dblp:conf/ipps/BertoniKAGHKVZM20"
+            ],
+            "title": "Performance Portability Evaluation of OpenCL Benchmarks across Intel and NVIDIA Platforms.",
+            "year": 2020
+          }
+        ],
+        "window": "2019-2023"
+      }
+    ],
+    "endpoints": {
+      "Ian T. Foster": {
+        "found": 1,
+        "identityStatus": "LINKED",
+        "researcherId": "scr:v2:0a7bc91c9c0ad09d3a08721ad8fff756"
+      },
+      "Vitali A. Morozov": {
+        "found": 1,
+        "identityStatus": "LINKED",
+        "researcherId": "scr:v2:daf57eaa64ee1283ea4f50ae93c22390"
+      },
+      "Yasaman Ghadar": {
+        "found": 1,
+        "identityStatus": "LINKED",
+        "researcherId": "scr:v2:7226393cffe631d7e719f77b55d29d80"
+      }
+    },
+    "note": "The Spark v2 run was launched with pathQueries [] (settings n10000.v2.json), so paths/results and paths/hops hold 0 rows; the demo path is evidenced here from the stored COAUTHORED_WITH edges and their supporting works, not from a stored path record.",
+    "stored_paths_results_rows": 0
+  },
+  "duplicates": {
+    "author_mentions duplicate mentionId": 0,
+    "authored duplicate (fromId, toId) rows": 0,
+    "authored duplicate edgeId rows": 0,
+    "coauthor duplicate (researcherA, researcherB, windowKey) rows": 0,
+    "coauthor duplicate edgeId rows": 0,
+    "coauthor rows": 175807,
+    "coauthor rows duplicated on edgeId or on (researcherA, researcherB, windowKey), each row once": 0,
+    "coauthor rows violating canonical order (researcherA >= researcherB)": 0,
+    "coauthor self-loops (A == B)": 0,
+    "coauthor_support duplicate (edgeId, workId) rows": 0,
+    "duplicate_rate_edge_rows": 0.0,
+    "researchers duplicate researcherId": 0,
+    "resolves_to duplicate fromId rows": 0,
+    "works duplicate canonicalWorkId": 0
+  },
+  "duplicates_check_level": "ID-level: every check compares identifiers (edgeId, researcher pair and window, canonicalWorkId, mentionId). None of them compares work content, so two canonical works that are the same paper under different identifiers are NOT detected here. A cross-source work-duplicate check (normalised title plus year) is NOT YET RUN.",
+  "group": 2,
+  "identity_cases": {
+    "Song Guo": {
+      "records": [
+        {
+          "anchorKey": "dblp-person:Song Guo 0001",
+          "anchorKind": "person-key",
+          "disagreement_examples": [
+            {
+              "confidence": 0.0,
+              "leftId": "mnt:v1:0dd0440680e8b1ec79292487fbd13e41",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "pairId": "erp:v1:c8c9f13c96d0e01f12ed080eb9aee0d3",
+              "rightId": "mnt:v1:1335e1a9dc7e7bdf7adef015053b331c"
+            },
+            {
+              "confidence": 0.0,
+              "leftId": "mnt:v1:0aec48378e44a3eadfe55a88dbed7215",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "pairId": "erp:v1:7fcea6c10f2a0450f3ee5422f26365d0",
+              "rightId": "mnt:v1:2b86465c25b4dae8e57ea2a74e1b31c3"
+            },
+            {
+              "confidence": 0.0,
+              "leftId": "mnt:v1:0ef208cbfff62b6df2a5b17b2443e8b3",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "pairId": "erp:v1:9ec6cf3fae392308ff8ab001e9c1f201",
+              "rightId": "mnt:v1:2b86465c25b4dae8e57ea2a74e1b31c3"
+            }
+          ],
+          "disagreement_match_paths": {
+            "PROBABILISTIC": 499
+          },
+          "disagreement_outcomes": {
+            "UNRESOLVED": 499
+          },
+          "displayName": "Song Guo",
+          "externalIds": {
+            "dblp": "Song Guo 0001",
+            "openalex": "A5043464306",
+            "orcid": "0000-0001-9831-2202"
+          },
+          "identityStatus": "LINKED_WITH_INTERNAL_DISAGREEMENT",
+          "internal_disagreement_rows": 499,
+          "mentionCount": 45,
+          "nameVariants": [
+            "Song Guo 0001"
+          ],
+          "researcherId": "scr:v2:94ec2f8eafcf241686349780ec42c923",
+          "sourceDatasets": [
+            "crossref",
+            "dblp",
+            "openalex"
+          ]
+        }
+      ],
+      "records_found": 1
+    },
+    "Yonghui Li": {
+      "records": [
+        {
+          "anchorKey": "dblp-person:Yonghui Li 0001",
+          "anchorKind": "person-key",
+          "disagreement_examples": [
+            {
+              "confidence": 0.0,
+              "leftId": "mnt:v1:0c9bdb3002faf86ffeb44daea80f5897",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "pairId": "erp:v1:1ffe52d26884ae63936d107dd0370b4d",
+              "rightId": "mnt:v1:2b1d229eb541eea4415704abd8c1756d"
+            },
+            {
+              "confidence": 0.0,
+              "leftId": "mnt:v1:187e1b0d95c451ab73b7fa10f369e07f",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "pairId": "erp:v1:4f95ade2b7b7992f376acccc980c51d3",
+              "rightId": "mnt:v1:2b1d229eb541eea4415704abd8c1756d"
+            },
+            {
+              "confidence": 0.0,
+              "leftId": "mnt:v1:0021cdf76dba0a0185201f59842a190a",
+              "matchPath": "PROBABILISTIC",
+              "outcome": "UNRESOLVED",
+              "pairId": "erp:v1:28f9a975c057979d70c204d938ce9a11",
+              "rightId": "mnt:v1:2b1d229eb541eea4415704abd8c1756d"
+            }
+          ],
+          "disagreement_match_paths": {
+            "PROBABILISTIC": 369
+          },
+          "disagreement_outcomes": {
+            "UNRESOLVED": 369
+          },
+          "displayName": "Yonghui Li",
+          "externalIds": {
+            "dblp": "Yonghui Li 0001",
+            "openalex": "A5100448724",
+            "orcid": "0000-0001-7702-1123"
+          },
+          "identityStatus": "LINKED_WITH_INTERNAL_DISAGREEMENT",
+          "internal_disagreement_rows": 369,
+          "mentionCount": 42,
+          "nameVariants": [
+            "Yonghui Li 0001"
+          ],
+          "researcherId": "scr:v2:c0e591e7993e8bda9412327c81890847",
+          "sourceDatasets": [
+            "crossref",
+            "dblp",
+            "openalex"
+          ]
+        }
+      ],
+      "records_found": 1
+    },
+    "identityStatus_counts": {
+      "CONFLICT_CANDIDATE": 6737,
+      "LINKED": 23226,
+      "LINKED_WITH_INTERNAL_DISAGREEMENT": 4931,
+      "NO_CANDIDATE": 4666,
+      "REJECTED_ONLY": 2,
+      "UNRESOLVED_CANDIDATE": 93
+    }
+  },
+  "known_graph_tests": {
+    "degree_tests": [
+      {
+        "suite": "SemanticCapSpec",
+        "test": "researcher order: weighted degree summed over windows, then publications"
+      },
+      {
+        "suite": "PipelineSpec",
+        "test": "coauthor edges: canonical order, weights, years, and representative works"
+      },
+      {
+        "suite": "PipelineSpec",
+        "test": "researcher metrics: P, C, T, A, M, W and the works responsible for M"
+      },
+      {
+        "suite": "KnownGraphSpec",
+        "test": "bridges: an edge to a vertex without a community is excluded from the weighted degree"
+      }
+    ],
+    "known_graph_by_category": {
+      "bridge / participation": 2,
+      "community (label propagation)": 3,
+      "components": 2,
+      "k-core (coreness)": 4,
+      "paths (bidirectional BFS, sampled lengths)": 3
+    },
+    "known_graph_spec_tests": 14,
+    "known_graph_test_names": [
+      "components: chain, pair, and isolated vertices get the smallest member as label",
+      "components: a long chain converges, and a too-small iteration cap is reported",
+      "label propagation: two triangles joined by one edge form two communities",
+      "label propagation: a single edge does not oscillate; ties go to the smallest label",
+      "label propagation: a heavy edge pulls a vertex into the heavier neighbourhood",
+      "participation coefficient and cross-community counts on a hand-checked star",
+      "coreness: K4 plus a 2-core vertex, a pendant, and an isolated vertex",
+      "coreness is that of the simple graph: duplicate rows of one edge count once",
+      "coreness is that of the simple graph: self-loops are ignored",
+      "bridges: an edge to a vertex without a community is excluded from the weighted degree",
+      "coreness matches sequential peeling on seeded random graphs",
+      "bidirectional BFS: shortest paths, deterministic choice, depth cap, disconnection",
+      "bidirectional BFS: converged when the last query meets on the final allowed step",
+      "sampled path lengths: exact histogram when every vertex is a source"
+    ],
+    "note": "Recorded run: sparkAnalytics/test, 2026-11-22 (D-36 targeted gate), not re-run in Phase 16. The full sbt check on 2026-11-23 (3279 tests, 0 failed) is the human's record; per-suite counts of that run are not recorded.",
+    "source": "experiments/eval/raw/g2_graph/gate-spark.log",
+    "suites": {
+      "AnchorSpec": 4,
+      "CheckpointStatsSpec": 1,
+      "ContractSpec": 10,
+      "ExportPartsSpec": 3,
+      "IdentityUnknownMatchPathSpec": 3,
+      "InputSnapshotRenderSpec": 4,
+      "KnownGraphSpec": 14,
+      "LimitsSpec": 6,
+      "MatchPathRejectSpec": 4,
+      "OptionalOversizeInputSpec": 6,
+      "PipelineSpec": 27,
+      "RunScopeSpec": 8,
+      "SemanticCapPipelineSpec": 10,
+      "SemanticCapSettingsSpec": 9,
+      "SemanticCapSpec": 7,
+      "SettingsValueHygieneSpec": 8,
+      "SmokeFixtureSpec": 7,
+      "SnapshotLabelSettingsSpec": 4,
+      "SummaryKeySpec": 7
+    },
+    "suites_total_listed": 142,
+    "totals": {
+      "suites_completed": [
+        19,
+        0
+      ],
+      "tests": [
+        142,
+        0,
+        0,
+        0,
+        0
+      ],
+      "tests_run": [
+        142
+      ]
+    },
+    "uncategorised": []
+  },
+  "label": "REAL-DATA (LOCAL), n10000, Spark v2, no AWS",
+  "orphans": {
+    "author mentions without a resolves_to edge": 0,
+    "coauthor edge rows without any support row": 0,
+    "coauthor_support rows whose edge is missing": 0,
+    "note_researchers_in_no_coauthor_edge": "Single-author researchers and researchers whose only works have one resolved author legitimately have no coauthor edge; this is a descriptive rate, not a defect count.",
+    "rates": {
+      "edge rows without support": 0.0,
+      "mentions without resolves_to": 0.0,
+      "researchers in no coauthor edge": 0.20171479006430462,
+      "researchers without authorship": 0.0,
+      "works without AUTHORED": 0.0
+    },
+    "researchers in no coauthor edge (any window)": 7999,
+    "researchers without any AUTHORED edge": 0,
+    "researchers without any authorship record": 0,
+    "researchers without any resolves_to edge": 0,
+    "works without any AUTHORED edge": 0
+  },
+  "provenance_audit": {
+    "all_have_dblp_key": 19,
+    "edges": [
+      {
+        "edgeId": "cae:v1:89d0adfc2d8340a9d3544490a7c971e7",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Sandro Amofa",
+        "researcherA_id": "scr:v2:6e8047d3606fb3581fa5bfd8913f7f8e",
+        "researcherB": "Kwame Omono Asamoah",
+        "researcherB_id": "scr:v2:cbe2e84b2e400b9265252a7f045a39d3",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:journals/iotj/AsamoahXAOLXGDG20",
+            "dblp_keys": [
+              "journals/iotj/AsamoahXAOLXGDG20"
+            ],
+            "mentions_A": [
+              "mnt:v1:428716340d289780e9fddf9218fb62c6",
+              "mnt:v1:48fbf95de42a552e2ee8a17efb50e7d3",
+              "mnt:v1:d5ef953aa149629aea55ad26e2996e64"
+            ],
+            "mentions_B": [
+              "mnt:v1:023beb67ded2d50b2680e700a6caed2f",
+              "mnt:v1:4b36cf88c9f516b37f71741bde69ece6",
+              "mnt:v1:a31fda47dafce999409cf26546755384"
+            ],
+            "source_records": [
+              "crossref:10.1109/jiot.2020.2986367",
+              "openalex:W3015238529",
+              "dblp:journals/iotj/AsamoahXAOLXGDG20"
+            ],
+            "title": "Zero-Chain: A Blockchain-Based Identity for Digital City Operating System.",
+            "year": 2020
+          }
+        ],
+        "traced": true,
+        "window": "2015-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:b31719e859489403de4b8cdf6f218f3c",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Ying Wang 0001",
+        "researcherA_id": "scr:v2:ae6214c4db8bcc8f03267dc175254a84",
+        "researcherB": "Yongbin Zhou",
+        "researcherB_id": "scr:v2:efa6b78b7912af83b51fc5a56f65f840",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/asplos/ZhangOLWZWZOSWX23",
+            "dblp_keys": [
+              "conf/asplos/ZhangOLWZWZOSWX23"
+            ],
+            "mentions_A": [
+              "mnt:v1:9cc1e89f3fce55eb157fd17426d3972a"
+            ],
+            "mentions_B": [
+              "mnt:v1:99e6847407fbeeb4fabfe99eb979b23b",
+              "mnt:v1:b0c7ed629f865a107876fc0b09c6c43c",
+              "mnt:v1:f023c80385dc3e5657b6b73543bca713"
+            ],
+            "source_records": [
+              "dblp:conf/asplos/ZhangOLWZWZOSWX23",
+              "openalex:W4327911853",
+              "crossref:10.1145/3582016.3582046"
+            ],
+            "title": "Occamy: Elastically Sharing a SIMD Co-processor across Multiple CPU Cores.",
+            "year": 2023
+          }
+        ],
+        "traced": true,
+        "window": "2015-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:b78a53d3fc5d198b7b82dc2e73708ab6",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Marc-Andre Vef",
+        "researcherA_id": "scr:v2:e3c21421625b5c9e1841f53ad400ce33",
+        "researcherB": "Jesus Carretero",
+        "researcherB_id": "scr:v2:eda81a13148dff0705db01afd7b45611",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/europar/CarreteroBBVBTJM23",
+            "dblp_keys": [
+              "conf/europar/CarreteroBBVBTJM23"
+            ],
+            "mentions_A": [
+              "mnt:v1:778e7835f103ddc1f692b2374edee3f4"
+            ],
+            "mentions_B": [
+              "mnt:v1:302ba1cff823a15924460f6f077c131c",
+              "mnt:v1:4e161c967d9366810e3b004589738e71",
+              "mnt:v1:cf75c8e8ce54b79ee7b93c2866b170d5"
+            ],
+            "source_records": [
+              "openalex:W4394787942",
+              "crossref:10.1007/978-3-031-48803-0_16",
+              "dblp:conf/europar/CarreteroBBVBTJM23"
+            ],
+            "title": "Adaptive HPC Input/Output Systems.",
+            "year": 2023
+          }
+        ],
+        "traced": true,
+        "window": "2019-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:6ca1c292359d7a6b9be5c9940d131187",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Anne-Cécile Orgerie",
+        "researcherA_id": "scr:v2:1744ff2dddaf8a75f493e7040c224193",
+        "researcherB": "Martin Quinson",
+        "researcherB_id": "scr:v2:9602c3181f1ea9b11c63b49b50b24783",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/cluster/HeinrichCDLCHOQ17",
+            "dblp_keys": [
+              "conf/cluster/HeinrichCDLCHOQ17"
+            ],
+            "mentions_A": [
+              "mnt:v1:1e9b80bbe4336a49562ca0a68e36f250",
+              "mnt:v1:97d975b955d7441860df45280e8770ee",
+              "mnt:v1:ec5091abebac9bd6fbc07db26eea38d8"
+            ],
+            "mentions_B": [
+              "mnt:v1:12bd8aad9d940508fe4bfe599a307e5a",
+              "mnt:v1:cb9d7e79b2f0bf25724fbe5a681c8bc8",
+              "mnt:v1:d4edfa22f09db3833c08d751879168e3"
+            ],
+            "source_records": [
+              "dblp:conf/cluster/HeinrichCDLCHOQ17",
+              "crossref:10.1109/cluster.2017.66",
+              "openalex:W2625793149"
+            ],
+            "title": "Predicting the Energy-Consumption of MPI Applications at Scale Using Only a Single Node.",
+            "year": 2017
+          }
+        ],
+        "traced": true,
+        "window": "2015-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:9f38b8eb593270f91aa79c6780a350e9",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Konstantina Papagiannaki",
+        "researcherA_id": "scr:v2:5240ec8c1eecb67496abb627423c05e0",
+        "researcherB": "Giorgos Dimopoulos",
+        "researcherB_id": "scr:v2:797e16ca86c27490e689ef484a029c7c",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/conext/DimopoulosLBPS15",
+            "dblp_keys": [
+              "conf/conext/DimopoulosLBPS15"
+            ],
+            "mentions_A": [
+              "mnt:v1:154abbbdb668f00c12e5ef3114449386",
+              "mnt:v1:421a1dbeee46130efc677d843ff0a1d5",
+              "mnt:v1:4d29bd71117d14df17eabf36d9cbf400"
+            ],
+            "mentions_B": [
+              "mnt:v1:a3d8a13dde262e24a8b08e5de180a8e9",
+              "mnt:v1:d469b4f5c8b1ba8a5964370cb969aebb",
+              "mnt:v1:fa454e224ab45abcf9014e670913314e"
+            ],
+            "source_records": [
+              "dblp:conf/conext/DimopoulosLBPS15",
+              "crossref:10.1145/2716281.2836109",
+              "openalex:W2342480409"
+            ],
+            "title": "Identifying the root cause of video streaming issues on mobile devices.",
+            "year": 2015
+          }
+        ],
+        "traced": true,
+        "window": "2015-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:563bca83072480f63a650918fff3752e",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Yuqing Zhang",
+        "researcherA_id": "scr:v2:30ff538b27cf8735189758ede8f980e3",
+        "researcherB": "Dongdong Huo",
+        "researcherB_id": "scr:v2:c32d725434c7bc554acaade7c965ef2e",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:journals/iotj/ZhouCHCZGLJZZSW21",
+            "dblp_keys": [
+              "journals/iotj/ZhouCHCZGLJZZSW21"
+            ],
+            "mentions_A": [
+              "mnt:v1:6c27b96b06b0c6d311b9afda44737a30",
+              "mnt:v1:bef44d9211a2c747c8e2e6122225ea7c",
+              "mnt:v1:dbe273147e27f51105d31fa9e1df136b"
+            ],
+            "mentions_B": [
+              "mnt:v1:043e9d9dbdc77c68d4f6ecdbac43f70a",
+              "mnt:v1:7b83e58dc4ace824a58568bbc7c87a61",
+              "mnt:v1:824a0d7ad34e7ec2c683197693c7dd97"
+            ],
+            "source_records": [
+              "crossref:10.1109/jiot.2021.3059457",
+              "dblp:journals/iotj/ZhouCHCZGLJZZSW21",
+              "openalex:W3130494471"
+            ],
+            "title": "Reviewing IoT Security via Logic Bugs in IoT Platforms and Systems.",
+            "year": 2021
+          }
+        ],
+        "traced": true,
+        "window": "2019-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:aa4b32845acddb74c0c0d5659627e3d7",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Kaixuan Kang",
+        "researcherA_id": "scr:v2:80af58cb5b14626b6ca1e2084887f625",
+        "researcherB": "Ding Ding",
+        "researcherB_id": "scr:v2:d1f5ef13a599c19e485e729253b246b3",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:journals/tpds/ZengDKXY22",
+            "dblp_keys": [
+              "journals/tpds/ZengDKXY22"
+            ],
+            "mentions_A": [
+              "mnt:v1:3d53ce9397e2657c569dc54c24cf18ab"
+            ],
+            "mentions_B": [
+              "mnt:v1:5c17eb988c42fde777fc21180c4cc6a6",
+              "mnt:v1:82d1c40a9e185dee313a80e8be4424c4",
+              "mnt:v1:d3e046a6dc76be0e877b4c8dd3ace5ac"
+            ],
+            "source_records": [
+              "openalex:W4210737419",
+              "dblp:journals/tpds/ZengDKXY22",
+              "crossref:10.1109/tpds.2022.3147851"
+            ],
+            "title": "Adaptive DRL-Based Virtual Machine Consolidation in Energy-Efficient Cloud Data Center.",
+            "year": 2022
+          }
+        ],
+        "traced": true,
+        "window": "2019-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:025226ed2ba6c947a170a83cf571b754",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Xiqi Gao",
+        "researcherA_id": "scr:v2:3dbd8edc9a40a7c0dde6c3b4320693de",
+        "researcherB": "Fan Lai",
+        "researcherB_id": "scr:v2:f536ed10f28f92a53b8a8598da1fa1da",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/wcnc/LaiWHGZ20",
+            "dblp_keys": [
+              "conf/wcnc/LaiWHGZ20"
+            ],
+            "mentions_A": [
+              "mnt:v1:726d29c56e97e46275144966e1fd6dbc",
+              "mnt:v1:89c2307426666e4f50ad33914d60e387",
+              "mnt:v1:d94e457dc8ec34b0df4e1e8b3b186870"
+            ],
+            "mentions_B": [
+              "mnt:v1:89969d7876b0c8e3636b5d0fd16e26f5",
+              "mnt:v1:a4f9505a6cf2947c212627f4c0d757c0",
+              "mnt:v1:e78265344004cb3e65b82dde410c4d63"
+            ],
+            "source_records": [
+              "dblp:conf/wcnc/LaiWHGZ20",
+              "openalex:W3036506672",
+              "crossref:10.1109/wcnc45663.2020.9120569"
+            ],
+            "title": "A Novel Massive MIMO Beam Domain Channel Model.",
+            "year": 2020
+          }
+        ],
+        "traced": true,
+        "window": "2019-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:9c75c988f98e6db7df7a35bb00300191",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Kevin Houck",
+        "researcherA_id": "scr:v2:c005cb40d4a73e81eaeea0997efed7f8",
+        "researcherB": "Andrea C. Arpaci-Dusseau",
+        "researcherB_id": "scr:v2:ca3e1d09e113793baf44af75695c3792",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/usenix/OakesYZHHAA18",
+            "dblp_keys": [
+              "conf/usenix/OakesYZHHAA18"
+            ],
+            "mentions_A": [
+              "mnt:v1:a5357ba7aaf2087f7081b453bb0b6bfc"
+            ],
+            "mentions_B": [
+              "mnt:v1:a91d87229dcb5f0d81577e4a30252dd0"
+            ],
+            "source_records": [
+              "dblp:conf/usenix/OakesYZHHAA18"
+            ],
+            "title": "SOCK: Rapid Task Provisioning with Serverless-Optimized Containers.",
+            "year": 2018
+          }
+        ],
+        "traced": true,
+        "window": "2015-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:fb057bfe06b6b315f323ce18b878ff10",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Yuhang Chen",
+        "researcherA_id": "scr:v2:18a83ac78ff98c949d7158e6a73cea8c",
+        "researcherB": "Ruomeng Ding",
+        "researcherB_id": "scr:v2:75aea1b08ac330d63dcb43f1801bffa8",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:journals/pvldb/ChenZMLDLHRLZ23",
+            "dblp_keys": [
+              "journals/pvldb/ChenZMLDLHRLZ23"
+            ],
+            "mentions_A": [
+              "mnt:v1:143b89975295f9faf438ccd8f63b98e9",
+              "mnt:v1:511bceadf0c84887f54f3abc1b47288d",
+              "mnt:v1:b9ab24b5e83657b68c26ea8258ea1918"
+            ],
+            "mentions_B": [
+              "mnt:v1:6dcd8b1dca86925bd2d2bfbaa3fbe29c",
+              "mnt:v1:73badc0630dca10cd57e45517a0ac020",
+              "mnt:v1:8814e96498dd3398e569fc505182d0c3"
+            ],
+            "source_records": [
+              "crossref:10.14778/3632093.3632101",
+              "openalex:W4391054939",
+              "dblp:journals/pvldb/ChenZMLDLHRLZ23"
+            ],
+            "title": "ImDiffusion: Imputed Diffusion Models for Multivariate Time Series Anomaly Detection.",
+            "year": 2023
+          }
+        ],
+        "traced": true,
+        "window": "2015-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:62873ebe85e8af0109bde17658da7f61",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Xun Jian",
+        "researcherA_id": "scr:v2:312b8fdfe2f2b225a36d0190690b5ee7",
+        "researcherB": "Jianchun Song",
+        "researcherB_id": "scr:v2:c0e3a02170b823b8cf78ab376dfd8ddf",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/icde/WangWZ0JCS20",
+            "dblp_keys": [
+              "conf/icde/WangWZ0JCS20"
+            ],
+            "mentions_A": [
+              "mnt:v1:205b8f3102da49273af26343839002ea",
+              "mnt:v1:2fdc4de5ada2edfa89ac00a8b232e10e",
+              "mnt:v1:e68214fe35029d178750693b6d91f237"
+            ],
+            "mentions_B": [
+              "mnt:v1:b78028e0c2989bcb356e98c89dec34ca",
+              "mnt:v1:c242b5ddb041a890e516d45183b87268",
+              "mnt:v1:c883dd60e79caac0ba022ead20250597"
+            ],
+            "source_records": [
+              "crossref:10.1109/icde48307.2020.00212",
+              "dblp:conf/icde/WangWZ0JCS20",
+              "openalex:W3031735745"
+            ],
+            "title": "HowSim: A General and Effective Similarity Measure on Heterogeneous Information Networks.",
+            "year": 2020
+          }
+        ],
+        "traced": true,
+        "window": "2015-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:5a76f8e9d41fff8062067d10a38a52f2",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Satyajit Padhy",
+        "researcherA_id": "scr:v2:a5a6fcd0560dd6c850fa95d73fa49b5f",
+        "researcherB": "Jerry Chou",
+        "researcherB_id": "scr:v2:de522eb09f8054ba35ad2e7c8d0faf70",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/hpdc/PadhyC20",
+            "dblp_keys": [
+              "conf/hpdc/PadhyC20"
+            ],
+            "mentions_A": [
+              "mnt:v1:62458f3bd42e4d7e358fdc96ca15d9be",
+              "mnt:v1:964475a9bb281515673a53ee59f55495",
+              "mnt:v1:a24529261972b1f59276e17b29f271ab"
+            ],
+            "mentions_B": [
+              "mnt:v1:50b1494f60f17daf2f30d7059bf50f43",
+              "mnt:v1:93f45a32b3a36ddacf76e1fcab82f259",
+              "mnt:v1:f566c295229abc6f5f55a788be70b798"
+            ],
+            "source_records": [
+              "openalex:W3036049137",
+              "dblp:conf/hpdc/PadhyC20",
+              "crossref:10.1145/3391812.3396275"
+            ],
+            "title": "Finding the Optimal Reconfiguration for Network Function Virtualization Orchestration with Time-varied Workload.",
+            "year": 2020
+          }
+        ],
+        "traced": true,
+        "window": "2019-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:f232f58c619a78ec9cbf0012980a6d65",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Ho-Yin Chan",
+        "researcherA_id": "scr:v2:34f1f004c32046fe673fada503d54e68",
+        "researcherB": "Wen Jung Li",
+        "researcherB_id": "scr:v2:811cf909046ecac17d3a6fe28ac3b788",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:journals/iotj/ChenLTCLCL22",
+            "dblp_keys": [
+              "journals/iotj/ChenLTCLCL22"
+            ],
+            "mentions_A": [
+              "mnt:v1:1b8acc87e74fd7b66fff2de2da344c32",
+              "mnt:v1:4829fd0f76a9b7e98c636aefcaa4bba9"
+            ],
+            "mentions_B": [
+              "mnt:v1:5624c5d88eda0ba5209e05640724ccda",
+              "mnt:v1:99a9598b3e8c5f41e6ca882626fed00f"
+            ],
+            "source_records": [
+              "dblp:journals/iotj/ChenLTCLCL22",
+              "openalex:W3175752425",
+              "crossref:10.1109/jiot.2021.3090583"
+            ],
+            "title": "Wireless AI-Powered IoT Sensors for Laboratory Mice Behavior Recognition.",
+            "year": 2022
+          }
+        ],
+        "traced": true,
+        "window": "2015-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:54953425ff745ee5f9b5a126d1e2298c",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Soshant Bali",
+        "researcherA_id": "scr:v2:2a313401f4eacc8fa5b901abd88dbfd9",
+        "researcherB": "Mikel Jimenez Fernandez",
+        "researcherB_id": "scr:v2:406de1d574291487872437c1a2a8f528",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/sigcomm/AhujaDPSGSYNRSZ22",
+            "dblp_keys": [
+              "conf/sigcomm/AhujaDPSGSYNRSZ22"
+            ],
+            "mentions_A": [
+              "mnt:v1:a16fee2012b387fdef3ca1bb0e0c1d84",
+              "mnt:v1:d57f214e08a3b5c42967234685927666",
+              "mnt:v1:efc76006c8e16248be9a2e197b1612cf"
+            ],
+            "mentions_B": [
+              "mnt:v1:877f177bd09d629566f0b503b14a1ad7",
+              "mnt:v1:ef52c40a398062d0f8b3b52d88ce04e6",
+              "mnt:v1:f3b8ca805fa631ba72d2222dfca44ca3"
+            ],
+            "source_records": [
+              "crossref:10.1145/3544216.3544245",
+              "openalex:W4290990963",
+              "dblp:conf/sigcomm/AhujaDPSGSYNRSZ22"
+            ],
+            "title": "Network entitlement: contract-based network sharing with agility and SLO guarantees.",
+            "year": 2022
+          }
+        ],
+        "traced": true,
+        "window": "2019-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:03ee9e3cd1558cd6a4caca5dd0c8a7bb",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Meihui Zhang",
+        "researcherA_id": "scr:v2:53fda2b325d29c48db0ac26b36a0534a",
+        "researcherB": "Gang Chen 0001",
+        "researcherB_id": "scr:v2:c760210ea4d613f900e8d82b86877930",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/sigmod/RuanDLZCLO21",
+            "dblp_keys": [
+              "conf/sigmod/RuanDLZCLO21"
+            ],
+            "mentions_A": [
+              "mnt:v1:456381d764ba5a31ade9a9e1fe3783fb",
+              "mnt:v1:49e8db8a841ff2e29b2d05fb3f8adaa7",
+              "mnt:v1:532f961ff0bb1a3cccde3754ee95fce7"
+            ],
+            "mentions_B": [
+              "mnt:v1:013a285f8b71bc6eac30191efb37af16"
+            ],
+            "source_records": [
+              "openalex:W3174138284",
+              "crossref:10.1145/3448016.3452789",
+              "dblp:conf/sigmod/RuanDLZCLO21"
+            ],
+            "title": "Blockchains vs. Distributed Databases: Dichotomy and Fusion.",
+            "year": 2021
+          }
+        ],
+        "traced": true,
+        "window": "2015-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:711278cade4a258baf6b3cfc98942795",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Longning Qi",
+        "researcherA_id": "scr:v2:cee577ae98e88ad5630f484f766a8557",
+        "researcherB": "Yuan Zhuang",
+        "researcherB_id": "scr:v2:e08a6e93056ddd9bf1a05a5440172227",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:journals/iotj/ZhuangYQLCE18",
+            "dblp_keys": [
+              "journals/iotj/ZhuangYQLCE18"
+            ],
+            "mentions_A": [
+              "mnt:v1:5fe5a830e189ac760cf22c647c4b571b",
+              "mnt:v1:cb6a1811b88520c7e387d7a754e8d3f3",
+              "mnt:v1:f8b90bdc4f125c8b78f024c8cacab33f"
+            ],
+            "mentions_B": [
+              "mnt:v1:2f6fbb7c94248150e2359a9651596c83",
+              "mnt:v1:60498f7d9b5db25c37d07264fba37395",
+              "mnt:v1:d1b0327d69abefa127451eadf7de5b41"
+            ],
+            "source_records": [
+              "crossref:10.1109/jiot.2017.2785338",
+              "dblp:journals/iotj/ZhuangYQLCE18",
+              "openalex:W2776371898"
+            ],
+            "title": "A Pervasive Integration Platform of Low-Cost MEMS Sensors and Wireless Signals for Indoor Localization.",
+            "year": 2018
+          }
+        ],
+        "traced": true,
+        "window": "2015-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:72fcd577333a70c7d9e549735d40fcaa",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 3,
+        "researcherA": "Daniel Ruiz",
+        "researcherA_id": "scr:v2:5493d8eba2466c9563aa07b40dec0671",
+        "researcherB": "Dirk Brommel",
+        "researcherB_id": "scr:v2:e093464341a8fab96318cea70c80f249",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/sc/RajovicRMRVGBNS16",
+            "dblp_keys": [
+              "conf/sc/RajovicRMRVGBNS16"
+            ],
+            "mentions_A": [
+              "mnt:v1:9028f105549f9b8a65d0475dc4058309"
+            ],
+            "mentions_B": [
+              "mnt:v1:2bfb6e1f00948f2052396c992589dd6c"
+            ],
+            "source_records": [
+              "dblp:conf/sc/RajovicRMRVGBNS16"
+            ],
+            "title": "The mont-blanc prototype: an alternative approach for HPC systems.",
+            "year": 2016
+          },
+          {
+            "canonicalWorkId": "doi:10.1109/sc.2016.37",
+            "dblp_keys": [],
+            "mentions_A": [
+              "mnt:v1:6f09ad478f16c9dbf949cdd39caab03c"
+            ],
+            "mentions_B": [
+              "mnt:v1:462304a6db0fb569dfdcabc1e2b3aecb"
+            ],
+            "source_records": [
+              "crossref:10.1109/sc.2016.37"
+            ],
+            "title": "The Mont-Blanc Prototype: An Alternative Approach for HPC Systems",
+            "year": 2016
+          },
+          {
+            "canonicalWorkId": "openalex:W2516529309",
+            "dblp_keys": [],
+            "mentions_A": [
+              "mnt:v1:dabef94686acbe11fa928c062109ed09"
+            ],
+            "mentions_B": [
+              "mnt:v1:cd43cca8e5c3176f81bb8730dd948720"
+            ],
+            "source_records": [
+              "openalex:W2516529309"
+            ],
+            "title": "The Mont-Blanc Prototype: An Alternative Approach for HPC Systems",
+            "year": 2016
+          }
+        ],
+        "traced": true,
+        "window": "2015-2023",
+        "with_dblp_key": false
+      },
+      {
+        "edgeId": "cae:v1:7f845510fc5e02d056649c0d09d7db27",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Shanbin Ke",
+        "researcherA_id": "scr:v2:34fb2e77db02c3b633382420f9683782",
+        "researcherB": "Jilong Xue",
+        "researcherB_id": "scr:v2:b5589f324462c33eea1139157c3481f8",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/osdi/ZhuWDKLZXMXC0YZ22",
+            "dblp_keys": [
+              "conf/osdi/ZhuWDKLZXMXC0YZ22"
+            ],
+            "mentions_A": [
+              "mnt:v1:4a0d2bc12aa8ec95e434f248bb2382a4"
+            ],
+            "mentions_B": [
+              "mnt:v1:32857f170d072e657d403c7a3c59e836"
+            ],
+            "source_records": [
+              "dblp:conf/osdi/ZhuWDKLZXMXC0YZ22"
+            ],
+            "title": "ROLLER: Fast and Efficient Tensor Compilation for Deep Learning.",
+            "year": 2022
+          }
+        ],
+        "traced": true,
+        "window": "2019-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:fe91ed49d6ca8b22ab2fa37e234c9767",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Xibin Zhao",
+        "researcherA_id": "scr:v2:30915dfc28afae1d6f4ff367e5fab6ea",
+        "researcherB": "Yu Jiang",
+        "researcherB_id": "scr:v2:ff7a2a6ba0cedf71933ceac8dc0f1abc",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:conf/globecom/JiaJZWZ21",
+            "dblp_keys": [
+              "conf/globecom/JiaJZWZ21"
+            ],
+            "mentions_A": [
+              "mnt:v1:5dbbf8c86468bb5d45f364482c422ba0",
+              "mnt:v1:8ae3a35214d8844a97ab36437f424803",
+              "mnt:v1:b13d475bcb8cd8af6b5c5d2c8b9daca9"
+            ],
+            "mentions_B": [
+              "mnt:v1:315e7ba218034969f39d590b52dcf197",
+              "mnt:v1:7a2532eb91c47548bbd2d25ef434b375",
+              "mnt:v1:a09b41c0bd75a0b6c6cea3657114b6b0"
+            ],
+            "source_records": [
+              "dblp:conf/globecom/JiaJZWZ21",
+              "crossref:10.1109/globecom46510.2021.9685850",
+              "openalex:W4210755021"
+            ],
+            "title": "TTDeep: Time-Triggered Scheduling for Real-Time Ethernet via Deep Reinforcement Learning.",
+            "year": 2021
+          }
+        ],
+        "traced": true,
+        "window": "2019-2023",
+        "with_dblp_key": true
+      },
+      {
+        "edgeId": "cae:v1:35c02ed541f1f3062c5289a5da692a4f",
+        "edge_policyVersion": "graph-policy-v1",
+        "edge_runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "jointPublicationCount": 1,
+        "researcherA": "Reza Adalat",
+        "researcherA_id": "scr:v2:5594d6033ec7830e60a48c742e2d93f8",
+        "researcherB": "Rafael Ferreira da Silva",
+        "researcherB_id": "scr:v2:b8be620daaa903150599e9c799fb14f8",
+        "support_works": [
+          {
+            "canonicalWorkId": "dblp:journals/fgcs/GlatardRCABDSKK17",
+            "dblp_keys": [
+              "journals/fgcs/GlatardRCABDSKK17"
+            ],
+            "mentions_A": [
+              "mnt:v1:1f5a7da24fd46e5961a88fdaab7d9ac7",
+              "mnt:v1:2250417a81d4ff92dc0fb89f0c631568",
+              "mnt:v1:31ab226d188475b3be6d3e7b229050e4"
+            ],
+            "mentions_B": [
+              "mnt:v1:348515280bc44238193534219768d7cd",
+              "mnt:v1:69104c356a70e94c753e86b55c0d761b",
+              "mnt:v1:fe21373a52d5e109c3fc96e09ee7f48f"
+            ],
+            "source_records": [
+              "crossref:10.1016/j.future.2017.01.005",
+              "dblp:journals/fgcs/GlatardRCABDSKK17",
+              "openalex:W2577028193"
+            ],
+            "title": "Software architectures to integrate workflow engines in science gateways.",
+            "year": 2017
+          }
+        ],
+        "traced": true,
+        "window": "2015-2023",
+        "with_dblp_key": true
+      }
+    ],
+    "method": "random.Random(16).sample(sorted(edgeId), 20) over all 175,807 coauthor edge rows (3 windows)",
+    "sample_size": 20,
+    "seed": 16,
+    "traced": 20
+  },
+  "referential_integrity": {
+    "authored.fromId -> researchers": {
+      "rows": 50815,
+      "violation_rate": 0.0,
+      "violations": 0
+    },
+    "authored.toId -> works.canonicalWorkId": {
+      "rows": 50815,
+      "violation_rate": 0.0,
+      "violations": 0
+    },
+    "authorship_records.mentionId -> author_mentions": {
+      "rows": 123316,
+      "violation_rate": 0.0,
+      "violations": 0
+    },
+    "authorship_records.researcherId -> researchers": {
+      "rows": 123316,
+      "violation_rate": 0.0,
+      "violations": 0
+    },
+    "authorship_records.workId -> source_works.workId": {
+      "rows": 123316,
+      "violation_rate": 0.0,
+      "violations": 0
+    },
+    "authorship_records.workId -> works.canonicalWorkId (INFORMATIONAL: authorship workId is a SOURCE work id, non-canonical ids expected)": {
+      "rows": 123316,
+      "violation_rate": 0.6541730189107658,
+      "violations": 80670
+    },
+    "coauthor.researcherA -> researchers": {
+      "rows": 175807,
+      "violation_rate": 0.0,
+      "violations": 0
+    },
+    "coauthor.researcherB -> researchers": {
+      "rows": 175807,
+      "violation_rate": 0.0,
+      "violations": 0
+    },
+    "coauthor_support.edgeId -> coauthor.edgeId": {
+      "rows": 187640,
+      "violation_rate": 0.0,
+      "violations": 0
+    },
+    "coauthor_support.workId -> works.canonicalWorkId": {
+      "rows": 187640,
+      "violation_rate": 0.0,
+      "violations": 0
+    },
+    "resolves_to.fromId -> author_mentions": {
+      "rows": 123316,
+      "violation_rate": 0.0,
+      "violations": 0
+    },
+    "resolves_to.toId -> researchers": {
+      "rows": 123316,
+      "violation_rate": 0.0,
+      "violations": 0
+    },
+    "source_works.canonicalWorkId -> works": {
+      "rows": 29354,
+      "violation_rate": 0.0,
+      "violations": 0
+    }
+  },
+  "run_id": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+  "run_verification": {
+    "files_checked": 389,
+    "mismatches": [],
+    "verified_against": "raw/g2_graph/spark-v2-run-file-index.tsv"
+  },
+  "status": "COMPLETE",
+  "table_row_counts": {
+    "author_mentions": 123316,
+    "authored": 50815,
+    "authorship": 123316,
+    "coauthor": 175807,
+    "disagree": 103423,
+    "paths_results": 0,
+    "researchers": 39655,
+    "resolves_to": 123316,
+    "source_works": 29354,
+    "support": 187640,
+    "works": 10104
+  }
+}

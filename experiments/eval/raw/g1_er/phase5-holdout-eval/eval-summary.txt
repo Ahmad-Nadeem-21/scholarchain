@@ -1,0 +1,32 @@
+er-eval-report-v2 policy=er-policy-v2 queuePolicy=er-policy-v2 labels=modules/entity-resolution/gold/labels count=168 labelErrors=0
+== partition holdout (gold result) labeled=88
+[RESEARCHER] decided-pairs labeled=67 ambiguous=1 P=1.000 R=0.500 F1=0.667 coverage=0.485 TP=32 FP=0 TN=0 FN=0
+  path EXACT_ID: labeled=13 P=1.000 R=1.000 F1=1.000 coverage=1.000
+  path DETERMINISTIC_BIBLIOGRAPHIC: labeled=18 P=1.000 R=0.889 F1=0.941 coverage=0.889
+  path PROBABILISTIC: labeled=36 P=1.000 R=0.091 F1=0.167 coverage=0.086
+  path LLM_ADJUDICATED: labeled=0 P=n/a R=n/a F1=n/a coverage=n/a
+  confusion (gold \ outcome: ACCEPTED REJECTED UNRESOLVED CONFLICT)
+    MATCH: 32 0 32 0
+    NON_MATCH: 0 0 2 0
+    AMBIGUOUS: 0 0 1 0
+  origin hadoop-candidate: labeled=67 MATCH=64 NON_MATCH=2 AMBIGUOUS=1
+  origin recall-probe-shared-key: labeled=0 MATCH=0 NON_MATCH=0 AMBIGUOUS=0
+  origin recall-probe-name-affinity: labeled=0 MATCH=0 NON_MATCH=0 AMBIGUOUS=0
+  origin recall-probe-random: labeled=3 MATCH=0 NON_MATCH=3 AMBIGUOUS=0
+  end-to-end: MATCH labels=64 blockingMisses=0 resolverTP=32 recall(in-sample)=0.500 recall(IPW)=0.474 unobservedPairs=3
+  falsePositives=0 falseNegatives=0 unresolvedMatches=32 labelsWithoutDecision=0
+[WORK] decided-pairs labeled=8 ambiguous=0 P=1.000 R=1.000 F1=1.000 coverage=1.000 TP=8 FP=0 TN=0 FN=0
+  path EXACT_ID: labeled=8 P=1.000 R=1.000 F1=1.000 coverage=1.000
+  path DETERMINISTIC_BIBLIOGRAPHIC: labeled=0 P=n/a R=n/a F1=n/a coverage=n/a
+  path PROBABILISTIC: labeled=0 P=n/a R=n/a F1=n/a coverage=n/a
+  path LLM_ADJUDICATED: labeled=0 P=n/a R=n/a F1=n/a coverage=n/a
+  confusion (gold \ outcome: ACCEPTED REJECTED UNRESOLVED CONFLICT)
+    MATCH: 8 0 0 0
+    NON_MATCH: 0 0 0 0
+    AMBIGUOUS: 0 0 0 0
+  origin hadoop-candidate: labeled=8 MATCH=8 NON_MATCH=0 AMBIGUOUS=0
+  origin recall-probe-shared-key: labeled=0 MATCH=0 NON_MATCH=0 AMBIGUOUS=0
+  origin recall-probe-name-affinity: labeled=7 MATCH=0 NON_MATCH=7 AMBIGUOUS=0
+  origin recall-probe-random: labeled=3 MATCH=0 NON_MATCH=3 AMBIGUOUS=0
+  end-to-end: MATCH labels=8 blockingMisses=0 resolverTP=8 recall(in-sample)=1.000 recall(IPW)=1.000 unobservedPairs=0
+  falsePositives=0 falseNegatives=0 unresolvedMatches=0 labelsWithoutDecision=0

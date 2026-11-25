@@ -1,0 +1,1666 @@
+{
+  "schema": "bedrock-spike-report-v3",
+  "generatedAt": "2026-11-18T03:29:04.812249900Z",
+  "model": "us.amazon.nova-2-lite-v1:0@spike-nova-v5-fix",
+  "region": "us-east-1",
+  "credentialSource": "default provider chain",
+  "synthesisPrompt": {
+    "id": "answer-synthesis",
+    "version": "answer-synthesis-v6",
+    "outputSchema": "answer-synthesis-output-v3",
+    "note": "claims are typed records with no text; the answers below are composed by code from the verified slots"
+  },
+  "pacing": {
+    "minCallIntervalMs": 3500,
+    "pacedWaits": 24
+  },
+  "limits": {
+    "maxCalls": 60,
+    "maxCostUsd": 1,
+    "inputUsdPerMTok": 0.33,
+    "outputUsdPerMTok": 2.75,
+    "disableThinking": true
+  },
+  "calls": [
+    {
+      "seq": 1,
+      "stage": "PLAN",
+      "questionId": "R01",
+      "attempt": 1,
+      "latencyMs": 2471,
+      "inputTokens": 3056,
+      "outputTokens": 137,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00138523,
+      "worstCaseUsd": 0.00393338,
+      "usageMissing": false,
+      "promptChars": 568,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 2,
+      "stage": "PLAN",
+      "questionId": "B01",
+      "attempt": 1,
+      "latencyMs": 793,
+      "inputTokens": 3053,
+      "outputTokens": 132,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00137049,
+      "worstCaseUsd": 0.00393338,
+      "usageMissing": false,
+      "promptChars": 569,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 3,
+      "stage": "PLAN",
+      "questionId": "M01",
+      "attempt": 1,
+      "latencyMs": 884,
+      "inputTokens": 3045,
+      "outputTokens": 136,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00137885,
+      "worstCaseUsd": 0.00392777,
+      "usageMissing": false,
+      "promptChars": 535,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": [
+        "$.rankingMetric / RANKING_METRIC_IGNORED"
+      ]
+    },
+    {
+      "seq": 4,
+      "stage": "SYNTHESIZE",
+      "questionId": "M01",
+      "attempt": 1,
+      "latencyMs": 1445,
+      "inputTokens": 6699,
+      "outputTokens": 213,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00279642,
+      "worstCaseUsd": 0.00803671,
+      "usageMissing": false,
+      "promptChars": 3456,
+      "systemChars": 11117,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 5,
+      "stage": "PLAN",
+      "questionId": "D01",
+      "attempt": 1,
+      "latencyMs": 961,
+      "inputTokens": 3052,
+      "outputTokens": 142,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00139766,
+      "worstCaseUsd": 0.00393008,
+      "usageMissing": false,
+      "promptChars": 549,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": [
+        "$.rankingMetric / RANKING_METRIC_IGNORED"
+      ]
+    },
+    {
+      "seq": 6,
+      "stage": "SYNTHESIZE",
+      "questionId": "D01",
+      "attempt": 1,
+      "latencyMs": 1871,
+      "inputTokens": 7322,
+      "outputTokens": 328,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00331826,
+      "worstCaseUsd": 0.00826804,
+      "usageMissing": false,
+      "promptChars": 4858,
+      "systemChars": 11117,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 7,
+      "stage": "PLAN",
+      "questionId": "P01",
+      "attempt": 1,
+      "latencyMs": 1071,
+      "inputTokens": 3048,
+      "outputTokens": 132,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00136884,
+      "worstCaseUsd": 0.00393173,
+      "usageMissing": false,
+      "promptChars": 559,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 8,
+      "stage": "SYNTHESIZE",
+      "questionId": "P01",
+      "attempt": 1,
+      "latencyMs": 1716,
+      "inputTokens": 8610,
+      "outputTokens": 163,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00328955,
+      "worstCaseUsd": 0.00885709,
+      "usageMissing": false,
+      "promptChars": 8429,
+      "systemChars": 11117,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 9,
+      "stage": "PLAN",
+      "questionId": "P02",
+      "attempt": 1,
+      "latencyMs": 1012,
+      "inputTokens": 3047,
+      "outputTokens": 140,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00139051,
+      "worstCaseUsd": 0.0039314,
+      "usageMissing": false,
+      "promptChars": 557,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": [
+        "$.rankingMetric / RANKING_METRIC_IGNORED"
+      ]
+    },
+    {
+      "seq": 10,
+      "stage": "PLAN",
+      "questionId": "C01",
+      "attempt": 1,
+      "latencyMs": 946,
+      "inputTokens": 3043,
+      "outputTokens": 129,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00135894,
+      "worstCaseUsd": 0.00392612,
+      "usageMissing": false,
+      "promptChars": 525,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 11,
+      "stage": "SYNTHESIZE",
+      "questionId": "C01",
+      "attempt": 1,
+      "latencyMs": 1508,
+      "inputTokens": 6688,
+      "outputTokens": 224,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00282304,
+      "worstCaseUsd": 0.00802582,
+      "usageMissing": false,
+      "promptChars": 3391,
+      "systemChars": 11117,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 12,
+      "stage": "PLAN",
+      "questionId": "CM01",
+      "attempt": 1,
+      "latencyMs": 986,
+      "inputTokens": 3046,
+      "outputTokens": 141,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00139293,
+      "worstCaseUsd": 0.00392975,
+      "usageMissing": false,
+      "promptChars": 546,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": [
+        "$.rankingMetric / RANKING_METRIC_IGNORED"
+      ]
+    },
+    {
+      "seq": 13,
+      "stage": "SYNTHESIZE",
+      "questionId": "CM01",
+      "attempt": 1,
+      "latencyMs": 2450,
+      "inputTokens": 9285,
+      "outputTokens": 467,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.0043483,
+      "worstCaseUsd": 0.0092818,
+      "usageMissing": false,
+      "promptChars": 11002,
+      "systemChars": 11117,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 14,
+      "stage": "PLAN",
+      "questionId": "T01",
+      "attempt": 1,
+      "latencyMs": 1010,
+      "inputTokens": 3060,
+      "outputTokens": 151,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00142505,
+      "worstCaseUsd": 0.00393569,
+      "usageMissing": false,
+      "promptChars": 583,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": [
+        "$.rankingMetric / RANKING_METRIC_IGNORED"
+      ]
+    },
+    {
+      "seq": 15,
+      "stage": "SYNTHESIZE",
+      "questionId": "T01",
+      "attempt": 1,
+      "latencyMs": 3012,
+      "inputTokens": 8054,
+      "outputTokens": 738,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00468732,
+      "worstCaseUsd": 0.00867031,
+      "usageMissing": false,
+      "promptChars": 7297,
+      "systemChars": 11117,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 16,
+      "stage": "PLAN",
+      "questionId": "TF01",
+      "attempt": 1,
+      "latencyMs": 1047,
+      "inputTokens": 3053,
+      "outputTokens": 150,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00141999,
+      "worstCaseUsd": 0.0039314,
+      "usageMissing": false,
+      "promptChars": 557,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": [
+        "$.rankingMetric / RANKING_METRIC_IGNORED"
+      ]
+    },
+    {
+      "seq": 17,
+      "stage": "SYNTHESIZE",
+      "questionId": "TF01",
+      "attempt": 1,
+      "latencyMs": 2737,
+      "inputTokens": 9773,
+      "outputTokens": 323,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00411334,
+      "worstCaseUsd": 0.00943921,
+      "usageMissing": false,
+      "promptChars": 11956,
+      "systemChars": 11117,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 18,
+      "stage": "PLAN",
+      "questionId": "IF01",
+      "attempt": 1,
+      "latencyMs": 892,
+      "inputTokens": 3043,
+      "outputTokens": 138,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00138369,
+      "worstCaseUsd": 0.00392711,
+      "usageMissing": false,
+      "promptChars": 530,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 19,
+      "stage": "SYNTHESIZE",
+      "questionId": "IF01",
+      "attempt": 1,
+      "latencyMs": 3276,
+      "inputTokens": 7951,
+      "outputTokens": 750,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00468633,
+      "worstCaseUsd": 0.00854293,
+      "usageMissing": false,
+      "promptChars": 6524,
+      "systemChars": 11117,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 20,
+      "stage": "PLAN",
+      "questionId": "S01",
+      "attempt": 1,
+      "latencyMs": 971,
+      "inputTokens": 3045,
+      "outputTokens": 141,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.0013926,
+      "worstCaseUsd": 0.00392909,
+      "usageMissing": false,
+      "promptChars": 543,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": [
+        "$.rankingMetric / RANKING_METRIC_IGNORED"
+      ]
+    },
+    {
+      "seq": 21,
+      "stage": "SYNTHESIZE",
+      "questionId": "S01",
+      "attempt": 1,
+      "latencyMs": 2442,
+      "inputTokens": 8707,
+      "outputTokens": 458,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00413281,
+      "worstCaseUsd": 0.00899239,
+      "usageMissing": false,
+      "promptChars": 9248,
+      "systemChars": 11117,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    },
+    {
+      "seq": 22,
+      "stage": "PLAN",
+      "questionId": "A01",
+      "attempt": 1,
+      "latencyMs": 915,
+      "inputTokens": 3045,
+      "outputTokens": 136,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00137885,
+      "worstCaseUsd": 0.00392711,
+      "usageMissing": false,
+      "promptChars": 531,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": [
+        "$.rankingMetric / RANKING_METRIC_IGNORED"
+      ]
+    },
+    {
+      "seq": 23,
+      "stage": "PLAN",
+      "questionId": "U01",
+      "attempt": 1,
+      "latencyMs": 920,
+      "inputTokens": 3052,
+      "outputTokens": 143,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00140041,
+      "worstCaseUsd": 0.00393008,
+      "usageMissing": false,
+      "promptChars": 549,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": [
+        "$.rankingMetric / RANKING_METRIC_IGNORED"
+      ]
+    },
+    {
+      "seq": 24,
+      "stage": "PLAN",
+      "questionId": "I01",
+      "attempt": 1,
+      "latencyMs": 951,
+      "inputTokens": 3065,
+      "outputTokens": 142,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00140195,
+      "worstCaseUsd": 0.00394064,
+      "usageMissing": false,
+      "promptChars": 613,
+      "systemChars": 6203,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": [
+        "$.rankingMetric / RANKING_METRIC_IGNORED"
+      ]
+    },
+    {
+      "seq": 25,
+      "stage": "SYNTHESIZE",
+      "questionId": "I01",
+      "attempt": 1,
+      "latencyMs": 2001,
+      "inputTokens": 7317,
+      "outputTokens": 323,
+      "stopReason": "end_turn",
+      "truncated": false,
+      "error": null,
+      "schemaValid": true,
+      "rejectionCodes": [],
+      "costUsd": 0.00330286,
+      "worstCaseUsd": 0.00827926,
+      "usageMissing": false,
+      "promptChars": 4926,
+      "systemChars": 11117,
+      "validationException": false,
+      "refused": null,
+      "violations": [],
+      "plannerCodes": [],
+      "planErrors": [],
+      "typesReturned": [],
+      "normalizations": []
+    }
+  ],
+  "questions": [
+    {
+      "id": "R01",
+      "state": "ABSTAINED",
+      "reasonCode": "NO_EVIDENCE",
+      "planned": true,
+      "reachedEvidence": false,
+      "synthesized": false,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 0,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {},
+      "claims": []
+    },
+    {
+      "id": "B01",
+      "state": "ABSTAINED",
+      "reasonCode": "NO_EVIDENCE",
+      "planned": true,
+      "reachedEvidence": false,
+      "synthesized": false,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 0,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {},
+      "claims": []
+    },
+    {
+      "id": "M01",
+      "state": "ANSWERED",
+      "reasonCode": null,
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": true,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {
+            "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+          },
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {
+        "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+      },
+      "claims": [
+        {
+          "claimType": "TEAM_SIZE",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "researcherIds"
+          ]
+        },
+        {
+          "claimType": "TEAM_SIZE",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "researcherIds"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D01",
+      "state": "ANSWERED",
+      "reasonCode": null,
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": true,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {
+            "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+          },
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {
+        "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+      },
+      "claims": [
+        {
+          "claimType": "COAUTHOR",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "window",
+            "researcherIds",
+            "jointCount"
+          ]
+        },
+        {
+          "claimType": "COAUTHOR",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "window",
+            "researcherIds",
+            "jointCount"
+          ]
+        },
+        {
+          "claimType": "COAUTHOR",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "window",
+            "researcherIds",
+            "jointCount"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P01",
+      "state": "ANSWERED",
+      "reasonCode": null,
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": true,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {},
+      "claims": [
+        {
+          "claimType": "PATH",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "window",
+            "pathNodes",
+            "hopCount",
+            "shortest"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "state": "ANSWERED",
+      "reasonCode": null,
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": false,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {
+            "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+          },
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 0,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {
+        "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+      },
+      "claims": []
+    },
+    {
+      "id": "C01",
+      "state": "ANSWERED",
+      "reasonCode": null,
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": true,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {},
+      "claims": [
+        {
+          "claimType": "COMPONENT",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "researcherIds"
+          ]
+        },
+        {
+          "claimType": "COMPONENT",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "researcherIds"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CM01",
+      "state": "ANSWERED",
+      "reasonCode": null,
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": true,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {
+            "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+          },
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {
+        "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+      },
+      "claims": [
+        {
+          "claimType": "COMMUNITY",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "researcherIds"
+          ]
+        },
+        {
+          "claimType": "COMMUNITY",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "researcherIds"
+          ]
+        },
+        {
+          "claimType": "COMMUNITY",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "researcherIds"
+          ]
+        },
+        {
+          "claimType": "COMMUNITY",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "researcherIds"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "T01",
+      "state": "ANSWERED",
+      "reasonCode": null,
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": true,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {
+            "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+          },
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {
+        "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+      },
+      "claims": [
+        {
+          "claimType": "TEMPORAL",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "baseWindow",
+            "researcherIds"
+          ]
+        },
+        {
+          "claimType": "TEMPORAL",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "baseWindow",
+            "researcherIds"
+          ]
+        },
+        {
+          "claimType": "TEMPORAL",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "baseWindow",
+            "researcherIds"
+          ]
+        },
+        {
+          "claimType": "TEMPORAL",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "baseWindow",
+            "researcherIds"
+          ]
+        },
+        {
+          "claimType": "TEMPORAL",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "baseWindow",
+            "researcherIds"
+          ]
+        },
+        {
+          "claimType": "TEMPORAL",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "baseWindow",
+            "researcherIds"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TF01",
+      "state": "ANSWERED",
+      "reasonCode": null,
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": true,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {
+            "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+          },
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {
+        "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+      },
+      "claims": [
+        {
+          "claimType": "COAUTHOR",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "window",
+            "researcherIds",
+            "jointCount"
+          ]
+        },
+        {
+          "claimType": "COAUTHOR",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "window",
+            "researcherIds",
+            "jointCount"
+          ]
+        },
+        {
+          "claimType": "COAUTHOR",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "window",
+            "researcherIds",
+            "jointCount"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IF01",
+      "state": "ANSWERED",
+      "reasonCode": null,
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": true,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {},
+      "claims": [
+        {
+          "claimType": "RANKING",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "researcherIds",
+            "rankPositions"
+          ]
+        },
+        {
+          "claimType": "RANKING",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "metric",
+            "value",
+            "window",
+            "researcherIds",
+            "rankPositions"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S01",
+      "state": "ANSWERED",
+      "reasonCode": null,
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": true,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {
+            "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+          },
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {
+        "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+      },
+      "claims": [
+        {
+          "claimType": "COAUTHOR",
+          "status": "UNSUPPORTED",
+          "codes": [
+            "SEMANTIC_ONLY_SUPPORT"
+          ],
+          "slots": [
+            "evidenceIds",
+            "window",
+            "researcherIds",
+            "jointCount"
+          ]
+        },
+        {
+          "claimType": "COAUTHOR",
+          "status": "UNSUPPORTED",
+          "codes": [
+            "SEMANTIC_ONLY_SUPPORT"
+          ],
+          "slots": [
+            "evidenceIds",
+            "window",
+            "researcherIds",
+            "jointCount"
+          ]
+        },
+        {
+          "claimType": "CONTEXT",
+          "status": "PARTIALLY_SUPPORTED",
+          "codes": [
+            "CONTEXT_IS_DESCRIPTIVE"
+          ],
+          "slots": [
+            "evidenceIds"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "A01",
+      "state": "ABSTAINED",
+      "reasonCode": "CLARIFICATION_NEEDED",
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": false,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {
+            "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+          },
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 0,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {
+        "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+      },
+      "claims": []
+    },
+    {
+      "id": "U01",
+      "state": "ABSTAINED",
+      "reasonCode": "CLARIFICATION_NEEDED",
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": false,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {
+            "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+          },
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 0,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {
+        "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+      },
+      "claims": []
+    },
+    {
+      "id": "I01",
+      "state": "ANSWERED",
+      "reasonCode": null,
+      "planned": true,
+      "reachedEvidence": true,
+      "synthesized": true,
+      "diagnostics": {
+        "PLAN": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {
+            "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+          },
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        },
+        "SYNTHESIZE": {
+          "calls": 1,
+          "violationsByPathKeyword": {},
+          "plannerCodes": {},
+          "harnessCodes": {},
+          "normalizations": {},
+          "planInvalidByPathCode": {},
+          "typeReturnedByPath": {}
+        }
+      },
+      "normalizations": {
+        "$.rankingMetric / RANKING_METRIC_IGNORED": 1
+      },
+      "claims": [
+        {
+          "claimType": "COAUTHOR",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "window",
+            "researcherIds",
+            "jointCount"
+          ]
+        },
+        {
+          "claimType": "COAUTHOR",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "window",
+            "researcherIds",
+            "jointCount"
+          ]
+        },
+        {
+          "claimType": "COAUTHOR",
+          "status": "VERIFIED",
+          "codes": [],
+          "slots": [
+            "evidenceIds",
+            "window",
+            "researcherIds",
+            "jointCount"
+          ]
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "callsUsed": 25,
+    "refusedCalls": 0,
+    "retries": 0,
+    "inputTokens": 126159,
+    "outputTokens": 6077,
+    "latencyMs": {
+      "p50": 1047,
+      "p95": 3012
+    },
+    "costUsd": 0.05834422,
+    "stoppedBy": null,
+    "byStage": {
+      "PLAN": {
+        "calls": 15,
+        "judged": 15,
+        "schemaValid": 15,
+        "schemaValidRate": 1,
+        "retries": 0,
+        "inputTokens": 45753,
+        "outputTokens": 2090
+      },
+      "SYNTHESIZE": {
+        "calls": 10,
+        "judged": 10,
+        "schemaValid": 10,
+        "schemaValidRate": 1,
+        "retries": 0,
+        "inputTokens": 80406,
+        "outputTokens": 3987
+      }
+    }
+  },
+  "verification": {
+    "claimsByStatus": {
+      "PARTIALLY_SUPPORTED": 1,
+      "UNSUPPORTED": 2,
+      "VERIFIED": 26
+    },
+    "claimsByCode": {
+      "CONTEXT_IS_DESCRIPTIVE": 1,
+      "SEMANTIC_ONLY_SUPPORT": 2
+    },
+    "questions": {
+      "ABSTAINED": 4,
+      "ANSWERED": 11
+    }
+  },
+  "tokenConversion": {
+    "assumedCharsPerToken": 4,
+    "observedCharsPerToken": 2.2667089520682535,
+    "synthesisCalls": 10,
+    "note": "characters are system plus user prompt; tokens are the model's reported input tokens"
+  },
+  "thinkingField": {
+    "disableThinking": true,
+    "validationExceptions": 0,
+    "note": "the adapter withholds the service message, so a ValidationException is not attributed to a field; if the first call fails with one, re-run once with the fallback flag"
+  },
+  "answers": [
+    {
+      "questionId": "R01",
+      "text": "RESEARCHER_RANKING is not answered: window 2020-2023 is not served by this run (served: 2020-2021, 2022-2023)."
+    },
+    {
+      "questionId": "B01",
+      "text": "BRIDGE_RANKING is not answered: window 2020-2023 is not served by this run (served: 2020-2021, 2022-2023)."
+    },
+    {
+      "questionId": "M01",
+      "text": "Alice Arden (scr:v2:892ce9947db25090cc03289bfdeec496): maximum coauthors on one paper (M, team size) is 2 in window 2020-2021. [evidence: ev:v1:9a3ce8ce2cdd02464a2abc35e7dc971c]\nAlice Arden (scr:v2:892ce9947db25090cc03289bfdeec496): maximum coauthors on one paper (M, team size) is 1 in window 2022-2023. [evidence: ev:v1:aa5223ad52f13e2a6ef9f21132841d4b]\nYou gave no time window, so the windows this graph run serves were used, up to the limit of 8: 2020-2021, 2022-2023.\nNote: team size (A, M) describes authors per paper; it says nothing about how many people a researcher works with overall (breadth: C)."
+    },
+    {
+      "questionId": "D01",
+      "text": "Carla Cobb (scr:v2:3b2460138b252b090274d1729a49b89f) and scr:v2:6a857ef891c697b2f65b9ccc03d22304 have 1 joint publication(s) in window 2020-2021. [evidence: ev:v1:35d689fe5f372b837fa5ada797b465dd]\nCarla Cobb (scr:v2:3b2460138b252b090274d1729a49b89f) and scr:v2:70f6bba362d29458f3d09c719315fc11 have 1 joint publication(s) in window 2020-2021. [evidence: ev:v1:d7747090858d0434e6116ae25489ce3a]\nCarla Cobb (scr:v2:3b2460138b252b090274d1729a49b89f) and scr:v2:892ce9947db25090cc03289bfdeec496 have 1 joint publication(s) in window 2020-2021. [evidence: ev:v1:679433d19b00f8098a459b90589b865b]"
+    },
+    {
+      "questionId": "P01",
+      "text": "Shortest path in window 2020-2021: Alice Arden (scr:v2:892ce9947db25090cc03289bfdeec496) > scr:v2:3b2460138b252b090274d1729a49b89f > Renée Roux (scr:v2:6a857ef891c697b2f65b9ccc03d22304) (2 hop(s)). [evidence: ev:v1:029ad8972a1685381a8660bf3979555b]\nYou gave no time window, so the windows this graph run serves were used, up to the limit of 8: 2020-2021, 2022-2023.\nNote: connectivity (component, path) shows whether researchers are linked, not how strongly they collaborate (intensity: W, T)."
+    },
+    {
+      "questionId": "P02",
+      "text": "No path exists between scr:v2:892ce9947db25090cc03289bfdeec496 and scr:v2:d8d285fb6dd0a15a0ac478bee86df010 in window 2020-2021: the search exhausted the connected component of scr:v2:d8d285fb6dd0a15a0ac478bee86df010 without reaching the other researcher. No path exists between scr:v2:892ce9947db25090cc03289bfdeec496 and scr:v2:d8d285fb6dd0a15a0ac478bee86df010 in window 2022-2023: the search exhausted the connected component of scr:v2:892ce9947db25090cc03289bfdeec496 without reaching the other researcher.\nYou gave no time window, so the windows this graph run serves were used, up to the limit of 8: 2020-2021, 2022-2023."
+    },
+    {
+      "questionId": "C01",
+      "text": "Gus Gale (scr:v2:d8d285fb6dd0a15a0ac478bee86df010): in connected component cmp:v1:a698fbf8cdd94c119f356c4e3edd6284 in window 2020-2021. [evidence: ev:v1:3a46482d8e0faaf271427c24309d3b28]\nGus Gale (scr:v2:d8d285fb6dd0a15a0ac478bee86df010): in connected component cmp:v1:aa14c706b94106eaa1b7362e90388317 in window 2022-2023. [evidence: ev:v1:928d8989e75246822cfb456779ded7a7]\nYou gave no time window, so the windows this graph run serves were used, up to the limit of 8: 2020-2021, 2022-2023.\nNote: connectivity (component, path) shows whether researchers are linked, not how strongly they collaborate (intensity: W, T)."
+    },
+    {
+      "questionId": "CM01",
+      "text": "Alice Arden (scr:v2:892ce9947db25090cc03289bfdeec496): in community cmty:v1:e41783e2d6a781162a7d107cb4c56797 in window 2020-2021. [evidence: ev:v1:4d2c0e7b1ff4aea92ef016163d95e9a2, ev:v1:f6fec5b2bf6f883661dc5165b67ca6ec]\nAlice Arden (scr:v2:892ce9947db25090cc03289bfdeec496): in community cmty:v1:73e878c72e526cfb4ea9ea805c9aaafa in window 2022-2023. [evidence: ev:v1:26413af4c0902c08cb2a3f90ec4c2e5b]\nCarla Cobb (scr:v2:3b2460138b252b090274d1729a49b89f): in community cmty:v1:e41783e2d6a781162a7d107cb4c56797 in window 2020-2021. [evidence: ev:v1:f6fec5b2bf6f883661dc5165b67ca6ec, ev:v1:5308e17c140b760ceb41df2dc1617234]\nCarla Cobb (scr:v2:3b2460138b252b090274d1729a49b89f): in community cmty:v1:eb56ed9f9a209b9b011e2c698f029152 in window 2022-2023. [evidence: ev:v1:5308e17c140b760ceb41df2dc1617234]\nYou gave no time window, so the windows this graph run serves were used, up to the limit of 8: 2020-2021, 2022-2023."
+    },
+    {
+      "questionId": "T01",
+      "text": "Alice Arden (scr:v2:892ce9947db25090cc03289bfdeec496): publication count (P) changed by -1 from window 2020-2021 to window 2022-2023 (later minus earlier; derived from two stored values). [evidence: ev:v1:298551ed242a25d4b499baf42e5f81ac, ev:v1:adcf761bde4f29db2948b8f34d0215a8]\nAlice Arden (scr:v2:892ce9947db25090cc03289bfdeec496): distinct coauthor count (C, collaboration breadth) changed by -2 from window 2020-2021 to window 2022-2023 (later minus earlier; derived from two stored values). [evidence: ev:v1:298551ed242a25d4b499baf42e5f81ac, ev:v1:adcf761bde4f29db2948b8f34d0215a8]\nAlice Arden (scr:v2:892ce9947db25090cc03289bfdeec496): total coauthor occurrences (T, collaboration intensity) changed by -2 from window 2020-2021 to window 2022-2023 (later minus earlier; derived from two stored values). [evidence: ev:v1:298551ed242a25d4b499baf42e5f81ac, ev:v1:adcf761bde4f29db2948b8f34d0215a8]\nAlice Arden (scr:v2:892ce9947db25090cc03289bfdeec496): average coauthors per paper (A, team size) changed by -0.50 from window 2020-2021 to window 2022-2023 (later minus earlier; derived from two stored values). [evidence: ev:v1:298551ed242a25d4b499baf42e5f81ac, ev:v1:adcf761bde4f29db2948b8f34d0215a8]\nAlice Arden (scr:v2:892ce9947db25090cc03289bfdeec496): maximum coauthors on one paper (M, team size) changed by -1 from window 2020-2021 to window 2022-2023 (later minus earlier; derived from two stored values). [evidence: ev:v1:298551ed242a25d4b499baf42e5f81ac, ev:v1:adcf761bde4f29db2948b8f34d0215a8]\nAlice Arden (scr:v2:892ce9947db25090cc03289bfdeec496): weighted degree (W, collaboration intensity) changed by -2.000 from window 2020-2021 to window 2022-2023 (later minus earlier; derived from two stored values). [evidence: ev:v1:298551ed242a25d4b499baf42e5f81ac, ev:v1:adcf761bde4f29db2948b8f34d0215a8]\nNote: collaboration breadth (C) counts distinct coauthors; it does not say how often they work together (intensity: W, T) or how large the teams are (team size: A, M).\nNote: collaboration intensity (W, T) reflects repeated joint work; it is not the number of distinct coauthors (breadth: C).\nNote: team size (A, M) describes authors per paper; it says nothing about how many people a researcher works with overall (breadth: C)."
+    },
+    {
+      "questionId": "TF01",
+      "text": "scr:v2:39ba99b7a1dad8215f161087bd152fa7 and Alice Arden (scr:v2:892ce9947db25090cc03289bfdeec496) have 1 joint publication(s) in window 2020-2021. [evidence: ev:v1:bf2304c2bc856a1a6fbf8eb1f1df02c6]\nscr:v2:3b2460138b252b090274d1729a49b89f and Alice Arden (scr:v2:892ce9947db25090cc03289bfdeec496) have 1 joint publication(s) in window 2020-2021. [evidence: ev:v1:679433d19b00f8098a459b90589b865b]\nscr:v2:70f6bba362d29458f3d09c719315fc11 and Alice Arden (scr:v2:892ce9947db25090cc03289bfdeec496) have 1 joint publication(s) in window 2020-2021. [evidence: ev:v1:c5933b8d10f706406470b444aee85339]"
+    },
+    {
+      "questionId": "IF01",
+      "text": "Ranking by distinct coauthor count (C, collaboration breadth) in window 2020-2021: #1 Bruno Brandt (scr:v2:70f6bba362d29458f3d09c719315fc11), #2 Carla Cobb (scr:v2:3b2460138b252b090274d1729a49b89f), #3 Alice Arden (scr:v2:892ce9947db25090cc03289bfdeec496), #4 scr:v2:39ba99b7a1dad8215f161087bd152fa7, #5 Renée Roux (scr:v2:6a857ef891c697b2f65b9ccc03d22304), #6 Una Ulm (scr:v2:1714d9ae8fb3e04d775f8cd01e1fdedd), #7 Hana Holt (scr:v2:4deaeb08d145e65271244e9af17a450e), #8 Solo Sable (scr:v2:634d29919542ed7efcb5fb6c40900541), #9 scr:v2:69464d55bf96a3c990fade5246d5128c, #10 Dana Dorn (scr:v2:b8b88c53019d0705d0e054ca725f0780), #11 Gus Gale (scr:v2:d8d285fb6dd0a15a0ac478bee86df010); the first value is 4. [evidence: ev:v1:dfefa71b8eab1953a8b51c3aa903d9f2]\nRanking by distinct coauthor count (C, collaboration breadth) in window 2022-2023: #1 Rex Rooke (scr:v2:19c53e78ca32e6656092b3c73b40760d), #2 U Ulm (scr:v2:6449c136939aa08336c6cedd22794a95), #3 Dana Dorne (scr:v2:6907bd716b7a6e71808d7da6eb99f735), #4 Carla Cobb (scr:v2:3b2460138b252b090274d1729a49b89f), #5 Hana Holt (scr:v2:4deaeb08d145e65271244e9af17a450e), #6 Rex Rook (scr:v2:5c44bd2a52776c78905077ec4a4caf2f), #7 Renée Roux (scr:v2:6a857ef891c697b2f65b9ccc03d22304), #8 Bruno Brandt (scr:v2:70f6bba362d29458f3d09c719315fc11), #9 Alice Arden (scr:v2:892ce9947db25090cc03289bfdeec496), #10 Gus Gale (scr:v2:d8d285fb6dd0a15a0ac478bee86df010), #11 scr:v2:f9dd97187dad895be5d52c2a14b43072; the first value is 2. [evidence: ev:v1:d5d70ca3650e31187bcf2a231bbc5571]\nNot answered: INSTITUTION_FILTER is not supported by this release: institution filtering is not supported by this release.\nYou gave no time window, so the windows this graph run serves were used, up to the limit of 8: 2020-2021, 2022-2023.\nNote: collaboration breadth (C) counts distinct coauthors; it does not say how often they work together (intensity: W, T) or how large the teams are (team size: A, M)."
+    },
+    {
+      "questionId": "S01",
+      "text": "Descriptive context (retrieved text, not a stored fact and not evidence for any number, edge, path or metric) [evidence: ev:v1:0a71868bb97f80a223403c2cf7378bef]: \"Work dblp -conf/p9/A6 - source_title 'Title of conf/p9/A6'. Year - 2023. Venue - source_venue 'Adv Conf'. Authors - source_name 'Renée Roux' (scr -v2 -6a857ef891c697b2f65b9ccc03d22304), source_name 'Carla Cobb' (scr -v2 -3b2460138b252b09027...\" [partially supported: CONTEXT_IS_DESCRIPTIVE]\nDescriptive context (retrieved text, not a stored fact and not evidence for any number, edge, path or metric) [evidence: ev:v1:d6fd75b64aacecb2dccf0309fc2dcb00]: \"Work dblp -conf/p9/A4 - source_title 'Title of conf/p9/A4'. Year - 2021. Venue - source_venue 'Adv Conf'. Authors - source_name 'Dana Dorn' (scr -v2 -b8b88c53019d0705d0e054ca725f0780), source_name 'Una Ulm' (scr -v2 -1714d9ae8fb3e04d775f8cd...\" [partially supported: CONTEXT_IS_DESCRIPTIVE]\nDescriptive context (retrieved text, not a stored fact and not evidence for any number, edge, path or metric) [evidence: ev:v1:357831c8412821006472ec57903f8a81]: \"Researcher profile. Name - source_name 'Bruno Brandt'. Researcher ID - scr -v2 -70f6bba362d29458f3d09c719315fc11. Window - 2020-2021 (inclusive; works without a year are not counted). Publications (P) - 2. Distinct coauthors (C) - 4. Coauth...\" [partially supported: CONTEXT_IS_DESCRIPTIVE]\nDescriptive context (retrieved text, not a stored fact and not evidence for any number, edge, path or metric) [evidence: ev:v1:b9edde909dc3e40f441b98c91f464b4d]: \"Researcher profile. Name - source_name 'Bruno Brandt'. Researcher ID - scr -v2 -70f6bba362d29458f3d09c719315fc11. Window - 2022-2023 (inclusive; works without a year are not counted). Publications (P) - 1. Distinct coauthors (C) - 1. Coauth...\" [partially supported: CONTEXT_IS_DESCRIPTIVE]\nDescriptive context (retrieved text, not a stored fact and not evidence for any number, edge, path or metric) [evidence: ev:v1:81b9a6be720326fe0da96fdbbc8957c2]: \"Researcher profile. Name - source_name 'Alice Arden'. Researcher ID - scr -v2 -892ce9947db25090cc03289bfdeec496. Window - 2022-2023 (inclusive; works without a year are not counted). Publications (P) - 1. Distinct coauthors (C) - 1. Coautho...\" [partially supported: CONTEXT_IS_DESCRIPTIVE]\nDescriptive context (retrieved text, not a stored fact and not evidence for any number, edge, path or metric) [evidence: ev:v1:45b045d1332ba39578924eab23119e02]: \"Work dblp -conf/p9/A9 - source_title 'Title of conf/p9/A9'. Year - 2021. Venue - source_venue 'Adv Conf'. Authors - source_name 'Sam Lee 0002' (scr -v2 -69464d55bf96a3c990fade5246d5128c), source_name 'Solo Sable' (scr -v2 -634d29919542ed7ef...\" [partially supported: CONTEXT_IS_DESCRIPTIVE]\nDescriptive context (retrieved text, not a stored fact and not evidence for any number, edge, path or metric) [evidence: ev:v1:84dd95e5b63bab627e7e44281a4a8d09]: \"Work dblp -conf/p9/A1 - source_title 'Title of conf/p9/A1'. Year - 2020. Venue - source_venue 'Adv Conf'. Authors - source_name 'Alice Arden' (scr -v2 -892ce9947db25090cc03289bfdeec496), source_name 'Bruno Brandt' (scr -v2 -70f6bba362d29458...\" [partially supported: CONTEXT_IS_DESCRIPTIVE]\nDescriptive context (retrieved text, not a stored fact and not evidence for any number, edge, path or metric) [evidence: ev:v1:5e8979b9f406a38ac35f05d10557b1be]: \"Work dblp -conf/p9/A8 - source_title 'Title of conf/p9/A8'. Year - 2022. Venue - source_venue 'Adv Conf'. Authors - source_name 'Gus Gale' (scr -v2 -d8d285fb6dd0a15a0ac478bee86df010), source_name 'Hana Holt' (scr -v2 -4deaeb08d145e65271244e...\" [partially supported: CONTEXT_IS_DESCRIPTIVE]\nUncertainty: 1 claim(s) are only partially supported and 2 could not be verified against the evidence; only the stated facts above matched stored evidence.\nMissing evidence: the stored evidence does not hold what claim(s) 1, 2 declared.\nWithheld, not stated as fact: claim 1 (COAUTHOR) is UNSUPPORTED (rules: SEMANTIC_ONLY_SUPPORT).\nWithheld, not stated as fact: claim 2 (COAUTHOR) is UNSUPPORTED (rules: SEMANTIC_ONLY_SUPPORT)."
+    },
+    {
+      "questionId": "A01",
+      "text": "MAXIMUM_TEAM_SIZE needs a researcher to be chosen. The name \"Sam Lee\" matches 3 researchers: scr:v2:39ba99b7a1dad8215f161087bd152fa7 (Sam Lee 0001); scr:v2:69464d55bf96a3c990fade5246d5128c (Sam Lee 0002); scr:v2:f9dd97187dad895be5d52c2a14b43072 (Sam Lee 0003). Please choose one by its researcher ID and ask again."
+    },
+    {
+      "questionId": "U01",
+      "text": "DIRECT_COAUTHORS needs a researcher to be chosen. No researcher named \"Zed Nobody\" was found in the current graph run."
+    },
+    {
+      "questionId": "I01",
+      "text": "scr:v2:39ba99b7a1dad8215f161087bd152fa7 and Alice Arden (scr:v2:892ce9947db25090cc03289bfdeec496) have 1 joint publication(s) in window 2020-2021. [evidence: ev:v1:bf2304c2bc856a1a6fbf8eb1f1df02c6]\nscr:v2:3b2460138b252b090274d1729a49b89f and Alice Arden (scr:v2:892ce9947db25090cc03289bfdeec496) have 1 joint publication(s) in window 2020-2021. [evidence: ev:v1:679433d19b00f8098a459b90589b865b]\nscr:v2:70f6bba362d29458f3d09c719315fc11 and Alice Arden (scr:v2:892ce9947db25090cc03289bfdeec496) have 1 joint publication(s) in window 2020-2021. [evidence: ev:v1:c5933b8d10f706406470b444aee85339]"
+    }
+  ]
+}

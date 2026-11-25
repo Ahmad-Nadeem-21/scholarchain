@@ -24,6 +24,8 @@ Related: [architecture](architecture.md), [data lineage](data-lineage.md), [API 
 
 Trust boundaries: internet (no ingress) | internal ALB | ECS tasks | stores and Bedrock | build agents | the human.
 
+**Identifiers in repository evidence (Phase 16 note).** The evaluation inputs under `experiments/eval/raw/` (to be committed; the repository is private) hold copies of the AWS account ID and an SSO role ARN that names a person. They were taken from evidence that is already committed (for example `experiments/eval/raw/g6_factory/agent-runs/phase-15/decisions.md:310`, a copy of `docs/agent-runs/phase-15/decisions.md`). These values are identifiers, not authentication material: they are not keys, tokens or passwords and grant no access on their own. Copying them does not change the exposure, because the originals are already in the repository. Access control rests on IAM and SSO, not on keeping these identifiers private. The review of the raw tree found no keys or tokens ([review P16-R1](agent-runs/phase-16/review-report.md), n5). The human decided to commit `raw/` as is ([prompt, human decision 5](agent-runs/phase-16/prompt.md)).
+
 ## 2. Threats, controls and status
 
 Status vocabulary: **Designed** means the control exists in the cited source. **Live-tested** is never claimed in this draft; it would need an archived result (`TODO(results)`).

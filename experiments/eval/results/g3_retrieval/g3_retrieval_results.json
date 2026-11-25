@@ -1,0 +1,39 @@
+{
+  "existing_evidence": {
+    "benchmark_part1": {
+      "questions": 28,
+      "retrieval_columns": "TODO-T2 in part 1 (graph and semantic retrieval are scored in part 2)",
+      "version": "phase9-benchmark-part1-v1"
+    },
+    "benchmark_part2": {
+      "entries": 48,
+      "entries_with_expected_graph_descriptors": 33,
+      "entries_with_expected_semantic_descriptors": 9,
+      "version": "phase9-benchmark-part2-v2"
+    },
+    "evidence_class": "FIXTURE (scripted claims, in-process fixture graph and embeddings; docs/evidence-classes.md)",
+    "fixture_vectors": {
+      "count": 19,
+      "source": "as recorded (experiments/eval/raw/g6_factory/agent-runs/phase-15/prompt.md:16, frozen copy of docs/agent-runs/phase-15/prompt.md): '19 vectors (fixture only)'",
+      "verified_line_found": true
+    },
+    "fused_real_data": "NOT EVALUATED: depends on both of the above.",
+    "graph_only_real_data": "NOT EVALUATED: the real-data graph exists locally (Spark v2 run) but no retrieval run with relevance labels over it was executed and no versioned relevance labels exist (D-40 item 5: Experiment E deferred).",
+    "recorded_note": "Scores are copied from docs/agent-runs/phase-09/test-report-02-t2.md (2026-10-31, benchmark of 40 questions at that time: 28 from part 1 plus E01-E12). The benchmark has since grown to 48 entries (E01-E20 and re-pinning in Phase 15 D-10); these recorded scores were NOT re-run in Phase 16 and the per-suite result of the 2026-11-23 full sbt check is not recorded.",
+    "recorded_phase9_t2_scores_as_recorded": {
+      "Abstention / answer kind": "40/40",
+      "Audit read back (`getAudit`)": "40/40",
+      "Deterministic graph retrieval": "40/40",
+      "Planning": "40/40",
+      "Resolution (3 refused plans excluded)": "37/37",
+      "Semantic retrieval (scored separately)": "40/40",
+      "Verification (21 questions with scripted claims)": "21/21"
+    },
+    "s3_vector_target": "Course-spec target of at least 10,000 vectors in S3 Vectors: NOT MET (docs/evidence-classes.md, Phase 8 table).",
+    "vector_only_real_data": "NOT EVALUATED: no real-data vectors were loaded (the only vector evidence is 19 fixture vectors in Phase 14, and a dimension-8 test-embedder rehearsal of 9,000 rows in memory, class FIXTURE)."
+  },
+  "group": 3,
+  "scored_run": "NOT EVALUATED: no --run supplied; no real-data retrieval run exists yet",
+  "status": "PRELIMINARY",
+  "status_reason": "no real-data vectors were loaded; real-data retrieval modes are NOT EVALUATED and the harness awaits a frozen run"
+}

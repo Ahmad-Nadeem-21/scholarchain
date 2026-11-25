@@ -1,0 +1,11 @@
+{
+  "decision_rows_scanned": 413699,
+  "decisions_bytes": 861557580,
+  "decisions_file": ".ops/rehearsal/er-out/decisions.jsonl",
+  "decisions_sha256": "456e2d233eff18180f3fb2ab257a22af3e364bb27f4f657d3fd18b59c9f9f5c1",
+  "gold_mention_ids_distinct": 45,
+  "gold_mention_ids_found_as_pair_endpoints": 0,
+  "gold_pairIds_found_in_decisions": 0,
+  "gold_pairs": 168,
+  "probe": "gold-overlap-v1"
+}

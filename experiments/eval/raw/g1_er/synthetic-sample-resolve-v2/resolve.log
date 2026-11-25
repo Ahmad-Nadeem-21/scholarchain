@@ -1,0 +1,83 @@
+[info] welcome to sbt 1.10.11 (Eclipse Adoptium Java 17.0.20.1)
+[info] loading settings for project scholarchain-build-build-build from metals.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project\project\project
+[info] loading settings for project scholarchain-build-build from metals.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project\project
+[info] loading settings for project scholarchain-build from metals.sbt, plugins.sbt...
+[info] loading project definition from C:\Users\konum\Documents\scholarchain\project
+[info] loading settings for project root from build.sbt...
+[info] resolving key references (10259 settings) ...
+[info] set current project to scholarchain (in build file:/C:/Users/konum/Documents/scholarchain/)
+[info] running scholarchain.er.cli.ResolveCli --works modules/entity-resolution/src/test/resources/phase4-sample/works.jsonl --profiles modules/entity-resolution/src/test/resources/phase4-sample/profiles.jsonl --candidates modules/entity-resolution/src/test/resources/phase4-sample/match-candidates.jsonl --snapshot synthetic-sample --code-version 3693bb790b6b328eb9e3b6f6c4c1403dd435cac7 --decided-at 2026-10-04T00:00:00Z --policy er-policy-v2 --output C:/Users/konum/AppData/Local/Temp/claude/C--Users-konum-Documents-scholarchain/a2c7738c-ecb2-4063-8475-37f4f9b16314/scratchpad/resolve-v2
+{
+  "runId": "run:v1:e99cbd4fd9bd24a7bd5db9e4226a4896",
+  "policyVersion": "er-policy-v2",
+  "candidates": 251,
+  "distinctPairs": 133,
+  "decisions": 133,
+  "errors": 0,
+  "inputErrors": 0,
+  "counts": [
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "EXACT_ID",
+      "outcome": "ACCEPTED",
+      "count": 21
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "EXACT_ID",
+      "outcome": "REJECTED",
+      "count": 1
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "DETERMINISTIC_BIBLIOGRAPHIC",
+      "outcome": "ACCEPTED",
+      "count": 29
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "DETERMINISTIC_BIBLIOGRAPHIC",
+      "outcome": "UNRESOLVED",
+      "count": 4
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "PROBABILISTIC",
+      "outcome": "ACCEPTED",
+      "count": 4
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "PROBABILISTIC",
+      "outcome": "REJECTED",
+      "count": 1
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "PROBABILISTIC",
+      "outcome": "UNRESOLVED",
+      "count": 60
+    },
+    {
+      "entityKind": "WORK",
+      "matchPath": "EXACT_ID",
+      "outcome": "ACCEPTED",
+      "count": 13
+    }
+  ],
+  "unresolvedRate": {
+    "RESEARCHER": 0.5333333333333333,
+    "WORK": 0,
+    "ALL": 0.48120300751879697
+  },
+  "conflictRate": {
+    "RESEARCHER": 0,
+    "WORK": 0,
+    "ALL": 0
+  },
+  "componentViolations": 0,
+  "componentDowngradedEdges": 0
+}
+exit=0

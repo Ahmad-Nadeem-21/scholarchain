@@ -1,0 +1,71 @@
+{
+  "runId": "run:v1:e99cbd4fd9bd24a7bd5db9e4226a4896",
+  "policyVersion": "er-policy-v2",
+  "candidates": 251,
+  "distinctPairs": 133,
+  "decisions": 133,
+  "errors": 0,
+  "inputErrors": 0,
+  "counts": [
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "EXACT_ID",
+      "outcome": "ACCEPTED",
+      "count": 21
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "EXACT_ID",
+      "outcome": "REJECTED",
+      "count": 1
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "DETERMINISTIC_BIBLIOGRAPHIC",
+      "outcome": "ACCEPTED",
+      "count": 29
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "DETERMINISTIC_BIBLIOGRAPHIC",
+      "outcome": "UNRESOLVED",
+      "count": 4
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "PROBABILISTIC",
+      "outcome": "ACCEPTED",
+      "count": 4
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "PROBABILISTIC",
+      "outcome": "REJECTED",
+      "count": 1
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "PROBABILISTIC",
+      "outcome": "UNRESOLVED",
+      "count": 60
+    },
+    {
+      "entityKind": "WORK",
+      "matchPath": "EXACT_ID",
+      "outcome": "ACCEPTED",
+      "count": 13
+    }
+  ],
+  "unresolvedRate": {
+    "RESEARCHER": 0.5333333333333333,
+    "WORK": 0,
+    "ALL": 0.48120300751879697
+  },
+  "conflictRate": {
+    "RESEARCHER": 0,
+    "WORK": 0,
+    "ALL": 0
+  },
+  "componentViolations": 0,
+  "componentDowngradedEdges": 0
+}

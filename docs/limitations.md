@@ -206,13 +206,13 @@ Label: REAL-DATA (AWS dev, ECS observation; no EMR data), observation only. A fl
 
 Status: observation only.
 
-## 17. Experiments B to F not run; n100000 prepared; Experiment E harness only (Phase 15 D-27, D-30, D-38, D-39)
+## 17. Experiments B to F not run; n100000 Hadoop run, ER failed; Experiment E harness only (Phase 15 D-27, D-30, D-38, D-39)
 
 Source: `experiments/phase-15-results.md`; `experiments/A/local-n100000/run-commands.md` and `comparison.md`; `experiments/E/manifest.yaml` (`offline.blocked`).
 
 - Experiments B, C, D, E and F: NOT RUN. Reason: the budget limit under the instructor exception (D-27, D-30), and 15-INC-03 stopped the pipeline before the loaders, so no loaded stack existed. Manifests are not results.
-- n100000 local run (REAL-DATA (LOCAL), explicitly not cloud elasticity): prepared, **not run**. The 100k column of `comparison.md` is PENDING. No 100k result is reported anywhere.
-- n100000 results, when produced, will be committed as a labelled follow-up commit (D-40 item 7). The 100k column stays PENDING until then.
+- n100000 local run (REAL-DATA (LOCAL), explicitly not cloud elasticity): **run** after the Phase 15 close (commit `0777760`). Hadoop completed (CLI elapsed 132,682 ms at n10000 vs 1,777,025 ms at n100000, ratio 13.39). Entity resolution **failed** at n100000 (SF-1: `java.lang.OutOfMemoryError: UTF16 String size is 1294024187, should be less than 1073741823`). Spark was **skipped** because ER failed. No 100k ER or Spark result exists. See [`evaluation.md`](evaluation.md) section 6 (group 5) and `experiments/eval/results/g5_perf/g5_perf_results.json`; raw: `experiments/A/local-n100000/raw/` (pointers P024 to P027 in `experiments/eval/raw/POINTERS.tsv`).
+- A 100k integrated run (ER and Spark) needs the ER fix first. The earlier statement in this section that n100000 was "prepared, not run" and that its column was PENDING was stale after commit `0777760` and is replaced above.
 - Experiment E offline variant: harness (`experiments/E/tools/offline_e.py`) and manifest only. Deferred to Phase 16 (D-40 item 5): laptop vector load plus new versioned relevance labels; the offline retrieval entry point goes to rag-engineer then.
 
 Status: open. Evidence class of every Phase 15 run: `docs/evidence-classes.md`.
@@ -222,6 +222,7 @@ Status: open. Evidence class of every Phase 15 run: `docs/evidence-classes.md`.
 Source: `modules/entity-resolution/gold/labels/` (17 files, 168 lines in total, counted for this file); `docs/agent-runs/phase-15/decisions.md:15-17` (instructor accepted 168 instead of 200, conditional on explaining selection and discussing reliability); `tests/resources/phase9/benchmark-part1.json` (28 entries under `questions`).
 
 - Gold set: 168 pairs against a 200-pair target. The Phase 5 record has 88 pairs in the hold-out (`docs/agent-runs/phase-05/gold-eval-addendum.md:63`).
+- The 168 gold pairs were drawn from the synthetic Phase 4 sample (queue manifest snapshot `synthetic-sample`). They overlap the real-data `n10000` ER run in 0 of 168 pair IDs (the v2 probe found mention IDs 0 of 31, work IDs 0 of 14 and pairs 0 of 168 as pair endpoints in the decisions; `experiments/eval/raw/g1_er/real-n10000/gold-overlap-probe-v2.json`), so the gold set cannot score real-data decisions (`experiments/eval/results/g1_er/g1_er_tables.md`, "Real-data run" section).
 - Benchmark: part 1 has 28 questions against the spec's "at least 30" (`docs/course-spec.md:465`). Part 2 (`benchmark-part2.json`) has 48 entries, of which 20 are T2-only `E01` to `E20`, while the Phase 9 gate recorded 43 (`docs/agent-runs/phase-09/human-gate.md:58`); the difference is UNKNOWN. Whether the combined benchmark meets 30 is the human's decision. Both are FIXTURE.
 
 Status: the 30-question benchmark target is NOT MET in Phase 15 and is deferred to Phase 16 (D-40 item 4).

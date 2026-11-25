@@ -1,0 +1,1200 @@
+{
+  "by_match_path": {
+    "RESEARCHER": {
+      "DETERMINISTIC_BIBLIOGRAPHIC": {
+        "ambiguous": 0,
+        "conflict_match": 0,
+        "conflict_non_match": 0,
+        "conflict_rate": 0.0,
+        "coverage": 0.8787878787878788,
+        "decided": 29,
+        "f1": 0.9354838709677419,
+        "fn": 0,
+        "fp": 0,
+        "labeled": 33,
+        "match": 33,
+        "non_match": 0,
+        "precision": 1.0,
+        "recall": 0.8787878787878788,
+        "tn": 0,
+        "tp": 29,
+        "unresolved_match": 4,
+        "unresolved_non_match": 0,
+        "unresolved_rate": 0.12121212121212122
+      },
+      "EXACT_ID": {
+        "ambiguous": 0,
+        "conflict_match": 0,
+        "conflict_non_match": 0,
+        "conflict_rate": 0.0,
+        "coverage": 1.0,
+        "decided": 22,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "labeled": 22,
+        "match": 21,
+        "non_match": 1,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 1,
+        "tp": 21,
+        "unresolved_match": 0,
+        "unresolved_non_match": 0,
+        "unresolved_rate": 0.0
+      },
+      "PROBABILISTIC": {
+        "ambiguous": 2,
+        "conflict_match": 0,
+        "conflict_non_match": 0,
+        "conflict_rate": 0.0,
+        "coverage": 0.07936507936507936,
+        "decided": 5,
+        "f1": 0.12903225806451613,
+        "fn": 0,
+        "fp": 0,
+        "labeled": 63,
+        "match": 58,
+        "non_match": 5,
+        "precision": 1.0,
+        "recall": 0.06896551724137931,
+        "tn": 1,
+        "tp": 4,
+        "unresolved_match": 54,
+        "unresolved_non_match": 4,
+        "unresolved_rate": 0.9206349206349206
+      }
+    },
+    "WORK": {
+      "EXACT_ID": {
+        "ambiguous": 0,
+        "conflict_match": 0,
+        "conflict_non_match": 0,
+        "conflict_rate": 0.0,
+        "coverage": 1.0,
+        "decided": 13,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "labeled": 13,
+        "match": 13,
+        "non_match": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 0,
+        "tp": 13,
+        "unresolved_match": 0,
+        "unresolved_non_match": 0,
+        "unresolved_rate": 0.0
+      }
+    }
+  },
+  "by_partition": {
+    "calibration": {
+      "RESEARCHER": {
+        "ambiguous": 1,
+        "conflict_match": 0,
+        "conflict_non_match": 0,
+        "conflict_rate": 0.0,
+        "coverage": 0.46153846153846156,
+        "decided": 24,
+        "f1": 0.6285714285714286,
+        "fn": 0,
+        "fp": 0,
+        "labeled": 52,
+        "match": 48,
+        "non_match": 4,
+        "precision": 1.0,
+        "recall": 0.4583333333333333,
+        "tn": 2,
+        "tp": 22,
+        "unresolved_match": 26,
+        "unresolved_non_match": 2,
+        "unresolved_rate": 0.5384615384615384
+      },
+      "WORK": {
+        "ambiguous": 0,
+        "conflict_match": 0,
+        "conflict_non_match": 0,
+        "conflict_rate": 0.0,
+        "coverage": 1.0,
+        "decided": 5,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "labeled": 5,
+        "match": 5,
+        "non_match": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 0,
+        "tp": 5,
+        "unresolved_match": 0,
+        "unresolved_non_match": 0,
+        "unresolved_rate": 0.0
+      }
+    },
+    "holdout": {
+      "RESEARCHER": {
+        "ambiguous": 1,
+        "conflict_match": 0,
+        "conflict_non_match": 0,
+        "conflict_rate": 0.0,
+        "coverage": 0.48484848484848486,
+        "decided": 32,
+        "f1": 0.6666666666666666,
+        "fn": 0,
+        "fp": 0,
+        "labeled": 66,
+        "match": 64,
+        "non_match": 2,
+        "precision": 1.0,
+        "recall": 0.5,
+        "tn": 0,
+        "tp": 32,
+        "unresolved_match": 32,
+        "unresolved_non_match": 2,
+        "unresolved_rate": 0.5151515151515151
+      },
+      "WORK": {
+        "ambiguous": 0,
+        "conflict_match": 0,
+        "conflict_non_match": 0,
+        "conflict_rate": 0.0,
+        "coverage": 1.0,
+        "decided": 8,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "labeled": 8,
+        "match": 8,
+        "non_match": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 0,
+        "tp": 8,
+        "unresolved_match": 0,
+        "unresolved_non_match": 0,
+        "unresolved_rate": 0.0
+      }
+    }
+  },
+  "confusion_matrix": {
+    "ALL": {
+      "AMBIGUOUS": {
+        "ACCEPTED": 0,
+        "CONFLICT": 0,
+        "REJECTED": 0,
+        "UNRESOLVED": 2
+      },
+      "MATCH": {
+        "ACCEPTED": 67,
+        "CONFLICT": 0,
+        "REJECTED": 0,
+        "UNRESOLVED": 58
+      },
+      "NON_MATCH": {
+        "ACCEPTED": 0,
+        "CONFLICT": 0,
+        "REJECTED": 2,
+        "UNRESOLVED": 4
+      }
+    },
+    "RESEARCHER": {
+      "AMBIGUOUS": {
+        "ACCEPTED": 0,
+        "CONFLICT": 0,
+        "REJECTED": 0,
+        "UNRESOLVED": 2
+      },
+      "MATCH": {
+        "ACCEPTED": 54,
+        "CONFLICT": 0,
+        "REJECTED": 0,
+        "UNRESOLVED": 58
+      },
+      "NON_MATCH": {
+        "ACCEPTED": 0,
+        "CONFLICT": 0,
+        "REJECTED": 2,
+        "UNRESOLVED": 4
+      }
+    },
+    "WORK": {
+      "AMBIGUOUS": {
+        "ACCEPTED": 0,
+        "CONFLICT": 0,
+        "REJECTED": 0,
+        "UNRESOLVED": 0
+      },
+      "MATCH": {
+        "ACCEPTED": 13,
+        "CONFLICT": 0,
+        "REJECTED": 0,
+        "UNRESOLVED": 0
+      },
+      "NON_MATCH": {
+        "ACCEPTED": 0,
+        "CONFLICT": 0,
+        "REJECTED": 0,
+        "UNRESOLVED": 0
+      }
+    }
+  },
+  "crosscheck_applicability": {
+    "applicable": true,
+    "recorded_policy_version": "er-policy-v2",
+    "run_policy_version": "er-policy-v2",
+    "status": "APPLICABLE: recorded report and this run use the same policy version"
+  },
+  "crosscheck_vs_recorded_phase5_holdout_report": {
+    "RESEARCHER": {
+      "match": true,
+      "mine": {
+        "ambiguous": 1,
+        "fn": 0,
+        "fp": 0,
+        "labeled_incl_ambiguous": 67,
+        "tn": 0,
+        "tp": 32,
+        "unresolved_match": 32,
+        "unresolved_non_match": 2
+      },
+      "recorded": {
+        "ambiguous": 1,
+        "fn": 0,
+        "fp": 0,
+        "labeled": 67,
+        "tn": 0,
+        "tp": 32,
+        "unresolvedMatch": 32,
+        "unresolvedNonMatch": 2
+      },
+      "sweep_matches_recorded_precision_recall": true
+    },
+    "WORK": {
+      "match": true,
+      "mine": {
+        "ambiguous": 0,
+        "fn": 0,
+        "fp": 0,
+        "labeled_incl_ambiguous": 8,
+        "tn": 0,
+        "tp": 8,
+        "unresolved_match": 0,
+        "unresolved_non_match": 0
+      },
+      "recorded": {
+        "ambiguous": 0,
+        "fn": 0,
+        "fp": 0,
+        "labeled": 8,
+        "tn": 0,
+        "tp": 8,
+        "unresolvedMatch": 0,
+        "unresolvedNonMatch": 0
+      },
+      "sweep_matches_recorded_precision_recall": true
+    }
+  },
+  "decided_pairs_joined": 133,
+  "errors": {
+    "false_negatives": [],
+    "false_negatives_total": 0,
+    "false_positives": [],
+    "false_positives_total": 0,
+    "missed_matches_abstained_first10": [
+      {
+        "gold": "MATCH",
+        "kind": "RESEARCHER",
+        "left": "mnt:v1:5a262bc2c0195d1a0c1087014fe0851f",
+        "left_source": "dblp:conf/scsynthconf/TamarindTQ22",
+        "outcome": "UNRESOLVED",
+        "pairId": "erp:v1:000dc56328da5327b443bc503950523e",
+        "path": "DETERMINISTIC_BIBLIOGRAPHIC",
+        "reasons": [
+          "ambiguous-linked-name"
+        ],
+        "right": "mnt:v1:71b42a9885a1bb62d2ac095674c68e81",
+        "right_source": "semantic_scholar:900000003",
+        "score": 0.9537205554646249
+      },
+      {
+        "gold": "MATCH",
+        "kind": "RESEARCHER",
+        "left": "mnt:v1:52a912aea97d5c881b599dfa2aa72e20",
+        "left_source": "openalex:W0000000001",
+        "outcome": "UNRESOLVED",
+        "pairId": "erp:v1:0874c4e319170a365afefdb58065b52f",
+        "path": "PROBABILISTIC",
+        "reasons": [
+          "score-in-llm-band",
+          "llm-disabled"
+        ],
+        "right": "mnt:v1:71b42a9885a1bb62d2ac095674c68e81",
+        "right_source": "semantic_scholar:900000003",
+        "score": 0.8219967961461401
+      },
+      {
+        "gold": "MATCH",
+        "kind": "RESEARCHER",
+        "left": "mnt:v1:51a749243fa403edeeb04c7788bb5600",
+        "left_source": "semantic_scholar:900000003",
+        "outcome": "UNRESOLVED",
+        "pairId": "erp:v1:0959f67ac51ac905b07a99158c76a1cd",
+        "path": "PROBABILISTIC",
+        "reasons": [
+          "score-in-llm-band",
+          "llm-disabled"
+        ],
+        "right": "mnt:v1:f163e9519457fd977d28d46900bd0f29",
+        "right_source": "dblp:journals/scsynth/QuorvaneTA19",
+        "score": 0.8266121119582798
+      },
+      {
+        "gold": "MATCH",
+        "kind": "RESEARCHER",
+        "left": "mnt:v1:521fa2a8341581ea7f1ed285f6ba73ff",
+        "left_source": "semantic_scholar:900000001",
+        "outcome": "UNRESOLVED",
+        "pairId": "erp:v1:0ba67e7e4246b0da3b5a837cb0344cb2",
+        "path": "PROBABILISTIC",
+        "reasons": [
+          "score-in-llm-band",
+          "llm-disabled"
+        ],
+        "right": "mnt:v1:e247457e7e6a58ca2936f2f57d7264b4",
+        "right_source": "dblp:conf/scsynthconf/QuorvaneR21",
+        "score": 0.8201284686849148
+      },
+      {
+        "gold": "MATCH",
+        "kind": "RESEARCHER",
+        "left": "mnt:v1:346ea4da8e185122a22e668814943ca2",
+        "left_source": "openalex:W0000000002",
+        "outcome": "UNRESOLVED",
+        "pairId": "erp:v1:0c4ec97ff6b268e36c59bfa65ce79615",
+        "path": "PROBABILISTIC",
+        "reasons": [
+          "score-in-llm-band",
+          "llm-disabled"
+        ],
+        "right": "mnt:v1:521fa2a8341581ea7f1ed285f6ba73ff",
+        "right_source": "semantic_scholar:900000001",
+        "score": 0.8201284686849148
+      },
+      {
+        "gold": "MATCH",
+        "kind": "RESEARCHER",
+        "left": "mnt:v1:57dec07d301a1e71518c9c0dd3a709ee",
+        "left_source": "crossref:10.99999/scholarchain-synthetic.0002",
+        "outcome": "UNRESOLVED",
+        "pairId": "erp:v1:0c8e307928bc7ca7d6c04bfcb4fac3b6",
+        "path": "PROBABILISTIC",
+        "reasons": [
+          "score-in-llm-band",
+          "llm-ineligible-no-non-name-evidence"
+        ],
+        "right": "mnt:v1:f163e9519457fd977d28d46900bd0f29",
+        "right_source": "dblp:journals/scsynth/QuorvaneTA19",
+        "score": 0.5459368895987965
+      },
+      {
+        "gold": "MATCH",
+        "kind": "RESEARCHER",
+        "left": "mnt:v1:7b94f11d68e9bb104fbfc48b825f4ff7",
+        "left_source": "openalex:W0000000001",
+        "outcome": "UNRESOLVED",
+        "pairId": "erp:v1:151c301ef0d60300c7e4e1f2fd382d74",
+        "path": "PROBABILISTIC",
+        "reasons": [
+          "score-in-llm-band",
+          "llm-disabled"
+        ],
+        "right": "mnt:v1:cc5ac649129f20197ce5f8fb519f1021",
+        "right_source": "dblp:conf/scsynthconf/TamarindTQ22",
+        "score": 0.8289214584288528
+      },
+      {
+        "gold": "MATCH",
+        "kind": "RESEARCHER",
+        "left": "mnt:v1:0699e55f302f7e57112fa2a3176b8f8f",
+        "left_source": "semantic_scholar:900000001",
+        "outcome": "UNRESOLVED",
+        "pairId": "erp:v1:18ca3d59843d37634aa962b0b1179144",
+        "path": "PROBABILISTIC",
+        "reasons": [
+          "score-in-llm-band",
+          "llm-ineligible-no-non-name-evidence"
+        ],
+        "right": "mnt:v1:626232c4c88998b90704457ea55372d5",
+        "right_source": "crossref:10.99999/scholarchain-synthetic.0099",
+        "score": 0.6216578471215208
+      },
+      {
+        "gold": "MATCH",
+        "kind": "RESEARCHER",
+        "left": "mnt:v1:626232c4c88998b90704457ea55372d5",
+        "left_source": "crossref:10.99999/scholarchain-synthetic.0099",
+        "outcome": "UNRESOLVED",
+        "pairId": "erp:v1:1d69c61a9d72fb01c4417b4db11a3bd2",
+        "path": "PROBABILISTIC",
+        "reasons": [
+          "score-in-llm-band",
+          "llm-ineligible-no-non-name-evidence"
+        ],
+        "right": "mnt:v1:ce21c44981d9dc6259cc34a386fdacdc",
+        "right_source": "semantic_scholar:900000002",
+        "score": 0.5595751257506726
+      },
+      {
+        "gold": "MATCH",
+        "kind": "RESEARCHER",
+        "left": "mnt:v1:54b4bf9448461a8ebb7db54e5254d4f7",
+        "left_source": "crossref:10.99999/scholarchain-synthetic.0001",
+        "outcome": "UNRESOLVED",
+        "pairId": "erp:v1:2542136264e9d533300689f717fe082d",
+        "path": "PROBABILISTIC",
+        "reasons": [
+          "score-in-llm-band",
+          "llm-ineligible-no-non-name-evidence"
+        ],
+        "right": "mnt:v1:57dec07d301a1e71518c9c0dd3a709ee",
+        "right_source": "crossref:10.99999/scholarchain-synthetic.0002",
+        "score": 0.5459368895987965
+      }
+    ],
+    "missed_matches_abstained_total": 58
+  },
+  "group": 1,
+  "inputs": {
+    "decisions": "experiments/eval/raw/g1_er/synthetic-sample-resolve-v2/decisions.jsonl",
+    "decisions_label": "regenerated by experiment-engineer with ResolveCli er-policy-v2 on the committed phase4-sample, same arguments as docs/agent-runs/phase-05/gold-eval.md (133 decisions)",
+    "decisions_rows": 133,
+    "decisions_sha256": "f0dd86340c2b95e951b41d0c12ac5206757a6d270de60b2791193c04f5bd713b",
+    "gold_dir": "experiments/eval/raw/g1_er/gold-labels-v1",
+    "gold_files": 17,
+    "gold_kind_counts": {
+      "RESEARCHER": 130,
+      "WORK": 38
+    },
+    "gold_label_counts": {
+      "AMBIGUOUS": 2,
+      "MATCH": 125,
+      "NON_MATCH": 41
+    },
+    "gold_pairs": 168,
+    "policy": "er-policy-v2",
+    "policy_file": "experiments/eval/raw/g1_er/policy/er-policy-v2.json",
+    "queue_run": "run:v1:db65143f8458b47c375cb42448c8d656 (queue manifest)",
+    "recorded_eval": "experiments/eval/raw/g1_er/phase5-holdout-eval/eval-report.json",
+    "strata": "experiments/eval/raw/g1_er/queue-v2/er-review-queue-v2.strata.jsonl",
+    "target_met": false,
+    "target_pairs": 200
+  },
+  "leakage_check": {
+    "files_scanned": 23,
+    "gold_ids_checked": 213,
+    "gold_note_name_phrases_checked": 6,
+    "hits": [],
+    "leakage_found": false,
+    "limits": "Text scan only. It cannot show that the policy weights were not tuned by eye on gold results; weights are hand-set constants in er-policy-v2.json and no calibration code reads the labels directory (see NoLabelLeakageSpec / LabelPathGuard names in the repository, not re-run here).",
+    "policy_keys_mentioning_calibration_or_gold": [],
+    "scope": "read-only text scan of every file under modules/entity-resolution/src/main/** with a suffix in .scala, .json, .txt, .conf, .md for the gold queueItemIds, mention IDs and capitalised multi-word names from the gold notes"
+  },
+  "overall_all_kinds": {
+    "ambiguous": 2,
+    "conflict_match": 0,
+    "conflict_non_match": 0,
+    "conflict_rate": 0.0,
+    "coverage": 0.5267175572519084,
+    "decided": 69,
+    "f1": 0.6979166666666667,
+    "fn": 0,
+    "fp": 0,
+    "labeled": 131,
+    "match": 125,
+    "non_match": 6,
+    "precision": 1.0,
+    "recall": 0.536,
+    "tn": 2,
+    "tp": 67,
+    "unresolved_match": 58,
+    "unresolved_non_match": 4,
+    "unresolved_rate": 0.4732824427480916
+  },
+  "overall_by_kind": {
+    "RESEARCHER": {
+      "ambiguous": 2,
+      "conflict_match": 0,
+      "conflict_non_match": 0,
+      "conflict_rate": 0.0,
+      "coverage": 0.4745762711864407,
+      "decided": 56,
+      "f1": 0.6506024096385542,
+      "fn": 0,
+      "fp": 0,
+      "labeled": 118,
+      "match": 112,
+      "non_match": 6,
+      "precision": 1.0,
+      "recall": 0.48214285714285715,
+      "tn": 2,
+      "tp": 54,
+      "unresolved_match": 58,
+      "unresolved_non_match": 4,
+      "unresolved_rate": 0.5254237288135594
+    },
+    "WORK": {
+      "ambiguous": 0,
+      "conflict_match": 0,
+      "conflict_non_match": 0,
+      "conflict_rate": 0.0,
+      "coverage": 1.0,
+      "decided": 13,
+      "f1": 1.0,
+      "fn": 0,
+      "fp": 0,
+      "labeled": 13,
+      "match": 13,
+      "non_match": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "tn": 0,
+      "tp": 13,
+      "unresolved_match": 0,
+      "unresolved_non_match": 0,
+      "unresolved_rate": 0.0
+    }
+  },
+  "probe_pairs_not_decided": 35,
+  "probes": {
+    "blocking_misses": 0,
+    "by_label": {
+      "NON_MATCH": 35
+    },
+    "by_origin": {
+      "recall-probe-name-affinity": 15,
+      "recall-probe-random": 20
+    },
+    "note": "Probe pairs were never produced by blocking; a MATCH among them is a blocking miss, never a resolver TP or FN.",
+    "total": 35
+  },
+  "real_data_run": {
+    "overlap_probe": {
+      "all_ids": {
+        "distinct": 45,
+        "found_as_pair_endpoints": 0
+      },
+      "decision_rows_scanned": 413699,
+      "decisions_bytes": 861557580,
+      "decisions_file": ".ops/rehearsal/er-out/decisions.jsonl",
+      "decisions_sha256": "456e2d233eff18180f3fb2ab257a22af3e364bb27f4f657d3fd18b59c9f9f5c1",
+      "gold_pairIds_found_in_decisions": 0,
+      "gold_pairs": 168,
+      "mention_ids": {
+        "by_shape": {
+          "mnt": {
+            "distinct": 31,
+            "found": 0
+          }
+        },
+        "distinct": 31,
+        "found_as_pair_endpoints": 0
+      },
+      "method": "each decisions row parsed as JSON; endpoint = pair.leftId or pair.rightId; shape = scheme before the first ':'; mention IDs = endpoints of RESEARCHER gold pairs, work IDs = endpoints of WORK gold pairs",
+      "probe": "gold-overlap-v2",
+      "supersedes": "gold-overlap-probe.json (v1; matched only the mnt:v1: shape and recorded a hardcoded decisions_file). v1 is kept unchanged.",
+      "work_ids": {
+        "by_shape": {
+          "dblp": {
+            "distinct": 5,
+            "found": 0
+          },
+          "doi": {
+            "distinct": 3,
+            "found": 0
+          },
+          "openalex": {
+            "distinct": 3,
+            "found": 0
+          },
+          "s2": {
+            "distinct": 3,
+            "found": 0
+          }
+        },
+        "distinct": 14,
+        "found_as_pair_endpoints": 0
+      }
+    },
+    "pointer_check": {
+      "actual_sha256": "456e2d233eff18180f3fb2ab257a22af3e364bb27f4f657d3fd18b59c9f9f5c1",
+      "expected_sha256": "456e2d233eff18180f3fb2ab257a22af3e364bb27f4f657d3fd18b59c9f9f5c1",
+      "how": "sha256 recorded in the frozen probe experiments/eval/raw/g1_er/real-n10000/gold-overlap-probe-v2.json; the decisions file was not re-read (pass --real-decisions to re-hash it)",
+      "path": ".ops/rehearsal/er-out/decisions.jsonl",
+      "pointer": "P001",
+      "verified": true
+    },
+    "reason": "0 of 168 gold pairs are decided in the real-data run (413699 decisions scanned); mention IDs (RESEARCHER pairs) 0 of 31 found as pair endpoints (mnt 0/31); work IDs (WORK pairs) 0 of 14 found as pair endpoints (dblp 0/5, doi 0/3, openalex 0/3, s2 0/3). The gold set was drawn from the synthetic Phase 4 sample (queue manifest snapshot 'synthetic-sample'), so it cannot score real-data decisions.",
+    "status": "NOT EVALUATED against gold",
+    "unlabelled_aggregates": {
+      "componentViolations": 5394,
+      "conflictRate": {
+        "ALL": 0.03601652409118707,
+        "RESEARCHER": 0.0386351176851147,
+        "WORK": 0.0010410882842865074
+      },
+      "counts": [
+        {
+          "count": 81476,
+          "kind": "RESEARCHER",
+          "outcome": "ACCEPTED",
+          "path": "DETERMINISTIC_BIBLIOGRAPHIC"
+        },
+        {
+          "count": 5200,
+          "kind": "RESEARCHER",
+          "outcome": "CONFLICT",
+          "path": "DETERMINISTIC_BIBLIOGRAPHIC"
+        },
+        {
+          "count": 3,
+          "kind": "RESEARCHER",
+          "outcome": "REJECTED",
+          "path": "DETERMINISTIC_BIBLIOGRAPHIC"
+        },
+        {
+          "count": 85,
+          "kind": "RESEARCHER",
+          "outcome": "UNRESOLVED",
+          "path": "DETERMINISTIC_BIBLIOGRAPHIC"
+        },
+        {
+          "count": 106059,
+          "kind": "RESEARCHER",
+          "outcome": "ACCEPTED",
+          "path": "EXACT_ID"
+        },
+        {
+          "count": 9234,
+          "kind": "RESEARCHER",
+          "outcome": "CONFLICT",
+          "path": "EXACT_ID"
+        },
+        {
+          "count": 21898,
+          "kind": "RESEARCHER",
+          "outcome": "REJECTED",
+          "path": "EXACT_ID"
+        },
+        {
+          "count": 5723,
+          "kind": "RESEARCHER",
+          "outcome": "ACCEPTED",
+          "path": "PROBABILISTIC"
+        },
+        {
+          "count": 436,
+          "kind": "RESEARCHER",
+          "outcome": "CONFLICT",
+          "path": "PROBABILISTIC"
+        },
+        {
+          "count": 13,
+          "kind": "RESEARCHER",
+          "outcome": "REJECTED",
+          "path": "PROBABILISTIC"
+        },
+        {
+          "count": 154756,
+          "kind": "RESEARCHER",
+          "outcome": "UNRESOLVED",
+          "path": "PROBABILISTIC"
+        },
+        {
+          "count": 28786,
+          "kind": "WORK",
+          "outcome": "ACCEPTED",
+          "path": "EXACT_ID"
+        },
+        {
+          "count": 30,
+          "kind": "WORK",
+          "outcome": "CONFLICT",
+          "path": "EXACT_ID"
+        }
+      ],
+      "decisions": 413699,
+      "policyVersion": "er-policy-v2",
+      "runId": "run:v1:03aa19cf03437758a0da587d01b59ee5",
+      "unresolvedRate": {
+        "ALL": 0.37428420179889244,
+        "RESEARCHER": 0.4023066750155242,
+        "WORK": 0
+      }
+    }
+  },
+  "status": "PRELIMINARY",
+  "status_reason": "gold set has N=168 pairs (< 200); gold labels come from the synthetic Phase 4 sample, not from real data; ER is to be fixed and a 100k integrated run produced; no final conclusion is drawn.",
+  "threshold_sensitivity_researcher_probabilistic": {
+    "note": "Decisions carry a score, so a sweep is possible. Applies to scored probabilistic pairs only. The calibration partition is the partition the policy owner could see when setting weights, so calibration numbers are in-sample.",
+    "partition_all": [
+      {
+        "accept_threshold": 0.25,
+        "coverage": 0.9841269841269841,
+        "fp": 4,
+        "pairs": 63,
+        "precision": 0.9344262295081968,
+        "recall": 0.9827586206896551,
+        "reject_threshold": 0.2,
+        "tp": 57
+      },
+      {
+        "accept_threshold": 0.3,
+        "coverage": 0.9523809523809523,
+        "fp": 4,
+        "pairs": 63,
+        "precision": 0.9322033898305084,
+        "recall": 0.9482758620689655,
+        "reject_threshold": 0.2,
+        "tp": 55
+      },
+      {
+        "accept_threshold": 0.35,
+        "coverage": 0.9206349206349206,
+        "fp": 4,
+        "pairs": 63,
+        "precision": 0.9298245614035088,
+        "recall": 0.9137931034482759,
+        "reject_threshold": 0.2,
+        "tp": 53
+      },
+      {
+        "accept_threshold": 0.4,
+        "coverage": 0.8571428571428571,
+        "fp": 0,
+        "pairs": 63,
+        "precision": 1.0,
+        "recall": 0.9137931034482759,
+        "reject_threshold": 0.2,
+        "tp": 53
+      },
+      {
+        "accept_threshold": 0.45,
+        "coverage": 0.8571428571428571,
+        "fp": 0,
+        "pairs": 63,
+        "precision": 1.0,
+        "recall": 0.9137931034482759,
+        "reject_threshold": 0.2,
+        "tp": 53
+      },
+      {
+        "accept_threshold": 0.5,
+        "coverage": 0.8253968253968254,
+        "fp": 0,
+        "pairs": 63,
+        "precision": 1.0,
+        "recall": 0.8793103448275862,
+        "reject_threshold": 0.2,
+        "tp": 51
+      },
+      {
+        "accept_threshold": 0.55,
+        "coverage": 0.6349206349206349,
+        "fp": 0,
+        "pairs": 63,
+        "precision": 1.0,
+        "recall": 0.6724137931034483,
+        "reject_threshold": 0.2,
+        "tp": 39
+      },
+      {
+        "accept_threshold": 0.6,
+        "coverage": 0.5873015873015873,
+        "fp": 0,
+        "pairs": 63,
+        "precision": 1.0,
+        "recall": 0.6206896551724138,
+        "reject_threshold": 0.2,
+        "tp": 36
+      },
+      {
+        "accept_threshold": 0.65,
+        "coverage": 0.5079365079365079,
+        "fp": 0,
+        "pairs": 63,
+        "precision": 1.0,
+        "recall": 0.5344827586206896,
+        "reject_threshold": 0.2,
+        "tp": 31
+      },
+      {
+        "accept_threshold": 0.7,
+        "coverage": 0.38095238095238093,
+        "fp": 0,
+        "pairs": 63,
+        "precision": 1.0,
+        "recall": 0.39655172413793105,
+        "reject_threshold": 0.2,
+        "tp": 23
+      },
+      {
+        "accept_threshold": 0.75,
+        "coverage": 0.38095238095238093,
+        "fp": 0,
+        "pairs": 63,
+        "precision": 1.0,
+        "recall": 0.39655172413793105,
+        "reject_threshold": 0.2,
+        "tp": 23
+      },
+      {
+        "accept_threshold": 0.8,
+        "coverage": 0.3492063492063492,
+        "fp": 0,
+        "pairs": 63,
+        "precision": 1.0,
+        "recall": 0.3620689655172414,
+        "reject_threshold": 0.2,
+        "tp": 21
+      },
+      {
+        "accept_threshold": 0.85,
+        "coverage": 0.1111111111111111,
+        "fp": 0,
+        "pairs": 63,
+        "precision": 1.0,
+        "recall": 0.10344827586206896,
+        "reject_threshold": 0.2,
+        "tp": 6
+      },
+      {
+        "accept_threshold": 0.9,
+        "coverage": 0.07936507936507936,
+        "fp": 0,
+        "pairs": 63,
+        "precision": 1.0,
+        "recall": 0.06896551724137931,
+        "reject_threshold": 0.2,
+        "tp": 4
+      },
+      {
+        "accept_threshold": 0.95,
+        "coverage": 0.015873015873015872,
+        "fp": 0,
+        "pairs": 63,
+        "precision": null,
+        "recall": 0.0,
+        "reject_threshold": 0.2,
+        "tp": 0
+      }
+    ],
+    "partition_calibration": [
+      {
+        "accept_threshold": 0.25,
+        "coverage": 0.9642857142857143,
+        "fp": 2,
+        "pairs": 28,
+        "precision": 0.9230769230769231,
+        "recall": 0.96,
+        "reject_threshold": 0.2,
+        "tp": 24
+      },
+      {
+        "accept_threshold": 0.3,
+        "coverage": 0.9285714285714286,
+        "fp": 2,
+        "pairs": 28,
+        "precision": 0.92,
+        "recall": 0.92,
+        "reject_threshold": 0.2,
+        "tp": 23
+      },
+      {
+        "accept_threshold": 0.35,
+        "coverage": 0.9285714285714286,
+        "fp": 2,
+        "pairs": 28,
+        "precision": 0.92,
+        "recall": 0.92,
+        "reject_threshold": 0.2,
+        "tp": 23
+      },
+      {
+        "accept_threshold": 0.4,
+        "coverage": 0.8571428571428571,
+        "fp": 0,
+        "pairs": 28,
+        "precision": 1.0,
+        "recall": 0.92,
+        "reject_threshold": 0.2,
+        "tp": 23
+      },
+      {
+        "accept_threshold": 0.45,
+        "coverage": 0.8571428571428571,
+        "fp": 0,
+        "pairs": 28,
+        "precision": 1.0,
+        "recall": 0.92,
+        "reject_threshold": 0.2,
+        "tp": 23
+      },
+      {
+        "accept_threshold": 0.5,
+        "coverage": 0.8571428571428571,
+        "fp": 0,
+        "pairs": 28,
+        "precision": 1.0,
+        "recall": 0.92,
+        "reject_threshold": 0.2,
+        "tp": 23
+      },
+      {
+        "accept_threshold": 0.55,
+        "coverage": 0.6785714285714286,
+        "fp": 0,
+        "pairs": 28,
+        "precision": 1.0,
+        "recall": 0.72,
+        "reject_threshold": 0.2,
+        "tp": 18
+      },
+      {
+        "accept_threshold": 0.6,
+        "coverage": 0.6071428571428571,
+        "fp": 0,
+        "pairs": 28,
+        "precision": 1.0,
+        "recall": 0.64,
+        "reject_threshold": 0.2,
+        "tp": 16
+      },
+      {
+        "accept_threshold": 0.65,
+        "coverage": 0.5714285714285714,
+        "fp": 0,
+        "pairs": 28,
+        "precision": 1.0,
+        "recall": 0.6,
+        "reject_threshold": 0.2,
+        "tp": 15
+      },
+      {
+        "accept_threshold": 0.7,
+        "coverage": 0.39285714285714285,
+        "fp": 0,
+        "pairs": 28,
+        "precision": 1.0,
+        "recall": 0.4,
+        "reject_threshold": 0.2,
+        "tp": 10
+      },
+      {
+        "accept_threshold": 0.75,
+        "coverage": 0.39285714285714285,
+        "fp": 0,
+        "pairs": 28,
+        "precision": 1.0,
+        "recall": 0.4,
+        "reject_threshold": 0.2,
+        "tp": 10
+      },
+      {
+        "accept_threshold": 0.8,
+        "coverage": 0.39285714285714285,
+        "fp": 0,
+        "pairs": 28,
+        "precision": 1.0,
+        "recall": 0.4,
+        "reject_threshold": 0.2,
+        "tp": 10
+      },
+      {
+        "accept_threshold": 0.85,
+        "coverage": 0.10714285714285714,
+        "fp": 0,
+        "pairs": 28,
+        "precision": 1.0,
+        "recall": 0.08,
+        "reject_threshold": 0.2,
+        "tp": 2
+      },
+      {
+        "accept_threshold": 0.9,
+        "coverage": 0.07142857142857142,
+        "fp": 0,
+        "pairs": 28,
+        "precision": 1.0,
+        "recall": 0.04,
+        "reject_threshold": 0.2,
+        "tp": 1
+      },
+      {
+        "accept_threshold": 0.95,
+        "coverage": 0.03571428571428571,
+        "fp": 0,
+        "pairs": 28,
+        "precision": null,
+        "recall": 0.0,
+        "reject_threshold": 0.2,
+        "tp": 0
+      }
+    ],
+    "partition_holdout": [
+      {
+        "accept_threshold": 0.25,
+        "coverage": 1.0,
+        "fp": 2,
+        "pairs": 35,
+        "precision": 0.9428571428571428,
+        "recall": 1.0,
+        "reject_threshold": 0.2,
+        "tp": 33
+      },
+      {
+        "accept_threshold": 0.3,
+        "coverage": 0.9714285714285714,
+        "fp": 2,
+        "pairs": 35,
+        "precision": 0.9411764705882353,
+        "recall": 0.9696969696969697,
+        "reject_threshold": 0.2,
+        "tp": 32
+      },
+      {
+        "accept_threshold": 0.35,
+        "coverage": 0.9142857142857143,
+        "fp": 2,
+        "pairs": 35,
+        "precision": 0.9375,
+        "recall": 0.9090909090909091,
+        "reject_threshold": 0.2,
+        "tp": 30
+      },
+      {
+        "accept_threshold": 0.4,
+        "coverage": 0.8571428571428571,
+        "fp": 0,
+        "pairs": 35,
+        "precision": 1.0,
+        "recall": 0.9090909090909091,
+        "reject_threshold": 0.2,
+        "tp": 30
+      },
+      {
+        "accept_threshold": 0.45,
+        "coverage": 0.8571428571428571,
+        "fp": 0,
+        "pairs": 35,
+        "precision": 1.0,
+        "recall": 0.9090909090909091,
+        "reject_threshold": 0.2,
+        "tp": 30
+      },
+      {
+        "accept_threshold": 0.5,
+        "coverage": 0.8,
+        "fp": 0,
+        "pairs": 35,
+        "precision": 1.0,
+        "recall": 0.8484848484848485,
+        "reject_threshold": 0.2,
+        "tp": 28
+      },
+      {
+        "accept_threshold": 0.55,
+        "coverage": 0.6,
+        "fp": 0,
+        "pairs": 35,
+        "precision": 1.0,
+        "recall": 0.6363636363636364,
+        "reject_threshold": 0.2,
+        "tp": 21
+      },
+      {
+        "accept_threshold": 0.6,
+        "coverage": 0.5714285714285714,
+        "fp": 0,
+        "pairs": 35,
+        "precision": 1.0,
+        "recall": 0.6060606060606061,
+        "reject_threshold": 0.2,
+        "tp": 20
+      },
+      {
+        "accept_threshold": 0.65,
+        "coverage": 0.45714285714285713,
+        "fp": 0,
+        "pairs": 35,
+        "precision": 1.0,
+        "recall": 0.48484848484848486,
+        "reject_threshold": 0.2,
+        "tp": 16
+      },
+      {
+        "accept_threshold": 0.7,
+        "coverage": 0.37142857142857144,
+        "fp": 0,
+        "pairs": 35,
+        "precision": 1.0,
+        "recall": 0.3939393939393939,
+        "reject_threshold": 0.2,
+        "tp": 13
+      },
+      {
+        "accept_threshold": 0.75,
+        "coverage": 0.37142857142857144,
+        "fp": 0,
+        "pairs": 35,
+        "precision": 1.0,
+        "recall": 0.3939393939393939,
+        "reject_threshold": 0.2,
+        "tp": 13
+      },
+      {
+        "accept_threshold": 0.8,
+        "coverage": 0.3142857142857143,
+        "fp": 0,
+        "pairs": 35,
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "reject_threshold": 0.2,
+        "tp": 11
+      },
+      {
+        "accept_threshold": 0.85,
+        "coverage": 0.11428571428571428,
+        "fp": 0,
+        "pairs": 35,
+        "precision": 1.0,
+        "recall": 0.12121212121212122,
+        "reject_threshold": 0.2,
+        "tp": 4
+      },
+      {
+        "accept_threshold": 0.9,
+        "coverage": 0.08571428571428572,
+        "fp": 0,
+        "pairs": 35,
+        "precision": 1.0,
+        "recall": 0.09090909090909091,
+        "reject_threshold": 0.2,
+        "tp": 3
+      },
+      {
+        "accept_threshold": 0.95,
+        "coverage": 0.0,
+        "fp": 0,
+        "pairs": 35,
+        "precision": null,
+        "recall": 0.0,
+        "reject_threshold": 0.2,
+        "tp": 0
+      }
+    ],
+    "reject_threshold": 0.2
+  }
+}

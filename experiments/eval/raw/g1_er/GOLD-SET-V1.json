@@ -1,0 +1,21 @@
+{
+  "by_kind": {
+    "RESEARCHER": 130,
+    "WORK": 38
+  },
+  "by_label": {
+    "AMBIGUOUS": 2,
+    "MATCH": 125,
+    "NON_MATCH": 41
+  },
+  "concatenated_sha256": "d176da840040ce24169f0a5d623e5007f89156203340bcb283b268235b9e6dbc",
+  "files": 17,
+  "labelers": [
+    "AN"
+  ],
+  "name": "er-gold-set-v1",
+  "note": "Frozen copy of modules/entity-resolution/gold/labels/ (human-owned, never edited). Work order named 5 files (01-05); the directory holds 17 files, all frozen.",
+  "pairs": 168,
+  "target_met": false,
+  "target_pairs": 200
+}

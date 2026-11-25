@@ -1,0 +1,271 @@
+{
+  "abstention": {
+    "abstained": 4,
+    "abstained_by_reason": {
+      "CLARIFICATION_NEEDED": 2,
+      "NO_EVIDENCE": 2
+    },
+    "agreement_with_fixture_expectation": 0.9333333333333333,
+    "answered": 11,
+    "note": "Expectations come from benchmark part 2 (a committed fixture oracle written by test-engineer), not from a human rating. The human note as recorded in docs/agent-runs/phase-15/decisions.md:429 (D-17, spike 7 PASS) calls R01/B01 NO_EVIDENCE a fixture limitation and A01/U01 CLARIFICATION_NEEDED correct behaviour; that is a recorded judgement, not an independent rating.",
+    "per_question": [
+      {
+        "agrees": true,
+        "expected_kind": "ABSTAINED",
+        "expected_reason": "NO_EVIDENCE",
+        "id": "R01",
+        "reason": "NO_EVIDENCE",
+        "state": "ABSTAINED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ABSTAINED",
+        "expected_reason": "NO_EVIDENCE",
+        "id": "B01",
+        "reason": "NO_EVIDENCE",
+        "state": "ABSTAINED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ANSWERED",
+        "expected_reason": null,
+        "id": "M01",
+        "reason": null,
+        "state": "ANSWERED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ANSWERED",
+        "expected_reason": null,
+        "id": "D01",
+        "reason": null,
+        "state": "ANSWERED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ANSWERED",
+        "expected_reason": null,
+        "id": "P01",
+        "reason": null,
+        "state": "ANSWERED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ANSWERED",
+        "expected_reason": null,
+        "id": "P02",
+        "reason": null,
+        "state": "ANSWERED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ANSWERED",
+        "expected_reason": null,
+        "id": "C01",
+        "reason": null,
+        "state": "ANSWERED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ANSWERED",
+        "expected_reason": null,
+        "id": "CM01",
+        "reason": null,
+        "state": "ANSWERED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ANSWERED",
+        "expected_reason": null,
+        "id": "T01",
+        "reason": null,
+        "state": "ANSWERED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ANSWERED",
+        "expected_reason": null,
+        "id": "TF01",
+        "reason": null,
+        "state": "ANSWERED"
+      },
+      {
+        "agrees": false,
+        "expected_kind": "ABSTAINED",
+        "expected_reason": "OPERATION_NOT_SUPPORTED",
+        "id": "IF01",
+        "reason": null,
+        "state": "ANSWERED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ANSWERED",
+        "expected_reason": null,
+        "id": "S01",
+        "reason": null,
+        "state": "ANSWERED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ABSTAINED",
+        "expected_reason": "CLARIFICATION_NEEDED",
+        "id": "A01",
+        "reason": "CLARIFICATION_NEEDED",
+        "state": "ABSTAINED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ABSTAINED",
+        "expected_reason": "CLARIFICATION_NEEDED",
+        "id": "U01",
+        "reason": "CLARIFICATION_NEEDED",
+        "state": "ABSTAINED"
+      },
+      {
+        "agrees": true,
+        "expected_kind": "ANSWERED",
+        "expected_reason": null,
+        "id": "I01",
+        "reason": null,
+        "state": "ANSWERED"
+      }
+    ],
+    "questions": 15
+  },
+  "benchmark": {
+    "experiment_d_questions_d_v1": {
+      "count": 20,
+      "note": "a different, PROPOSED (not approved) set of template questions for experiment D; not part of the 28"
+    },
+    "not_in_spike": 13,
+    "questions": 28,
+    "spike_ids_in_benchmark": [
+      "A01",
+      "B01",
+      "C01",
+      "CM01",
+      "D01",
+      "I01",
+      "IF01",
+      "M01",
+      "P01",
+      "P02",
+      "R01",
+      "S01",
+      "T01",
+      "TF01",
+      "U01"
+    ],
+    "spike_questions": 15,
+    "target": 30,
+    "target_met": false,
+    "version": "phase9-benchmark-part1-v1"
+  },
+  "claim_support": {
+    "by_claim_type": {
+      "COAUTHOR": 11,
+      "COMMUNITY": 4,
+      "COMPONENT": 2,
+      "CONTEXT": 1,
+      "PATH": 1,
+      "RANKING": 2,
+      "TEAM_SIZE": 2,
+      "TEMPORAL": 6
+    },
+    "by_code": {
+      "CONTEXT_IS_DESCRIPTIVE": 1,
+      "SEMANTIC_ONLY_SUPPORT": 2
+    },
+    "by_status": {
+      "PARTIALLY_SUPPORTED": 1,
+      "UNSUPPORTED": 2,
+      "VERIFIED": 26
+    },
+    "matches_recorded": true,
+    "questions_with_claims": 10,
+    "recorded_by_code": {
+      "CONTEXT_IS_DESCRIPTIVE": 1,
+      "SEMANTIC_ONLY_SUPPORT": 2
+    },
+    "recorded_by_status": {
+      "PARTIALLY_SUPPORTED": 1,
+      "UNSUPPORTED": 2,
+      "VERIFIED": 26
+    },
+    "support_rate_verified_over_all": 0.896551724137931,
+    "total": 29,
+    "unsupported_or_partial": [
+      {
+        "claimType": "COAUTHOR",
+        "codes": [
+          "SEMANTIC_ONLY_SUPPORT"
+        ],
+        "question": "S01",
+        "status": "UNSUPPORTED"
+      },
+      {
+        "claimType": "COAUTHOR",
+        "codes": [
+          "SEMANTIC_ONLY_SUPPORT"
+        ],
+        "question": "S01",
+        "status": "UNSUPPORTED"
+      },
+      {
+        "claimType": "CONTEXT",
+        "codes": [
+          "CONTEXT_IS_DESCRIPTIVE"
+        ],
+        "question": "S01",
+        "status": "PARTIALLY_SUPPORTED"
+      }
+    ]
+  },
+  "evidence_class": "FIXTURE (Nova 2 Lite via Bedrock on the fixture graph, 2026-11-18; recorded, not re-run)",
+  "group": 4,
+  "human_ratings": "NOT PERFORMED: no file under experiments/eval/ratings/. Template: experiments/eval/rubric/human-rating-rubric.md",
+  "identifier_accuracy": "NOT EVALUATED as a separate rate: the spike file records claim-level verification status (slots evidenceIds, researcherIds, value) but no per-identifier comparison; the VERIFIED share is the only recorded proxy.",
+  "numeric_accuracy": "NOT EVALUATED as a separate rate: same reason. UNSUPPORTED claims in the file carry codes SEMANTIC_ONLY_SUPPORT, CONTEXT_IS_DESCRIPTIVE; none carries a value-mismatch code.",
+  "plan_schema_validity": {
+    "calls": 15,
+    "matches_recorded": true,
+    "rate": 1.0,
+    "recorded": {
+      "calls": 15,
+      "schemaValid": 15,
+      "schemaValidRate": 1
+    },
+    "retries": 0,
+    "schema_valid": 15
+  },
+  "spike": {
+    "calls": 25,
+    "cost_usd": 0.05834422,
+    "file": "raw/g4_answers/spike-nova-v5-fix.json",
+    "generatedAt": "2026-11-18T03:29:04.812249900Z",
+    "input_tokens": 126159,
+    "latency_ms": {
+      "p50": 1047,
+      "p95": 3012
+    },
+    "model": "us.amazon.nova-2-lite-v1:0@spike-nova-v5-fix",
+    "output_tokens": 6077,
+    "region": "us-east-1",
+    "retries": 0,
+    "schema": "bedrock-spike-report-v3"
+  },
+  "status": "PRELIMINARY",
+  "status_reason": "fixture-class spike on 15 of the 28 benchmark questions; benchmark will grow to 30; human ratings not performed; real-data answers not run",
+  "synthesis_schema_validity": {
+    "calls": 10,
+    "matches_recorded": true,
+    "rate": 1.0,
+    "recorded": {
+      "calls": 10,
+      "schemaValid": 10,
+      "schemaValidRate": 1
+    },
+    "retries": 0,
+    "schema_valid": 10
+  }
+}

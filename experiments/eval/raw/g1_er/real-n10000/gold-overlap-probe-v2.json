@@ -1,0 +1,47 @@
+{
+  "all_ids": {
+    "distinct": 45,
+    "found_as_pair_endpoints": 0
+  },
+  "decision_rows_scanned": 413699,
+  "decisions_bytes": 861557580,
+  "decisions_file": ".ops/rehearsal/er-out/decisions.jsonl",
+  "decisions_sha256": "456e2d233eff18180f3fb2ab257a22af3e364bb27f4f657d3fd18b59c9f9f5c1",
+  "gold_pairIds_found_in_decisions": 0,
+  "gold_pairs": 168,
+  "mention_ids": {
+    "by_shape": {
+      "mnt": {
+        "distinct": 31,
+        "found": 0
+      }
+    },
+    "distinct": 31,
+    "found_as_pair_endpoints": 0
+  },
+  "method": "each decisions row parsed as JSON; endpoint = pair.leftId or pair.rightId; shape = scheme before the first ':'; mention IDs = endpoints of RESEARCHER gold pairs, work IDs = endpoints of WORK gold pairs",
+  "probe": "gold-overlap-v2",
+  "supersedes": "gold-overlap-probe.json (v1; matched only the mnt:v1: shape and recorded a hardcoded decisions_file). v1 is kept unchanged.",
+  "work_ids": {
+    "by_shape": {
+      "dblp": {
+        "distinct": 5,
+        "found": 0
+      },
+      "doi": {
+        "distinct": 3,
+        "found": 0
+      },
+      "openalex": {
+        "distinct": 3,
+        "found": 0
+      },
+      "s2": {
+        "distinct": 3,
+        "found": 0
+      }
+    },
+    "distinct": 14,
+    "found_as_pair_endpoints": 0
+  }
+}

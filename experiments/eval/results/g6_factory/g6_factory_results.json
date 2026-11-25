@@ -1,0 +1,2369 @@
+{
+  "ambiguous": [
+    {
+      "file": "phase-04/review-report.md",
+      "kind": "review verdict",
+      "line": 7,
+      "why": "more than one distinct verdict token in the verdict section (multi-part review)"
+    },
+    {
+      "file": "phase-05/review-report-02.md",
+      "kind": "review verdict",
+      "line": 13,
+      "why": "more than one distinct verdict token in the verdict section (multi-part review)"
+    },
+    {
+      "file": "phase-05/review-report-03.md",
+      "kind": "review severity counts",
+      "line": 13,
+      "why": "conflicting counts in the verdict section: minor [3, 2]"
+    },
+    {
+      "file": "phase-05/review-report-05.md",
+      "kind": "review severity counts",
+      "line": 13,
+      "why": "verdict parsed but no tally of two or more count-shaped severity statements in the verdict section"
+    },
+    {
+      "file": "phase-05/review-report-06.md",
+      "kind": "review severity counts",
+      "line": 13,
+      "why": "verdict parsed but no tally of two or more count-shaped severity statements in the verdict section"
+    },
+    {
+      "file": "phase-05/review-report-07.md",
+      "kind": "review severity counts",
+      "line": 11,
+      "why": "verdict parsed but no tally of two or more count-shaped severity statements in the verdict section"
+    },
+    {
+      "file": "phase-05/review-report.md",
+      "kind": "review severity counts",
+      "line": 11,
+      "why": "verdict parsed but no tally of two or more count-shaped severity statements in the verdict section"
+    },
+    {
+      "file": "phase-06/review-report-02.md",
+      "kind": "review severity counts",
+      "line": 29,
+      "why": "verdict parsed but no tally of two or more count-shaped severity statements in the verdict section"
+    },
+    {
+      "file": "phase-06/review-report-03.md",
+      "kind": "review severity counts",
+      "line": 39,
+      "why": "verdict parsed but no tally of two or more count-shaped severity statements in the verdict section"
+    },
+    {
+      "file": "phase-06/review-report-04.md",
+      "kind": "review severity counts",
+      "line": 41,
+      "why": "verdict parsed but no tally of two or more count-shaped severity statements in the verdict section"
+    },
+    {
+      "file": "phase-09/human-gate-draft.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-09/human-gate.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-10/human-gate-draft.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-10/human-gate.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-11/human-gate-draft.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-11/human-gate.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-11/review-report-04-phase11-three-way.md",
+      "kind": "review verdict",
+      "line": 5,
+      "why": "more than one distinct verdict token in the verdict section (multi-part review)"
+    },
+    {
+      "file": "phase-11/review-report-05-phase11-rereview.md",
+      "kind": "review verdict",
+      "line": 6,
+      "why": "more than one distinct verdict token in the verdict section (multi-part review)"
+    },
+    {
+      "file": "phase-12/human-gate-draft.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-12/human-gate.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-13/human-gate-draft.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-13/human-gate.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-13/review-report-04-rereview-i2-r2.md",
+      "kind": "review severity counts",
+      "line": 5,
+      "why": "conflicting counts in the verdict section: major [0, 3]"
+    },
+    {
+      "file": "phase-14/human-gate-close.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-14/human-gate-draft.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-14/human-gate.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-15/human-gate-close-draft.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-15/human-gate.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    }
+  ],
+  "blocked_on_files": {
+    "phase-02": {
+      "phase-02/agent-report.md": 3
+    },
+    "phase-04": {
+      "phase-04/agent-report.md": 1,
+      "phase-04/repair-01.md": 1,
+      "phase-04/repair-02.md": 2,
+      "phase-04/repair-03.md": 1,
+      "phase-04/test-report.md": 3
+    },
+    "phase-05": {
+      "phase-05/agent-report.md": 1,
+      "phase-05/repair-01.md": 1,
+      "phase-05/repair-02.md": 1,
+      "phase-05/repair-03.md": 1,
+      "phase-05/repair-04.md": 1,
+      "phase-05/repair-05.md": 1
+    },
+    "phase-06": {
+      "phase-06/repair-02.md": 1,
+      "phase-06/repair-03.md": 1,
+      "phase-06/repair-04.md": 1,
+      "phase-06/repair-06.md": 1,
+      "phase-06/repair-07.md": 2,
+      "phase-06/repair-09.md": 1,
+      "phase-06/repair-11.md": 1,
+      "phase-06/test-report.md": 3
+    },
+    "phase-07": {
+      "phase-07/agent-report-04-storage-s2a.md": 1,
+      "phase-07/agent-report-05-storage-s2b.md": 1,
+      "phase-07/agent-report-06-storage-s2c.md": 1,
+      "phase-07/agent-report-07-storage-s3a.md": 1,
+      "phase-07/agent-report-08-spark-neptune-manifest.md": 1,
+      "phase-07/agent-report-09-storage-s3b1.md": 1,
+      "phase-07/agent-report-10-storage-s3b2.md": 1,
+      "phase-07/agent-report-11-storage-s3b3.md": 1,
+      "phase-07/agent-report-12-storage-column-contract.md": 1,
+      "phase-07/agent-report-14-storage-d33.md": 1,
+      "phase-07/agent-report-15-storage-d34.md": 1,
+      "phase-07/agent-report-16-storage-d35.md": 1,
+      "phase-07/agent-report-17-storage-m-1.md": 1,
+      "phase-07/agent-report-18-storage-s4a.md": 1,
+      "phase-07/agent-report-19-storage-s4b.md": 1,
+      "phase-07/agent-report-20-domain-embedding-config.md": 1,
+      "phase-07/agent-report-21-storage-s4c.md": 1,
+      "phase-07/agent-report-22-storage-s4-review-fixes.md": 1,
+      "phase-07/agent-report-23-domain-vector-max-rejects.md": 1,
+      "phase-07/agent-report-24-storage-d40.md": 1,
+      "phase-07/agent-report-25-hadoop-trim.md": 1,
+      "phase-07/proposal-01-storage-column-contract.md": 1,
+      "phase-07/repair-02-spark.md": 1,
+      "phase-07/repair-03-build.md": 1,
+      "phase-07/repair-08-spark.md": 1,
+      "phase-07/repair-11-spark.md": 1,
+      "phase-07/repair-13-domain.md": 1,
+      "phase-07/repair-14-spark.md": 1,
+      "phase-07/repair-15-storage.md": 1,
+      "phase-07/repair-16-er.md": 1,
+      "phase-07/repair-17-deps.md": 1,
+      "phase-07/repair-18-build.md": 1,
+      "phase-07/repair-20-spark-doc.md": 1,
+      "phase-07/repair-21-spark.md": 1,
+      "phase-07/repair-22-storage.md": 1,
+      "phase-07/repair-24-storage.md": 1,
+      "phase-07/repair-26-storage.md": 1,
+      "phase-07/test-report-03.md": 1,
+      "phase-07/test-report-04.md": 1,
+      "phase-07/test-report-06.md": 1,
+      "phase-07/test-report-07-neptune-pin.md": 1,
+      "phase-07/test-report-08-neptune-pin-rerun.md": 1,
+      "phase-07/test-report-09-pin-m1.md": 1,
+      "phase-07/test-report-10-pin-d34.md": 1,
+      "phase-07/test-report-11-d35.md": 1,
+      "phase-07/test-report-12-n3.md": 1,
+      "phase-07/test-report-13-s4a-pin.md": 1,
+      "phase-07/test-report-14-n5-vector-pin.md": 1
+    },
+    "phase-08": {
+      "phase-08/agent-report-01-domain-model-call.md": 1,
+      "phase-08/agent-report-02-storage-step2.md": 1,
+      "phase-08/agent-report-03-rag-step3.md": 1,
+      "phase-08/agent-report-04-rag-step3b.md": 1,
+      "phase-08/agent-report-05-rag-d05-constants.md": 1,
+      "phase-08/agent-report-06-storage-d05-topic-flags.md": 1,
+      "phase-08/agent-report-07-storage-defect-a.md": 1,
+      "phase-08/agent-report-08-storage-fmt.md": 1,
+      "phase-08/test-report-01-step4.md": 1,
+      "phase-08/test-report-02-defect-b-rerun.md": 1
+    },
+    "phase-09": {
+      "phase-09/agent-report-01-domain-9-0.md": 1,
+      "phase-09/agent-report-03-storage-9-0s2.md": 1,
+      "phase-09/agent-report-04-rag-9a.md": 1,
+      "phase-09/agent-report-05-rag-9b.md": 1,
+      "phase-09/agent-report-06-rag-9c.md": 1,
+      "phase-09/agent-report-07-rag-9d.md": 1,
+      "phase-09/agent-report-15-rag-rc.md": 1,
+      "phase-09/test-report-01-t1.md": 1,
+      "phase-09/test-report-02-t2.md": 1,
+      "phase-09/test-report-03-t3.md": 1,
+      "phase-09/test-report-06-t5.md": 1
+    },
+    "phase-10": {
+      "phase-10/agent-report-03-domain-10-0d.md": 1,
+      "phase-10/agent-report-04-build-10-0b.md": 1,
+      "phase-10/agent-report-06-storage-10-0s.md": 1,
+      "phase-10/agent-report-07-rag-10-0r.md": 1,
+      "phase-10/agent-report-08-services-10a.md": 1,
+      "phase-10/agent-report-12-services-10b.md": 1,
+      "phase-10/agent-report-13-rag-10-2r.md": 1,
+      "phase-10/repair-04-services-s2.md": 1,
+      "phase-10/test-report-01-t0.md": 1,
+      "phase-10/test-report-02-t1.md": 1
+    },
+    "phase-11": {
+      "phase-11/agent-report-03-infra-12b.md": 1,
+      "phase-11/repair-01-spark-r-s1.md": 1,
+      "phase-11/repair-07-storage-s4.md": 1,
+      "phase-11/test-report-01-t-a.md": 1,
+      "phase-11/test-report-02-t-b.md": 1,
+      "phase-11/test-report-03-t-c.md": 1
+    },
+    "phase-12": {
+      "phase-12/agent-report-01-build-a0.md": 1,
+      "phase-12/agent-report-02-storage-a1.md": 1,
+      "phase-12/agent-report-04-storage-a2.md": 1,
+      "phase-12/agent-report-05-storage-a3.md": 1,
+      "phase-12/agent-report-06-storage-a4.md": 1,
+      "phase-12/agent-report-10-storage-a5.md": 1,
+      "phase-12/agent-report-11-services-a6.md": 1,
+      "phase-12/test-report-01-a7.md": 1,
+      "phase-12/test-report-02-a7b.md": 1
+    },
+    "phase-13": {
+      "phase-13/agent-report-04-storage-s1.md": 1
+    },
+    "phase-15": {
+      "phase-15/agent-report-01-factory-f1.md": 1,
+      "phase-15/agent-report-02-dataset-d1.md": 1,
+      "phase-15/agent-report-03-storage-s1.md": 1,
+      "phase-15/agent-report-04-rag-r1.md": 1,
+      "phase-15/agent-report-06-infra-i1.md": 1,
+      "phase-15/agent-report-07-services-v1.md": 1,
+      "phase-15/agent-report-08-spark-k1.md": 1,
+      "phase-15/agent-report-09-domain-c1.md": 1,
+      "phase-15/agent-report-10-test-t1.md": 1,
+      "phase-15/agent-report-11-test-t2.md": 1,
+      "phase-15/agent-report-12-spark-k2.md": 1,
+      "phase-15/agent-report-13-test-t3.md": 1,
+      "phase-15/agent-report-14-infra-i2.md": 1,
+      "phase-15/agent-report-16-test-t4.md": 1,
+      "phase-15/agent-report-17-storage-s2.md": 1,
+      "phase-15/agent-report-18-test-t5.md": 1,
+      "phase-15/agent-report-19-spark-k3.md": 1,
+      "phase-15/agent-report-20-rag-r2.md": 1,
+      "phase-15/agent-report-21-services-v2.md": 1,
+      "phase-15/agent-report-22-test-t6.md": 1,
+      "phase-15/agent-report-23-rag-r3.md": 1,
+      "phase-15/agent-report-24-test-t7.md": 1,
+      "phase-15/agent-report-25-infra-i3.md": 1,
+      "phase-15/agent-report-36-infra-b1.md": 1,
+      "phase-15/agent-report-38-infra-b2.md": 1,
+      "phase-15/agent-report-45-infra-a1.md": 1,
+      "phase-15/agent-report-51-infra-a2.md": 1
+    }
+  },
+  "blocked_on_owner_text": {
+    "phase-02": {
+      "phase-02/agent-report.md": "human"
+    },
+    "phase-04": {
+      "phase-04/agent-report.md": "domain-engineer",
+      "phase-04/repair-01.md": "domain-engineer`.",
+      "phase-04/repair-02.md": "hadoop-engineer",
+      "phase-04/repair-03.md": "human",
+      "phase-04/test-report.md": "hadoop-engineer."
+    },
+    "phase-05": {
+      "phase-05/agent-report.md": "human",
+      "phase-05/repair-01.md": "human",
+      "phase-05/repair-02.md": "human",
+      "phase-05/repair-03.md": "human",
+      "phase-05/repair-04.md": "human",
+      "phase-05/repair-05.md": "human"
+    },
+    "phase-07": {
+      "phase-07/repair-02-spark.md": "build-engineer (with a human decision on metals), then test-engineer",
+      "phase-07/repair-03-build.md": "test-engineer (expected: `crossmoduletests` compile errors from the step 2b sett",
+      "phase-07/repair-08-spark.md": "test-engineer. this was expected: two tests in `tests/**` pin the old rule text.",
+      "phase-07/test-report-03.md": "orchestrator. this is by design: the full `sbt check` is deferred to the orchest"
+    },
+    "phase-15": {
+      "phase-15/agent-report-01-factory-f1.md": "human",
+      "phase-15/agent-report-02-dataset-d1.md": "human. blocked-on evidence: human retrieval + slice choice + gate 1 pending. not",
+      "phase-15/agent-report-03-storage-s1.md": "human (gate 1, human-run `sbt -batch check`). secondary: domain-engineer (11 con",
+      "phase-15/agent-report-04-rag-r1.md": "human (gate 1) plus the routed pins below. blocked-on evidence: `sbt check` is h",
+      "phase-15/agent-report-06-infra-i1.md": "human. blocked-on evidence: gate 1 + bootstrap/stack plan pending (human-run). c",
+      "phase-15/agent-report-07-services-v1.md": "human (gate 1, `sbt check` human-run). blocked-on evidence: services/test green ",
+      "phase-15/agent-report-08-spark-k1.md": "human (gate 1, human-run). nothing else blocks.",
+      "phase-15/agent-report-09-domain-c1.md": "human (gate 1). nothing else blocks.",
+      "phase-15/agent-report-10-test-t1.md": "human (gate 1) and spark-engineer / test-engineer follow-up (5 failures in spark",
+      "phase-15/agent-report-11-test-t2.md": "spark-engineer (two unbounded collects) and human (gate 1).",
+      "phase-15/agent-report-12-spark-k2.md": "human (gate 1). nothing else blocks.",
+      "phase-15/agent-report-13-test-t3.md": "human (gate 1). nothing else blocks.",
+      "phase-15/agent-report-14-infra-i2.md": "human (gate 1, bootstrap/stack plan). tasks 1-5 and 7 done; task 6 (m8) partly d",
+      "phase-15/agent-report-16-test-t4.md": "formatting of 4 files (follow-up) and human (gate 1).",
+      "phase-15/agent-report-17-storage-s2.md": "human (gate 1).",
+      "phase-15/agent-report-18-test-t5.md": "human (gate 1). nothing else blocks.",
+      "phase-15/agent-report-19-spark-k3.md": "human (gate 1). nothing else blocks.",
+      "phase-15/agent-report-20-rag-r2.md": "human (gate 1) plus the routed re-pins.",
+      "phase-15/agent-report-21-services-v2.md": "human (gate 1). services/test green (186/186).",
+      "phase-15/agent-report-22-test-t6.md": "human (gate 1). nothing else blocks.",
+      "phase-15/agent-report-23-rag-r3.md": "human (gate 1); follow-up re-pins belong to test-engineer.",
+      "phase-15/agent-report-24-test-t7.md": "human (gate 1). no red test; no production defect found.",
+      "phase-15/agent-report-25-infra-i3.md": "human (gate 1, security approval of the iam items, bootstrap/stack plans).",
+      "phase-15/agent-report-36-infra-b1.md": "human (gate 2, security approval of the iam items, bootstrap and stack plans). a",
+      "phase-15/agent-report-38-infra-b2.md": "human (gate 2: iam approval and plans). add/change/destroy counts not run.",
+      "phase-15/agent-report-45-infra-a1.md": "human (gate 2, bootstrap and stack plans, security approvals).",
+      "phase-15/agent-report-51-infra-a2.md": "human (gate 2, plans, security approvals)."
+    }
+  },
+  "citations": {
+    "claim_caught": [
+      "phase-01/repair-05.md:343",
+      "phase-03/human-gate.md:46",
+      "phase-04/repair-02.md:168",
+      "phase-04/repair-05.md:1110",
+      "phase-04/repair-05.md:971",
+      "phase-04/test-report.md:210",
+      "phase-04/test-report.md:343",
+      "phase-05/prompt.md:732",
+      "phase-05/review-report-07.md:79",
+      "phase-05/review-report.md:88",
+      "phase-06/decisions.md:115",
+      "phase-06/repair-09.md:7",
+      "phase-06/repair-report.md:184",
+      "phase-06/repair-report.md:96",
+      "phase-06/review-report-02.md:33",
+      "phase-06/review-report-02.md:67",
+      "phase-06/review-report-04.md:193",
+      "phase-06/review-report-04.md:216",
+      "phase-06/review-report-04.md:222",
+      "phase-07/repair-14-spark.md:60",
+      "phase-07/review-report-01.md:20",
+      "phase-07/review-report-02.md:40",
+      "phase-07/review-report-04-storage-s1.md:44",
+      "phase-07/review-report-07-d21.md:38",
+      "phase-07/test-report-10-pin-d34.md:78",
+      "phase-08/agent-report-03-rag-step3.md:42",
+      "phase-08/human-gate-draft.md:79",
+      "phase-08/human-gate.md:81",
+      "phase-09/agent-report-07-rag-9d.md:42",
+      "phase-09/agent-report-07-rag-9d.md:44",
+      "phase-09/agent-report-10-rag-repair-ra.md:10",
+      "phase-09/agent-report-16-rag-rd.md:32",
+      "phase-09/decisions.md:107",
+      "phase-09/decisions.md:135",
+      "phase-09/human-gate-draft.md:153",
+      "phase-09/human-gate.md:155",
+      "phase-09/rag-test-count-reconciliation.md:30",
+      "phase-09/review-report-01.md:42",
+      "phase-09/test-report-03-t3.md:26",
+      "phase-09/work-order-9d.md:30",
+      "phase-09/work-order-re.md:33",
+      "phase-09/work-order-t2.md:16",
+      "phase-11/agent-report-01-docs-12b.md:26",
+      "phase-11/gate-attempt-01.md:23",
+      "phase-11/review-report-02-infra-12b-rereview.md:13",
+      "phase-11/test-report-02-t-b.md:51",
+      "phase-14/review-report-02-r2.md:33",
+      "phase-15/agent-report-04-rag-r1.md:31",
+      "phase-15/agent-report-04-rag-r1.md:37",
+      "phase-15/agent-report-10-test-t1.md:37",
+      "phase-15/agent-report-14-infra-i2.md:29",
+      "phase-15/agent-report-22-test-t6.md:17",
+      "phase-15/agent-report-99-exp-x15.md:8",
+      "phase-15/decisions.md:799",
+      "phase-15/decisions.md:91",
+      "phase-15/review-report-01-cs1.md:11",
+      "phase-15/review-report-01-cs1.md:22",
+      "phase-15/review-report-03-cs2.md:14",
+      "phase-15/review-report-08-state-machine.md:5"
+    ],
+    "hook_blocks": [
+      "phase-01/agent-report.md:1"
+    ],
+    "hook_loose": [
+      "phase-01/repair-03.md:3",
+      "phase-01/repair-04.md:1",
+      "phase-01/repair-05.md:1",
+      "phase-02/agent-report.md:2",
+      "phase-04/agent-report.md:1",
+      "phase-04/test-report.md:1",
+      "phase-07/repair-01-domain.md:1",
+      "phase-07/repair-27-storage-d34-interrupted.md:1",
+      "phase-07/repair-28-storage-s4b-interrupted.md:1",
+      "phase-15/agent-report-01-factory-f1.md:1"
+    ],
+    "manual_action_required": [
+      "phase-01/agent-report.md:5",
+      "phase-02/agent-report.md:1",
+      "phase-03/agent-report.md:1",
+      "phase-03/repair-01.md:1",
+      "phase-04/agent-report.md:1",
+      "phase-04/repair-02.md:1",
+      "phase-04/repair-03.md:1",
+      "phase-04/repair-05.md:1",
+      "phase-04/repair-06.md:1",
+      "phase-04/test-report.md:1",
+      "phase-05/dataset-report.md:1",
+      "phase-06/agent-report.md:1",
+      "phase-15/agent-report-01-factory-f1.md:1",
+      "phase-15/agent-report-05-docs-c1.md:1"
+    ],
+    "manual_intervention": [
+      "phase-01/agent-report.md:181",
+      "phase-01/agent-report.md:334",
+      "phase-01/agent-report.md:48",
+      "phase-01/agent-report.md:635",
+      "phase-01/agent-report.md:754",
+      "phase-01/human-gate.md:24",
+      "phase-01/human-gate.md:26",
+      "phase-01/human-gate.md:45",
+      "phase-01/human-gate.md:47",
+      "phase-01/probes.md:100",
+      "phase-01/probes.md:102",
+      "phase-01/probes.md:147",
+      "phase-01/probes.md:150",
+      "phase-01/repair-03.md:298",
+      "phase-01/repair-04.md:225",
+      "phase-01/repair-05.md:148",
+      "phase-02/agent-report.md:105",
+      "phase-02/agent-report.md:163",
+      "phase-02/agent-report.md:213",
+      "phase-02/human-gate.md:31",
+      "phase-03/agent-report.md:147",
+      "phase-03/agent-report.md:355",
+      "phase-03/human-gate.md:48",
+      "phase-03/repair-01.md:185",
+      "phase-03/repair-01.md:277",
+      "phase-03/repair-01.md:332",
+      "phase-03/repair-01.md:44",
+      "phase-04/agent-report.md:182",
+      "phase-04/agent-report.md:338",
+      "phase-04/human-gate.md:93",
+      "phase-04/repair-02.md:120",
+      "phase-04/repair-02.md:338",
+      "phase-04/repair-02.md:467",
+      "phase-04/repair-03.md:215",
+      "phase-04/repair-04.md:147",
+      "phase-04/repair-05.md:194",
+      "phase-04/repair-05.md:605",
+      "phase-04/repair-05.md:612",
+      "phase-04/repair-06.md:93",
+      "phase-04/test-report.md:293",
+      "phase-04/test-report.md:428",
+      "phase-04/test-report.md:573",
+      "phase-05/dataset-report.md:128",
+      "phase-05/gold-eval-addendum.md:36",
+      "phase-05/gold-eval.md:203",
+      "phase-05/human-gate.md:93",
+      "phase-05/prompt.md:125",
+      "phase-05/prompt.md:266",
+      "phase-05/prompt.md:374",
+      "phase-05/prompt.md:471",
+      "phase-05/prompt.md:562",
+      "phase-05/prompt.md:640",
+      "phase-05/prompt.md:716",
+      "phase-05/prompt.md:77",
+      "phase-05/prompt.md:787",
+      "phase-05/repair-01.md:171",
+      "phase-05/repair-02.md:157",
+      "phase-05/repair-03.md:170",
+      "phase-05/repair-04.md:167",
+      "phase-05/repair-05.md:106",
+      "phase-06/agent-report.md:152",
+      "phase-06/human-gate.md:35",
+      "phase-06/prompt.md:127",
+      "phase-06/prompt.md:132",
+      "phase-06/repair-report.md:79",
+      "phase-07/agent-report-20-domain-embedding-config.md:60",
+      "phase-07/close-checklist.md:50",
+      "phase-07/close-checklist.md:52",
+      "phase-07/decisions.md:54",
+      "phase-07/human-gate-draft.md:64",
+      "phase-07/human-gate.md:60",
+      "phase-07/repair-04-infra.md:57",
+      "phase-07/repair-06-factory.md:33",
+      "phase-08/human-gate-draft.md:69",
+      "phase-08/human-gate.md:71",
+      "phase-09/human-gate-draft.md:146",
+      "phase-09/human-gate.md:148",
+      "phase-09/work-order-9b.md:24",
+      "phase-09/work-order-9c.md:46",
+      "phase-09/work-order-9d.md:69",
+      "phase-09/work-order-re.md:73",
+      "phase-09/work-order-rg.md:72",
+      "phase-09/work-order-t1.md:26",
+      "phase-09/work-order-t2.md:36",
+      "phase-09/work-order-t3.md:58",
+      "phase-12/human-gate-draft.md:151",
+      "phase-12/human-gate.md:153",
+      "phase-13/human-gate-draft.md:107",
+      "phase-13/human-gate.md:111",
+      "phase-13/smoke-deploy-runbook.md:69",
+      "phase-14/human-gate-close.md:88",
+      "phase-14/human-gate-close.md:89",
+      "phase-14/human-gate-draft.md:179",
+      "phase-14/human-gate.md:183",
+      "phase-14/smoke-deploy-runbook.md:76",
+      "phase-15/agent-report-01-factory-f1.md:29",
+      "phase-15/agent-report-04-rag-r1.md:52",
+      "phase-15/agent-report-05-docs-c1.md:19",
+      "phase-15/agent-report-08-spark-k1.md:71",
+      "phase-15/agent-report-32-er-e1.md:33",
+      "phase-15/agent-report-56-exp-x4.md:14",
+      "phase-15/agent-report-60-exp-x5.md:18",
+      "phase-15/agent-report-62-infra-a5.md:12",
+      "phase-15/agent-report-98-incident-i1.md:7",
+      "phase-15/decisions.md:526",
+      "phase-15/human-gate.md:14"
+    ],
+    "ownership_violation": [
+      "phase-01/repair-02.md:18",
+      "phase-01/repair-03.md:59",
+      "phase-07/close-review-table.md:18",
+      "phase-07/close-review-table.md:19",
+      "phase-09/decisions.md:95",
+      "phase-09/human-gate-draft.md:190",
+      "phase-09/human-gate.md:192",
+      "phase-11/prompt.md:13",
+      "phase-11/prompt.md:58"
+    ]
+  },
+  "group": 6,
+  "hook_rules": {
+    "terraform-apply-destroy": 1
+  },
+  "limitations": [
+    "Severity counts are the reviewer's own stated counts in the verdict section (first verdict line to the next markdown heading, at most 40 lines); finding bodies were not re-counted. Only count-shaped contexts count: '<n> <label>s', '<label>s: <n>', spelled-out numbers one to twenty, and a tally of two or more '<label> <n>' pairs on one line. A lone '<label> <n>' (for example 'nit 14') is a finding ID and is ignored. A section holding two distinct verdict tokens is marked ambiguous and its counts are excluded from the totals.",
+    "Phases 14 and 15 have no repair-NN files (0 by this pattern) although agent reports show repairs; repair iterations are therefore a lower bound by file naming.",
+    "BLOCKED-ON counts are files whose STATUS line is BLOCKED-ON, excluding orchestrator/human compiled files (decisions, human-gate, prompt, gold-eval) that quote agent output; a repair file can still quote an earlier agent status.",
+    "Hook blocks counted by the exact guard message 'BLOCKED by .claude/hooks/'; hook activity not pasted into a report is invisible. 'hook_loose_lines' is a looser candidate count and is not used as the headline.",
+    "Ownership violations, manual interventions, human-rewritten artifacts and inaccurate claims are matching-line counts (candidates); they overlap and include prose that mentions the concept without an incident.",
+    "manual_changes_items = bullet/numbered items under a 'Manual changes' heading of the final human-gate.md (drafts excluded); items include disclosed process notes and statements such as 'No manual source edits', so the number is an upper bound on disclosed interventions. Phase 9 to 15 gate files carry no such heading (listed under ambiguous), so their manual interventions are NOT countable by this method.",
+    "Phase 1 to 6 reports are condensed and use older formats; a zero there can be a format gap, not an absence."
+  ],
+  "manual_changes_sections": {
+    "phase-01": [
+      {
+        "draft": false,
+        "file": "phase-01/human-gate.md",
+        "section": {
+          "first_text": "Two manual edits, both disclosed: 1. **Executable-bit fix.** `git commit` on Windows recorded all four `.claude/hooks/*.sh` files as `100644` instead of the `10",
+          "items": 2,
+          "line": 24,
+          "none_declared": false
+        }
+      }
+    ],
+    "phase-02": [
+      {
+        "draft": false,
+        "file": "phase-02/human-gate.md",
+        "section": {
+          "first_text": "None to the repo. The toolchain (Temurin JDK 17, sbt, Docker Desktop) was installed directly on the human's machine by the human, not by any agent — the device ",
+          "items": 0,
+          "line": 31,
+          "none_declared": true
+        }
+      }
+    ],
+    "phase-03": [
+      {
+        "draft": false,
+        "file": "phase-03/human-gate.md",
+        "section": {
+          "first_text": "None to the repo this phase.",
+          "items": 0,
+          "line": 48,
+          "none_declared": true
+        }
+      }
+    ],
+    "phase-04": [
+      {
+        "draft": false,
+        "file": "phase-04/human-gate.md",
+        "section": {
+          "first_text": "None. All source changes in this phase were made by the owning agents per their work orders and the decisions above. I made no direct edits to `modules/core`, `",
+          "items": 0,
+          "line": 93,
+          "none_declared": true
+        }
+      }
+    ],
+    "phase-05": [
+      {
+        "draft": false,
+        "file": "phase-05/human-gate.md",
+        "section": {
+          "first_text": "None to code, data, labels or agent outputs beyond what's recorded in the repair records above. This file itself was reassembled by the orchestrator at my instr",
+          "items": 0,
+          "line": 93,
+          "none_declared": true
+        }
+      }
+    ],
+    "phase-06": [
+      {
+        "draft": false,
+        "file": "phase-06/human-gate.md",
+        "section": {
+          "first_text": "None to code, data or agent outputs. Process notes (disclosed): - The original domain-engineer repair-01 session crashed before reporting; its changes were late",
+          "items": 4,
+          "line": 35,
+          "none_declared": false
+        }
+      }
+    ],
+    "phase-07": [
+      {
+        "draft": true,
+        "file": "phase-07/human-gate-draft.md",
+        "section": {
+          "first_text": "- **D-07: MCP grants ratified in-session.** - The metals and context7 MCP grants were made outside agent sessions. The orchestrator found them uncommitted after",
+          "items": 23,
+          "line": 64,
+          "none_declared": false
+        }
+      },
+      {
+        "draft": false,
+        "file": "phase-07/human-gate.md",
+        "section": {
+          "first_text": "- **D-07: MCP grants ratified in-session.** - The metals and context7 MCP grants were made outside agent sessions. The orchestrator found them uncommitted after",
+          "items": 23,
+          "line": 60,
+          "none_declared": false
+        }
+      }
+    ],
+    "phase-08": [
+      {
+        "draft": true,
+        "file": "phase-08/human-gate-draft.md",
+        "section": {
+          "first_text": "- **No manual source edits by the human or the orchestrator.** - **The orchestrator removed two stale sbt lock directories** after usage-limit interruptions (`r",
+          "items": 4,
+          "line": 69,
+          "none_declared": false
+        }
+      },
+      {
+        "draft": false,
+        "file": "phase-08/human-gate.md",
+        "section": {
+          "first_text": "- **No manual source edits by the human or the orchestrator.** - **The orchestrator removed two stale sbt lock directories** after usage-limit interruptions (`r",
+          "items": 4,
+          "line": 71,
+          "none_declared": false
+        }
+      }
+    ],
+    "phase-09": [
+      {
+        "draft": true,
+        "file": "phase-09/human-gate-draft.md",
+        "section": null
+      },
+      {
+        "draft": false,
+        "file": "phase-09/human-gate.md",
+        "section": null
+      }
+    ],
+    "phase-10": [
+      {
+        "draft": true,
+        "file": "phase-10/human-gate-draft.md",
+        "section": null
+      },
+      {
+        "draft": false,
+        "file": "phase-10/human-gate.md",
+        "section": null
+      }
+    ],
+    "phase-11": [
+      {
+        "draft": true,
+        "file": "phase-11/human-gate-draft.md",
+        "section": null
+      },
+      {
+        "draft": false,
+        "file": "phase-11/human-gate.md",
+        "section": null
+      }
+    ],
+    "phase-12": [
+      {
+        "draft": true,
+        "file": "phase-12/human-gate-draft.md",
+        "section": null
+      },
+      {
+        "draft": false,
+        "file": "phase-12/human-gate.md",
+        "section": null
+      }
+    ],
+    "phase-13": [
+      {
+        "draft": true,
+        "file": "phase-13/human-gate-draft.md",
+        "section": null
+      },
+      {
+        "draft": false,
+        "file": "phase-13/human-gate.md",
+        "section": null
+      }
+    ],
+    "phase-14": [
+      {
+        "draft": false,
+        "file": "phase-14/human-gate-close.md",
+        "section": null
+      },
+      {
+        "draft": true,
+        "file": "phase-14/human-gate-draft.md",
+        "section": null
+      },
+      {
+        "draft": false,
+        "file": "phase-14/human-gate.md",
+        "section": null
+      }
+    ],
+    "phase-15": [
+      {
+        "draft": true,
+        "file": "phase-15/human-gate-close-draft.md",
+        "section": null
+      },
+      {
+        "draft": false,
+        "file": "phase-15/human-gate.md",
+        "section": null
+      }
+    ]
+  },
+  "patterns": {
+    "blocked_owner": "(?i)BLOCKED-ON OWNER\\W{0,4}\\s*([A-Za-z`*][^\\n]*)",
+    "blocked_status": "(?im)^\\W*(?:\\*\\*)?STATUS(?:\\*\\*)?\\s*:?\\s*(?:\\*\\*)?\\s*BLOCKED-ON",
+    "claim_caught": "(?i)\\bCorrection:|is false as of|\\bwas false\\b|claim(ed|s)? [^.\\n]{0,60}(false|wrong|incorrect|not true|unverified|unsupported)|\\bmis-?(stated|reported|read)\\b|does not match the (file|log|evidence)|\\binaccurate\\b|\\boverclaim\\w*|\\boverstat\\w+",
+    "hook_block": "BLOCKED by \\.claude/hooks/",
+    "hook_loose": "(?i)(guard-dangerous|PreToolUse|permission rule|hook)[^\\n]{0,80}\\b(blocked|refused|denied)\\b",
+    "hook_rule": "Rule:\\s+([a-z0-9-]+)",
+    "human_rewrote": "(?i)human (rewrote|rewritten|replaced|re-?authored|re-?wrote|hand-?edited|overwrote|edited)|(rewritten|replaced|hand-?edited|overwritten) by the human",
+    "manual_action_required_nonempty": "(?im)^\\W*MANUAL ACTION REQUIRED\\W*:\\s*(?!none\\b|n/a\\b|no\\b)(\\S.*)",
+    "manual_intervention": "(?i)\\bmanual(ly)?[ -](edit|intervention|action|step|fix|change|copy|apply|retag|override)\\w*",
+    "ownership_violation": "(?i)ownership (violation|breach)|outside (its|their|his|her|the agent's) (owned|ownership|territory)|wrote (to|into) [^.\\n]{0,60}(owned by|territory)|out[- ]of[- ]territory|ownership gap",
+    "repair_file": "^repair-\\d+",
+    "review_file": "(?i)^review[-_]",
+    "severity_label_colon": "(?i)\\b(critical|major|security|minor|nit)s?\\s*[:=]\\s*(\\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\\b",
+    "severity_label_first": "(?i)\\b(critical|major|security|minor|nit)s?\\s+(\\d+)\\b(?=\\s*(?:\\([^)]*\\)\\s*)?(?:[,;.)]|$|and\\b))",
+    "severity_num_first": "(?i)\\b(\\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\\s+(?:new\\s+|further\\s+)?(critical|major|security|minor|nit)s?\\b",
+    "verdict_line": "(?i)verdict",
+    "verdict_token": "\\b(APPROVE|REQUEST_CHANGES)\\b"
+  },
+  "per_phase": [
+    {
+      "approve": 0,
+      "blocked_on_files": 0,
+      "blocked_on_lines": 0,
+      "claim_caught_lines": 1,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 1,
+      "human_rewrote_lines": 0,
+      "major": 0,
+      "manual_action_required": 5,
+      "manual_changes_items": 2,
+      "manual_intervention_lines": 16,
+      "minor": 0,
+      "nit": 0,
+      "ownership_violation_lines": 2,
+      "phase": "phase-01",
+      "repair_files": 5,
+      "request_changes": 0,
+      "review_files": 0,
+      "security": 0,
+      "unparsed": 0
+    },
+    {
+      "approve": 1,
+      "blocked_on_files": 1,
+      "blocked_on_lines": 3,
+      "claim_caught_lines": 0,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 0,
+      "manual_action_required": 1,
+      "manual_changes_items": 0,
+      "manual_intervention_lines": 4,
+      "minor": 4,
+      "nit": 4,
+      "ownership_violation_lines": 0,
+      "phase": "phase-02",
+      "repair_files": 1,
+      "request_changes": 0,
+      "review_files": 1,
+      "security": 0,
+      "unparsed": 0
+    },
+    {
+      "approve": 1,
+      "blocked_on_files": 0,
+      "blocked_on_lines": 0,
+      "claim_caught_lines": 1,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 0,
+      "manual_action_required": 2,
+      "manual_changes_items": 0,
+      "manual_intervention_lines": 7,
+      "minor": 6,
+      "nit": 6,
+      "ownership_violation_lines": 0,
+      "phase": "phase-03",
+      "repair_files": 1,
+      "request_changes": 0,
+      "review_files": 1,
+      "security": 0,
+      "unparsed": 0
+    },
+    {
+      "approve": 0,
+      "blocked_on_files": 5,
+      "blocked_on_lines": 8,
+      "claim_caught_lines": 5,
+      "critical": 0,
+      "cross_owner_blocked_on": 4,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 0,
+      "manual_action_required": 6,
+      "manual_changes_items": 0,
+      "manual_intervention_lines": 15,
+      "minor": 0,
+      "nit": 0,
+      "ownership_violation_lines": 0,
+      "phase": "phase-04",
+      "repair_files": 6,
+      "request_changes": 0,
+      "review_files": 1,
+      "security": 0,
+      "unparsed": 1
+    },
+    {
+      "approve": 5,
+      "blocked_on_files": 6,
+      "blocked_on_lines": 6,
+      "claim_caught_lines": 3,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 0,
+      "manual_action_required": 1,
+      "manual_changes_items": 0,
+      "manual_intervention_lines": 18,
+      "minor": 1,
+      "nit": 3,
+      "ownership_violation_lines": 0,
+      "phase": "phase-05",
+      "repair_files": 5,
+      "request_changes": 1,
+      "review_files": 7,
+      "security": 0,
+      "unparsed": 1
+    },
+    {
+      "approve": 4,
+      "blocked_on_files": 8,
+      "blocked_on_lines": 11,
+      "claim_caught_lines": 9,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 3,
+      "manual_action_required": 1,
+      "manual_changes_items": 4,
+      "manual_intervention_lines": 5,
+      "minor": 16,
+      "nit": 13,
+      "ownership_violation_lines": 0,
+      "phase": "phase-06",
+      "repair_files": 11,
+      "request_changes": 2,
+      "review_files": 6,
+      "security": 0,
+      "unparsed": 0
+    },
+    {
+      "approve": 9,
+      "blocked_on_files": 48,
+      "blocked_on_lines": 48,
+      "claim_caught_lines": 6,
+      "critical": 0,
+      "cross_owner_blocked_on": 3,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 4,
+      "manual_action_required": 0,
+      "manual_changes_items": 23,
+      "manual_intervention_lines": 8,
+      "minor": 30,
+      "nit": 45,
+      "ownership_violation_lines": 2,
+      "phase": "phase-07",
+      "repair_files": 29,
+      "request_changes": 4,
+      "review_files": 13,
+      "security": 0,
+      "unparsed": 0
+    },
+    {
+      "approve": 1,
+      "blocked_on_files": 10,
+      "blocked_on_lines": 10,
+      "claim_caught_lines": 3,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 0,
+      "manual_action_required": 0,
+      "manual_changes_items": 4,
+      "manual_intervention_lines": 2,
+      "minor": 2,
+      "nit": 2,
+      "ownership_violation_lines": 0,
+      "phase": "phase-08",
+      "repair_files": 2,
+      "request_changes": 0,
+      "review_files": 1,
+      "security": 0,
+      "unparsed": 0
+    },
+    {
+      "approve": 1,
+      "blocked_on_files": 11,
+      "blocked_on_lines": 11,
+      "claim_caught_lines": 14,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 7,
+      "manual_action_required": 0,
+      "manual_changes_items": 0,
+      "manual_intervention_lines": 10,
+      "minor": 19,
+      "nit": 9,
+      "ownership_violation_lines": 3,
+      "phase": "phase-09",
+      "repair_files": 2,
+      "request_changes": 3,
+      "review_files": 4,
+      "security": 0,
+      "unparsed": 0
+    },
+    {
+      "approve": 1,
+      "blocked_on_files": 10,
+      "blocked_on_lines": 10,
+      "claim_caught_lines": 0,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 2,
+      "manual_action_required": 0,
+      "manual_changes_items": 0,
+      "manual_intervention_lines": 0,
+      "minor": 9,
+      "nit": 4,
+      "ownership_violation_lines": 0,
+      "phase": "phase-10",
+      "repair_files": 4,
+      "request_changes": 1,
+      "review_files": 2,
+      "security": 0,
+      "unparsed": 0
+    },
+    {
+      "approve": 0,
+      "blocked_on_files": 6,
+      "blocked_on_lines": 6,
+      "claim_caught_lines": 4,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 9,
+      "manual_action_required": 0,
+      "manual_changes_items": 0,
+      "manual_intervention_lines": 0,
+      "minor": 15,
+      "nit": 3,
+      "ownership_violation_lines": 2,
+      "phase": "phase-11",
+      "repair_files": 15,
+      "request_changes": 3,
+      "review_files": 5,
+      "security": 0,
+      "unparsed": 2
+    },
+    {
+      "approve": 4,
+      "blocked_on_files": 9,
+      "blocked_on_lines": 9,
+      "claim_caught_lines": 0,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 4,
+      "manual_action_required": 0,
+      "manual_changes_items": 0,
+      "manual_intervention_lines": 2,
+      "minor": 21,
+      "nit": 12,
+      "ownership_violation_lines": 0,
+      "phase": "phase-12",
+      "repair_files": 1,
+      "request_changes": 2,
+      "review_files": 6,
+      "security": 0,
+      "unparsed": 0
+    },
+    {
+      "approve": 2,
+      "blocked_on_files": 1,
+      "blocked_on_lines": 1,
+      "claim_caught_lines": 0,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 7,
+      "manual_action_required": 0,
+      "manual_changes_items": 0,
+      "manual_intervention_lines": 3,
+      "minor": 13,
+      "nit": 7,
+      "ownership_violation_lines": 0,
+      "phase": "phase-13",
+      "repair_files": 3,
+      "request_changes": 2,
+      "review_files": 4,
+      "security": 0,
+      "unparsed": 0
+    },
+    {
+      "approve": 9,
+      "blocked_on_files": 0,
+      "blocked_on_lines": 0,
+      "claim_caught_lines": 1,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 0,
+      "manual_action_required": 0,
+      "manual_changes_items": 0,
+      "manual_intervention_lines": 5,
+      "minor": 12,
+      "nit": 19,
+      "ownership_violation_lines": 0,
+      "phase": "phase-14",
+      "repair_files": 0,
+      "request_changes": 0,
+      "review_files": 9,
+      "security": 0,
+      "unparsed": 0
+    },
+    {
+      "approve": 7,
+      "blocked_on_files": 27,
+      "blocked_on_lines": 27,
+      "claim_caught_lines": 12,
+      "critical": 0,
+      "cross_owner_blocked_on": 4,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 10,
+      "manual_action_required": 2,
+      "manual_changes_items": 0,
+      "manual_intervention_lines": 11,
+      "minor": 63,
+      "nit": 41,
+      "ownership_violation_lines": 0,
+      "phase": "phase-15",
+      "repair_files": 0,
+      "request_changes": 6,
+      "review_files": 13,
+      "security": 0,
+      "unparsed": 0
+    }
+  ],
+  "quoting_files_skipped_for_blocked_on_and_hook_counts": "(?i)^(decisions|human-gate.*|prompt|commit|README|commands|probes.*|gold-eval.*|rag-test-count-reconciliation)",
+  "repair_files": {
+    "phase-01": [
+      "phase-01/repair-01.md",
+      "phase-01/repair-02.md",
+      "phase-01/repair-03.md",
+      "phase-01/repair-04.md",
+      "phase-01/repair-05.md"
+    ],
+    "phase-02": [
+      "phase-02/repair-01.md"
+    ],
+    "phase-03": [
+      "phase-03/repair-01.md"
+    ],
+    "phase-04": [
+      "phase-04/repair-01.md",
+      "phase-04/repair-02.md",
+      "phase-04/repair-03.md",
+      "phase-04/repair-04.md",
+      "phase-04/repair-05.md",
+      "phase-04/repair-06.md"
+    ],
+    "phase-05": [
+      "phase-05/repair-01.md",
+      "phase-05/repair-02.md",
+      "phase-05/repair-03.md",
+      "phase-05/repair-04.md",
+      "phase-05/repair-05.md"
+    ],
+    "phase-06": [
+      "phase-06/repair-02.md",
+      "phase-06/repair-03.md",
+      "phase-06/repair-04.md",
+      "phase-06/repair-05.md",
+      "phase-06/repair-06.md",
+      "phase-06/repair-07.md",
+      "phase-06/repair-08.md",
+      "phase-06/repair-09.md",
+      "phase-06/repair-10.md",
+      "phase-06/repair-11.md",
+      "phase-06/repair-12.md"
+    ],
+    "phase-07": [
+      "phase-07/repair-01-domain.md",
+      "phase-07/repair-02-spark.md",
+      "phase-07/repair-03-build.md",
+      "phase-07/repair-04-infra.md",
+      "phase-07/repair-05-domain-interrupted.md",
+      "phase-07/repair-06-factory.md",
+      "phase-07/repair-07-domain.md",
+      "phase-07/repair-08-spark.md",
+      "phase-07/repair-09-domain.md",
+      "phase-07/repair-10-storage.md",
+      "phase-07/repair-11-spark.md",
+      "phase-07/repair-12-hadoop.md",
+      "phase-07/repair-13-domain.md",
+      "phase-07/repair-14-spark.md",
+      "phase-07/repair-15-storage.md",
+      "phase-07/repair-16-er.md",
+      "phase-07/repair-17-deps.md",
+      "phase-07/repair-18-build.md",
+      "phase-07/repair-19-test-interrupted.md",
+      "phase-07/repair-20-spark-doc.md",
+      "phase-07/repair-21-spark.md",
+      "phase-07/repair-22-storage.md",
+      "phase-07/repair-23-s2c-stalled.md",
+      "phase-07/repair-24-storage.md",
+      "phase-07/repair-25-storage.md",
+      "phase-07/repair-26-storage.md",
+      "phase-07/repair-27-storage-d34-interrupted.md",
+      "phase-07/repair-28-storage-s4b-interrupted.md",
+      "phase-07/repair-29-storage-d40-interrupted.md"
+    ],
+    "phase-08": [
+      "phase-08/repair-01-test-step4-interrupted.md",
+      "phase-08/repair-02-test-step4-interrupted.md"
+    ],
+    "phase-09": [
+      "phase-09/repair-01-9b-t1-network-interrupted.md",
+      "phase-09/repair-02-stale-sbt-lock.md"
+    ],
+    "phase-10": [
+      "phase-10/repair-01-services-s1.md",
+      "phase-10/repair-02-rag-r1.md",
+      "phase-10/repair-03-rag-r2.md",
+      "phase-10/repair-04-services-s2.md"
+    ],
+    "phase-11": [
+      "phase-11/repair-01-spark-r-s1.md",
+      "phase-11/repair-02-domain-r-d1.md",
+      "phase-11/repair-03-rag-r-r1.md",
+      "phase-11/repair-04-rag-r-r2.md",
+      "phase-11/repair-05-services-s3.md",
+      "phase-11/repair-06-domain-r-d2.md",
+      "phase-11/repair-07-storage-s4.md",
+      "phase-11/repair-08-infra-12b-r1.md",
+      "phase-11/repair-09-hadoop-r-h1.md",
+      "phase-11/repair-10-infra-12b-r2.md",
+      "phase-11/repair-11-storage-s5.md",
+      "phase-11/repair-12-storage-s6.md",
+      "phase-11/repair-13-rag-r-r3.md",
+      "phase-11/repair-14-services-s7.md",
+      "phase-11/repair-15-storage-s8.md"
+    ],
+    "phase-12": [
+      "phase-12/repair-01-infra-12c-r1.md"
+    ],
+    "phase-13": [
+      "phase-13/repair-01-infra-i2-r1.md",
+      "phase-13/repair-02-infra-i2-r2.md",
+      "phase-13/repair-03-infra-i2-r3.md"
+    ]
+  },
+  "reviews": [
+    {
+      "file": "phase-02/review-report.md",
+      "line": 8,
+      "phase": "phase-02",
+      "reason": null,
+      "section_lines": 5,
+      "severity": {
+        "minor": 4,
+        "nit": 4
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-03/review-report.md",
+      "line": 13,
+      "phase": "phase-03",
+      "reason": null,
+      "section_lines": 8,
+      "severity": {
+        "minor": 6,
+        "nit": 6
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-04/review-report.md",
+      "line": 7,
+      "phase": "phase-04",
+      "reason": "more than one distinct verdict token in the verdict section (multi-part review)",
+      "section_lines": 10,
+      "severity": null,
+      "severity_reason": "multi-part verdict: counts cannot be attributed to one verdict",
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-05/review-report-02.md",
+      "line": 13,
+      "phase": "phase-05",
+      "reason": "more than one distinct verdict token in the verdict section (multi-part review)",
+      "section_lines": 10,
+      "severity": null,
+      "severity_reason": "multi-part verdict: counts cannot be attributed to one verdict",
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-05/review-report-03.md",
+      "line": 13,
+      "phase": "phase-05",
+      "reason": null,
+      "section_lines": 4,
+      "severity": null,
+      "severity_reason": "conflicting counts in the verdict section: minor [3, 2]",
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-05/review-report-04.md",
+      "line": 16,
+      "phase": "phase-05",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "minor": 1,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-05/review-report-05.md",
+      "line": 13,
+      "phase": "phase-05",
+      "reason": null,
+      "section_lines": 2,
+      "severity": null,
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-05/review-report-06.md",
+      "line": 13,
+      "phase": "phase-05",
+      "reason": null,
+      "section_lines": 2,
+      "severity": null,
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-05/review-report-07.md",
+      "line": 11,
+      "phase": "phase-05",
+      "reason": null,
+      "section_lines": 2,
+      "severity": null,
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-05/review-report.md",
+      "line": 11,
+      "phase": "phase-05",
+      "reason": null,
+      "section_lines": 15,
+      "severity": null,
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-06/review-report-02.md",
+      "line": 29,
+      "phase": "phase-06",
+      "reason": null,
+      "section_lines": 6,
+      "severity": null,
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-06/review-report-03.md",
+      "line": 39,
+      "phase": "phase-06",
+      "reason": null,
+      "section_lines": 11,
+      "severity": null,
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-06/review-report-04.md",
+      "line": 41,
+      "phase": "phase-06",
+      "reason": null,
+      "section_lines": 6,
+      "severity": null,
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-06/review-report-05.md",
+      "line": 36,
+      "phase": "phase-06",
+      "reason": null,
+      "section_lines": 10,
+      "severity": {
+        "minor": 4,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-06/review-report-06.md",
+      "line": 29,
+      "phase": "phase-06",
+      "reason": null,
+      "section_lines": 9,
+      "severity": {
+        "minor": 2,
+        "nit": 4
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-06/review-report.md",
+      "line": 5,
+      "phase": "phase-06",
+      "reason": null,
+      "section_lines": 6,
+      "severity": {
+        "critical": 0,
+        "major": 3,
+        "minor": 10,
+        "nit": 6
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-07/review-report-01.md",
+      "line": 5,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 0,
+        "nit": 5
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-07/review-report-02.md",
+      "line": 5,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 3,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-07/review-report-03.md",
+      "line": 8,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 0,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-07/review-report-04-storage-s1.md",
+      "line": 5,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 3,
+        "nit": 5
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-07/review-report-05.md",
+      "line": 5,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 2,
+        "nit": 5
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-07/review-report-06-s2.md",
+      "line": 5,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 3,
+        "nit": 4
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-07/review-report-07-d21.md",
+      "line": 5,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 3,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-07/review-report-08-d22.md",
+      "line": 5,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 2,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-07/review-report-09-s3.md",
+      "line": 5,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 4,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 6,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-07/review-report-10-m1.md",
+      "line": 5,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 2,
+        "nit": 1
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-07/review-report-11-f1-f3.md",
+      "line": 5,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 2,
+        "nit": 4
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-07/review-report-12-m1-m1.md",
+      "line": 5,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-07/review-report-13-s4.md",
+      "line": 5,
+      "phase": "phase-07",
+      "reason": null,
+      "section_lines": 4,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 3,
+        "nit": 5,
+        "security": 0
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-08/review-report-01.md",
+      "line": 5,
+      "phase": "phase-08",
+      "reason": null,
+      "section_lines": 8,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 2,
+        "nit": 2,
+        "security": 0
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-09/review-report-01.md",
+      "line": 5,
+      "phase": "phase-09",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 2,
+        "minor": 4,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-09/review-report-02-rereview.md",
+      "line": 5,
+      "phase": "phase-09",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 4,
+        "minor": 5,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-09/review-report-03-d05.md",
+      "line": 5,
+      "phase": "phase-09",
+      "reason": null,
+      "section_lines": 5,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 6,
+        "nit": 1
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-09/review-report-04-d06.md",
+      "line": 5,
+      "phase": "phase-09",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 4,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-10/review-report-01.md",
+      "line": 5,
+      "phase": "phase-10",
+      "reason": null,
+      "section_lines": 4,
+      "severity": {
+        "critical": 0,
+        "major": 2,
+        "minor": 6,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-10/review-report-02-rereview.md",
+      "line": 5,
+      "phase": "phase-10",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 3,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-11/review-report-01-infra-12b.md",
+      "line": 5,
+      "phase": "phase-11",
+      "reason": null,
+      "section_lines": 6,
+      "severity": {
+        "critical": 0,
+        "major": 5,
+        "minor": 10,
+        "nit": 1
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-11/review-report-02-infra-12b-rereview.md",
+      "line": 6,
+      "phase": "phase-11",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 3,
+        "minor": 2,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-11/review-report-03-infra-12b-scoped.md",
+      "line": 5,
+      "phase": "phase-11",
+      "reason": null,
+      "section_lines": 10,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 3
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-11/review-report-04-phase11-three-way.md",
+      "line": 5,
+      "phase": "phase-11",
+      "reason": "more than one distinct verdict token in the verdict section (multi-part review)",
+      "section_lines": 8,
+      "severity": null,
+      "severity_reason": "multi-part verdict: counts cannot be attributed to one verdict",
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-11/review-report-05-phase11-rereview.md",
+      "line": 6,
+      "phase": "phase-11",
+      "reason": "more than one distinct verdict token in the verdict section (multi-part review)",
+      "section_lines": 4,
+      "severity": null,
+      "severity_reason": "multi-part verdict: counts cannot be attributed to one verdict",
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-12/review-report-01-app-a0-a3.md",
+      "line": 5,
+      "phase": "phase-12",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 4,
+        "nit": 1
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-12/review-report-02-infra-12c.md",
+      "line": 5,
+      "phase": "phase-12",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 3,
+        "minor": 8,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-12/review-report-03-infra-12c-rereview.md",
+      "line": 5,
+      "phase": "phase-12",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 0,
+        "nit": 1
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-12/review-report-04-infra-12c-2b.md",
+      "line": 5,
+      "phase": "phase-12",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 3,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-12/review-report-05-app-a4-a7.md",
+      "line": 5,
+      "phase": "phase-12",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 5,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-12/review-report-06-rereview-m1-m1.md",
+      "line": 5,
+      "phase": "phase-12",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-13/review-report-01-infra-i1.md",
+      "line": 5,
+      "phase": "phase-13",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 4,
+        "nit": 4
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-13/review-report-02-app-scripts.md",
+      "line": 5,
+      "phase": "phase-13",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 5,
+        "minor": 6,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-13/review-report-03-rereview-i2-r1.md",
+      "line": 5,
+      "phase": "phase-13",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 2,
+        "minor": 3,
+        "nit": 1
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-13/review-report-04-rereview-i2-r2.md",
+      "line": 5,
+      "phase": "phase-13",
+      "reason": null,
+      "section_lines": 2,
+      "severity": null,
+      "severity_reason": "conflicting counts in the verdict section: major [0, 3]",
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-14/review-report-01-r1.md",
+      "line": 5,
+      "phase": "phase-14",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 5,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-14/review-report-02-r2.md",
+      "line": 5,
+      "phase": "phase-14",
+      "reason": null,
+      "section_lines": 6,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 2,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-14/review-report-03-r3.md",
+      "line": 5,
+      "phase": "phase-14",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 0,
+        "nit": 1
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-14/review-report-04-r4.md",
+      "line": 5,
+      "phase": "phase-14",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1,
+        "nit": 1
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-14/review-report-05-r5.md",
+      "line": 5,
+      "phase": "phase-14",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-14/review-report-06-r6.md",
+      "line": 5,
+      "phase": "phase-14",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 0,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-14/review-report-07-r7.md",
+      "line": 5,
+      "phase": "phase-14",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 0,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-14/review-report-08-r8.md",
+      "line": 5,
+      "phase": "phase-14",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1,
+        "nit": 4
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-14/review-report-09-r9.md",
+      "line": 5,
+      "phase": "phase-14",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 2,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-15/review-report-01-cs1.md",
+      "line": 5,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 2,
+        "minor": 14,
+        "nit": 6
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-15/review-report-02-cs1-recheck.md",
+      "line": 5,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 6,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-15/review-report-03-cs2.md",
+      "line": 5,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 8,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-15/review-report-04-cs2-recheck.md",
+      "line": 5,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1,
+        "nit": 6
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-15/review-report-05-foldin.md",
+      "line": 5,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 18,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 4,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-15/review-report-06-iam-tag.md",
+      "line": 5,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 11,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-15/review-report-07-a11.md",
+      "line": 3,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 9,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-15/review-report-08-recheck.md",
+      "line": 3,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 4,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-15/review-report-08-state-machine.md",
+      "line": 3,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 3,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 4,
+        "nit": 1
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-15/review-report-09-recheck.md",
+      "line": 3,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 5,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 3,
+        "nit": 4
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-15/review-report-09-session-files.md",
+      "line": 3,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 6,
+      "severity": {
+        "critical": 0,
+        "major": 4,
+        "minor": 10,
+        "nit": 7
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-15/review-report-10-docs-repairs.md",
+      "line": 3,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 4,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1,
+        "nit": 0
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-15/review-report-11-pre-session.md",
+      "line": 3,
+      "phase": "phase-15",
+      "reason": null,
+      "section_lines": 13,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 9,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    }
+  ],
+  "scope": "15 phases (phase-01, phase-02, phase-03, phase-04, phase-05, phase-06, phase-07, phase-08, phase-09, phase-10, phase-11, phase-12, phase-13, phase-14, phase-15); phase-16 excluded (this session's own output); files: *.md and commit.txt copied in raw/g6_factory",
+  "seeds_inaccurate_claims": [
+    {
+      "file": "phase-15/decisions.md",
+      "id": "D-42",
+      "line": 797,
+      "text": "## D-42 (2026-11-24): correction of the test-marker status (verbatim)"
+    },
+    {
+      "file": "phase-15/decisions.md",
+      "id": "D-42",
+      "line": 799,
+      "text": "Correction: the BLOCKED-ON evidence in the D-41 report (\"last-test-run older than 9 hadoop/spark files\") is false as of 2026-11-24 00:20 local; verify-tests-ran.sh --check returned FRESH, exit 0, afte"
+    }
+  ],
+  "status": "COMPLETE",
+  "totals": {
+    "approve": 45,
+    "blocked_on_files": 142,
+    "blocked_on_lines": 150,
+    "claim_caught_lines": 59,
+    "critical": 0,
+    "cross_owner_blocked_on": 11,
+    "hook_blocks": 1,
+    "human_rewrote_lines": 0,
+    "major": 46,
+    "manual_action_required": 18,
+    "manual_changes_items": 33,
+    "manual_intervention_lines": 106,
+    "minor": 211,
+    "nit": 168,
+    "ownership_violation_lines": 9,
+    "repair_files": 85,
+    "request_changes": 24,
+    "review_files": 73,
+    "security": 0,
+    "unparsed": 4
+  }
+}

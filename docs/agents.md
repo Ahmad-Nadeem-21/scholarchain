@@ -97,7 +97,9 @@ Amendment A-1 (review finding M2) made build-engineer the owner of the repositor
 *.png binary
 ```
 
-### Amendment A-3: human-defined cost budget (ratified)
+### Amendment A-3: human-defined cost budget (ratified; cost ceiling and session cap superseded by D-27 under amendment A-4, pending human ratification and session restart)
+
+> **A-4 (proposed, pending human ratification and session restart).** The project total, the hard stop, and the session caps below are superseded by the instructor exception D-27 and the decisions that fixed its figures. See "Amendment A-4" directly after this section. Until A-4 is ratified and the session restarts, A-3 below stays the authority.
 
 The human decided the figures in Phase 15 decision D-01 (BUDGET and item 15). The human ratified A-3 in decision D-03, item 2, and changed it in the same decision: the inherited 50% cumulative-spend gate is replaced by a pause at USD 18 gross and a hard stop at USD 22 gross. D-03 item 9 set the Phase 15 session caps. Both decisions are recorded in `docs/agent-runs/phase-15/decisions.md`. A-3 takes effect after the session restarts. It replaces the Phase 1 placeholder thresholds (USD 10 per run, 50% of budget). It changes no agent's tools or ownership, and no hook, setting, or permission. Every approval gate in escalation rule 6 stays in place.
 
@@ -112,7 +114,36 @@ The human decided the figures in Phase 15 decision D-01 (BUDGET and item 15). Th
 - Unchanged: 100 concurrent clients and 5 EMR instances (`SCHOLARCHAIN_EMR_MAX_INSTANCES` in `guard-dangerous.sh`).
 - Compared with the proposed A-3 text, the cumulative-spend approval point rises from USD 12.50 (50% of USD 25) to USD 18, and a session cap may be set above USD 5. Both are the human's own decisions in D-03. Until the session restarts, agents keep to the stricter earlier figures (the 50% gate at USD 12.50 gross and a USD 5 session cap). No agent treats the new figures as granting anything before then.
 
+### Amendment A-4: A-3 cost ceiling and session cap superseded by D-27 (proposed; pending human ratification and session restart)
+
+Human decision, Phase 16, item 4, verbatim (`docs/agent-runs/phase-16/prompt.md:34`): "Mark A-3 superseded by D-27 (instructor exception: ceiling 30.06, session cap 2.00); recorded gross ~28.2 from daily Cost Explorer (Usage = Credit daily through 2026-11-23); billing export not available."
+
+Sources in `docs/agent-runs/phase-15/decisions.md`:
+- D-27 (`decisions.md:653-665`): the instructor approved "one final AWS run, with up to $3 in additional usage, as a one-time exception to the $25 limit" (line 656). Item 1 (line 658) makes the USD 3.00 cap include idle storage to Nov 30 and billing lag, with the baseline set at the Cost Explorer gross at the approval. Item 1 originally set a USD 2.50 session cap.
+- D-29 (`decisions.md:679`): baseline gross 27.06. "Ceiling = 30.06 gross through Nov 30, including idle (~0.9)."
+- D-30 item 1 (`decisions.md:686`): "SESSION CAP: B, USD 2.00." This replaces the 2.50 from D-27 and the 2.40 from D-28 (`decisions.md:671`).
+- D-32 continued (`decisions.md:730`): the baseline is 27.06 and the ceiling is "30.06 including idle through Nov 30". "Session cap 2.00 unchanged."
+
+Recorded spend: cumulative gross is about USD 28.2. The human recorded it from daily Cost Explorer readings (Usage = Credit daily through 2026-11-23). No billing export is available, so this is a human reading, not an export. It exceeds the A-3 total of USD 25 and the A-3 hard stop of USD 22, and it is within the D-27 ceiling of USD 30.06.
+
+What A-4 changes in A-3 (substituted in escalation rule 6):
+- **Project total:** the A-3 total of USD 25 gross is superseded by the D-27 ceiling of **USD 30.06 gross through 2026-11-30**. That figure includes idle storage and billing lag (D-27 item 1; D-29; D-32 continued). It is still counted on gross usage, and credits never count as headroom.
+- **Hard stop:** A-3's USD 22 hard stop sat below the USD 25 total. D-27 and the later decisions set no separate stop below the ceiling. The USD 30.06 ceiling is therefore the hard limit: no action that would take cumulative gross spend above it is executed, and the action is escalated to the human. The human confirms at ratification whether a separate stop below USD 30.06 applies.
+- **Per AWS session cap:** **USD 2.00** (D-30 item 1; D-32 continued). It replaces the USD 5 default and the Phase 15 caps (S1 USD 5.50, S2 USD 5). The instructor exception covers "one final AWS run" (D-27, line 656). D-27 and the later decisions set no cap for any other session.
+
+What stays as in A-3, because D-27 and the later decisions are silent on it:
+- Pause point: USD 18 gross. Recorded gross (about 28.2) is above it, so every action that incurs cost stays paused and runs only on the human's own message.
+- Per-phase cap: set by the human in each phase's decisions. Phase 15: USD 9.
+- Run cost guard: USD 5 in `scripts/run-bounded-pipeline.sh`. A `/run-pipeline` cost cap may not be above it. The USD 2.00 session cap is lower and applies as well. The stricter limit always binds.
+- Session plans: start time, latest teardown start time, wall-clock limit, and the estimated cost at that limit. Teardown happens the same day, and the stack is never left up overnight.
+- AWS Budgets alerts are required, in a persistent bootstrap-tier budget.
+- 100 concurrent clients and 5 EMR instances (`SCHOLARCHAIN_EMR_MAX_INSTANCES` in `guard-dangerous.sh`).
+
+A-4 changes no agent's tools, ownership, or autonomy, and no hook, setting, or permission. Every approval gate in escalation rule 6 stays in place with the A-4 figures substituted. Until A-4 is ratified and the session restarts, agents keep to the ratified A-3 figures (USD 22 hard stop, USD 25 total). Because recorded gross is above both, no action that incurs cost runs. The USD 2.00 session cap is stricter than A-3's, so agents apply it now as well. No agent treats the USD 30.06 ceiling as granting anything before ratification and restart.
+
 ### Proposed amendments (not in force until ratified)
+
+- **A-4 (proposed; the human decided it in Phase 16, item 4; pending ratification and restart): A-3 cost ceiling and session cap superseded by D-27.** The full text is in "Amendment A-4" above. It substitutes the USD 30.06 gross ceiling through 2026-11-30 for A-3's USD 25 total and USD 22 hard stop, and a USD 2.00 session cap for A-3's session caps. No agent's tools, ownership, or autonomy changes.
 
 - **A-2 (proposed; the human approved it in substance, pending ratification and restart): human-only operational steps.** A narrowing, with no widening of any agent's tools, ownership, or autonomy.
   - `scripts/deploy.sh apply` (deploys and rollback plans), `scripts/cleanup.sh apply`, and `scripts/cleanup.sh empty-buckets` are run only by the human, in the foreground, with human-held credentials. Their terminal check is a speed bump, not proof of a human.
@@ -194,7 +225,7 @@ That is 17 stages and 17 agents. The 18th agent, factory-engineer, owns the agen
 
 These were approved by the human during Phase 1 review. They gain authority with ratification of this file.
 
-1. Budget thresholds: the Phase 1 placeholders (USD 10 per run, 50% of budget, 100 concurrent clients, 5 EMR instances) are replaced by the human-defined budget in amendment A-3 (Phase 15 decision D-01, ratified with changes in D-03). The current figures are in escalation rule 6. The 100-concurrent-client and 5-EMR-instance thresholds are unchanged.
+1. Budget thresholds: the Phase 1 placeholders (USD 10 per run, 50% of budget, 100 concurrent clients, 5 EMR instances) are replaced by the human-defined budget in amendment A-3 (Phase 15 decision D-01, ratified with changes in D-03). Amendment A-4 (pending ratification and restart) supersedes A-3's cost ceiling and session cap with the D-27 figures. The current figures are in escalation rule 6. The 100-concurrent-client and 5-EMR-instance thresholds are unchanged.
 2. Deployment and release records go to `reports/deployments/**` and `reports/releases/**` (deploy-engineer).
 3. test-engineer is confined to `tests/**`.
 4. `scripts/run-experiment.sh` is owned (authored) by infra-engineer. experiment-engineer runs it.
@@ -349,12 +380,12 @@ Each item below stops at a human gate. An agent that reaches one returns `BLOCKE
    - deploy-engineer acts only on an explicit human approval naming the commit SHA, plan checksum, and environment (`dev` or `staging`).
    - No other environment exists unless a human adds it to `CLAUDE.md`.
    - Deployment from a dirty tree is refused.
-6. **Expensive scale changes.** The spec requires a human-defined cost budget before deployment. The human defined it in Phase 15 decision D-01 and ratified it, with changes, in decision D-03 (amendment A-3, ratified, in effect after the session restarts):
-   - **Project total:** USD 25, counted on **gross** usage (before credits). This is a hard limit, and credits never count as headroom. The USD 22 hard stop below comes first.
-   - **Pause point:** USD 18 gross. When cumulative gross spend reaches USD 18, work pauses and is reported to the human.
-   - **Hard stop:** USD 22 gross. No action that would take cumulative gross spend above USD 22 is executed.
-   - **Per-phase cap:** the human sets it in that phase's decisions. Phase 15: USD 9.
-   - **Per AWS session cap:** USD 5 by default. The human may set a session-specific cap in the phase decisions. Phase 15: S1 USD 5.50, S2 USD 5.
+6. **Expensive scale changes.** The spec requires a human-defined cost budget before deployment. The human defined it in Phase 15 decision D-01 and ratified it, with changes, in decision D-03 (amendment A-3, ratified, in effect after the session restarts). Amendment A-4 (pending human ratification and session restart) supersedes A-3's cost ceiling and session cap with the figures of instructor exception D-27 (`docs/agent-runs/phase-15/decisions.md:653-665`, with the figures fixed at `:679`, `:686`, and `:730`). The figures below are the A-4 figures. Until A-4 is ratified and the session restarts, the ratified A-3 figures (USD 25 total, USD 22 hard stop) still bind, together with the stricter USD 2.00 session cap. Recorded gross is about USD 28.2, from daily Cost Explorer readings (Usage = Credit daily through 2026-11-23), and no billing export is available.
+   - **Ceiling (A-4, replaces A-3's USD 25 total):** USD 30.06 gross through 2026-11-30, including idle storage and billing lag (D-27 item 1; D-29; D-32 continued). It is counted on **gross** usage (before credits). This is a hard limit, and credits never count as headroom.
+   - **Pause point (A-3, stands):** USD 18 gross. When cumulative gross spend reaches USD 18, work pauses and is reported to the human. Recorded gross is above it.
+   - **Hard stop (A-4, replaces A-3's USD 22):** the USD 30.06 ceiling. No action that would take cumulative gross spend above USD 30.06 is executed.
+   - **Per-phase cap (A-3, stands):** the human sets it in that phase's decisions. Phase 15: USD 9.
+   - **Per AWS session cap (A-4, replaces A-3's USD 5 default and the Phase 15 S1 USD 5.50 and S2 USD 5):** USD 2.00 (D-30 item 1; D-32 continued). The D-27 instructor exception covers one final AWS run.
    - **Run cost guard:** USD 5, enforced in `scripts/run-bounded-pipeline.sh`.
    - **Session plan:** every AWS session plan states the start time, the latest teardown start time, the wall-clock limit, and the estimated cost at that limit. Teardown happens the same day, and the stack is never left up overnight.
    - **AWS Budgets alerts** are required, in a persistent bootstrap-tier budget, not in a session stack.
@@ -365,10 +396,10 @@ Each item below stops at a human gate. An agent that reaches one returns `BLOCKE
    - enabling OpenSearch or any other always-on paid tier
    - any load test above 100 concurrent clients, the top level the spec gives as an example
    - any single run or experiment estimated above USD 5 (the run cost guard), or a `/run-pipeline` cost cap above USD 5
-   - any AWS session whose estimate exceeds its session cap (USD 5 unless the human set a session-specific cap in the phase decisions). The escalation happens before the estimate crosses the cap, and the session does not start or continue past it without approval.
+   - any AWS session whose estimate exceeds its session cap (USD 2.00 under A-4). The escalation happens before the estimate crosses the cap, and the session does not start or continue past it without approval.
    - any action whose estimate would take cumulative gross spend above the current phase cap
    - any action once cumulative gross spend has reached USD 18, or whose estimate would take it above USD 18 (the pause point). Work pauses and is reported to the human, and it resumes only on the human's own message.
-   - any action that would take cumulative gross spend above USD 22 (the hard stop). The action is not executed, and it is escalated to the human. The USD 25 project total stays the absolute hard limit behind it, and no action takes cumulative gross spend above USD 25.
+   - any action that would take cumulative gross spend above USD 30.06 (the A-4 ceiling and hard stop). The action is not executed, and it is escalated to the human. No action takes cumulative gross spend above USD 30.06. Until A-4 is ratified and the session restarts, the A-3 limits (USD 22 hard stop, USD 25 total) apply here instead.
    - any session plan that lacks a start time, a latest teardown start time, a wall-clock limit, or the cost at that limit, or that plans teardown after the same day or leaves the stack up overnight
    - any deployment or AWS session started before the human confirms that the required AWS Budgets alerts are active
    - `guard-dangerous.sh` also enforces a hard ceiling of 5 instances on any inline EMR capacity command (`SCHOLARCHAIN_EMR_MAX_INSTANCES`, settable only by the human when launching the session).

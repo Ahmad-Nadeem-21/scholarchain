@@ -1,0 +1,42 @@
+id	group	path	bytes	sha256	note
+P001	g1	.ops/rehearsal/er-out/decisions.jsonl	861557580	456e2d233eff18180f3fb2ab257a22af3e364bb27f4f657d3fd18b59c9f9f5c1	real n10000 ER decisions run:v1:03aa19cf03437758a0da587d01b59ee5; 861 MB; gitignored local
+P002	g2	experiments/A/raw/LOCAL-REHEARSAL/spark-v2/run/run-stats.json	32293	7023c15889780d7b3d6b6fed96ef70cc468e0a6254f41c55b0d6642ff0907f75	Spark v2 run stats (committed)
+P003	g2	experiments/A/raw/LOCAL-REHEARSAL/spark-v2/run/run-manifest.json	4008	9b5498ea14eb42c1efc479dc9768af7c24fbdaf95ce8c9e265c82ceb79286e94	Spark v2 run manifest (committed)
+P004	g2	experiments/A/raw/LOCAL-REHEARSAL/README.md	12675	6b1b5095e04067c412b03233a2d74617a0d71ec6791691a0f1f1b4ff4eb8a464	rehearsal record (committed)
+P005	g5	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/cw-emr-H-CoreNodesRunning.json	2923	43744663c5d45b5660031b762332b5ca5a641d2de1681b3f2b570b811ef54ded	EMR scale-out series
+P006	g5	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/cw-emr-H-CoreNodesRequested.json	2925	4667856ae2349c9e7e6a8132682b0c0845f8ce9b732eb681e8c3a7f1a55c8eba	EMR scale-out series
+P007	g5	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/cw-emr-H-ContainerPending.json	2946	860a676cdf466a7ff09b2673822f12e1dce3cc516073c068fd69fdcc93a64f35	EMR scale-out series
+P008	g5	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/cw-emr-H-ContainerAllocated.json	2936	5d4c6c5cfbf320e39359e7356e2d29a7f65f8f7db1eda725d3260daafab0a022	EMR scale-out series
+P009	g5	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/emr-H-steps.json	6991	2ac9dbf07246217fe64ff368c70714dcbc1acfadf93b16e5b821a8be8504c43f	EMR step times
+P010	g5	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/emr-H-describe.json	7111	a2d090768934e3286f8e315eeae33ee5040323a8646c9cb2789cd955e9f4e437	EMR cluster record
+P011	g5	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/S1/timeline.txt	1185	d74df5fa25cfa47dc8e8af9848b1698aaa8cf7759eb1201f1e2f1fc32df45827	session timeline incl. recorded cost note
+P012	g5	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/pipeline-dev-c88028a22be4-20261123T052749Z/pipeline-evidence.env	4235	a1a8d90f990f9c2abc74272c3e77b1b4108febf3d9cd37a10f3fe12d0040a6a6	Step Functions execution evidence
+P013	g5	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/experiments/exp-a-emr-c88028a22be4-20261123T052728Z/run-record.env	3889	c87187fa2bf73d58a8e5eb1d92146f1f0083a739343f5ba073dac1ca72981f14	experiment record
+P014	g5	experiments/A/raw/LOCAL-REHEARSAL/hadoop/hadoop-run.log	6705	e5b614623b9e6b455d9e423ae3fc7c9ab67f872f597c706e933ae895e9ae05be	n10000 local Hadoop log
+P015	g5	experiments/A/raw/LOCAL-REHEARSAL/spark-v1/spark-start.txt	11	8ee5ec76794869bd5025d4e1b0f289407f0c539931d97c7a78c5bded306f0709	epoch start
+P016	g5	experiments/A/raw/LOCAL-REHEARSAL/spark-v1/spark-end.txt	11	401730b3f36f85a41c3965981fd03d3a0c4642018d902acb5c0516d45024d81d	epoch end
+P017	g5	experiments/A/raw/LOCAL-REHEARSAL/spark-template-rerun/spark-template-start.txt	11	fb1d1d9a816951d50b8fb45c359487cbede3d1eb23371fef4e6d2a0c3e12f765	epoch start
+P018	g5	experiments/A/raw/LOCAL-REHEARSAL/spark-template-rerun/spark-template-end.txt	11	d9889edda4c01c2330e5cafed31d492ed4055c41c00fb5a7d98722a26165dae2	epoch end
+P019	g5	experiments/A/raw/LOCAL-REHEARSAL/spark-v2/spark-v2-start.txt	11	bcba5fedcb8e7d4173e04665595ac9efd4c01f6bcf7f8ecaa74632a48a3e6893	epoch start
+P020	g5	experiments/A/raw/LOCAL-REHEARSAL/spark-v2/spark-v2-end.txt	11	fd01febfdccf9367489babdb8b1a752fd9a05d43a6685f577e2807f458cfae23	epoch end
+P021	g5	experiments/A/raw/LOCAL-REHEARSAL/spark-v1/run/run-stats.json	32184	083657e55faeabbf630c8e563842f30ce6e62b467bdc688cbea433b1d9d535fe	stage durations
+P022	g5	experiments/A/raw/LOCAL-REHEARSAL/spark-template-rerun/run/run-stats.json	32081	0b1bef0c364ced47c7d39a08a6b17aaa2a06a37789c16b274699f2fbe5b82f80	stage durations
+P023	g5	experiments/A/raw/LOCAL-REHEARSAL/spark-v2/run/run-stats.json	32293	7023c15889780d7b3d6b6fed96ef70cc468e0a6254f41c55b0d6642ff0907f75	stage durations
+P024	g5	experiments/A/local-n100000/raw/timings.tsv	399	025f21c1437a184410854cc6f44bf91965097bcfa76d6184f91b46643d9f5ab9	n100000 local timings
+P025	g5	experiments/A/local-n100000/raw/exit-codes.tsv	63	c69593938a3045da2b496efaf887ecaec925ce64e56bd67da4b0915b65aedd4c	n100000 exit codes
+P026	g5	experiments/A/local-n100000/raw/hadoop-run.log	6822	c57ce15367b105f1b4c97aadec5e599e98bf2455a066d852d4efb96846d4a544	n100000 Hadoop log
+P027	g5	experiments/A/local-n100000/raw/er-run.log	2750	0e569df4ce54cb35ef4e6e0ee350ef522b04f9a94957e025c0f748fcb3d57f11	n100000 ER failure log
+P028	g5	experiments/A/local-n100000/raw/disk-usage-kib.txt	1571	6e6f79b50cbd55849f9e0e2d02a0f8dc9a3babe3d6e076d71f306c5900d62438	n100000 disk usage
+P029	g5	experiments/A/local-n100000/raw/hadoop-stage-success-mtimes.tsv	455	b57d22311493ed961350eabf3bff0ec1e2541a66c15573c14fb9ca252c99e0a8	n100000 stage mtimes
+P030	g5	experiments/exp-s2-scaling/runs/exp-s2-scaling-ee492b089463-20261121T074204Z/results.md	4393	7ffbc0b1c32616d9060ebf0162c6506e853a13c57fe8c38f1e9dfe1c42e03961	ECS no-load observation
+P031	g5	docs/agent-runs/phase-15/decisions.md	115453	884243e168acb060b16243739c9896f7c7aadeea4d59168ab01953b84c8a6d1f	D-38..D-43 (human)
+P032	g7	docs/agent-runs/phase-15/decisions.md	115453	884243e168acb060b16243739c9896f7c7aadeea4d59168ab01953b84c8a6d1f	D-42 record of the full sbt check (human)
+P033	g7	docs/agent-runs/phase-15/human-gate-close-draft.md	8022	4d0d50c15a5a3c214b2175986df953539914aa8e388dc750ada48551dcdeb72e	close draft citing the full sbt check
+P034	g7	reports/deployments/phase-14-smoke-deploy-dev-e33dcc9d7520.md	18154	7c0f18d276066c3f00db9d0eb56bf8a6e39e8b7a8ca4c86fbf95ce0e4112dfe7	Phase 14 deployment record with plan checksums
+P035	g7	reports/deployments/dev-e33dcc9d7520-20261111T232957Z.md	1273	ff5b008e344f6b2ca18481e190d90af5d7d86033737c1eaa0ccc2d0f8b238364	verify record
+P036	g7	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/cleanup-20261123T055909Z/plan-session/apply-record.env	391	24218187cda274cc12790237d05f7f1cb29c96c4a51475444923c9db6850d034	teardown apply record
+P037	g7	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/cleanup-20261123T055909Z/plan-session/plan-manifest.env	999	46f63ac9df8d0e8af0d79d5759f50e1741635a4dfedf5ae994c1a7292f5a75ae	teardown plan manifest
+P038	g7	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/experiments/exp-a-emr-c88028a22be4-20261123T052728Z/run-record.env	3889	c87187fa2bf73d58a8e5eb1d92146f1f0083a739343f5ba073dac1ca72981f14	approved manifest sha
+P039	g7	experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/pipeline-dev-c88028a22be4-20261123T052749Z/approved-bundle.txt	3611	23378ed1456639a2998df6fabe4c73d46f8b713a38c35d3e13eb16feea03803c	approved pipeline bundle
+P040	g7	experiments/A/raw/LOCAL-REHEARSAL/README.md	12675	6b1b5095e04067c412b03233a2d74617a0d71ec6791691a0f1f1b4ff4eb8a464	bounded-pipeline replay record (local)
+P041	g7	experiments/A/raw/LOCAL-REHEARSAL/SHA256SUMS	5440	36670740f7a36f4f5f6c3a499d7f6dec34e96b6b06eef7852e0b9f02e5085a5b	rehearsal checksums

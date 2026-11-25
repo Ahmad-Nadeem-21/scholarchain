@@ -1,0 +1,8 @@
+{
+  "experiment_d_questions_d_v1": 20,
+  "name": "phase9-benchmark-part1-v1",
+  "note": "Benchmark part 1 (tests/resources/phase9/benchmark-part1.json). experiments/D/questions-d-v1.json is a different set (experiment D, PROPOSED, not approved).",
+  "questions": 28,
+  "target_met": false,
+  "target_questions": 30
+}
