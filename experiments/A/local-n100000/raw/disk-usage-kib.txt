@@ -1,0 +1,12 @@
+4	C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/curated/curated/env=dev/scope=bounded/run=run_v1_4aa8f6e3e320cc57f0fe0df0f6db8d4a/_RUN_INPUTS.json
+774253	C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/curated/curated/env=dev/scope=bounded/run=run_v1_4aa8f6e3e320cc57f0fe0df0f6db8d4a/blocking
+617317	C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/curated/curated/env=dev/scope=bounded/run=run_v1_4aa8f6e3e320cc57f0fe0df0f6db8d4a/dblp-extract
+223897	C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/curated/curated/env=dev/scope=bounded/run=run_v1_4aa8f6e3e320cc57f0fe0df0f6db8d4a/identifier-keys
+5328529	C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/curated/curated/env=dev/scope=bounded/run=run_v1_4aa8f6e3e320cc57f0fe0df0f6db8d4a/match-candidates
+1349129	C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/curated/curated/env=dev/scope=bounded/run=run_v1_4aa8f6e3e320cc57f0fe0df0f6db8d4a/source-normalize
+1685839	C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/curated/curated/env=dev/scope=bounded/run=run_v1_4aa8f6e3e320cc57f0fe0df0f6db8d4a/team-pairs
+6502340	C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/er-in
+0	C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/er-out
+du: cannot access 'C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/curated/graph-v2/env=dev/scope=bounded/size=n100000': No such file or directory
+Filesystem      1K-blocks      Used  Available Use% Mounted on
+C:             1998998524 527909096 1471089428  27% /c

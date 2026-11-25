@@ -30,11 +30,11 @@ The only named preventive control, P3 (pre-session billed-usage check with a lag
 - `run-fixtures.sh`: **never completed end to end.** Head: 1401 PASS / 0 FAIL in two runs that stopped after `archive-upload-key-prefix` (line 2300; time limit, memory-pressure reaping; next case shown not to hang). Tail (trimmed copy, lines 2301-end incl. the whole er-step section after the n4 repair): `fixture summary: passed=431 failed=0`, exit 0, 38 er-step cases. The diff is additions only from line 2401 (`git diff -U0`), so the head cases are unchanged. Coverage partitioned, not one run (15-INC-03 F2 OPEN).
 - Experiments: `test_plot_capacity.py` 2/2; E suite 30/30 (agent-reported).
 - `run-n100000.sh`: `bash -n` and `shellcheck -S warning` clean; never executed.
-- `sbt check`: **not run.** No Scala source changed in this session. Marker STALE (`verify-tests-ran.sh --check` exit 1) from the D-36 deviation.
+- `sbt check`: full gate run by the human at 20:44 CST on 2026-11-23, 3279 tests, 0 failed (human's figure, D-42). `verify-tests-ran.sh --check` FRESH, exit 0 (marker completed-utc 2026-11-24T02:44:05Z; orchestrator re-check 2026-11-24). No Scala source changed in this session.
 
 ## Deviations
 
-1. D-36 targeted gate (scalafmtCheckAll + `sparkAnalytics/test`) for commit c88028a; the full `sbt check` rerun has **not** been recorded; marker stale (9 hadoop/spark sources).
+1. D-36 targeted gate (scalafmtCheckAll + `sparkAnalytics/test`) for commit c88028a. Closed afterwards: the full `sbt check` passed at 20:44 CST on 2026-11-23 (3279 tests, 0 failed; D-42), marker FRESH.
 2. `scripts/package.sh --skip-check-gate` for the final run (package.sh:22, 90-91, 117-126).
 3. Manual formatting, `*.scala.txt` renames, smoke-fixture regeneration (D-36, D-37, `human-gate.md:14-15`).
 4. Full fixture suite not observed end to end (see Tests).
@@ -62,7 +62,7 @@ The only named preventive control, P3 (pre-session billed-usage check with a lag
 
 ## Human actions
 
-1. Run the full `sbt check` in the foreground on an idle machine with free memory; optionally `bash scripts/tests/run-fixtures.sh` end to end.
+1. (Done: full `sbt check` passed 2026-11-23 20:44 CST, D-42.) Optionally run `bash scripts/tests/run-fixtures.sh` end to end.
 2. Run B2 separately (`experiments/A/local-n100000/run-commands.md`); commit its results as the labelled follow-up commit.
 3. Paste the evidence-class text from `docs/evidence-classes.md` into phase-04, -06 and -08 `human-gate.md`.
 4. Decide whether to route the seven residual findings now or in Phase 16, and whether to commission the P3 budget gate.

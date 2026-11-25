@@ -1,0 +1,10 @@
+git HEAD: 1240cea0ab3685a8e4e11aaa4c5974088807c0bd
+git status --short:
+openjdk version "17.0.20.1" 2026-08-18
+OpenJDK Runtime Environment Temurin-17.0.20.1+1 (build 17.0.20.1+1)
+OpenJDK 64-Bit Server VM Temurin-17.0.20.1+1 (build 17.0.20.1+1, mixed mode, sharing)
+free GB on repo drive: 1417
+MemTotal:       32976056 kB
+MemFree:         9404836 kB
+nproc: 14
+RUNID: run:v1:4aa8f6e3e320cc57f0fe0df0f6db8d4a

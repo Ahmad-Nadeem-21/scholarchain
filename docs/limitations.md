@@ -230,11 +230,11 @@ Status: the 30-question benchmark target is NOT MET in Phase 15 and is deferred 
 
 Source: `docs/agent-runs/phase-15/human-gate.md` lines 14-15; `docs/agent-runs/phase-15/decisions.md` D-36 and D-37; `reports/phase-15-results.md` section 10.
 
-- Commit `c88028a` was made on a targeted gate (`scalafmtCheckAll` plus `sparkAnalytics/test`), not a full `sbt check`. The full `sbt check` rerun after the session is **not recorded**. A read-only freshness check of the test marker on 2026-11-23 printed `STALE` with nine Scala sources newer than `.claude/.last-test-run`.
+- Commit `c88028a` was made on a targeted gate (`scalafmtCheckAll` plus `sparkAnalytics/test`), not a full `sbt check`. The full `sbt check` was rerun afterwards and **passed** at 20:44 local (CST) on 2026-11-23, 3279 tests with 0 failed per the human's record ([D-42](agent-runs/phase-15/decisions.md)). `bash .claude/hooks/verify-tests-ran.sh --check` returns `FRESH`, exit 0 (marker `completed-utc` 2026-11-24T02:44:05Z). The D-36 targeted-gate deviation is therefore closed.
 - `scripts/package.sh` was run with `--skip-check-gate` (`scripts/package.sh` lines 22, 90-91, 117-126).
 - Manual actions disclosed by the human: formatting of `Inputs.scala` and `InputDigests.scala`; renaming the rehearsal helper scripts to `*.scala.txt`; regenerating the Spark smoke fixture (only `smoke-fixture/` changed, D-37).
 
-Status: open until a full `sbt check` passes after the last source change.
+Status: closed for the D-36 gate deviation (full `sbt check` passed 2026-11-23, D-42). The `--skip-check-gate` use and the manual actions above remain disclosed history.
 
 ## 20. Phase 15 incidents
 

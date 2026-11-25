@@ -1,0 +1,5 @@
+dblp-subset.xml: OK
+openalex-works.jsonl.gz: OK
+openalex-authors.jsonl.gz: OK
+crossref-works.jsonl.gz: OK
+orcid-records.jsonl.gz: OK
