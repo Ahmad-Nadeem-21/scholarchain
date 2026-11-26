@@ -1,0 +1,2 @@
+jar-currency check (a) policy resource sha256 jar=2153f9e43cf47195be3533de606e62ff318967e7ca40b431efd885cf9810e2d5 repo=2153f9e43cf47195be3533de606e62ff318967e7ca40b431efd885cf9810e2d5 : equal
+jar-currency check (b) no file under modules/entity-resolution/src/main or modules/core/src/main newer than the ER jar: passed

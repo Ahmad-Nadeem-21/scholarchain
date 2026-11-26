@@ -1,0 +1,5 @@
+free space 1388 GB (>= 100 GB)
+verifying the source Hadoop outputs against the frozen list C:/Users/konum/Documents/scholarchain/experiments/A/local-n100000/raw/outputs.sha256
+frozen list verified
+er-input digests: 28 files
+er-in is byte-identical to the earlier run's er-in (C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/er-in)

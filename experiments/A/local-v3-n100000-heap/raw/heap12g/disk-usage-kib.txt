@@ -1,0 +1,5 @@
+6502340	C:/Users/konum/Documents/scholarchain/.ops/er-v3-n100000-20261126T065650Z-heap12g/er-in
+0	C:/Users/konum/Documents/scholarchain/.ops/er-v3-n100000-20261126T065650Z-heap12g/er-out
+du: cannot access 'C:/Users/konum/Documents/scholarchain/.ops/er-v3-n100000-20261126T065650Z-heap12g/graph/env=dev/scope=bounded/size=n100000': No such file or directory
+Filesystem      1K-blocks      Used  Available Use% Mounted on
+C:             1998998524 547943464 1451055060  28% /c

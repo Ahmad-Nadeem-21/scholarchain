@@ -24,7 +24,7 @@
 #        the original baseline configuration). A non-default heap is a HEAP-SENSITIVITY run, never the 8g result: it is recorded in
 #        evidence/environment.txt (both heaps and a 'configuration:' line), appears in the run directory name (-heap20g, or
 #        -er20g-spark8g when they differ) and in the M1 label, and is stated in every summary line. Exit 2 for a malformed SIZE.
-#        A heap above (physical RAM - 6 GiB) is refused; the 24 GiB physical-memory floor is unchanged.
+#        A heap above (physical RAM - 6 GiB) is refused; the 24 GiB physical-memory floor is unchanged. Minimum 1g (1024m).
 
 set -u
 export MSYS_NO_PATHCONV=1
@@ -41,6 +41,8 @@ need_heap_value() {  # need_heap_value FLAG VALUE : exit 2 unless VALUE looks li
   if ! [[ "$2" =~ $HEAP_RE ]] || [ "${#2}" -gt 7 ] || [ "$(( 10#${2%[gGmM]} ))" -eq 0 ]; then
     echo "$1 needs a size like 8g or 6144m (digits, then g or m, not zero), got: '$2'"; exit 2
   fi
+  local mib; case "${2: -1}" in g|G) mib=$(( 10#${2%[gGmM]} * 1024 )) ;; *) mib=$(( 10#${2%[gGmM]} )) ;; esac
+  if [ "$mib" -lt 1024 ]; then echo "$1 must be at least 1g (1024m), got: '$2'"; exit 2; fi
 }
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -98,7 +100,7 @@ case "$SIZE" in
     SPARK_TIMEOUT_S=28800    # 8 h
     M1_TIMEOUT_S=3600
     ;;
-  *) echo "usage: $0 n10000|n100000 [--dry-run] [--require-clean]"; exit 2 ;;
+  *) echo "usage: $0 n10000|n100000 [--dry-run] [--require-clean] [--er-heap SIZE] [--spark-heap SIZE]  (SIZE like 8g or 6144m, minimum 1g, default 8g; --help for details)"; exit 2 ;;
 esac
 SRC_CUR=$SRC_ROOT/curated/curated/env=dev/scope=bounded/run=$SRC_SEG
 PRIOR_ERIN=$SRC_ROOT/er-in

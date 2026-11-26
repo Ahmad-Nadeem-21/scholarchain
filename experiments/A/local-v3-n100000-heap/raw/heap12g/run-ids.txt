@@ -1,0 +1,4 @@
+ER runId:
+Spark run directory:
+M1 output: experiments/eval/m1/v3-n100000-20261126T065650Z-HEAP-SENSITIVITY-heap12g/raw
+configuration: HEAP-SENSITIVITY (ER heap 12g, Spark heap 12g)

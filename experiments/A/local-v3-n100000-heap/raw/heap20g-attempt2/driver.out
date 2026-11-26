@@ -1,0 +1,17 @@
+nohup: ignoring input
+CHECK (a) policy resource sha256 jar == repo: 2153f9e43cf47195be3533de606e62ff318967e7ca40b431efd885cf9810e2d5
+CHECK (b) no file under modules/entity-resolution/src/main or modules/core/src/main is newer than the ER jar
+WARNING: MemFree is only 10052268 kB (< 10 GiB); close other programs (file cache may inflate this on Windows)
+WARNING: MemFree (10052268 kB) is below the largest heap (20g/20g); the JVM may page or the OS may evict file cache; close other programs
+== plan: ER er-policy-v3 + Spark + M1 check, size n100000
+   configuration   HEAP-SENSITIVITY (ER -Xmx20g, Spark -Xmx20g); NOT the 8g baseline, never report it as the 8g result
+   repo            C:/Users/konum/Documents/scholarchain
+   git HEAD        56e0bc270c38126e55de7b4d82dcb3ed4fe67978  (uncommitted paths: 0; recorded in evidence/environment.txt)
+   source run      C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/curated/curated/env=dev/scope=bounded/run=run_v1_4aa8f6e3e320cc57f0fe0df0f6db8d4a  (read-only)
+   new run dir     C:/Users/konum/Documents/scholarchain/.ops/er-v3-n100000-20261126T064355Z-heap20g  (new, never overwritten)
+   ER jar          C:/Users/konum/Documents/scholarchain/modules/entity-resolution/target/scala-3.3.6/scholarchain-entity-resolution-0.1.0.jar
+   ER command      java -Xmx20g -cp <ER jar> scholarchain.er.cli.ResolveCli --works .../er-in/works --profiles .../er-in/profiles --candidates .../er-in/candidates --policy er-policy-v3 --snapshot dblp-2026-11-01 --code-version 56e0bc270c38126e55de7b4d82dcb3ed4fe67978 --decided-at 2026-11-18T00:00:00Z --attempt 1 --output C:/Users/konum/Documents/scholarchain/.ops/er-v3-n100000-20261126T064355Z-heap20g/er-out
+   Spark           java -Xmx20g -Dspark.master=local[4] ... Launcher.java --settings C:/Users/konum/Documents/scholarchain/.ops/er-v3-n100000-20261126T064355Z-heap20g/n100000.v3.json   (same settings as the earlier n100000 v2 run; erDecisions -> new ER output)
+   M1 check        python experiments/eval/scripts/eval_g2_graph.py --m1-only --no-frozen-check --label v3-n100000-20261126T064355Z-HEAP-SENSITIVITY-heap20g --run-dir <new Spark run dir>   (-> experiments/eval/m1/v3-n100000-20261126T064355Z-HEAP-SENSITIVITY-heap20g/raw)
+   time bounds     ER 14400 s, Spark 28800 s, M1 3600 s (a stage that hits its bound is recorded as exit 124 and kept)
+   disk            free 1380 GB, need >= 100 GB at start and at each stage start; memory total 32976056 kB, free 10052268 kB; Java major 17

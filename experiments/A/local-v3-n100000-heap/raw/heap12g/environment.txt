@@ -1,0 +1,22 @@
+git HEAD: 56e0bc270c38126e55de7b4d82dcb3ed4fe67978
+git status --short:
+git diff HEAD --stat:
+openjdk version "17.0.20.1" 2026-08-18
+OpenJDK Runtime Environment Temurin-17.0.20.1+1 (build 17.0.20.1+1)
+OpenJDK 64-Bit Server VM Temurin-17.0.20.1+1 (build 17.0.20.1+1, mixed mode, sharing)
+free GB on repo drive: 1388
+MemTotal:       32976056 kB
+MemFree:        15517308 kB
+nproc: 14
+size: n100000
+run directory: C:/Users/konum/Documents/scholarchain/.ops/er-v3-n100000-20261126T065650Z-heap12g
+source Hadoop run (read-only): C:/Users/konum/Documents/scholarchain/.ops/rehearsal-n100000/curated/curated/env=dev/scope=bounded/run=run_v1_4aa8f6e3e320cc57f0fe0df0f6db8d4a
+policy: er-policy-v3 (ER jar resource scholarchain/entity-resolution/policy/er-policy-v3.json)
+decided-at: 2026-11-18T00:00:00Z  snapshot: dblp-2026-11-01  attempt: 1
+Region: none (local run, no AWS)
+dataset snapshot: dblp-2026-11-01 + enrichment 2026-11-16 (as the source run)
+ER heap: 12g
+Spark heap: 12g
+configuration: HEAP-SENSITIVITY
+NOTE: HEAP-SENSITIVITY run. Not the 8g baseline; report it only as a heap-sensitivity result.
+resource limits: ER -Xmx12g, Spark -Xmx12g local[4], time bounds ER 14400s Spark 28800s

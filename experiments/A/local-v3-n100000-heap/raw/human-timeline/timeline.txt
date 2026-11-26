@@ -1,0 +1,30 @@
+2026-11-18T09:51:51Z T0 apply start
+2026-11-21T07:14:13Z T0 apply start
+2026-11-21T07:41:09Z S2 verify: api not ready (no graph yet, tolerated per S2), worker desired 0 (by design), embedder idle-scale-in alarm (expected); state machine check 4/4 OK
+2026-11-21T07:43:11Z S6 EMR start
+2026-11-21T07:54:36Z S6 EMR execution FAILED after 479 s
+2026-11-21T08:21:39Z S6 root cause: hadoop step got MainClass as first arg (jar manifest Main-Class + step MainClass) -> 'unknown stages'. Decision: teardown.
+2026-11-23T05:08:41Z T0 final-run apply start (P3 reading 27.185 gross, allowance ~1.98)
+2026-11-23T05:27:02Z EMR exp-a-emr start
+2026-11-23T05:29:50Z EMR exec dev-c88028a22be4-20261123T052749Z RUNNING, cluster H j-07803871UKTSN4Y3H192 STARTING
+2026-11-23T05:58:38Z EMR exec FAILED after 1679s
+2026-11-23T05:59:03Z teardown start
+2026-11-23T06:47:21Z teardown done: 158 destroyed; direct checks run
+2026-11-23T07:13:44Z 15-INC-03 er-n10000 UnsupportedClassVersionError: ResolveCli class 61 (Java 17) run by default java 8 (52); hadoop-n10000 COMPLETED
+2026-11-23T21:27:37Z cost check: Nov23 usage 1.0038 = credit; session ~1.00 (cap 2.00); gross ~28.2 (ceiling 30.06); out-of-pocket 0
+2026-11-24T01:53:22Z full sbt check start (closes D-36)
+2026-11-24T04:08:22Z full sbt check PASS: 3279 tests 0 failed, marker FRESH (D-36 closed)
+2026-11-24T04:09:49Z B2 n100000 local run start
+2026-11-26T03:20:21Z sbt check rerun after QuerySpec 504 flake (isolated rerun PASS)
+2026-11-26T04:30:52Z sbt check PASS (rerun), marker FRESH
+2026-11-26T04:32:41Z ER v3 + Spark n10000 run start
+2026-11-26T05:44:55Z ER v3 + Spark n100000 run start
+2026-11-26T05:55:48Z n100000 v3 run aborted by human (laptop restart needed); run dir kept as aborted run
+2026-11-26T05:56:25Z correction: n100000 v3 ER exited 1 (Java heap space, -Xmx8g) at 05:54:03Z before the kill; SF-1/SF-2 passed (inputs read); new finding SF-3: single-JVM ER holds ~6M candidates in memory
+2026-11-26T06:42:14Z n100000 v3 HEAP-SENSITIVITY run (ER/Spark -Xmx20g) start
+2026-11-26T06:43:23Z heap20g run stopped by human after ~2 min (insufficient available memory ~10 GB); will restart after reboot
+2026-11-26T06:43:54Z heap20g run restart after reboot
+2026-11-26T06:44:11Z correction: previous line wrong; NO reboot happened; heap20g run restarted at ~06:43Z with ~9.8 GB available memory (pagefile pressure expected)
+2026-11-26T06:47:34Z heap20g attempt (driver-2) stopped by human after ~3 min to reboot for memory; dir kept as stopped attempt
+2026-11-26T06:56:48Z n100000 v3 HEAP-SENSITIVITY run 12g start after real reboot (attempt 3; ~15.7 GB available)
+2026-11-26T09:59:17Z n100000 v3 HEAP-SENSITIVITY 12g: ER OOM (Java heap space) after 744 s; SF-3 confirmed beyond 12 GB; heap experiments closed

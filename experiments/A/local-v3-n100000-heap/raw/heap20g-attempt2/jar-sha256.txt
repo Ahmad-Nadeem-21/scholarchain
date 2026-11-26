@@ -1,0 +1,5 @@
+2206f4d4224b57ab71d5092f1dcbf61517488893ce616bf3e4fefa21e1b7e6ea *C:/Users/konum/Documents/scholarchain/modules/entity-resolution/target/scala-3.3.6/scholarchain-entity-resolution-0.1.0.jar
+0d12bbf0b18d3e4b524b03766b5c85b4cb7bd7b79a8b4b01ade143cc2857a409 *C:/Users/konum/Documents/scholarchain/modules/spark/target/scala-3.3.6/scholarchain-spark-analytics-0.1.0.jar
+2153f9e43cf47195be3533de606e62ff318967e7ca40b431efd885cf9810e2d5 *jar:scholarchain/entity-resolution/policy/er-policy-v3.json
+71b9e2480009c203dd41be7d25947a3f87717072d47ea4dd7ffa7ec415476035  classes-digest:modules/spark/target/scala-3.3.6/classes
+764fc0a5d33f00a24f028bdf6562e890bbdbf0603f7213b48af83a694ce4d590  classes-digest:modules/core/target/scala-3.3.6/classes
