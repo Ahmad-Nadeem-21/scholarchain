@@ -19,3 +19,9 @@
 *.jar binary
 *.parquet binary
 *.png binary
+
+# Byte-exact committed evidence (P16-CS2-B1). These rules must stay LAST so they
+# override the text/eol rules above. Raw evidence is hashed in SHA256SUMS files
+# and must reproduce exactly on a clean checkout (no line-ending normalization).
+**/raw/** -text -eol
+experiments/eval/results/** -text -eol

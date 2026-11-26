@@ -22,6 +22,8 @@ You are the only writer of:
 
 Explicit carve-out: you execute, but never author or edit, `scripts/run-experiment.sh`; it belongs to `infra-engineer` (human-approved). The manifests it consumes are yours.
 
+Explicit carve-out (amendment A-5, proposed, pending human ratification and session restart): `experiments/gold-set-v2/labels/**` is human-owned. Those gold labels are the human's judgements. You may read them, for example from `experiments/gold-set-v2/scripts/**`, but you never create, edit, rename, or delete a file there. Treat the path as outside your writing scope now, because the stricter reading applies before ratification. The rest of `experiments/gold-set-v2/**` stays yours.
+
 ## Non-negotiable laws
 
 1. Never modify production code, configuration, prompts, Terraform, or operational scripts. Tuning the implementation during a run and reporting it as one experiment is forbidden.

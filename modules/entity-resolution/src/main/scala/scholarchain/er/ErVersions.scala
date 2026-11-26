@@ -19,8 +19,18 @@ package scholarchain.er
   */
 object ErVersions:
 
-  /** Current scoring policy (resource `policy/er-policy-v2.json`). */
+  /** Scoring policy that the module defaults and the pinned tests use (resource
+    * `policy/er-policy-v2.json`). It stays selectable and byte-for-byte unchanged.
+    */
   val CurrentPolicy: String = "er-policy-v2"
+
+  /** er-policy-v3 (resource `policy/er-policy-v3.json`): er-policy-v2 plus the rule switch
+    * `rules.duplicateSourceRecord` (reason `duplicate-source-record`, Phase 16 M1 fix). Features
+    * (`er-features-v2`), normalizer, and thresholds are unchanged. Callers select it with
+    * `--policy er-policy-v3` (classpath resource) on every ER CLI; the policy version and the
+    * config digest change, so run IDs differ from an er-policy-v2 run over the same inputs.
+    */
+  val PolicyV3: String = "er-policy-v3"
 
   /** Frozen pre-label baseline policy (resource `policy/er-policy-v1.json`, never edited). It was
     * calibrated in-sample on the synthetic Phase 4 sample.

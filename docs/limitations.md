@@ -244,3 +244,16 @@ Status: closed for the D-36 gate deviation (full `sbt check` passed 2026-11-23, 
 | 15-INC-01 (`docs/incidents/15-INC-01.md`) | RESOLVED for running resources. Open: stale tagging-API listings (recurred), P2 live proof, A-3 follow-up |
 | 15-INC-02 (`docs/incidents/15-INC-02.md`) | Part A resolved by evidence. Part B: OPEN (D-40 item 6; control P3 is a human procedure only, no implementation or test; section 11) |
 | 15-INC-03 (`docs/incidents/15-INC-03.md`) | FIXED, NOT RE-VALIDATED ON EMR (no EMR re-check approved, D-40 item 3). F5 DONE; F2 (full fixture run) open |
+
+## 21. 14 DBLP works with only a `doi.ieeecomputersociety.org` DOI link have a null `doi` (Phase 16, human decision: recorded, not fixed)
+
+Source: `docs/agent-runs/phase-16/m1-diagnosis.md`, section "Discrepancies between the reports" (hadoop-engineer P16-H1). The same file names `run:v1:640666acad851b6bff49e24cb06fa7b7` (10,104 canonical works) in its "Frequency" section. The counts below are copied from that file, which does not state which input produced the 14, 34 and 351 counts, so no run is claimed for them here. Code read for this section: `modules/hadoop/src/main/scala/scholarchain/hadoop/dblp/DblpNormalizer.scala`.
+
+- What happens: `DoiLink` (line 37) matches only `doi.org` and `dx.doi.org` links. 14 DBLP works whose only DOI link is on `doi.ieeecomputersociety.org` do not match, so their `doi` stays null. Without a `doi` they get no `work-doi` blocking candidate (`work-doi` is the only WORK blocking family, per the diagnosis file), so they cannot be linked to Crossref or OpenAlex copies by DOI.
+- Decision: the human chose to record this and not fix it. A fix would change work IDs and blocking.
+- Different from two other groups of DBLP works with a null `doi`, both in that file:
+  - 34 works with a doi.org link have multiple distinct DOIs. They are left null by design under `IDENTIFIER_CONFLICT` (`DblpNormalizer.scala:140-143`; the file ties them to the 68-conflicts counter).
+  - 351 works have no `doi` field and never get a WORK candidate. The file calls this a coverage observation.
+- The file states the 14-work gap is separate from M1 (the same-DOI split).
+
+Status: open limitation, no fix planned. Pointer: [`evaluation.md`](evaluation.md) section 10, row 28.

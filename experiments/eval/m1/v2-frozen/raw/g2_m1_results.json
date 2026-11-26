@@ -1,0 +1,110 @@
+{
+  "canonical_works": 10104,
+  "check": "M1 cross-source duplicate works (same DOI) and COAUTHORED_WITH inflation",
+  "cluster_size_histogram": {
+    "4": 5
+  },
+  "clusters": [
+    {
+      "canonicalWorkIds": [
+        "dblp:conf/europar/NaruszkoPR21",
+        "doi:10.1007/978-3-030-85665-6_10",
+        "openalex:W3196657663",
+        "openalex:W3202557853"
+      ],
+      "doi": "10.1007/978-3-030-85665-6_10",
+      "size": 4
+    },
+    {
+      "canonicalWorkIds": [
+        "dblp:conf/bigdataconf/JanuszKCKHS19",
+        "doi:10.1109/bigdata47090.2019.9005668",
+        "openalex:W3008365266",
+        "openalex:W7212273362"
+      ],
+      "doi": "10.1109/bigdata47090.2019.9005668",
+      "size": 4
+    },
+    {
+      "canonicalWorkIds": [
+        "dblp:conf/sc/RajovicRMRVGBNS16",
+        "doi:10.1109/sc.2016.37",
+        "openalex:W2516529309",
+        "openalex:W2750064372"
+      ],
+      "doi": "10.1109/sc.2016.37",
+      "size": 4
+    },
+    {
+      "canonicalWorkIds": [
+        "dblp:journals/tods/AmarilliBMN21",
+        "doi:10.1145/3436487",
+        "openalex:W3083395482",
+        "openalex:W3155438827"
+      ],
+      "doi": "10.1145/3436487",
+      "size": 4
+    },
+    {
+      "canonicalWorkIds": [
+        "dblp:conf/cikm/ShenZSCZZ21",
+        "doi:10.1145/3459637.3482352",
+        "openalex:W3199199750",
+        "openalex:W4288072950"
+      ],
+      "doi": "10.1145/3459637.3482352",
+      "size": 4
+    }
+  ],
+  "coauthored_with_inflation": {
+    "2015-2018": {
+      "edge_rows": 29389,
+      "excess_support_rows": 1122,
+      "excess_support_share": 0.034301436869458884,
+      "inflated_row_share": 0.0190887747116268,
+      "inflated_rows": 561,
+      "max_inflation": 2,
+      "support_rows": 32710
+    },
+    "2015-2023": {
+      "edge_rows": 87373,
+      "excess_support_rows": 1182,
+      "excess_support_share": 0.012598593050522277,
+      "inflated_row_share": 0.006764103327114784,
+      "inflated_rows": 591,
+      "max_inflation": 2,
+      "support_rows": 93820
+    },
+    "2019-2023": {
+      "edge_rows": 59045,
+      "excess_support_rows": 60,
+      "excess_support_share": 0.0009818360333824251,
+      "inflated_row_share": 0.0005080870522482852,
+      "inflated_rows": 30,
+      "max_inflation": 2,
+      "support_rows": 61110
+    },
+    "ALL": {
+      "edge_rows": 175807,
+      "excess_support_rows": 2364,
+      "excess_support_share": 0.012598593050522277,
+      "inflated_row_share": 0.006723281780588941,
+      "inflated_rows": 1182,
+      "max_inflation": 2,
+      "support_rows": 187640
+    }
+  },
+  "duplicate_doi_clusters": 5,
+  "excess_works": 15,
+  "label": "v2-frozen",
+  "method": "cluster = canonical works sharing one normalised DOI (>= 2); excess works = size - 1; excess support rows per COAUTHORED_WITH row = sum over DOI clusters of (supporting works in the cluster - 1)",
+  "run_dir_name": "run=run_v1_640666acad851b6bff49e24cb06fa7b7",
+  "run_id": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+  "run_verification": {
+    "files_checked": 389,
+    "mismatches": [],
+    "verified_against": "experiments/eval/raw/g2_graph/spark-v2-run-file-index.tsv"
+  },
+  "works_in_clusters": 20,
+  "works_with_doi": 9753
+}

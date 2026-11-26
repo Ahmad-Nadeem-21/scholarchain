@@ -78,7 +78,9 @@ object Scorer:
   *   6. (v2 `identityAmbiguityGuard`) a side with several values in one person-identity namespace
   *      (asserted DBLP values counted only as resolved DBLP person keys), or an asserted-identifier
   *      disagreement, turns an exact-ID ACCEPTED into CONFLICT and any other ACCEPTED into
-  *      UNRESOLVED.
+  *      UNRESOLVED. 1b. (v3 `duplicateSourceRecord`, works) record keys disagree while a
+  *      non-record-key identifier agrees and title, year, and authors corroborate: ACCEPTED
+  *      (EXACT_ID, reason `duplicate-source-record`); without corroboration CONFLICT as above.
   *   7. (v2 `componentConsistency`, resolveAll only) in each component of ACCEPTED edges, the edges
   *      on paths between the members of a violation (CONFLICT pair, pair REJECTED by rule, or hard
   *      non-match constraint) are downgraded to CONFLICT; see enforceComponents.
@@ -335,6 +337,20 @@ final class Resolver(
           .map(ns => s"id-multivalued:${ns.wire}") ++
           Option.when(base.contains(FeatureNames.IdAssertedDisagree))("asserted-id-disagree")
 
+    // v3 duplicateSourceRecord: record keys disagree, the DOI agrees (an arXiv-only agreement is
+    // not enough: it would merge a preprint with its version of record), and the pair is
+    // corroborated by title, year, and authors (thresholds from the policy).
+    val duplicateSource: Boolean = rules.duplicateSourceRecord && ((l, r) match
+      case (Member.W(a), Member.W(b)) =>
+        val d = policy.deterministic
+        cmp.hasAgreement && cmp.hasDisagreement &&
+        cmp.authoritativeAgree.contains(IdNamespace.Doi) &&
+        cmp.authoritativeDisagree.forall(ExactIdentifiers.RecordKeyNamespaces) &&
+        base.get(FeatureNames.TitleSimilarity).exists(_ >= d.workTitleMin) &&
+        a.year.isDefined && a.year == b.year &&
+        base.get(FeatureNames.AuthorsOverlap).exists(_ >= d.workAuthorsOverlapMin)
+      case _ => false)
+
     def llm: D =
       val gate = kind.llmRequiresAnyOf
       val eligible = gate.isEmpty || gate.exists(f => features.get(f).exists(_ > 0.0))
@@ -477,6 +493,14 @@ final class Resolver(
           0.0,
           Vector("rule:exact-id", "rule:version-of"),
           "arxiv-only-agreement" +: (agreeCodes ++ disagreeCodes)
+        )
+      else if duplicateSource then
+        D(
+          MatchOutcome.Accepted,
+          MatchPath.ExactId,
+          policy.exactIdConfidence,
+          Vector("rule:exact-id", "rule:duplicate-source-record"),
+          "duplicate-source-record" +: (agreeCodes ++ disagreeCodes)
         )
       else if cmp.hasAgreement && cmp.hasDisagreement then
         D(
@@ -749,6 +773,13 @@ final class Resolver(
         val members: Vector[Option[(Member, MemberIds)]] =
           g.vertices.map(id => member(t, id).map(m => (m, idsOf(m))))
         def ids(i: Int): IdSet = members(i).fold(IdSet(Map.empty))(_._2.authoritative)
+        // v3: per vertex, the keys of the decided duplicate-source-record ACCEPTED edges on it.
+        val dupKeys: Map[Int, Vector[String]] =
+          if !rules.duplicateSourceRecord then Map.empty
+          else
+            edges.filter(_.decision.reasonCodes.contains("duplicate-source-record")).flatMap { d =>
+              Vector(d.pair.leftId, d.pair.rightId).flatMap(g.indexOf).map(_ -> s"dup:${d.pairId}")
+            }.groupMap(_._1)(_._2)
         val decided: Vector[Violation] = ds.filter(d =>
           d.pair.candidateType == t && (d.decision.decision == MatchOutcome.Conflict ||
             (d.decision.decision == MatchOutcome.Rejected &&
@@ -776,7 +807,17 @@ final class Resolver(
             }
           val idDisagree = IdNamespace.values.toVector.filter(_.authoritative).flatMap { ns =>
             val ms = comp.filter(i => ids(i).get(ns).nonEmpty)
-            Option.when(ms.size > 1 && clusterCount(ms, i => ids(i).get(ns)) > 1)(
+            // v3: record-key namespaces do not disagree when every member carrying one shares a
+            // DOI and the members are connected through decided duplicate-source-record ACCEPTED
+            // pairs (title, year, and author corroboration was computed for those pairs) or share
+            // a record-key value. A shared DOI alone, with no decided pair, is not corroboration.
+            val duplicateSources = rules.duplicateSourceRecord &&
+              ExactIdentifiers.RecordKeyNamespaces(ns) && ms.nonEmpty &&
+              ms.map(i => ids(i).get(IdNamespace.Doi)).reduce(_ intersect _).nonEmpty &&
+              clusterCount(ms, i => ids(i).get(ns) ++ dupKeys.getOrElse(i, Vector.empty)) == 1
+            Option.when(
+              ms.size > 1 && !duplicateSources && clusterCount(ms, i => ids(i).get(ns)) > 1
+            )(
               Violation(s"id-disagree:${ns.wire}", ms)
             )
           }

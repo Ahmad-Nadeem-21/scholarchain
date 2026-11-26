@@ -240,9 +240,11 @@ object ExactIdentifiers:
     IdComparison(agree, disagree)
 
   /** Record-key namespaces: a preprint and its version of record are distinct records, so their
-    * record keys may disagree without contradicting the relation.
+    * record keys may disagree without contradicting the relation. Under er-policy-v3 this is also
+    * the set of namespaces whose disagreement the `duplicateSourceRecord` rule may exempt, only
+    * when the DOI agrees and title, year, and authors corroborate (pairwise and in components).
     */
-  private val RecordKeyNamespaces: Set[IdNamespace] =
+  val RecordKeyNamespaces: Set[IdNamespace] =
     Set(IdNamespace.DblpKey, IdNamespace.OpenAlexWork, IdNamespace.S2Paper)
 
   /** The arXiv-only agreement shape (see ArxivOnlyAgreement), or None. */

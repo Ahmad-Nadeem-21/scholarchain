@@ -3,6 +3,18 @@
 Deterministic, versioned entity resolution (blocking-key definitions, match features, scoring policy,
 gold-set evaluation, review-queue generator). Outputs are accepted, rejected, unresolved, conflict.
 
+## Policy notes
+
+- **er-policy-v3** (`rules.duplicateSourceRecord`, reason `duplicate-source-record`): record keys
+  (DBLP key, OpenAlex work, S2 paper) of two source records of one work do not conflict when the
+  DOI agrees (an arXiv-only agreement never qualifies) and title, year, and authors corroborate.
+  The component pass exempts a record-key disagreement only when the members carrying it share a
+  DOI and are connected by decided `duplicate-source-record` ACCEPTED pairs or a shared record key.
+- **Pinned replay result, no v4 (human decision, Phase 16 change set 2):** the five real M1 DOI
+  groups give 18 ACCEPTED / 12 CONFLICT and that is accepted as v3's result. Thresholds must not
+  be tuned on those groups: post-hoc tuning of thresholds on evaluation cases is label/evaluation
+  leakage into matching logic. See `PolicyV3Spec` test 4.
+
 ## Known limitations
 
 - **Bedrock (LLM) adjudication is OFF in the bounded pipeline run (Phase 15 D-01 decision 6).**

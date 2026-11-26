@@ -91,6 +91,14 @@ final case class KindPolicy(
   * @param assertedDblpRequiresKey
   *   a profile-asserted DBLP value is a person identifier only when it resolves to one DBLP person
   *   key (review A3)
+  * @param duplicateSourceRecord
+  *   er-policy-v3: record-key namespaces (DBLP key, OpenAlex work, S2 paper) are non-authoritative
+  *   for disagreement when a non-record-key authoritative identifier (DOI) agrees AND the pair is
+  *   corroborated (title similarity >= `deterministic.workTitleMin`, equal years, author overlap >=
+  *   `deterministic.workAuthorsOverlapMin`): two source records of one work, ACCEPTED on the
+  *   EXACT_ID path with the reason `duplicate-source-record`. Without corroboration the pair stays
+  *   CONFLICT. A disagreement in any other namespace (a different DOI, arXiv) stays CONFLICT. The
+  *   component-consistency post-pass applies the same exemption
   */
 @allowUnknownKeys(false)
 final case class RulePolicy(
@@ -99,7 +107,8 @@ final case class RulePolicy(
     ambiguousLinkedNameCap: Boolean = false,
     identityAmbiguityGuard: Boolean = false,
     componentConsistency: Boolean = false,
-    assertedDblpRequiresKey: Boolean = false
+    assertedDblpRequiresKey: Boolean = false,
+    duplicateSourceRecord: Boolean = false
 ) derives ReadWriter
 
 /** Parameters of the deterministic bibliographic rules (see Resolver). */

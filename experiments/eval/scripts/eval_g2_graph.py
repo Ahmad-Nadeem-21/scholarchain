@@ -313,13 +313,123 @@ def known_graph_tests(log: Path):
                 note="Recorded run: sparkAnalytics/test, 2026-11-22 (D-36 targeted gate), not re-run in Phase 16. The full sbt check on 2026-11-23 (3279 tests, 0 failed) is the human's record; per-suite counts of that run are not recorded.")
 
 
+def m1_duplicate_doi(works, coauthor, support, support_window_check: bool = True):
+    """M1 check (Phase 16, m1-diagnosis.md): the same paper held as several canonical works.
+
+    Cluster = a DOI (stripped, lower-cased; null/empty ignored) carried by >= 2 canonical works. Excess works = size - 1.
+    Inflation: for each COAUTHORED_WITH row, group its supporting works by DOI cluster; a cluster with k >= 2 supporting
+    works on that row contributes k - 1 excess support rows. A row is INFLATED when its excess is > 0.
+    Windows come from coauthor.windowKey; the ALL line sums every row. Pure function over three DataFrames
+    (works: canonicalWorkId, doi; coauthor: edgeId, windowKey; support: edgeId, workId). No expectation is hardcoded."""
+    w = works[["canonicalWorkId", "doi"]].copy()
+    w["d"] = w["doi"].map(lambda x: x.strip().lower() if isinstance(x, str) and x.strip() else None)
+    w = w[w.d.notna()]
+    grp = w.groupby("d").canonicalWorkId.apply(sorted).to_dict()
+    clusters = {d: ids for d, ids in grp.items() if len(ids) >= 2}
+    sizes = Counter(len(v) for v in clusters.values())
+    w2c = {wid: d for d, ids in clusters.items() for wid in ids}
+    res = dict(
+        method="cluster = canonical works sharing one normalised DOI (>= 2); excess works = size - 1; excess support rows per COAUTHORED_WITH row = sum over DOI clusters of (supporting works in the cluster - 1)",
+        canonical_works=int(len(works)), works_with_doi=int(len(w)),
+        duplicate_doi_clusters=len(clusters), works_in_clusters=sum(len(v) for v in clusters.values()),
+        excess_works=sum(len(v) - 1 for v in clusters.values()),
+        cluster_size_histogram={str(k): v for k, v in sorted(sizes.items())},
+        clusters=[dict(doi=d, size=len(ids), canonicalWorkIds=ids) for d, ids in sorted(clusters.items())])
+    wk = dict(zip(coauthor.edgeId, coauthor.windowKey))
+    per_edge = defaultdict(Counter)
+    for e, wid in zip(support.edgeId, support.workId):
+        d = w2c.get(wid)
+        if d is not None and e in wk:
+            per_edge[e][d] += 1
+    rows_total, sup_total = Counter(coauthor.windowKey), Counter()
+    for e in support.edgeId:
+        if e in wk:
+            sup_total[wk[e]] += 1
+    infl, exc, mx = Counter(), Counter(), Counter()
+    for e, c in per_edge.items():
+        x = sum(v - 1 for v in c.values() if v >= 2)
+        if x > 0:
+            k = wk[e]
+            infl[k] += 1
+            exc[k] += x
+            mx[k] = max(mx[k], x)
+    table = {}
+    for k in sorted(rows_total):
+        table[k] = dict(edge_rows=int(rows_total[k]), support_rows=int(sup_total[k]), inflated_rows=int(infl[k]),
+                        inflated_row_share=ratio(infl[k], rows_total[k]), excess_support_rows=int(exc[k]),
+                        excess_support_share=ratio(exc[k], sup_total[k]), max_inflation=int(mx[k]))
+    n_rows, n_sup = int(sum(rows_total.values())), int(sum(sup_total.values()))
+    table["ALL"] = dict(edge_rows=n_rows, support_rows=n_sup, inflated_rows=int(sum(infl.values())),
+                        inflated_row_share=ratio(sum(infl.values()), n_rows), excess_support_rows=int(sum(exc.values())),
+                        excess_support_share=ratio(sum(exc.values()), n_sup), max_inflation=int(max(mx.values(), default=0)))
+    res["coauthored_with_inflation"] = table
+    return res
+
+
+def run_id_from_dir(name: str) -> str:
+    """'run=run_v1_<hex>' -> 'run:v1:<hex>' (the Spark run directory naming); anything else is returned unchanged."""
+    m = re.match(r"^(?:run=)?run_(v\d+)_([0-9a-f]+)$", name)
+    return f"run:{m.group(1)}:{m.group(2)}" if m else name
+
+
+def file_index(run: Path):
+    """[(relative path, size, sha256)] of every file under a run directory, sorted by path (for runs with no frozen index)."""
+    return [(p.relative_to(run).as_posix(), p.stat().st_size, sha256_file(p)) for p in sorted(run.rglob("*")) if p.is_file()]
+
+
+def m1_main(a):
+    run = Path(a.run_dir)
+    if not run.exists():
+        raise SystemExit(f"run directory {rel(run)} not present")
+    out = Path(a.m1_out) if a.m1_out else REPO / "experiments/eval/m1" / a.label / "raw"
+    if out.exists():
+        raise SystemExit(f"REFUSE: {rel(out)} already exists (raw results are never overwritten; use a new --label)")
+    res = dict(check="M1 cross-source duplicate works (same DOI) and COAUTHORED_WITH inflation", label=a.label,
+               run_dir_name=run.name, run_id=run_id_from_dir(run.name))
+    if a.no_frozen_check:
+        idx = file_index(run)
+        res["run_verification"] = dict(files_indexed=len(idx), verified_against="NONE (no frozen index for this run); per-file sha256 written to run-file-index.tsv")
+        idx_text = "path\tsize\tsha256\n" + "".join(f"{p}\t{s}\t{h}\n" for p, s, h in idx)
+    else:
+        n, bad = verify_run(run, Path(a.file_index))
+        if bad:
+            raise SystemExit(f"run directory differs from the frozen index: {bad[:5]}")
+        res["run_verification"] = dict(files_checked=n, mismatches=[], verified_against=rel(Path(a.file_index)))
+        idx_text = None
+    t = dict(works=load(run, "nodes/works", ["canonicalWorkId", "doi"]),
+             coauthor=load(run, "edges/coauthor", ["edgeId", "windowKey"]),
+             support=load(run, "edges/coauthor_support", ["edgeId", "workId"]))
+    res.update(m1_duplicate_doi(t["works"], t["coauthor"], t["support"]))
+    write_json(out / "g2_m1_results.json", res)
+    if idx_text is not None:
+        write_text(out / "run-file-index.tsv", idx_text)
+    tab = res["coauthored_with_inflation"]
+    md = [f"# M1 check ({a.label}), run {res['run_id']}\n",
+          f"Duplicate-DOI clusters: {res['duplicate_doi_clusters']}; works in clusters: {res['works_in_clusters']}; excess works: {res['excess_works']}; "
+          f"size histogram {res['cluster_size_histogram']}\n",
+          md_table(["window", "edge rows", "inflated rows", "inflated share", "support rows", "excess support rows", "excess share", "max inflation"],
+                   [[k, v["edge_rows"], v["inflated_rows"], v["inflated_row_share"], v["support_rows"], v["excess_support_rows"],
+                     v["excess_support_share"], v["max_inflation"]] for k, v in tab.items()])]
+    write_text(out / "g2_m1_tables.md", "\n".join(md))
+    print("m1: clusters", res["duplicate_doi_clusters"], "works", res["works_in_clusters"], "excess", res["excess_works"],
+          "ALL inflated", tab["ALL"]["inflated_rows"], "ALL excess support", tab["ALL"]["excess_support_rows"])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-dir", default=str(DEFAULT_RUN))
     ap.add_argument("--file-index", default=str(RAW / "g2_graph/spark-v2-run-file-index.tsv"))
     ap.add_argument("--test-log", default=str(RAW / "g2_graph/gate-spark.log"))
     ap.add_argument("--out", default=str(RESULTS / "g2_graph"))
+    ap.add_argument("--m1-only", action="store_true", help="run only the M1 duplicate-DOI check; write NEW files under experiments/eval/m1/<label>/raw/ (never under results/)")
+    ap.add_argument("--label", help="required with --m1-only: output directory name, for example v2-frozen or v3-n10000")
+    ap.add_argument("--m1-out", help="override the M1 output directory (must not exist)")
+    ap.add_argument("--no-frozen-check", action="store_true", help="--m1-only on a run that has no frozen file index (a new run): index its files instead")
     a = ap.parse_args()
+    if a.m1_only:
+        if not a.label:
+            raise SystemExit("--m1-only needs --label")
+        return m1_main(a)
     out = Path(a.out)
     res = dict(group=2, status="COMPLETE", run_id=RUN_ID, label="REAL-DATA (LOCAL), n10000, Spark v2, no AWS")
     res["known_graph_tests"] = known_graph_tests(Path(a.test_log))
