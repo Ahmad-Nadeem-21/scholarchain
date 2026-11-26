@@ -1,0 +1,18 @@
+git HEAD: 0833bebe593a2695303abc71f66e0717db7da71f
+git status --short:
+git diff HEAD --stat:
+openjdk version "17.0.20.1" 2026-08-18
+OpenJDK Runtime Environment Temurin-17.0.20.1+1 (build 17.0.20.1+1)
+OpenJDK 64-Bit Server VM Temurin-17.0.20.1+1 (build 17.0.20.1+1, mixed mode, sharing)
+free GB on repo drive: 1392
+MemTotal:       32976056 kB
+MemFree:        10720892 kB
+nproc: 14
+size: n10000
+run directory: C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z
+source Hadoop run (read-only): C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4
+policy: er-policy-v3 (ER jar resource scholarchain/entity-resolution/policy/er-policy-v3.json)
+decided-at: 2026-11-18T00:00:00Z  snapshot: dblp-2026-11-01  attempt: 1
+Region: none (local run, no AWS)
+dataset snapshot: dblp-2026-11-01 + enrichment 2026-11-16 (as the source run)
+resource limits: ER -Xmx8g, Spark -Xmx8g local[4], time bounds ER 2400s Spark 3600s

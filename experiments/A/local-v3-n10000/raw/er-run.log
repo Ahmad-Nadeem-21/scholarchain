@@ -1,0 +1,102 @@
+free space 1391 GB (>= 20 GB)
+{
+  "runId": "run:v1:6041600639e130dbc343bbbc9ff1cfba",
+  "policyVersion": "er-policy-v3",
+  "candidates": 413699,
+  "distinctPairs": 413699,
+  "decisions": 413699,
+  "errors": 0,
+  "inputErrors": 0,
+  "counts": [
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "EXACT_ID",
+      "outcome": "ACCEPTED",
+      "count": 106059
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "EXACT_ID",
+      "outcome": "REJECTED",
+      "count": 21898
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "EXACT_ID",
+      "outcome": "CONFLICT",
+      "count": 9234
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "DETERMINISTIC_BIBLIOGRAPHIC",
+      "outcome": "ACCEPTED",
+      "count": 81476
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "DETERMINISTIC_BIBLIOGRAPHIC",
+      "outcome": "REJECTED",
+      "count": 3
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "DETERMINISTIC_BIBLIOGRAPHIC",
+      "outcome": "UNRESOLVED",
+      "count": 85
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "DETERMINISTIC_BIBLIOGRAPHIC",
+      "outcome": "CONFLICT",
+      "count": 5200
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "PROBABILISTIC",
+      "outcome": "ACCEPTED",
+      "count": 5723
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "PROBABILISTIC",
+      "outcome": "REJECTED",
+      "count": 13
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "PROBABILISTIC",
+      "outcome": "UNRESOLVED",
+      "count": 154756
+    },
+    {
+      "entityKind": "RESEARCHER",
+      "matchPath": "PROBABILISTIC",
+      "outcome": "CONFLICT",
+      "count": 436
+    },
+    {
+      "entityKind": "WORK",
+      "matchPath": "EXACT_ID",
+      "outcome": "ACCEPTED",
+      "count": 28804
+    },
+    {
+      "entityKind": "WORK",
+      "matchPath": "EXACT_ID",
+      "outcome": "CONFLICT",
+      "count": 12
+    }
+  ],
+  "unresolvedRate": {
+    "RESEARCHER": 0.4023066750155242,
+    "WORK": 0,
+    "ALL": 0.37428420179889244
+  },
+  "conflictRate": {
+    "RESEARCHER": 0.0386351176851147,
+    "WORK": 4.16435313714603E-4,
+    "ALL": 0.03597301419631181
+  },
+  "componentViolations": 5388,
+  "componentDowngradedEdges": 13581
+}

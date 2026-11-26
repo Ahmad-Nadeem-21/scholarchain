@@ -1,0 +1,5 @@
+499868	C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z/er-in
+841368	C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z/er-out
+194182	C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z/graph/env=dev/scope=bounded/size=n10000
+Filesystem      1K-blocks      Used  Available Use% Mounted on
+C:             1998998524 540200284 1458798240  28% /c

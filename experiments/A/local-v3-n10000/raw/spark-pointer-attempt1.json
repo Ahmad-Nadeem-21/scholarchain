@@ -1,0 +1,13 @@
+{
+  "pointerVersion": "spark-run-pointer-v1",
+  "runId": "run:v1:e4dbc0e76bf8faffed2a4588476375e5",
+  "outputDir": "file:///C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z/graph/env=dev/scope=bounded/size=n10000/run=run_v1_e4dbc0e76bf8faffed2a4588476375e5",
+  "runManifest": "file:///C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z/graph/env=dev/scope=bounded/size=n10000/run=run_v1_e4dbc0e76bf8faffed2a4588476375e5/run/run-manifest.json",
+  "completionMarker": "file:///C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z/graph/env=dev/scope=bounded/size=n10000/run=run_v1_e4dbc0e76bf8faffed2a4588476375e5/_RUN_SUCCESS",
+  "status": "COMPLETE",
+  "runScope": "bounded",
+  "snapshot": "dblp-2026-11-01",
+  "attempt": 1,
+  "configDigest": "sha256:e00c373d1bdf09bc80ee5a4fc32e6cba124af6632fd80544ce51e78fdb0c704b",
+  "codeVersion": "0833bebe593a2695303abc71f66e0717db7da71f"
+}

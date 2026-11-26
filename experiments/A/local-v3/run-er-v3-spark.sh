@@ -20,6 +20,11 @@
 # Never overwrites: the run directory is new and timestamped; the script refuses if it exists. A failed or killed stage is a
 # result: keep the directory, never re-run over it. Nothing under the source run directory is written.
 # Flags: --dry-run (preflight and plan only)  --require-clean (refuse when git status is not clean)  --help
+#        --er-heap SIZE  --spark-heap SIZE   JVM -Xmx for the ER and Spark stages (SIZE like 8g, 20g, 6144m; default 8g each =
+#        the original baseline configuration). A non-default heap is a HEAP-SENSITIVITY run, never the 8g result: it is recorded in
+#        evidence/environment.txt (both heaps and a 'configuration:' line), appears in the run directory name (-heap20g, or
+#        -er20g-spark8g when they differ) and in the M1 label, and is stated in every summary line. Exit 2 for a malformed SIZE.
+#        A heap above (physical RAM - 6 GiB) is refused; the 24 GiB physical-memory floor is unchanged.
 
 set -u
 export MSYS_NO_PATHCONV=1
@@ -27,16 +32,48 @@ export MSYS_NO_PATHCONV=1
 SIZE="${1:-}"
 DRY=0
 REQUIRE_CLEAN=0
-if [ "$SIZE" = "--help" ] || [ "$SIZE" = "-h" ]; then sed -n '2,24p' "$0"; exit 0; fi
+if [ "$SIZE" = "--help" ] || [ "$SIZE" = "-h" ]; then sed -n '2,28p' "$0"; exit 0; fi
 shift || true
-for arg in "$@"; do
-  case "$arg" in
+ER_HEAP=8g
+SPARK_HEAP=8g
+HEAP_RE='^[0-9]+[gGmM]$'
+need_heap_value() {  # need_heap_value FLAG VALUE : exit 2 unless VALUE looks like 20g or 6144m and is not zero
+  if ! [[ "$2" =~ $HEAP_RE ]] || [ "${#2}" -gt 7 ] || [ "$(( 10#${2%[gGmM]} ))" -eq 0 ]; then
+    echo "$1 needs a size like 8g or 6144m (digits, then g or m, not zero), got: '$2'"; exit 2
+  fi
+}
+while [ "$#" -gt 0 ]; do
+  case "$1" in
     --dry-run) DRY=1 ;;
     --require-clean) REQUIRE_CLEAN=1 ;;
-    --help|-h) sed -n '2,24p' "$0"; exit 0 ;;
-    *) echo "unknown argument: $arg"; exit 2 ;;
+    --help|-h) sed -n '2,28p' "$0"; exit 0 ;;
+    --er-heap|--spark-heap)
+      if [ "$#" -lt 2 ]; then echo "$1 needs a value"; exit 2; fi
+      need_heap_value "$1" "$2"
+      if [ "$1" = "--er-heap" ]; then ER_HEAP="$2"; else SPARK_HEAP="$2"; fi
+      shift ;;
+    --er-heap=*|--spark-heap=*)
+      need_heap_value "${1%%=*}" "${1#*=}"
+      if [ "${1%%=*}" = "--er-heap" ]; then ER_HEAP="${1#*=}"; else SPARK_HEAP="${1#*=}"; fi ;;
+    *) echo "unknown argument: $1"; exit 2 ;;
   esac
+  shift
 done
+# Heap sizes in MiB (a plain bash integer; the value passed the format check above).
+heap_mib() { local v="${1%[gGmM]}" u="${1: -1}"; case "$u" in g|G) echo $(( 10#$v * 1024 )) ;; *) echo $(( 10#$v )) ;; esac; }
+ER_HEAP_MIB="$(heap_mib "$ER_HEAP")"
+SPARK_HEAP_MIB="$(heap_mib "$SPARK_HEAP")"
+ER_HEAP="$(printf '%s' "$ER_HEAP" | tr 'GM' 'gm')"
+SPARK_HEAP="$(printf '%s' "$SPARK_HEAP" | tr 'GM' 'gm')"
+if [ "$ER_HEAP_MIB" -eq 8192 ] && [ "$SPARK_HEAP_MIB" -eq 8192 ]; then
+  CONFIG=baseline-8g
+  HEAP_TAG=""
+  HEAP_NOTE="configuration baseline-8g (ER -Xmx8g, Spark -Xmx8g)"
+else
+  CONFIG=HEAP-SENSITIVITY
+  if [ "$ER_HEAP" = "$SPARK_HEAP" ]; then HEAP_TAG="-heap$ER_HEAP"; else HEAP_TAG="-er$ER_HEAP-spark$SPARK_HEAP"; fi
+  HEAP_NOTE="configuration HEAP-SENSITIVITY (ER -Xmx$ER_HEAP, Spark -Xmx$SPARK_HEAP); NOT the 8g baseline, never report it as the 8g result"
+fi
 
 REPO="$(cd "$(dirname "$0")/../../.." && { pwd -W 2>/dev/null || pwd; })"
 cd "$REPO" || { echo "cannot cd to $REPO"; exit 1; }
@@ -66,11 +103,11 @@ esac
 SRC_CUR=$SRC_ROOT/curated/curated/env=dev/scope=bounded/run=$SRC_SEG
 PRIOR_ERIN=$SRC_ROOT/er-in
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-RUNROOT=$REPO/.ops/er-v3-$SIZE-$STAMP
+RUNROOT=$REPO/.ops/er-v3-$SIZE-$STAMP$HEAP_TAG
 EV=$RUNROOT/evidence
 LOGS=$RUNROOT/logs
 G=$RUNROOT/graph/env=dev/scope=bounded/size=$SIZE
-M1_LABEL=v3-$SIZE-$STAMP
+if [ "$CONFIG" = HEAP-SENSITIVITY ]; then M1_LABEL=v3-$SIZE-$STAMP-HEAP-SENSITIVITY$HEAP_TAG; else M1_LABEL=v3-$SIZE-$STAMP; fi
 EJAR=$REPO/modules/entity-resolution/target/scala-3.3.6/scholarchain-entity-resolution-0.1.0.jar
 SJAR=$REPO/modules/spark/target/scala-3.3.6/scholarchain-spark-analytics-0.1.0.jar
 SPARKCP=$REPO/.ops/rehearsal/spark-cp.txt
@@ -150,9 +187,14 @@ MEM_TOTAL_KB="$(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null)"
 MEM_FREE_KB="$(awk '/^MemFree:/{print $2}' /proc/meminfo 2>/dev/null)"
 case "$MEM_TOTAL_KB" in
   ''|*[!0-9]*) say_fail "could not read MemTotal from /proc/meminfo" ;;
-  *) [ "$MEM_TOTAL_KB" -ge 25165824 ] || say_fail "need >= 24 GiB physical memory (two sequential 8 GB heaps plus overhead), MemTotal is $MEM_TOTAL_KB kB" ;;
+  *)
+    [ "$MEM_TOTAL_KB" -ge 25165824 ] || say_fail "need >= 24 GiB physical memory (a heap plus overhead, stages run one after the other), MemTotal is $MEM_TOTAL_KB kB"
+    # The stages run sequentially, so the largest heap counts. Keep 6 GiB for Windows, the file cache and JVM non-heap memory.
+    MAX_HEAP_MIB=$ER_HEAP_MIB; [ "$SPARK_HEAP_MIB" -le "$MAX_HEAP_MIB" ] || MAX_HEAP_MIB=$SPARK_HEAP_MIB
+    [ $(( MAX_HEAP_MIB * 1024 + 6291456 )) -le "$MEM_TOTAL_KB" ] || say_fail "heap too large: largest requested heap ${MAX_HEAP_MIB} MiB + 6 GiB safety margin exceeds physical memory (MemTotal $MEM_TOTAL_KB kB); maximum allowed heap here is $(( MEM_TOTAL_KB / 1024 - 6144 )) MiB" ;;
 esac
 case "$MEM_FREE_KB" in ''|*[!0-9]*) ;; *) [ "$MEM_FREE_KB" -ge 10485760 ] || echo "WARNING: MemFree is only $MEM_FREE_KB kB (< 10 GiB); close other programs (file cache may inflate this on Windows)" ;; esac
+case "$MEM_FREE_KB" in ''|*[!0-9]*) ;; *) [ "$MEM_FREE_KB" -ge $(( ER_HEAP_MIB > SPARK_HEAP_MIB ? ER_HEAP_MIB * 1024 : SPARK_HEAP_MIB * 1024 )) ] || echo "WARNING: MemFree ($MEM_FREE_KB kB) is below the largest heap ($ER_HEAP/$SPARK_HEAP); the JVM may page or the OS may evict file cache; close other programs" ;; esac
 if [ "$REQUIRE_CLEAN" -eq 1 ]; then
   [ -z "$(git status --short)" ] || say_fail "--require-clean given and git status is not clean"
 fi
@@ -160,13 +202,14 @@ CODEVER="$(git rev-parse HEAD 2>/dev/null)" || say_fail "git rev-parse HEAD fail
 DIRTY="$(git status --short | wc -l)"
 
 echo "== plan: ER er-policy-v3 + Spark + M1 check, size $SIZE"
+echo "   configuration   ${HEAP_NOTE#configuration }"
 echo "   repo            $REPO"
 echo "   git HEAD        $CODEVER  (uncommitted paths: $DIRTY; recorded in evidence/environment.txt)"
 echo "   source run      $SRC_CUR  (read-only)"
 echo "   new run dir     $RUNROOT  (new, never overwritten)"
 echo "   ER jar          $EJAR"
-echo "   ER command      java -Xmx8g -cp <ER jar> scholarchain.er.cli.ResolveCli --works .../er-in/works --profiles .../er-in/profiles --candidates .../er-in/candidates --policy er-policy-v3 --snapshot $SNAPSHOT --code-version $CODEVER --decided-at $DECIDED_AT --attempt 1 --output $RUNROOT/er-out"
-echo "   Spark           java -Xmx8g -Dspark.master=local[4] ... Launcher.java --settings $RUNROOT/$SIZE.v3.json   (same settings as the earlier $SIZE v2 run; erDecisions -> new ER output)"
+echo "   ER command      java -Xmx$ER_HEAP -cp <ER jar> scholarchain.er.cli.ResolveCli --works .../er-in/works --profiles .../er-in/profiles --candidates .../er-in/candidates --policy er-policy-v3 --snapshot $SNAPSHOT --code-version $CODEVER --decided-at $DECIDED_AT --attempt 1 --output $RUNROOT/er-out"
+echo "   Spark           java -Xmx$SPARK_HEAP -Dspark.master=local[4] ... Launcher.java --settings $RUNROOT/$SIZE.v3.json   (same settings as the earlier $SIZE v2 run; erDecisions -> new ER output)"
 echo "   M1 check        python experiments/eval/scripts/eval_g2_graph.py --m1-only --no-frozen-check --label $M1_LABEL --run-dir <new Spark run dir>   (-> experiments/eval/m1/$M1_LABEL/raw)"
 echo "   time bounds     ER $ER_TIMEOUT_S s, Spark $SPARK_TIMEOUT_S s, M1 $M1_TIMEOUT_S s (a stage that hits its bound is recorded as exit 124 and kept)"
 echo "   disk            free ${FREE_GB} GB, need >= $MIN_FREE_GB GB at start and at each stage start; memory total ${MEM_TOTAL_KB} kB, free ${MEM_FREE_KB} kB; Java major ${JMAJ:-unknown}"
@@ -217,7 +260,11 @@ stamp whole-run start
   echo "decided-at: $DECIDED_AT  snapshot: $SNAPSHOT  attempt: 1"
   echo "Region: none (local run, no AWS)"
   echo "dataset snapshot: dblp-2026-11-01 + enrichment 2026-11-16 (as the source run)"
-  echo "resource limits: ER -Xmx8g, Spark -Xmx8g local[4], time bounds ER ${ER_TIMEOUT_S}s Spark ${SPARK_TIMEOUT_S}s"
+  echo "ER heap: $ER_HEAP"
+  echo "Spark heap: $SPARK_HEAP"
+  echo "configuration: $CONFIG"
+  [ "$CONFIG" = baseline-8g ] || echo "NOTE: HEAP-SENSITIVITY run. Not the 8g baseline; report it only as a heap-sensitivity result."
+  echo "resource limits: ER -Xmx$ER_HEAP, Spark -Xmx$SPARK_HEAP local[4], time bounds ER ${ER_TIMEOUT_S}s Spark ${SPARK_TIMEOUT_S}s"
 } > "$EV/environment.txt" 2>&1
 sha256sum "$EJAR" "$SJAR" > "$EV/jar-sha256.txt"
 unzip -p "$EJAR" "$POLICY_RES" 2>/dev/null | sha256sum | sed "s#-#jar:$POLICY_RES#" >> "$EV/jar-sha256.txt"
@@ -254,11 +301,11 @@ er_inputs() {
 }
 run_stage er-inputs "$LOGS/er-inputs.log" er_inputs
 
-# ---------------------------------------------------------------- stage 2: ER with er-policy-v3 (deterministic, NO LLM, -Xmx8g)
+# ---------------------------------------------------------------- stage 2: ER with er-policy-v3 (deterministic, NO LLM, -Xmx$ER_HEAP; 8g = baseline)
 er_stage() {
   need_free "$MIN_FREE_GB" || return 1
   mkdir -p "$RUNROOT/er-out" || return 1
-  timeout -k 60 "$ER_TIMEOUT_S" java -Xmx8g -cp "$EJAR" scholarchain.er.cli.ResolveCli \
+  timeout -k 60 "$ER_TIMEOUT_S" java -Xmx"$ER_HEAP" -cp "$EJAR" scholarchain.er.cli.ResolveCli \
     --works "$RUNROOT/er-in/works" --profiles "$RUNROOT/er-in/profiles" --candidates "$RUNROOT/er-in/candidates" \
     --policy er-policy-v3 --snapshot "$SNAPSHOT" --code-version "$CODEVER" \
     --decided-at "$DECIDED_AT" --attempt 1 --output "$RUNROOT/er-out" || return $?
@@ -336,7 +383,7 @@ spark_stage() {
   export SCHOLARCHAIN_QUERY_MAX_PATH_DEPTH=4
   local CP
   CP="$(cat "$SPARKCP")"
-  timeout -k 60 "$SPARK_TIMEOUT_S" java -Xmx8g -Dspark.master='local[4]' -Dspark.driver.host=localhost -Dspark.ui.enabled=false \
+  timeout -k 60 "$SPARK_TIMEOUT_S" java -Xmx"$SPARK_HEAP" -Dspark.master='local[4]' -Dspark.driver.host=localhost -Dspark.ui.enabled=false \
     --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED \
     --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED \
     --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED \
@@ -370,11 +417,12 @@ done
 cp -p "$G"/_pointers/scope=bounded/snapshot="$SNAPSHOT"/attempt=1.json "$EV/spark-pointer-attempt1.json" 2>/dev/null
 { echo "ER runId:"; sed -n 's/.*"runId": *"\([^"]*\)".*/\1/p' "$RUNROOT/er-out/summary.json" 2>/dev/null | head -n 1
   echo "Spark run directory:"; ls -d "$G"/run=run_v1_* 2>/dev/null
-  echo "M1 output: experiments/eval/m1/$M1_LABEL/raw"; } > "$EV/run-ids.txt"
+  echo "M1 output: experiments/eval/m1/$M1_LABEL/raw"
+  echo "configuration: $CONFIG (ER heap $ER_HEAP, Spark heap $SPARK_HEAP)"; } > "$EV/run-ids.txt"
 du -sk "$RUNROOT/er-in" "$RUNROOT/er-out" "$G" > "$EV/disk-usage-kib.txt" 2>&1
 df -k "$REPO" >> "$EV/disk-usage-kib.txt" 2>&1
 ( cd "$RUNROOT" && find er-out graph -type f ! -name '*.crc' 2>/dev/null | sort | xargs sha256sum ) > "$EV/outputs.sha256" 2>&1
 ( cd "$EV" && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS )
-echo "DONE. exit codes:"; cat "$EXITS"
+echo "DONE ($HEAP_NOTE). exit codes:"; cat "$EXITS"
 echo "Evidence directory to hand back: $EV"
-echo "M1 check output (if it ran): experiments/eval/m1/$M1_LABEL/raw"
+echo "M1 check output (if it ran): experiments/eval/m1/$M1_LABEL/raw   [$CONFIG]"

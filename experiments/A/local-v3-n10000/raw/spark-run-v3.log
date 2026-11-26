@@ -1,0 +1,53 @@
+free space 1390 GB (>= 20 GB)
+22:35:42 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+22:36:03 WARN SparkStringUtils: Truncated the string representation of a plan since it was too large. This behavior can be adjusted by setting 'spark.sql.debug.maxToStringFields'.
+22:41:42 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 209712 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:41:59 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:41:59 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:41:59 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:01 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:01 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:01 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:01 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:01 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:01 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:04 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:04 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:04 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:05 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:05 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:05 WARN WindowExec: No Partition Defined for Window operation! Moving all data to a single partition, this can cause serious performance degradation.
+22:42:06 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 256583 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241097 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241041 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241012 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:07 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241297 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:08 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241609 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 242190 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 239878 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:10 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240179 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240694 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241083 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:13 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 240929 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:14 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241365 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:15 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 241921 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:15 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 243039 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:15 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 245602 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:16 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 244297 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:16 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 244891 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:17 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 245426 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:19 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 246511 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:19 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 247245 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:19 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 247659 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:20 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 248421 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:20 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 249045 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:21 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 249650 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:22 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 250371 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:22 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 254835 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+22:42:23 WARN StringUtils: Truncated the string representation of a plan since it was too long. The plan had length 254865 and the maximum is 199970. This behavior can be adjusted by setting 'spark.sql.maxPlanStringLength'.
+{
+  "runId": "run:v1:e4dbc0e76bf8faffed2a4588476375e5",
+  "outputDir": "file:///C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z/graph/env=dev/scope=bounded/size=n10000/run=run_v1_e4dbc0e76bf8faffed2a4588476375e5",
+  "status": "COMPLETE",
+  "invariantFailures": 0
+}

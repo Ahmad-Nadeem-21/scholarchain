@@ -1,0 +1,22 @@
+nohup: ignoring input
+CHECK (a) policy resource sha256 jar == repo: 2153f9e43cf47195be3533de606e62ff318967e7ca40b431efd885cf9810e2d5
+CHECK (b) no file under modules/entity-resolution/src/main or modules/core/src/main is newer than the ER jar
+== plan: ER er-policy-v3 + Spark + M1 check, size n10000
+   repo            C:/Users/konum/Documents/scholarchain
+   git HEAD        0833bebe593a2695303abc71f66e0717db7da71f  (uncommitted paths: 0; recorded in evidence/environment.txt)
+   source run      C:/Users/konum/Documents/scholarchain/.ops/rehearsal/curated/curated/env=dev/scope=bounded/run=run_v1_8153fe37ecf99b60c14f1cc326ab1ab4  (read-only)
+   new run dir     C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z  (new, never overwritten)
+   ER jar          C:/Users/konum/Documents/scholarchain/modules/entity-resolution/target/scala-3.3.6/scholarchain-entity-resolution-0.1.0.jar
+   ER command      java -Xmx8g -cp <ER jar> scholarchain.er.cli.ResolveCli --works .../er-in/works --profiles .../er-in/profiles --candidates .../er-in/candidates --policy er-policy-v3 --snapshot dblp-2026-11-01 --code-version 0833bebe593a2695303abc71f66e0717db7da71f --decided-at 2026-11-18T00:00:00Z --attempt 1 --output C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z/er-out
+   Spark           java -Xmx8g -Dspark.master=local[4] ... Launcher.java --settings C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z/n10000.v3.json   (same settings as the earlier n10000 v2 run; erDecisions -> new ER output)
+   M1 check        python experiments/eval/scripts/eval_g2_graph.py --m1-only --no-frozen-check --label v3-n10000-20261126T043241Z --run-dir <new Spark run dir>   (-> experiments/eval/m1/v3-n10000-20261126T043241Z/raw)
+   time bounds     ER 2400 s, Spark 3600 s, M1 900 s (a stage that hits its bound is recorded as exit 124 and kept)
+   disk            free 1392 GB, need >= 20 GB at start and at each stage start; memory total 32976056 kB, free 10731924 kB; Java major 17
+DONE. exit codes:
+name	exit
+er-inputs	0
+er	0
+spark-v3	0
+m1-check	0
+Evidence directory to hand back: C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z/evidence
+M1 check output (if it ran): experiments/eval/m1/v3-n10000-20261126T043241Z/raw

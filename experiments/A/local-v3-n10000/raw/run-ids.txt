@@ -1,0 +1,5 @@
+ER runId:
+run:v1:6041600639e130dbc343bbbc9ff1cfba
+Spark run directory:
+C:/Users/konum/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z/graph/env=dev/scope=bounded/size=n10000/run=run_v1_e4dbc0e76bf8faffed2a4588476375e5
+M1 output: experiments/eval/m1/v3-n10000-20261126T043241Z/raw

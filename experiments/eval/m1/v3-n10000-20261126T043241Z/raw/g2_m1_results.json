@@ -1,0 +1,79 @@
+{
+  "canonical_works": 10095,
+  "check": "M1 cross-source duplicate works (same DOI) and COAUTHORED_WITH inflation",
+  "cluster_size_histogram": {
+    "4": 2
+  },
+  "clusters": [
+    {
+      "canonicalWorkIds": [
+        "dblp:conf/sc/RajovicRMRVGBNS16",
+        "doi:10.1109/sc.2016.37",
+        "openalex:W2516529309",
+        "openalex:W2750064372"
+      ],
+      "doi": "10.1109/sc.2016.37",
+      "size": 4
+    },
+    {
+      "canonicalWorkIds": [
+        "dblp:journals/tods/AmarilliBMN21",
+        "doi:10.1145/3436487",
+        "openalex:W3083395482",
+        "openalex:W3155438827"
+      ],
+      "doi": "10.1145/3436487",
+      "size": 4
+    }
+  ],
+  "coauthored_with_inflation": {
+    "2015-2018": {
+      "edge_rows": 29389,
+      "excess_support_rows": 1122,
+      "excess_support_share": 0.034301436869458884,
+      "inflated_row_share": 0.0190887747116268,
+      "inflated_rows": 561,
+      "max_inflation": 2,
+      "support_rows": 32710
+    },
+    "2015-2023": {
+      "edge_rows": 87322,
+      "excess_support_rows": 1134,
+      "excess_support_share": 0.012099742853789439,
+      "inflated_row_share": 0.006493209042394815,
+      "inflated_rows": 567,
+      "max_inflation": 2,
+      "support_rows": 93721
+    },
+    "2019-2023": {
+      "edge_rows": 58994,
+      "excess_support_rows": 12,
+      "excess_support_share": 0.00019668584353641148,
+      "inflated_row_share": 0.00010170525816184696,
+      "inflated_rows": 6,
+      "max_inflation": 2,
+      "support_rows": 61011
+    },
+    "ALL": {
+      "edge_rows": 175705,
+      "excess_support_rows": 2268,
+      "excess_support_share": 0.012099742853789439,
+      "inflated_row_share": 0.006453999601604963,
+      "inflated_rows": 1134,
+      "max_inflation": 2,
+      "support_rows": 187442
+    }
+  },
+  "duplicate_doi_clusters": 2,
+  "excess_works": 6,
+  "label": "v3-n10000-20261126T043241Z",
+  "method": "cluster = canonical works sharing one normalised DOI (>= 2); excess works = size - 1; excess support rows per COAUTHORED_WITH row = sum over DOI clusters of (supporting works in the cluster - 1)",
+  "run_dir_name": "run=run_v1_e4dbc0e76bf8faffed2a4588476375e5",
+  "run_id": "run:v1:e4dbc0e76bf8faffed2a4588476375e5",
+  "run_verification": {
+    "files_indexed": 778,
+    "verified_against": "NONE (no frozen index for this run); per-file sha256 written to run-file-index.tsv"
+  },
+  "works_in_clusters": 8,
+  "works_with_doi": 9744
+}
