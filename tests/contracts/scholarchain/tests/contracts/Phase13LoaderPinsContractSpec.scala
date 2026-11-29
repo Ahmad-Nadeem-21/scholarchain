@@ -91,7 +91,7 @@ class Phase13LoaderPinsContractSpec extends AnyFunSuite:
   }
 
   test(
-    "storage main declares exactly the seven entry points (three loaders, the embedder worker, the enqueue mode, the graph count task (storage-s8) and the priority-keys task (storage-s9)), all in the cli package"
+    "storage main declares exactly the eight entry points (three loaders, the embedder worker, the enqueue mode, the graph count task (storage-s8), the priority-keys task (storage-s9) and the laptop vector load (Phase 16)), all in the cli package"
   ) {
     import scala.jdk.CollectionConverters.*
     val mains = SourceScan.scalaFiles(storageMain)
@@ -103,6 +103,8 @@ class Phase13LoaderPinsContractSpec extends AnyFunSuite:
         "modules/storage/src/main/scala/scholarchain/storage/cli/EnqueueMain.scala",
         "modules/storage/src/main/scala/scholarchain/storage/cli/GraphCountMain.scala",
         "modules/storage/src/main/scala/scholarchain/storage/cli/GraphLoaderMain.scala",
+        // laptop vector load, Phase 16 (exits only through LoaderOut.terminate)
+        "modules/storage/src/main/scala/scholarchain/storage/cli/LocalVectorLoadMain.scala",
         "modules/storage/src/main/scala/scholarchain/storage/cli/PriorityKeysMain.scala",
         "modules/storage/src/main/scala/scholarchain/storage/cli/RunLoaderMain.scala",
         "modules/storage/src/main/scala/scholarchain/storage/cli/VectorLoaderMain.scala"
@@ -126,6 +128,8 @@ class Phase13LoaderPinsContractSpec extends AnyFunSuite:
     assert(offenders.isEmpty, offenders.toString)
   }
 
+  // Allowed set unchanged: the eighth main (LocalVectorLoadMain, Phase 16) exits only through
+  // LoaderOut.terminate, so it must NOT be listed here; the "seven mains" wording is the seven that use System.* directly.
   test(
     "only the cli package's LoaderOut and the seven mains touch System.out / System.err / exit"
   ) {

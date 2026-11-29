@@ -153,3 +153,48 @@ offline:
   blocked:
     - "BLOCKED-ON human: the local vector source decision (and the choice of questions, real-graph names or name-free subset, id_kind overlay, qrels)."
     - "BLOCKED-ON rag-engineer: an offline entry point that wires RetrievalEvaluator over in-memory graph and vector ports filled from the local Spark v2 outputs and the local vectors and emits the driver-output contract. rag-engineer owns modules/rag/**; if the loading of Parquet into InMemoryGraphTarget needs new storage code, storage-engineer owns modules/storage/**. Neither is changed here."
+
+# ------------------------------------------------------------------------------------------------------------------------------
+# OFFLINE v1 HARNESS (P16-V2-X1, revised P16-V2-X3 2026-11-27). Design and tooling only: NOT APPROVED, NOT RUN. Full text: experiments/E/HARNESS-E-RETRIEVAL-v1.md.
+# Supersedes, for the offline variant, the TBD-human questions/qrels placeholders above: structural labels E-RELEVANCE-v1 (293 queries, 7 types,
+# class `structural`, no human labels, reviewed_by null) built from Spark run run:v1:e4dbc0e76bf8faffed2a4588476375e5 (er-policy-v3 n10000).
+# The vector load and every retrieval run are HUMAN-RUN AWS activities (approval required). Implemented guards: storage's
+# persistent `phase16-v2` SpendLedger (USD 0.50 across load and retrieval, all out dirs), the retriever's spend hook in the services entry point
+# scholarchain.services.offline.OfflineRetrievalServiceMain, and the cross-process Titan quota lock.
+# Three evaluated modes: graph-only, vector-only, rank-fusion (RRF rrf-v1, k=60, listDepth 50, exploratory: THE evaluated fused method).
+# The runtime RetrievalMode.FUSED (`fused`) is NOT EVALUATED. AWS calls per full run (293 queries): 293 Titan query embeddings (shared in one process;
+# 586 if not) and 586 QueryVectors calls; graph-only makes none.
+offline_v1:
+  status: "DESIGN + HARNESS. NOT APPROVED. NOT RUN."
+  labels: experiments/E/labels/E-RELEVANCE-v1/
+  label_builder: experiments/E/tools/build_relevance_labels.py
+  runner_skeleton: experiments/E/tools/run_retrieval.py       # contract: experiments/E/tools/retrieval_contract.py; retrieval logic is rag-engineer's
+  scorer: experiments/E/tools/score_retrieval.py              # recall@k, nDCG@k, MRR per mode and type, seeded bootstrap CIs, paired differences with error/missing counts
+  selftest: [experiments/E/tests/test_relevance_labels.py, experiments/E/tests/test_score_retrieval.py]
+  modes: [graph-only, vector-only, rank-fusion]       # exact strings; the runner's default modes
+  mode_definitions:
+    graph-only: "local graph retrieval over the label-rule graph tables (CEILING / ORACLE, see caveats)"
+    vector-only: "query embedding, then QueryVectors on the query's target index (filters.windowKey applied when set)"
+    rank-fusion: "reciprocal rank fusion, version rrf-v1: score(d) = sum over the graph-only and vector-only ranked lists of 1/(k + rank), k=60, each list taken to listDepth 50. Evaluation-only, EXPLORATORY, reported as 'rank-fusion (exploratory)'. THE evaluated fused method. It is not the runtime RetrievalMode.FUSED."
+  modes_not_evaluated:
+    fused: "NOT EVALUATED: needs offline adapters for the graph-read, resolver and text ports; out of time. This is the runtime evidence-bundle path RetrievalMode.FUSED. It is not in the default modes, the runner refuses it with this reason (exit 2), and the contract rejects any results line or run meta that names it (human decision, option b, P16-V2-X3)."
+  hypotheses:
+    runtime_fused: "NOT EVALUATED (reason as modes_not_evaluated.fused). The H1 claim above about the runtime fused mode is not tested by Experiment E offline."
+    rank_fusion_h1_type: "EXPLORATORY: rank-fusion (rrf-v1) is not better than the best non-oracle single mode (vector-only) by at least 0.05 on macro recall@10 and nDCG@10. Differences with intervals are reported, no confirmatory or significance claim. graph-only is an oracle and is never the comparator."
+  calls_per_full_run: {queries_per_mode: 293, query_executions_all_modes: 879, query_embeddings: 293, query_embeddings_if_not_shared: 586, query_vectors: 586, graph_only_aws_calls: 0}
+  scorer_rules:
+    - "a mode with zero ok lines (all error or abstained, empty, or declared in the run meta with no file) is skipped and listed as NOT EVALUATED in e_notes.json; it never enters the paired-difference table; if no mode has an ok line the scorer exits 2"
+    - "every paired row carries errors_a/b, missing_a/b and abstained_a/b over the paired queries"
+  caveats:
+    - "graph-only replays the label rules (labels and retriever share the rules): graph-only scores are a CEILING / ORACLE, not evidence for H1. E-RELEVANCE-v1 manifest.json predates this disclosure and is unchanged (immutable); the scorer writes the same caveat in e_notes.json."
+    - "structural, non-human-reviewed labels over graph-generated summaries; lexical-overlap types are ceiling checks (labels manifest leakage.probe_per_type)."
+  guards:
+    spend: "storage's persistent `phase16-v2` SpendLedger: USD 0.50 across vector load and retrieval, all out dirs; the retriever's spend hook is in scholarchain.services.offline.OfflineRetrievalServiceMain (lock, then ledger, then AWS clients)"
+    quota_lock: "cross-process Titan quota lock shared by the loader and the retriever"
+    limits: "defaults are absolute under the repository root (the directory holding build.sbt and .git): <root>/.ops/aws-spend/phase16-v2-spend.jsonl and <root>/.ops/aws-spend/titan-quota.lock. Explicit --spend-ledger/--quota-lock/--out-dir (or -Dscholarchain.offline.spendLedger|quotaLock|outDir) must be absolute (relative: exit 3); no repository root: exit 5. A live session with a missing ledger is refused (exit 5) unless --new-spend-ledger / -Dscholarchain.offline.newSpendLedger=true (first-ever use only; the loader has the same flag). A live session needs an out dir (missing: exit 3). -D paths travel via SCHOLARCHAIN_E_JAVA_OPTS and cannot contain spaces. Each QueryVectors wire call, retries included, is admitted against the cap before it is made."
+  operational_rules:
+    - "human-run, approval required: --approved-by <decision ref>; never run the vector load and a retrieval run concurrently (the quota lock enforces it)"
+    - "AWS profile: scholarchain (the human's admin SSO profile). No least-privilege profile exists (existing disclosed limitation: docs/limitations.md section 10; Phase 15 D-24, docs/agent-runs/phase-15/decisions.md:615). run-meta.json records aws_profile (name only, from AWS_PROFILE) and least_privilege: false with that note. The retriever's read-only role names are labels, not existing roles."
+    - "rag's local Parquet readers (LocalGraphIndex builds storage's LocalDirObjectStore and ParquetGraphRowSource) are accepted by the human as non-AWS adapters (decision 3, P16-V2-X3); rag-engineer documents this in rag."
+  blocked:
+    - "BLOCKED-ON human: approve the manifest and the cost (USD 0.50 cap via the phase16-v2 spend ledger); run the vector load and the retrieval run; record vector run id and decision reference"

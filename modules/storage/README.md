@@ -613,6 +613,112 @@ loses at most the embeddings of the put batch in flight (at most 500 vectors).
 own S3 role, at most 1 MiB and 5000 keys, the same format). An unusable file exits 3 with a fixed
 text that never repeats the URI or a key.
 
+## Local-run vector load from a laptop (P16-V2-S1): `LocalVectorLoadMain`
+
+Loads the semantic summaries of a Spark run that sits on the LOCAL disk into the five S3 Vectors
+indexes, with Titan Text Embeddings V2, using the caller's own AWS credentials. It is not the ECS
+loader: no DynamoDB ledger, no run pointer, no ordinary-S3 text check (open issue: readers that
+serve through the shared pointer do not see these vectors). It calls only Bedrock `InvokeModel`
+and S3 Vectors (`GetIndex` x5, `PutVectors`).
+
+- Reads `load-manifests/s3vectors.json` and `semantic/summaries` through the S3 loader's own
+  manifest reader, load gate and strict decoder. A locally written run names a `file:///` root, which
+  the S3 gate cannot take: the root is mapped, in memory only, to `s3://local-run/run=<id>`.
+- Rate: 55 requests per minute fixed (`--max-requests-per-minute`, 1..55; the Titan quota is 60 and
+  there is no override flag). Each attempt takes a slot.
+- Cost (ledger-wide, P16-V2-S2): the USD 0.50 cap (`--max-cost-usd`, default and maximum 0.50) is
+  checked against the persistent spend ledger (below), so it covers EVERY activity (this load, the
+  retrieval) and EVERY output directory. Pre-flight: spent so far + the estimate of what is still to
+  do (Titan tokens at chars/3, S3 Vectors PUT with the per-PUT minimum, one month of storage, the
+  planned retrieval queries) must be at most the cap, else exit 5 with no AWS call. Mid-run: every
+  Titan answer reports its billed tokens (an answer the embedder refuses is billed too, and counts:
+  its count, or the estimate when it has none); before each call the guard adds the next call's
+  estimate to everything already spent and stops (flushing the vectors already embedded) when that
+  would pass the cap.
+- Resume: `<out-dir>/ledger.jsonl` (append-only). A vector is skipped when a `put` line names the same
+  index, key, text hash, embedding model ID and version. A crash re-embeds at most one put batch
+  (`--put-batch`, default 20). Same command again = resume.
+- Records: `rejected.jsonl` (decode, metadata, embed, put, integrity), `retries.jsonl` (stage, subject,
+  attempt, reason, delay), `units.jsonl` (key, index, entity, window, text hash; no text),
+  `summary.json`. Retries: at most 4 attempts, 1 s doubling to 8 s, transient faults only.
+- Vector key = the run's `summaryId`, verbatim. Metadata: `documentType`, `entityId`, `windowKey`
+  (windowed types only), `runId`, `snapshotId`, `sourceVersion`, `metricVersion`, `embeddingModelId`,
+  `embeddingModelVersion`, `topicIds`, `topicIdsTruncated` (filterable); `evidenceIds`, `textHash`
+  (non-filterable). No text in the metadata.
+- Environment (core configuration keys; names only, never a credential): `SCHOLARCHAIN_ENV`,
+  `SCHOLARCHAIN_RUN_SCOPE`, `SCHOLARCHAIN_AWS_REGION`, `SCHOLARCHAIN_AWS_ACCOUNT_ID`,
+  `SCHOLARCHAIN_VECTOR_BUCKET`, `SCHOLARCHAIN_EMBEDDING_MODEL_ID`,
+  `SCHOLARCHAIN_EMBEDDING_MODEL_VERSION`, `SCHOLARCHAIN_EMBEDDING_DIMENSION`,
+  `SCHOLARCHAIN_EMBEDDING_DISTANCE_METRIC`, optional `SCHOLARCHAIN_VECTOR_MAX_REJECTS`; the AWS
+  profile is the SDK's own (`AWS_PROFILE`).
+- `--dry-run` builds no client, takes no lock and writes no file; it prints the profile name, Region,
+  the credentials statement, counts per index, token and cost estimate, the price sources and their
+  verification state, the PUT assumption, the spend ledger state and the projection, and the
+  expected duration.
+
+### Spend ledger, quota lock, credentials, prices (P16-V2-S2)
+
+- Spend ledger `<repo root>/.ops/aws-spend/phase16-v2-spend.jsonl`. The default is ANCHORED at the
+  repository root (searched upward from the working directory for a directory with `build.sbt` and
+  `.git`; none found = refusal, no fallback). `--spend-ledger <file>` must be ABSOLUTE (a relative
+  path is a usage error, exit 3). A LIVE run whose ledger file does not exist is refused (exit 5)
+  unless `--new-spend-ledger` is passed (only for the first load, when nothing was spent); a dry run
+  reports `existing=false` and the flag text without refusing. A cut-off last line is moved to
+  `<ledger>.corrupt-<timestamp>` before the next record (a complete last line just gets its line
+  break); the fragment is not counted. `SpendPaths` (`defaultLedger`, `defaultLock`,
+  `resolveExplicit`, `resolve`) holds the logic.
+  Append-only JSON lines, budget id `phase16-v2`, cap USD 0.50 (can be lowered, never raised). A line
+  per charge: activity (`vector-load` | `retrieval`), kind (`titan-billed`, `titan-unusable-billed`,
+  `titan-unusable-estimated`, `titan-reconciled`, `s3vectors-put`, `s3vectors-storage-month`), run
+  dir, load key, tokens, calls, USD, timestamp. A directory ledger that billed more tokens than the
+  spend ledger knows (a deleted or new spend ledger) is charged anyway and recorded once.
+- Same load, second directory: the spend ledger remembers every output directory used for the same
+  vector bucket, indexes and embedding model version. A NEW `--out-dir` for that load is refused
+  (exit 5, also in a dry run); continue with `--resume-from <that dir>` (or `--out-dir <that dir>`).
+  `--resume-from` makes that directory the working directory, so resume state is never split or
+  copied. `--out-dir` and `--resume-from` together must name the same directory.
+- Quota lock `<repo root>/.ops/aws-spend/titan-quota.lock` (`--quota-lock <absolute file>`): an exclusive OS lock
+  (`FileChannel.tryLock`) held for the whole live run; a second live loader or retriever refuses with
+  exit 5 and prints the holder. The OS drops it on exit or kill. Dry runs do not take it.
+- Credentials: the AWS calls use the caller's own profile credentials (`AWS_PROFILE`). No role is
+  assumed; the role in the summary is `intendedRole`, a provenance label only. The profile used is
+  the admin SSO profile `scholarchain`, NOT least-privilege (docs/limitations.md section 10); the
+  banner and `summary.json` record `awsProfile`, `leastPrivilege: false` and a note. A
+  least-privilege profile would hold only: S3 Vectors `GetIndex` and `PutVectors` (and `QueryVectors` for the retrieval) on the one
+  vector bucket and its five indexes, Bedrock `InvokeModel` on the one Titan model.
+- Prices: `LoadPricing.RecordedUnverified` (us-east-1). Sources
+  https://aws.amazon.com/bedrock/pricing/ and https://aws.amazon.com/s3/pricing/ . `verifiedOn` is
+  `None` until a human compares every figure and writes the date; until then every banner says
+  "prices UNVERIFIED - human re-check required". A configured Region other than the prices' Region
+  is warned about. PUT assumption: each PutVectors call is billed for at least 131072 logical bytes
+  (`LoadPricing.putMinBillableBytes`, applied in `LoadCost.putCallBillableBytes`, used by the
+  estimate and by every put charge); the larger of the by-size and per-vector charge is used. The
+  AWS documentation pages state limits, not prices.
+
+### Running the load without an sbt process (the load takes about 3 hours)
+
+From the repository root, once, to freeze the runtime classpath (sbt exits afterwards):
+
+```
+sbt -batch --error "export storage/Runtime/fullClasspath" > .ops/storage-classpath.txt
+```
+
+The file is one line of Windows paths separated by `;`. Git Bash passes such a string to `java.exe`
+unchanged (checked with `-XshowSettings:properties`). Set the `SCHOLARCHAIN_*` variables and
+`AWS_PROFILE`, then:
+
+```
+java -cp "$(cat .ops/storage-classpath.txt)" scholarchain.storage.cli.LocalVectorLoadMain --dry-run --run-dir <run dir> --out-dir <out dir>
+java -cp "$(cat .ops/storage-classpath.txt)" scholarchain.storage.cli.LocalVectorLoadMain           --run-dir <run dir> --out-dir <out dir>
+java -cp "$(cat .ops/storage-classpath.txt)" scholarchain.storage.cli.LocalVectorLoadMain           --run-dir <run dir> --resume-from <out dir>
+```
+
+Exit codes: 0 done, 5 refused (cap, lock, another directory on record), 6 a transient fault outlasted
+the retries; run the same command again to resume. An agent shell cannot run the `$(cat ...)` form
+(the project's command guard refuses command substitution inside quotes), so the agent check used
+an argument file, which does the same: `-cp` and the classpath (forward slashes, quoted) in a file,
+then `java @<file> scholarchain.storage.cli.LocalVectorLoadMain ...`.
+
 ## Graph count program for the S2 restore gate (storage-s8)
 
 `scholarchain.storage.cli.GraphCountMain` counts nodes per label and edges per type of a Neptune graph,

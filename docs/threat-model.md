@@ -79,3 +79,12 @@ Status vocabulary: **Designed** means the control exists in the cited source. **
 - Mixed-researcher questions are refused by design ([limitations](limitations.md)).
 - Staging is code only and was never applied, so none of its controls has been exercised.
 - Security scan results (Checkov, tflint), the Terraform plan archive and live verification of the controls above: `TODO(results)`.
+
+## 6. Identifiers are not secrets (Phase 16, human decision 5)
+
+Sources: `docs/agent-runs/phase-16/prompt.md:35` (add a threat-model note that account ID and role ARN are identifiers, not secrets); `docs/agent-runs/phase-16/review-report-10.md` (decisions 2 and 3).
+
+- An AWS account ID and an IAM role ARN are identifiers, not secrets. Holding one grants no access. Raw evidence that contains them is committed as is to the private repository. The related limitation is [limitations](limitations.md) section 8.
+- The vector bucket name is also an identifier, a resource name, not a secret. The laptop vector load writes it as `"vectorBucket"` in its run evidence `summary.json` (`modules/storage/src/main/scala/scholarchain/storage/cli/LocalVectorLoadMain.scala:859`), kept as provenance (decision 2). The reviewer judged this acceptable because `summary.json` is a provenance file, not a log line (review-report-10).
+- Decision 3: log and console lines do not print the vector bucket, in any module (storage and services). Log and console lines in both modules no longer print it. `LocalVectorLoadMain.scala:576` and `OfflineRetrievalServiceMain.scala:550` print "vector bucket: from SCHOLARCHAIN_VECTOR_BUCKET (set)" instead of the value (review-report-10 finding 1 recorded the services line before the change). Two rules enforce this: `tests/contracts/scholarchain/tests/contracts/Phase13LoaderPinsContractSpec.scala:179` (storage loader log lines) and `modules/services/src/test/scala/scholarchain/services/offline/LogLineSettingsRuleSpec.scala` (the offline package and `AwsWiring.scala`). I confirmed the code lines and the two rule files by search. I did not run the tests.
+- Credentials, tokens and secret values remain secrets and stay out of the repository (`CLAUDE.md`, security invariants). This note does not relax that.

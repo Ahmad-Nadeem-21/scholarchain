@@ -137,6 +137,8 @@ Source: `docs/agent-runs/phase-15/decisions.md` (D-24, "Profile: CONFIRMED").
 
 The experiment-execution steps that start Step Functions executions or write run under the human's admin SSO profile (`scholarchain`), as in Phase 14, because no dedicated application or operator role exists. The four least-privilege profiles are plan, apply, ops-read and cleanup. The steps are: `scripts/run-experiment.sh` for the EMR phase and the smoke run, the priority-list S3 reads and puts, `scripts/run-bounded-pipeline.sh` start-loaders, the C enqueue, the F poison message and ECS task stop, the D load, and stop-execution (D-24 names S6, S8, S9, S12, S13 and stop-execution).
 
+Phase 16 v2 cross-reference (stated by the human, review-08 decision 4): the laptop vector load and retrieval also use the admin SSO profile `scholarchain`, which is not least-privilege. The human calls this an existing disclosed limitation, and it is the one recorded in this section.
+
 Status: Phase 17 limitation. Owner for a future operator role: infra-engineer. A new role is a security change and needs human approval (escalation rule 3 in `docs/agents.md`).
 
 Impact: no effect on results. A broader credential than necessary is used for those steps, by the human only. Agents make no AWS calls.
@@ -257,3 +259,41 @@ Source: `docs/agent-runs/phase-16/m1-diagnosis.md`, section "Discrepancies betwe
 - The file states the 14-work gap is separate from M1 (the same-DOI split).
 
 Status: open limitation, no fix planned. Pointer: [`evaluation.md`](evaluation.md) section 10, row 28.
+
+## 22. The Titan embedding client lives in `storage`, not `rag` (pre-existing; review-07 question; human decision: recorded, not moved)
+
+Sources: `CLAUDE.md` boundary rule 5; `docs/agent-runs/phase-16/review-report-07.md` (it lists the placement as unverified and as predating that change); `git log` for `modules/storage/src/main/scala/scholarchain/storage/modelcall/TitanTextEmbedder.scala`.
+
+- Rule: `CLAUDE.md` boundary rule 5 says "LLM and embedding model calls live in `rag`", with one exception, bounded LLM adjudication inside `entityResolution`.
+- Placement: `TitanTextEmbedder` (the Bedrock Titan embedding client) is in `modules/storage/.../modelcall/`.
+- It predates Phase 16 v2. `git log` on that file shows three commits, the oldest `4dc046f` (2026-11-05, "Phase 12: real AWS adapters and services Main"), then `354b22a` (2026-11-09) and `0d07616` (2026-11-17, Phase 15 change set 2).
+- Callers found by search of `src/main` under `modules/`:
+  - `storage`: `AwsLoaderAdapters.scala:101` builds it. `EmbedderMain`, `VectorLoaderMain` and `LocalVectorLoadMain` obtain their embedder through `AwsLoaderAdapters`.
+  - `services`: `wiring/AwsWiring.scala:160`.
+  - `services`: the new, not yet committed `offline/OfflineRetrievalServiceMain.scala:107` also calls `TitanTextEmbedder.fromConfig`. `rag` has no call to it (search of `modules/` for `TitanTextEmbedder.fromConfig` finds only the three `src/main` callers above, plus a mention in `modules/storage/README.md:519`).
+- Decision: the human decided not to move it.
+- Consequence: the embedding client, and the model calls it makes, sit in `storage`, not `rag`. Every caller that builds it is in `storage` or `services`; `rag` receives embeddings through the core `TextEmbedder` interface, which the callers pass in. No further impact is claimed here.
+
+Status: open limitation, no fix planned. This section does not reconcile the rule with the placement.
+
+## 23. rag's offline evaluation code uses storage's local Parquet readers, not ports only (Phase 16 v2; review-08 finding 5; human decision: accepted)
+
+Sources: `docs/agent-runs/phase-16/review-report-08.md` (finding 5, line 25); `modules/rag/src/main/scala/scholarchain/rag/offline/LocalGraphIndex.scala`.
+
+- Rule: The `CLAUDE.md` module table says `rag` may depend on `storage` (ports only), and boundary rule 4 says `rag` uses those ports and never raw store SDKs.
+- What the code does: `LocalGraphIndex.scala` imports `ManifestTable` (line 9), `LocalDirObjectStore` (line 10) and `ParquetGraphRowSource` (line 11), and constructs the latter two itself (lines 154-155). These are storage's concrete local, non-AWS adapters, not ports.
+- Review-08 finding 5 (minor) also notes that the name of the source-scan test claims "ports only" but the test does not forbid these classes.
+- Decision: the human accepted this as an exception to "rag depends on storage ports only", for offline evaluation only.
+- Consequence: no AWS client is reached by this path. The exception is limited to rag's offline evaluation code. No further impact is claimed here.
+
+Status: open limitation, human-accepted exception, no fix planned.
+
+## 24. The offline retrieval main is outside the services read-only contract (Phase 16 v2; review-10 finding 3; deferred to Phase 17)
+
+Sources: `docs/agent-runs/phase-16/review-report-10.md` (finding 3); `tests/contracts/scholarchain/tests/contracts/ServicesRouteBoundaryContractSpec.scala` (`readOnlyViolations` defined at line 619, called at line 631 on `AwsWiringFile`, defined at line 42).
+
+- What the code does: `modules/services/src/main/scala/scholarchain/services/offline/OfflineRetrievalServiceMain.scala` is not checked by `readOnlyViolations`. That check bans `NeptuneAdapters.loader`, a Writer, `writeSide` and an InMemory fake, and the spec applies it only to `wiring/AwsWiring.scala`.
+- Consequence: a future switch from the S3 Vectors read side to the write side in the offline main would pass every contract test. No such switch exists. Review-10 notes that the file imports `storage.aws.VectorAdapters`.
+- Decision: deferred to Phase 17.
+
+Status: open limitation, to be addressed in Phase 17.

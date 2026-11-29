@@ -286,6 +286,9 @@ object LoaderOut:
   val MaxMessageChars = 400
   def system: LoaderOut = new LoaderOut(System.out, System.err)
 
+  /** Ends the process with the exit code (the one place a main needs to leave the JVM). */
+  def terminate(code: Int): Nothing = sys.exit(code)
+
 /** The settings every loader needs (`environment`, `run.scope`, `aws.*`, `storage.*`, the table
   * prefix) and the per-call timeout, all from the core configuration.
   *

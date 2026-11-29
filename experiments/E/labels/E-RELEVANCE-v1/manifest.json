@@ -1,0 +1,295 @@
+{
+  "builder": "experiments/E/tools/build_relevance_labels.py",
+  "demo_overlap_check": {
+    "files": {
+      "experiments/D/questions-d-v1.json": "8cf99b71b761b19d4dd9eca026ef8d1c71976499b8877d66cbd0c3c796e882e8",
+      "tests/resources/phase9/benchmark-part1.json": "1fbf13c91458614a158e34319e78f9d020bd7457b0d938f51df981f4827ba515",
+      "tests/resources/phase9/benchmark-part2.json": "595810bd4f25b68afbcec3f957bfb4a40d333765140835c7a8eea22439ba3a48"
+    },
+    "intended": false,
+    "note": "substring match of the anchor name inside any string of the demo/benchmark files; an overlap of an entity name is not an overlap of the question",
+    "queries_whose_anchor_string_occurs_in_a_demo_string": 1,
+    "query_text_equal_to_a_demo_string": 0,
+    "those_query_ids": [
+      "EQ-VRES-015"
+    ]
+  },
+  "grades": "0-3. name/topic_lookup/community: 3 for the key(s) of the entity. coauthors: min(joint publications in 2015-2023, 3). topic/venue researchers: 2 for 2 works, 3 for 3 or more (works 2015-2023). path: 3 endpoint, 1 connector (common coauthor, at most 3 connectors, endpoints not direct coauthors).",
+  "human_labels": {
+    "count": 0,
+    "file": "human-labels.jsonl",
+    "format_when_used": "one JSON object per line: {query_id, key, grade 0-3, reviewed_by, reviewed_at, note}; added only by the human in a NEW version directory",
+    "status": "EMPTY: no human labels exist"
+  },
+  "key_format": {
+    "assumption": "storage-engineer's loader keeps vectorKey = summaryId and one index per document type (VectorLayout). If either changes, remap with score_retrieval.py --key-map; key-index.jsonl carries (index_type, entity_id, window_key) for every key.",
+    "empty_indexes_in_this_run": "collaboration-path-v1 holds no documents (Spark emitted no collaboration-path summaries; paths/results is empty), so no query targets it; path_endpoints queries target researcher-profile-v1.",
+    "indexes": {
+      "collaboration-path": "collaboration-path-v1",
+      "community": "collaboration-community-v1",
+      "paper": "paper-abstract-v1",
+      "researcher-profile": "researcher-profile-v1",
+      "topic": "topic-institution-summary-v1"
+    },
+    "vector_key": "summaryId, verbatim from semantic/summaries (modules/storage/.../SummaryRecord.scala: vectorKey = summaryId; summaryId = ChunkId.of(entityId, summaryFormatVersion, documentType, None, textHash), verified by the loader)."
+  },
+  "label_class": "structural",
+  "leakage": {
+    "probe_per_type": {
+      "community_of_researcher": {
+        "queries": 40,
+        "queries_where_an_anchor_string_occurs_in_a_relevant_items_text": 0
+      },
+      "path_endpoints": {
+        "queries": 30,
+        "queries_where_an_anchor_string_occurs_in_a_relevant_items_text": 30
+      },
+      "researcher_coauthors": {
+        "queries": 60,
+        "queries_where_an_anchor_string_occurs_in_a_relevant_items_text": 26
+      },
+      "researcher_name": {
+        "queries": 60,
+        "queries_where_an_anchor_string_occurs_in_a_relevant_items_text": 60
+      },
+      "topic_lookup": {
+        "queries": 30,
+        "queries_where_an_anchor_string_occurs_in_a_relevant_items_text": 30
+      },
+      "topic_researchers": {
+        "queries": 40,
+        "queries_where_an_anchor_string_occurs_in_a_relevant_items_text": 40
+      },
+      "venue_researchers": {
+        "queries": 33,
+        "queries_where_an_anchor_string_occurs_in_a_relevant_items_text": 21
+      }
+    },
+    "residual_risk": "The summary texts were generated from the same graph fields the queries are drawn from, so name, topic and venue strings recur inside indexed text; lexical overlap is unavoidable for researcher_name and topic_lookup (ceiling/sanity types, vector-only is expected to do well) and partial for the others. path_endpoints names both endpoints, which are the relevant items (also a lexical ceiling type). community_of_researcher is built so the queried name is absent from the target text. These labels measure retrieval of structural facts from graph-generated summaries, not semantic search over independent text; the structural labels are not human-reviewed (law 8).",
+    "separation": "Query text is built from node tables (displayName, topic name, venue name). Relevance comes from graph edges and metrics, never from reading summary text. Summary text is read only to (a) build the key index, (b) the leakage probe below, (c) one selection filter (R-COMMUNITY-1)."
+  },
+  "queries": {
+    "per_type": {
+      "community_of_researcher": {
+        "candidates_per_stratum": {
+          "window=2015-2018": 854,
+          "window=2015-2023": 2663,
+          "window=2019-2023": 1812
+        },
+        "code": "COMM",
+        "queries": 40,
+        "relevant_items": 40,
+        "requested": 40,
+        "rule_id": "R-COMMUNITY-1",
+        "selected": 40,
+        "selected_per_stratum": {
+          "window=2015-2018": 14,
+          "window=2015-2023": 13,
+          "window=2019-2023": 13
+        },
+        "shortfall": 0
+      },
+      "path_endpoints": {
+        "candidates_per_stratum": {
+          "connectors=1": 4402,
+          "connectors=2-3": 948
+        },
+        "code": "PATH",
+        "queries": 30,
+        "relevant_items": 109,
+        "requested": 30,
+        "rule_id": "R-PATH-1",
+        "selected": 30,
+        "selected_per_stratum": {
+          "connectors=1": 15,
+          "connectors=2-3": 15
+        },
+        "shortfall": 0
+      },
+      "researcher_coauthors": {
+        "candidates_per_stratum": {
+          "rel=11-20": 187,
+          "rel=3-5": 1223,
+          "rel=6-10": 211
+        },
+        "code": "COAU",
+        "queries": 60,
+        "relevant_items": 560,
+        "requested": 60,
+        "rule_id": "R-COAUTH-1",
+        "selected": 60,
+        "selected_per_stratum": {
+          "rel=11-20": 20,
+          "rel=3-5": 20,
+          "rel=6-10": 20
+        },
+        "shortfall": 0
+      },
+      "researcher_name": {
+        "candidates_per_stratum": {
+          "profile_windows=2": 677,
+          "profile_windows=3": 631
+        },
+        "code": "NAME",
+        "queries": 60,
+        "relevant_items": 150,
+        "requested": 60,
+        "rule_id": "R-NAME-1",
+        "selected": 60,
+        "selected_per_stratum": {
+          "profile_windows=2": 30,
+          "profile_windows=3": 30
+        },
+        "shortfall": 0
+      },
+      "topic_lookup": {
+        "candidates_per_stratum": {
+          "works=1-2": 381,
+          "works=10+": 295,
+          "works=3-9": 186
+        },
+        "code": "TLKP",
+        "queries": 30,
+        "relevant_items": 30,
+        "requested": 30,
+        "rule_id": "R-TOPIC-LOOKUP-1",
+        "selected": 30,
+        "selected_per_stratum": {
+          "works=1-2": 10,
+          "works=10+": 10,
+          "works=3-9": 10
+        },
+        "shortfall": 0
+      },
+      "topic_researchers": {
+        "candidates_per_stratum": {
+          "rel=11-20": 19,
+          "rel=3-5": 30,
+          "rel=6-10": 22
+        },
+        "code": "TRES",
+        "queries": 40,
+        "relevant_items": 376,
+        "requested": 40,
+        "rule_id": "R-TOPIC-RES-1",
+        "selected": 40,
+        "selected_per_stratum": {
+          "rel=11-20": 14,
+          "rel=3-5": 13,
+          "rel=6-10": 13
+        },
+        "shortfall": 0
+      },
+      "venue_researchers": {
+        "candidates_per_stratum": {
+          "rel=11-20": 7,
+          "rel=3-5": 12,
+          "rel=6-10": 14
+        },
+        "code": "VRES",
+        "queries": 33,
+        "relevant_items": 245,
+        "requested": 40,
+        "rule_id": "R-VENUE-RES-1",
+        "selected": 33,
+        "selected_per_stratum": {
+          "rel=11-20": 7,
+          "rel=3-5": 12,
+          "rel=6-10": 14
+        },
+        "shortfall": 7
+      }
+    },
+    "total": 293
+  },
+  "query_text_templates": {
+    "community_of_researcher": "Which collaboration community is {name} part of between {start} and {end}?",
+    "name_rule": "{name} is nodes/researchers.displayName with the DBLP disambiguation number removed; only researchers whose stripped name is unique among all researcher nodes are used",
+    "path_endpoints": "How are {A} and {B} connected through collaboration between 2015 and 2023?",
+    "researcher_coauthors": "Who has {name} co-authored papers with between 2015 and 2023?",
+    "researcher_name": "Tell me about the researcher {name}",
+    "topic_lookup": "Describe the research topic: {topic}",
+    "topic_researchers": "Which researchers work on {topic}?",
+    "venue_researchers": "Which researchers publish at {venue}?"
+  },
+  "reviewed_by": null,
+  "rules": {
+    "R-COAUTH-1": "relevant = 2015-2023 profile vectors of the researcher's coauthors (edges/coauthor, window 2015-2023) that have one; 3 to 20 per query",
+    "R-COMMUNITY-1": "relevant = the community summary vector for (communityId from metrics/researcher, window) of the named researcher; selection filter: the researcher's name and ID do not occur in that summary's text",
+    "R-NAME-1": "relevant = all researcher-profile vectors (every window) of the named researcher",
+    "R-PATH-1": "relevant = both endpoints' 2015-2023 profile vectors (grade 3) and their common-coauthor connectors' (grade 1); endpoints at coauthor distance exactly 2",
+    "R-TOPIC-LOOKUP-1": "relevant = the topic summary vector of the named topic",
+    "R-TOPIC-RES-1": "relevant = 2015-2023 profile vectors of researchers with at least 2 works (2015-2023) carrying the topic (authored + has_topic); 3 to 20 per query",
+    "R-VENUE-RES-1": "same with published_in"
+  },
+  "ruleset": "E-RULES-v1",
+  "schema": "scholarchain-relevance-labels/v1",
+  "seed": "E-RELEVANCE-v1/seed=20261126",
+  "selection": "per query type: candidates grouped into strata; per-stratum order = sha256(seed|type|candidate id); even split of the type's count over strata (remainder to strata in name order; shortfall moved to strata with spare candidates)",
+  "source_run": {
+    "documents_per_type": {
+      "collaboration-path": 0,
+      "community": 1500,
+      "paper": 4000,
+      "researcher-profile": 3500,
+      "topic": 862
+    },
+    "graph_run_dir_name": "run=run_v1_e4dbc0e76bf8faffed2a4588476375e5",
+    "key_index_records": 9862,
+    "spark_run_id": "run:v1:e4dbc0e76bf8faffed2a4588476375e5",
+    "summaries_rejected_text_hash_mismatch": 0,
+    "tables": {
+      "edges/authored": {
+        "files": 4,
+        "rows": 50789,
+        "sha256_of_name_and_file_sha256_lines": "e1e05d76c9a6eef6aafd12560f6a8b42724b43c6341cf356d940522e711cdb44"
+      },
+      "edges/coauthor": {
+        "files": 72,
+        "rows": 175705,
+        "sha256_of_name_and_file_sha256_lines": "b50ac3c581c2efd969fa1efaecf53a2d54b0c25792e3c401f09baecccba7ebc6"
+      },
+      "edges/has_topic": {
+        "files": 1,
+        "rows": 29064,
+        "sha256_of_name_and_file_sha256_lines": "892f4e3a01a5b7cd27a0401c1b219ee5baf64a2d720ce02fe7e90859b7affe11"
+      },
+      "edges/published_in": {
+        "files": 1,
+        "rows": 10004,
+        "sha256_of_name_and_file_sha256_lines": "2d1308e9f3e3d0ae80945b4eb0db550a979d59e833bccdfc431f99f63b9cb720"
+      },
+      "metrics/researcher": {
+        "files": 72,
+        "rows": 66553,
+        "sha256_of_name_and_file_sha256_lines": "746df5f3db3ca4c16b7fbdd93f6b20ddc7202a2480757ca33d8bde687bc77232"
+      },
+      "nodes/researchers": {
+        "files": 5,
+        "rows": 39655,
+        "sha256_of_name_and_file_sha256_lines": "9c2fdd8a5628a8c88bc7465162851f1c8707669bc9022669f1d53b09c35cb2cd"
+      },
+      "nodes/topics": {
+        "files": 1,
+        "rows": 862,
+        "sha256_of_name_and_file_sha256_lines": "035fdcb81fb54067dd2c48028a42fd392cdadeed4e0465862cfda9c7cb759be9"
+      },
+      "nodes/venues": {
+        "files": 1,
+        "rows": 254,
+        "sha256_of_name_and_file_sha256_lines": "d7f2e5e864fa9e23f48af12b8f3815a83c3dce7563062077d33eac4e0aba742a"
+      },
+      "nodes/works": {
+        "files": 5,
+        "rows": 10095,
+        "sha256_of_name_and_file_sha256_lines": "8764b1155ea90a1945c43685ac175e1817b4626e40163a201e5d84ee6313ddf4"
+      },
+      "semantic/summaries": {
+        "files": 8,
+        "rows": 9862,
+        "sha256_of_name_and_file_sha256_lines": "ae78eebf2eb343bfa5887b0b1a94e578b8404c661a49d251dc5cea1562c1e512"
+      }
+    }
+  },
+  "version": "E-RELEVANCE-v1"
+}

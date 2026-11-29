@@ -1,0 +1,15 @@
+{
+  "configVersion": "offline-retrieval-config-v1",
+  "retriever": {"name": "scholarchain-rag-offline", "version": "offline-retriever-v1"},
+  "fusion": {"method": "rrf", "version": "rrf-v1", "rrfK": 60, "listDepth": 50},
+  "limiter": {"requestsPerMinute": 55},
+  "retry": {"maxAttempts": 3, "baseDelayMs": 1000, "maxDelayMs": 8000},
+  "limits": {
+    "maxK": 50,
+    "maxVectorTopK": 100,
+    "graphSearchDepth": 2,
+    "maxEmbeddingCallsPerSession": 310,
+    "maxQueryVectorsCallsPerSession": 900,
+    "maxRequestLineChars": 65536
+  }
+}

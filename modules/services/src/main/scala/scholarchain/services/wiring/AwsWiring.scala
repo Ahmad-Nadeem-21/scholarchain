@@ -1,5 +1,7 @@
 package scholarchain.services.wiring
 
+import java.util.concurrent.atomic.AtomicInteger
+
 import scala.collection.mutable.ArrayBuffer
 import scala.util.control.NonFatal
 
@@ -40,11 +42,16 @@ import scholarchain.storage.vectors.{
   DynamoVectorPointerReader,
   ExecutorVectorQueryPort,
   ObjectStoreEmbeddingTextSource,
+  RawVectorHit,
   ReadOnlyVectorConnection,
+  RenderedVectorQuery,
   VectorIndexAdmin,
   VectorLayout,
+  VectorLimits,
+  VectorPointerReader,
   VectorQueryBounds,
   VectorQueryExecutor,
+  VectorQueryPort,
   VectorReaderCredential
 }
 
@@ -177,6 +184,43 @@ final class AwsAdapterFactories extends AdapterFactories:
       catch case NonFatal(_) => ()
     )
 
+/** The spend guard of the OFFLINE vector port, as plain functions so this file names no type of the
+  * offline entry point. `admit` asks the ledger before a wire call (a `Left` is the reason for a
+  * refusal), `failed` says an earlier ledger line could not be written, and `record` is called
+  * after each wire call.
+  */
+final case class OfflineSpendGuard(
+    perCallUsd: BigDecimal,
+    admit: BigDecimal => Either[String, Unit],
+    failed: () => Boolean,
+    record: () => Unit
+)
+
+/** Counts and records every QueryVectors WIRE call (the port's own retries included). It wraps a
+  * [[VectorQueryExecutor]], so it lives here with the only other place that names that type.
+  * review-report-08 finding 7: every wire call is admitted against the cap BEFORE it is made; a
+  * refusal makes no call and records nothing.
+  */
+private final class LedgerQueryExecutor(inner: VectorQueryExecutor, guard: OfflineSpendGuard)
+    extends VectorQueryExecutor:
+  private val n = new AtomicInteger(0)
+  def calls: Int = n.get
+  def connection: ReadOnlyVectorConnection = inner.connection
+  def limits: VectorLimits = inner.limits
+  def query(request: RenderedVectorQuery): Either[StorageError, Vector[RawVectorHit]] =
+    val admitted: Either[String, Unit] =
+      if guard.failed() then
+        Left("a spend ledger line could not be written earlier; no further call is made")
+      else guard.admit(guard.perCallUsd)
+    admitted match
+      case Left(why) => Left(StorageError.InvalidArgument("spend refusal: " + why.take(300)))
+      case Right(_) =>
+        n.incrementAndGet()
+        val r = inner.query(request)
+        // a failed call may not be billed, but it is counted: the ledger errs on the high side
+        guard.record()
+        r
+
 /** The ports built, and the way to release the clients behind them. */
 final class Wired(val ports: ServicePorts, val close: () => Unit)
 
@@ -244,6 +288,26 @@ object AwsWiring:
 
   /** The most wire attempts one call of a retried port can make. */
   def worstCaseAttempts(config: ServicesConfig): Int = config.services.retryMaxAttempts
+
+  /** The vector query port of the OFFLINE retriever (S3 Vectors read side only). The caller passes
+    * a pointer reader that answers with the one run it is pinned to (no pointer is read or
+    * written); the port is opened over the ledger-admitting executor, so every wire call (retries
+    * included) is admitted first and recorded after. Returns only the port type and the running
+    * count of wire calls.
+    */
+  def openOfflineVectorPort(
+      readers: VectorReaders,
+      pointers: VectorPointerReader,
+      layout: VectorLayout,
+      keys: RuntimeKeys,
+      bounds: VectorQueryBounds,
+      policy: RetryPolicy,
+      guard: OfflineSpendGuard
+  ): Either[StorageError, (VectorQueryPort, () => Int)] =
+    val counting = new LedgerQueryExecutor(readers.executor, guard)
+    ExecutorVectorQueryPort
+      .open(counting, pointers, readers.admin, layout, keys, bounds, policy)
+      .map(port => (port: VectorQueryPort, () => counting.calls))
 
   private def fixed[A](r: Either[StorageError, A], problem: String): Either[Vector[String], A] =
     r.left.map(_ => Vector(problem))

@@ -149,9 +149,9 @@ class LoaderArgsAndConfigSpec extends AnyFunSuite:
       )
     }
     val mains = files.filter(_._1.endsWith("Main.scala"))
-    // the three loaders, the embedder service, the enqueue mode, the graph count program and the
-    // priority keys program
-    assert(mains.size == 7, mains.map(_._1).toString)
+    // the three loaders, the embedder service, the enqueue mode, the graph count program, the
+    // priority keys program and the laptop vector load
+    assert(mains.size == 8, mains.map(_._1).toString)
     mains.foreach((n, t) => assert(code(t).contains("ConfigLoader.loadFromSystem()"), n))
   }
 
@@ -161,7 +161,12 @@ class LoaderArgsAndConfigSpec extends AnyFunSuite:
       assert(!c.contains("println(") || name == "LoaderCommon.scala", s"$name prints directly")
       assert(!c.contains("LoggerFactory"), name)
       val exits = c.linesIterator.filter(_.contains("sys.exit")).size
-      assert(exits == (if name.endsWith("Main.scala") then 1 else 0), s"$name: $exits exits")
+      // the laptop load exits only through LoaderOut.terminate, the one exit in LoaderCommon
+      val expected =
+        if name == "LocalVectorLoadMain.scala" then 0
+        else if name.endsWith("Main.scala") || name == "LoaderCommon.scala" then 1
+        else 0
+      assert(exits == expected, s"$name: $exits exits")
     }
   }
 

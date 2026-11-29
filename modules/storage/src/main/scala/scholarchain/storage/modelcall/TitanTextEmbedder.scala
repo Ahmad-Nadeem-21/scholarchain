@@ -75,7 +75,7 @@ final class TitanTextEmbedder private[modelcall] (
     limits: TitanLimits,
     onClose: () => Unit,
     gate: ThrottleGate
-) extends TextEmbedder:
+) extends TokenCountingEmbedder:
 
   def close(): Unit = onClose()
 
@@ -85,18 +85,37 @@ final class TitanTextEmbedder private[modelcall] (
   def embed(text: String): Either[ModelCallError, Vector[Float]] = embedCounted(text).map(_.vector)
 
   /** [[embed]] with the token count of the call. */
-  def embedCounted(text: String): Either[ModelCallError, TitanEmbedding] =
+  override def embedCounted(text: String): Either[ModelCallError, TitanEmbedding] =
+    embedBilled(text).result
+
+  /** [[embedCounted]] with the billing of the call: an answer the embedder refuses (wrong size, not
+    * normalized, a missing count) is still an answer the service billed, so its tokens are carried
+    * here instead of being lost with the error.
+    */
+  override def embedBilled(text: String): TitanAnswer =
     if text == null || text.trim.isEmpty then
-      Left(ModelCallError.InvalidInput("the text to embed is empty"))
+      TitanAnswer(
+        Left(ModelCallError.InvalidInput("the text to embed is empty")),
+        Billing.NotBilled
+      )
     else if text.length > limits.maxInputChars then
-      Left(
-        ModelCallError.InvalidInput(
-          s"the text has ${text.length} characters, the limit is ${limits.maxInputChars}"
-        )
+      TitanAnswer(
+        Left(
+          ModelCallError.InvalidInput(
+            s"the text has ${text.length} characters, the limit is ${limits.maxInputChars}"
+          )
+        ),
+        Billing.NotBilled
       )
     else
       val request = TitanTextEmbedder.request(model, text)
-      gate.run(wire.invokeModel(request)).flatMap(TitanTextEmbedder.parse(_, model, limits))
+      gate.run(wire.invokeModel(request)) match
+        case Left(e) => TitanAnswer(Left(e), Billing.NotBilled)
+        case Right(response) =>
+          TitanAnswer(
+            TitanTextEmbedder.parse(response, model, limits),
+            TitanTextEmbedder.billingOf(response, limits)
+          )
 
 object TitanTextEmbedder:
   /** The model family this adapter speaks. */
@@ -161,6 +180,27 @@ object TitanTextEmbedder:
       .accept("application/json")
       .body(SdkBytes.fromUtf8String(body))
       .build()
+
+  /** What an `InvokeModel` answer cost, read leniently: the token count is taken from the body
+    * whenever the body is a JSON object with a whole, non-negative `inputTextTokenCount`, whatever
+    * else is wrong with the answer. An answer without a readable count is `AnsweredUncounted`.
+    */
+  def billingOf(response: InvokeModelResponse, limits: TitanLimits): Billing =
+    if response == null then Billing.NotBilled
+    else if response.body() == null then Billing.AnsweredUncounted
+    else
+      val bytes = response.body().asByteArray()
+      if bytes.length > limits.maxResponseBytes then Billing.AnsweredUncounted
+      else
+        try
+          ujson.read(bytes) match
+            case o: ujson.Obj =>
+              o.value.get("inputTextTokenCount") match
+                case Some(ujson.Num(n)) if n.isWhole && n >= 0 && n <= Int.MaxValue =>
+                  Billing.Counted(n.toInt)
+                case _ => Billing.AnsweredUncounted
+            case _ => Billing.AnsweredUncounted
+        catch case NonFatal(_) => Billing.AnsweredUncounted
 
   /** The typed result for an `InvokeModel` answer; every refusal is `Permanent`. */
   def parse(

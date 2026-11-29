@@ -40,6 +40,7 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
     * `wiring/`, is held to the full rules.
     */
   private val AwsWiringFile = "wiring/AwsWiring.scala"
+  private val OfflineMainFile = "offline/OfflineRetrievalServiceMain.scala"
   private val WiringExemptIdentifiers: Set[String] = Set(
     "ExecutorGraphReadPort",
     "ExecutorVectorQueryPort",
@@ -195,6 +196,12 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
       s"${st}vectors.DynamoVectorPointerReader" -> "composition root: pointer reader over the DynamoDB port",
       s"${st}vectors.ExecutorVectorQueryPort" -> "composition root: the vector query port over the executor",
       s"${st}vectors.ObjectStoreEmbeddingTextSource" -> "composition root: embedding text source over the object port",
+      // offline Experiment E ledger-admitting vector executor and port builder moved here by human decision 6 (only AwsWiring may name the executors)
+      s"${st}vectors.RawVectorHit" -> "offline Experiment E ledger-admitting vector executor and port builder moved here by human decision 6 (only AwsWiring may name the executors)",
+      s"${st}vectors.RenderedVectorQuery" -> "offline Experiment E ledger-admitting vector executor and port builder moved here by human decision 6 (only AwsWiring may name the executors)",
+      s"${st}vectors.VectorLimits" -> "offline Experiment E ledger-admitting vector executor and port builder moved here by human decision 6 (only AwsWiring may name the executors)",
+      s"${st}vectors.VectorPointerReader" -> "offline Experiment E ledger-admitting vector executor and port builder moved here by human decision 6 (only AwsWiring may name the executors)",
+      s"${st}vectors.VectorQueryPort" -> "offline Experiment E ledger-admitting vector executor and port builder moved here by human decision 6 (only AwsWiring may name the executors)",
       s"${st}vectors.ReadOnlyVectorConnection" -> "the read-only vector connection type",
       s"${st}vectors.VectorIndexAdmin" -> "the describe-only index admin",
       s"${st}vectors.VectorLayout" -> "vector index layout",
@@ -202,6 +209,48 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
       s"${st}vectors.VectorQueryExecutor" -> "composition root: the vector executor type the factory returns",
       s"${st}vectors.VectorReaderCredential" -> "the reader credential of the vector connection"
     ),
+    // composition root for the offline Experiment E retriever (Phase 16 v2, review-07 M1 option a): builds the S3 Vectors read side and Titan embedder under the phase16-v2 spend ledger and quota lock; human decision on the sbt check failure
+    OfflineMainFile -> {
+      val m =
+        "composition root for the offline Experiment E retriever (Phase 16 v2, review-07 M1 option a): builds the S3 Vectors read side and Titan embedder under the phase16-v2 spend ledger and quota lock; human decision on the sbt check failure"
+      Map(
+        s"${rag}offline.api.OfflinePorts" -> m,
+        s"${rag}offline.api.OfflineRetrievalApp" -> m,
+        s"${rag}offline.api.PortsFactory" -> m,
+        s"${rag}offline.api.PortsRequest" -> m,
+        s"${rag}offline.api.Refusal" -> m,
+        s"${rag}offline.api.SpendHook" -> m,
+        s"${rag}offline.api.VectorPorts" -> m,
+        s"${st}StorageError" -> m,
+        s"${st}aws.AwsProfileName" -> m,
+        s"${st}aws.VectorAdapters" -> m,
+        s"${st}cli.LocalLoadConfig" -> m,
+        s"${st}cli.LocalLoadEvidence" -> m,
+        s"${st}cli.LocalLoadSettings" -> m,
+        s"${st}dynamodb.RetryPolicy" -> m,
+        s"${st}modelcall.Billing" -> m,
+        s"${st}modelcall.RequestBudget" -> m,
+        s"${st}modelcall.TitanTextEmbedder" -> m,
+        s"${st}modelcall.TokenCountingEmbedder" -> m,
+        s"${st}neptune.CredentialRef" -> m,
+        s"${st}s3.RuntimeKeys" -> m,
+        s"${st}spend.QuotaLock" -> m,
+        s"${st}spend.SpendActivity" -> m,
+        s"${st}spend.SpendBudget" -> m,
+        s"${st}spend.SpendLedger" -> m,
+        s"${st}spend.SpendPaths" -> m,
+        s"${st}spend.SpendRecord" -> m,
+        s"${st}vectors.LoadPricing" -> m,
+        s"${st}vectors.ReadOnlyVectorConnection" -> m,
+        s"${st}vectors.TokenEstimator" -> m,
+        s"${st}vectors.VectorLayout" -> m,
+        s"${st}vectors.VectorPointerReader" -> m,
+        s"${st}vectors.VectorQueryBounds" -> m,
+        s"${st}vectors.VectorQueryPort" -> m,
+        s"${st}vectors.VectorReaderCredential" -> m,
+        s"${st}vectors.VectorRunPointer" -> m
+      )
+    },
     "resilience/Resilience.scala" -> Map(
       s"${st}StorageError" -> "which storage errors are transient"
     ),
@@ -256,7 +305,16 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
     s"${rag}evaluation.RankedList",
     s"${rag}evaluation.RetrievalEvaluation",
     s"${rag}evaluation.RetrievalEvaluator",
-    s"${rag}evaluation.RetrievalMode"
+    s"${rag}evaluation.RetrievalMode",
+    // exactly the documented "public offline-evaluation API for the services composition root"
+    // (OfflineRetrievalApi.scala, Phase 16 v2 review-07 M1 option a); no rag.offline internals, no wildcard
+    s"${rag}offline.api.OfflineRetrievalApp",
+    s"${rag}offline.api.PortsFactory",
+    s"${rag}offline.api.PortsRequest",
+    s"${rag}offline.api.OfflinePorts",
+    s"${rag}offline.api.VectorPorts",
+    s"${rag}offline.api.SpendHook",
+    s"${rag}offline.api.Refusal"
   )
 
   /** Algorithm packages no services file may import from, except the named public types above. */
@@ -450,6 +508,30 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
     // a multi-line brace list is read whole
     val multi = "import scholarchain.storage.dynamodb.{\n  A,\n  B\n}\n"
     assert(importsOf(multi) == Vector(s"${st}dynamodb.A", s"${st}dynamodb.B"))
+  }
+
+  test(
+    "planted: a rag.offline internal (or wildcard) import in a services main file is still reported"
+  ) {
+    val m = Map(s"${rag}offline.api.OfflineRetrievalApp" -> "documented public offline API")
+    val ok = "import scholarchain.rag.offline.api.OfflineRetrievalApp\n"
+    assert(problems("offline/X.scala", ok, m).isEmpty)
+    for bad <- Vector(
+        "scholarchain.rag.offline.OfflineRetriever",
+        "scholarchain.rag.offline.*",
+        "scholarchain.rag.offline.api.*",
+        "scholarchain.rag.offline.api.InternalThing"
+      )
+    do
+      val p = problems("offline/X.scala", ok + s"import $bad\n", m)
+      assert(p.exists(_.contains(s"import not allowed: $bad")), s"$bad: $p")
+      assert(p.exists(_.contains(s"only the composition root may import $bad")), s"$bad: $p")
+    // and listing it in a justified-list does not make it public
+    val listed = m + (s"${rag}offline.OfflineRetriever" -> "listed but not on the public API")
+    assert(
+      problems("offline/X.scala", ok + "import scholarchain.rag.offline.OfflineRetriever\n", listed)
+        .exists(_.contains("only the composition root"))
+    )
   }
 
   // ---------------------------------------------------------------- the AwsWiring exemption
