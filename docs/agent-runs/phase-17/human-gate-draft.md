@@ -158,3 +158,48 @@ The human asked for the two older teardown directories (`.ops/dev/cleanup-202611
 - **P17-D6 (documentation-engineer), heap finding:** covered in the clean-checkout addendum above, and in `docs/limitations.md` §28.
 - Checks: 0 broken links, and 0 12-digit numbers in the touched docs. No sbt and no AWS calls were run, and there was no further review, per the human.
 - **Still `TODO(human)`:** the result of attempt 2 (see the clean-checkout addendum).
+
+## Addendum: RefreshSpec test-only fix (human-authorised), 2026-11-30
+
+The human's decision, verbatim: "Authorised: service-engineer implements the test-only RefreshSpec.scala fix exactly as diagnosed (no production code, no other files) ... (2) D04: keep DONE; downgrade to PARTIAL only if the clean re-run fails."
+
+This is the one code change in Phase 17. It is an exception to constraint 1, made by the human's own decision.
+
+- **P17-S2 (service-engineer):** changed `modules/services/src/test/scala/scholarchain/services/RefreshSpec.scala` only (7 lines added, 1 replaced; checked with `git diff --stat -- modules`). After the RUNNING wait, the test now waits up to 10 s for `rig.plannerLlm.calls.get >= 1` before it swaps the run. No production code changed. The same-pattern tests are listed and were not changed.
+- **P17-T2 (test-engineer):**
+  - `sbt -J-Xmx6g "services/testOnly *RefreshSpec"`: 6 runs, all exit 0. Each run: 6 succeeded, 0 failed. That gives at least 5 valid sequential passes.
+  - `sbt -J-Xmx6g "services/test"`: exit 0, 17 suites, 233 succeeded, 0 failed.
+  - Marker: **STALE** until `sbt check` runs.
+  - **java.exe PID 51112** appeared during the runs and is still alive, at about 3.9 GB. It is unidentified and was not killed. **The human should identify it.**
+- **P17-RV3 (code-reviewer, the one allowed pass):** **APPROVE**.
+  - The wait is a sufficient precondition, and the invariant is now tested more strictly.
+  - Minor, outside the diff: a related latent race in `ExplainSpec.scala:106` and `JobsSpec.scala:33-35` (`queryId` may be null just after RUNNING). Not changed.
+  - Unverified: scalafmt may want the `while`/`sleep` lines merged. Only `sbt check` will show this.
+- **Status:** test fixed (test-only). Pending the clean-checkout re-run. D04 stays DONE. Downgrade it to PARTIAL if the clean re-run fails.
+- **P17-D9 (documentation-engineer):** updating `docs/limitations.md` §29, the final report and the cross-references to this status.
+- **Clean-checkout re-run:** `TODO(human)`. Run `sbt -J-Xmx6g -J-Xss4m clean check` on the committed fix. That run also checks the format and refreshes the marker.
+
+## Addendum: final clean-checkout gate PASSED (2026-11-30)
+
+The human's result, verbatim: "Final clean-checkout gate: `sbt -J-Xmx6g -J-Xss4m -batch clean check` on a fresh clone of 7a3f2a4 (includes the RefreshSpec test-only fix), 2026-11-30 ~03:07–04:xx: EXIT=0, every module 0 failed (log C:/Users/konum/sc-clean2.log)."
+
+- **Gate status: PASSED.** The clean-checkout `sbt check` passed after the test-only fix. It also ran the scalafmt check, so the formatting question raised in P17-RV3 is resolved.
+- **History, kept:**
+  - Attempt 1: sbt OOM at the default heap (§28).
+  - Attempt 2: 5,904 tests ran, 1 failed (the RefreshSpec race, §29).
+  - Then the test-only fix (P17-S2), with P17-T2 passing and P17-RV3 APPROVE.
+  - Then this pass.
+- **Per-module counts:** not given by the human. They are in the human-local log `C:/Users/konum/sc-clean2.log`, which is not in the repository.
+- **D04:** DONE (human decision 2).
+- **Commit:** `7a3f2a4` is a real commit on `main`; the orchestrator checked it with `git cat-file`. Its message is "phase-17: documentation, final report, …, RefreshSpec race test-only fix (§29); reviews APPROVE".
+- **Marker note (orchestrator check, 2026-11-30):**
+  - The clean check ran in a separate clone. So `.claude/.last-test-run` in the working repository was not refreshed.
+  - `bash .claude/hooks/verify-tests-ran.sh --check` here still reports STALE for `RefreshSpec.scala` (rc=1).
+  - That is a fact about the timestamp in this working copy, not a test result. Under the CLAUDE.md definition of done, the working repository's marker would need an `sbt -J-Xmx6g check` run here. Whether to run one is the human's choice.
+- **Uncommitted after `7a3f2a4`:** the docs and evidence updates made since that commit (the P17-D9 and P17-D10 cross-references, and this gate draft and the reports).
+- **Still open (human):**
+  - Identify PID 51112.
+  - Fill in the `TODO(human)` items.
+  - Commit the remaining doc updates.
+  - Write `human-gate.md` and `commit.txt`.
+- **P17-D10 (documentation-engineer):** recording the pass in `docs/limitations.md` §28 and §29, the final report, README, deliverables and the cross-references. Result: see `agent-report.md`.

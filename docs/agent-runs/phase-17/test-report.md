@@ -13,3 +13,20 @@ Assembled by the orchestrator from test-engineer's final report, 2026-11-29. Not
 - Guard over-block for factory-engineer: `find modules ... -exec ls` was refused (rule constitutional-file-write). Nothing was executed.
 - Risks: no SHA recorded in g7-v3; the canceled test is unexplained; mtime-based inference (see documented limitation 6).
 - MANUAL ACTION REQUIRED: the human runs `sbt clean check` from a clean checkout and compares it with 5,904 / 0 failed / 1 canceled / 377 suites.
+
+---
+
+# P17-T2 (test-engineer): RefreshSpec runs after the test-only fix, 2026-11-30
+
+STATUS: BLOCKED-ON human. All tests passed. The only open item is a possible orphaned JVM.
+
+- `sbt -J-Xmx6g "services/testOnly *RefreshSpec"`:
+  - 6 runs, all exit 0, wall time 29–52 s.
+  - Every run: `Tests: succeeded 6, failed 0, canceled 0, ignored 0, pending 0`, `All tests passed.`
+  - Runs 4 and 5 were issued together and may have overlapped, so run 6 was added as a clean sequential replacement. That gives at least 5 sequential valid passes.
+  - The swap test passed in every run, at 1.4–4.6 s.
+- `sbt -J-Xmx6g "services/test"`: exit 0, sbt "Total time: 34 s". `Suites: completed 17, aborted 0`; `Tests: succeeded 233, failed 0, canceled 0, ignored 0, pending 0`.
+- `verify-tests-ran.sh --check`: STALE (rc=1), as expected. `RefreshSpec.scala` changed after the last `sbt check`, and `sbt check` was not run.
+- java.exe processes:
+  - Present before and after: 37504 and 42484.
+  - **New: PID 51112.** It first appeared after run 3 and was still alive at the end, growing to about 3.9 GB. Its command line could not be read because the guard refused `wmic` (rule `windows-shell-denied`). It was not killed. The human needs to identify it (sbt server, Metals or Bloop, or an orphan).

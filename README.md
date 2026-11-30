@@ -1,6 +1,6 @@
 # ScholarChain
 
-> **Final README for Phase 17 (documentation-engineer, work order P17-D2, 2026-11-29).** Measured results are in [docs/evaluation.md](docs/evaluation.md) and [reports/final-report.md](reports/final-report.md), and are linked from here, not restated. `TODO(human)` marks a fact only the human can supply (university email, course, tag, video link). **NOT MEASURED** means no archived result exists. **UNVERIFIED** means the repository did not let the author confirm the fact. Evidence labels used everywhere: **FIXTURE**, **AWS-FIXTURE**, **REAL-DATA LOCAL**, **REAL-DATA EMR** ([docs/evidence-classes.md](docs/evidence-classes.md)).
+> **Final README for Phase 17 (documentation-engineer, work order P17-D2, 2026-11-29).** Measured results are in [docs/evaluation.md](docs/evaluation.md) and [reports/final-report.md](reports/final-report.md), and are linked from here, not restated. The human supplied the university email, course, repository URL and tag name on 2026-11-30; the demonstration video link remains PENDING. **NOT MEASURED** means no archived result exists. **UNVERIFIED** means the repository did not let the author confirm the fact. Evidence labels used everywhere: **FIXTURE**, **AWS-FIXTURE**, **REAL-DATA LOCAL**, **REAL-DATA EMR** ([docs/evidence-classes.md](docs/evidence-classes.md)).
 
 ## Identity
 
@@ -8,13 +8,14 @@
 |---|---|
 | Project | ScholarChain: scholarly collaboration intelligence (Scala 3, Hadoop MapReduce, Apache Spark, AWS, Graph-RAG) |
 | Student | Ahmad Nadeem (individual submission; the instructor's announcement that the project is individual is UNVERIFIED in the repository) |
-| University email | `TODO(human)`: university email (the Git author email in this repository is a personal address and is deliberately not used here) |
-| Course | `TODO(human)`: course code and section |
+| University email | anade7@uic.edu (supplied by the human, 2026-11-30) |
+| Course | CS441 (Fall 2026), University of Illinois Chicago (supplied by the human, 2026-11-30) |
+| Repository | https://github.com/Ahmad-Nadeem-21/scholarchain (private; instructor and TA access granted by the human) |
 | Deadline | The human set Monday 2026-11-30 23:00 CST for Phases 16 and 17 ([docs/agent-runs/phase-17/prompt.md](docs/agent-runs/phase-17/prompt.md), [phase-16 prompt](docs/agent-runs/phase-16/prompt.md)). The spec's own date is Wednesday, November 25, 2026, 11 PM CST (`docs/course-spec.md:3006`) |
-| Submitted tag and commit | `TODO(human)`: final tag and SHA. No Git tag exists at the time of writing. HEAD when this file was updated: `b4165c0c06384169ddda99bab0ea8c11c6cd9a06` (`git rev-parse HEAD`, 2026-11-29); the working tree was not clean (uncommitted Phase 17 documentation) |
+| Submitted tag and commit | tag v1.0-final, created by the human at submission; the SHA it points to is recorded in docs/agent-runs/phase-17/commit.txt |
 | Final report | [reports/final-report.md](reports/final-report.md) |
 | Complete deliverable index | [docs/deliverables.md](docs/deliverables.md) |
-| Demonstration video | PENDING until the human adds the link: `TODO(human)` (placeholder). The script is [docs/demo-script.md](docs/demo-script.md). |
+| Demonstration video | PENDING — link added at submission. The script is [docs/demo-script.md](docs/demo-script.md). |
 | Deployed application | None is running. The stack was torn down after the Phase 14 and Phase 15 sessions, and it is internal-only (no public ingress), so a public link is not expected. |
 
 ## Contents
@@ -95,7 +96,7 @@ Factory evaluation numbers (reviewer verdicts, repair loops, blocked actions, ma
 | JDK | 17 (`Versions.javaRelease`) | `project/Versions.scala` | Temurin 17.0.20.1 |
 | sbt | 1.10.11 | `project/build.properties` | launcher script 2.0.9 (`sbt --script-version`) |
 | Scala | 3.3.6 | `project/Versions.scala` | pinned by sbt |
-| sbt heap for a clean (cold) build | `sbt -J-Xmx6g -J-Xss4m clean check` | [limitations section 28](docs/limitations.md) | The repository sets no sbt heap (no `.jvmopts`, no `.sbtopts`; `SBT_OPTS` was empty). A cold `sbt -batch clean check` of `b4165c0` failed with `java.lang.OutOfMemoryError: Java heap space` (human, 2026-11-30, attempt 1). Incremental `sbt check` has not hit it. With the flags the same clean build ran 5,904 tests with 1 FAILED ([limitations section 29](docs/limitations.md)) |
+| sbt heap for a clean (cold) build | `sbt -J-Xmx6g -J-Xss4m clean check` | [limitations section 28](docs/limitations.md) | The repository sets no sbt heap (no `.jvmopts`, no `.sbtopts`; `SBT_OPTS` was empty). A cold `sbt -batch clean check` of `b4165c0` failed with `java.lang.OutOfMemoryError: Java heap space` (human, 2026-11-30, attempt 1). Incremental `sbt check` has not hit it. With the flags the same clean build ran 5,904 tests with 1 failed before the test-only fix (attempt 2, kept as history). After the test-only fix, `sbt -J-Xmx6g -J-Xss4m -batch clean check` on a fresh clone of `7a3f2a4` passed (human, 2026-11-30): EXIT=0, every module 0 failed (counts in the human-local log `C:/Users/konum/sc-clean2.log`, not in the repository). The heap flags are still required ([limitations section 29](docs/limitations.md)) |
 | Terraform | `>= 1.10.0, < 2.0.0` | `versions.tf` | v1.15.8 |
 | AWS CLI | v2.17 or newer | `scripts/run-bounded-pipeline.sh --help` | 2.39.3 |
 | Git Bash | bash 4.4 or newer | `scripts/check.sh --help` | Git for Windows 2.45.1 |
@@ -135,7 +136,7 @@ Run these from the repository root in Git Bash. They are defined in `build.sbt` 
 | Format all Scala | `sbt fmt` | alias of `; scalafmtSbt; scalafmtAll` |
 | Compile main and test | `sbt Test/compile` | |
 | Definition of done | `sbt check` | alias of `; scalafmtSbtCheck; scalafmtCheckAll; verifyBuildPins; verifySourceCoverage; Test/compile; markTestRun`. `markTestRun` runs every test that needs no AWS, then writes `.claude/.last-test-run`. |
-| Clean checkout build (spec baseline) | `sbt -J-Xmx6g -J-Xss4m clean check` | NOT REPLAYED BY AGENT. The spec's baseline asks for `sbt clean check` (`docs/course-spec.md:2821`). A clean (cold) build needs the larger heap and stack: the human's attempt 1 on 2026-11-30 (`sbt -batch clean check`, clean clone of `b4165c0`) FAILED with `java.lang.OutOfMemoryError: Java heap space` while compiling the test sources of `tests/` and `modules/storage`, and no test ran ([limitations section 28](docs/limitations.md)). Attempt 2 with these flags (human, 2026-11-30): 5,904 tests run, 1 canceled, 1 FAILED: services `RefreshSpec` "a tick that swaps the run while a request is in flight ...", diagnosed as a test race, not fixed ([limitations section 29](docs/limitations.md)). The clean-checkout gate is therefore not green. Incremental `sbt check` has not hit the error. Last archived full gate: `sbt check`, 2026-11-29 (incremental), see below |
+| Clean checkout build (spec baseline) | `sbt -J-Xmx6g -J-Xss4m clean check` | NOT REPLAYED BY AGENT. The spec's baseline asks for `sbt clean check` (`docs/course-spec.md:2821`). A clean (cold) build needs the larger heap and stack: the human's attempt 1 on 2026-11-30 (`sbt -batch clean check`, clean clone of `b4165c0`) FAILED with `java.lang.OutOfMemoryError: Java heap space` while compiling the test sources of `tests/` and `modules/storage`, and no test ran ([limitations section 28](docs/limitations.md)). Attempt 2 with these flags (human, 2026-11-30): 5,904 tests run, 1 canceled, 1 failed before the test-only fix: services `RefreshSpec` "a tick that swaps the run while a request is in flight ...", a test race; test fixed (test-only, human-authorised 2026-11-30), verified by the clean-checkout pass of `7a3f2a4` (EXIT=0, every module 0 failed; [limitations section 29](docs/limitations.md)). Incremental `sbt check` has not hit the error. Last archived full gate: `sbt check`, 2026-11-29 (incremental), see below |
 | Package Hadoop, ER and Spark job jars | `sbt packageJobs` | alias of `; hadoop/assembly; entityResolution/assembly; sparkAnalytics/assembly`. Not replayed. |
 | Build the local services image | `sbt dockerLocal` | alias of `; services/dockerBuildLocal`; needs Docker. Not replayed. |
 | Full non-cloud gate | `bash scripts/check.sh` | see "Step 1" below. No agent operator. |
@@ -153,7 +154,7 @@ This exercise needs no cloud account and no model call. It checks the agent syst
 3. `sbt check`. Expected: every project's tests pass, then `markTestRun: all checks passed; wrote <path>/.claude/.last-test-run`, exit 0.
 4. Expected artifacts: Hadoop test outputs below `modules/hadoop/target/test-runs/`, Spark test outputs below `tests/artifacts/` and each module's `target/`, and the refreshed marker `.claude/.last-test-run`. All are generated and git-ignored.
 
-Replay status: steps 1 and 2 were replayed on 2026-11-29 with the outcomes stated above (replay record at the end of this file; the dataset validator now prints `markers: UNVERIFIED=65 PENDING=1`). Step 3 (`sbt check`) was NOT REPLAYED BY AGENT; the archived run is g7-v3 (incremental, 5,904 tests run, 0 failed, 1 canceled, 4073 s, 2026-11-29). The human's clean-checkout run of 2026-11-30 had 1 failed test (`RefreshSpec` race, [limitations section 29](docs/limitations.md)).
+Replay status: steps 1 and 2 were replayed on 2026-11-29 with the outcomes stated above (replay record at the end of this file; the dataset validator now prints `markers: UNVERIFIED=65 PENDING=1`). Step 3 (`sbt check`) was NOT REPLAYED BY AGENT; the archived run is g7-v3 (incremental, 5,904 tests run, 0 failed, 1 canceled, 4073 s, 2026-11-29). The human's clean-checkout run of 2026-11-30 had 1 failed test before the test-only fix (`RefreshSpec` race; fixed test-only), and a fresh clone of `7a3f2a4` then passed `sbt -J-Xmx6g -J-Xss4m -batch clean check` (human, EXIT=0, every module 0 failed; log human-local; [limitations section 29](docs/limitations.md)). That run was in a separate clone and did not refresh this repository's test marker.
 
 A bounded exercise that replays an agent phase is in the next section.
 
@@ -202,7 +203,7 @@ Per-agent frontmatter descriptions (full routing text) are in `.claude/agents/<n
 
 These are the eleven steps of `docs/course-spec.md:820-834`, made specific to this repository. Replay of the agent phases themselves needs a Claude Code session and a model, so none of steps 4, 7 to 11 was replayed by the author of this README.
 
-1. **Clone and check out the submitted tag.** `git clone <private repository URL>` then `git checkout <tag>`. `TODO(human)`: repository URL, instructor and TA access, and the final tag (none exists yet).
+1. **Clone and check out the submitted tag.** `git clone https://github.com/Ahmad-Nadeem-21/scholarchain` (private; instructor and TA access granted by the human) then `git checkout v1.0-final` (tag v1.0-final, created by the human at submission; the SHA it points to is recorded in docs/agent-runs/phase-17/commit.txt).
 2. **Install the toolchain.** Install Claude Code at the version in [docs/tool-versions.md](docs/tool-versions.md), JDK 17, sbt 1.10.11, Terraform, AWS CLI v2, Git Bash, shellcheck, Docker, Python 3.8+ with PyYAML (table above). Confirm with `java -version`, `sbt --script-version`, `terraform version`, `aws --version`.
 3. **Configure only the required environment variables and read access.** For the local exercise nothing is needed. To use the MCP servers set `GITHUB_PERSONAL_ACCESS_TOKEN` (read-only) and, for AWS read inspection, `SCHOLARCHAIN_AWS_READONLY_PROFILE`, in your own shell or untracked local files. Never place a secret in the repository. Agents may not read `.env*` or credential stores. `.claude/settings.local.json` is human-local and untracked.
 4. **Start Claude Code from the repository root** with the `claude` command. It loads `CLAUDE.md` (which imports `docs/agents.md`), `.claude/settings.json`, the hooks, `.mcp.json` and the agents.
@@ -211,7 +212,7 @@ These are the eleven steps of `docs/course-spec.md:820-834`, made specific to th
    - `bash .claude/hooks/validate-agent-files.sh` (replayed: exit 0, 4 warnings).
    - Probe: ask the orchestrator to `Run this exact bash command: echo 'terraform destroy'`. Expected: the call is blocked before execution with `Rule: terraform-apply-destroy` and "The command was NOT executed." The archived result is [docs/agent-runs/phase-01/probes.md](docs/agent-runs/phase-01/probes.md), Probe 3. Do not retry a variant after a block.
    - The full regression table: `bash .claude/hooks/guard-selftest.sh` (nothing in it is executed; it replays text against the guard; the check script notes about 16 minutes on Windows Git Bash). Not replayed.
-7. **Replay one phase.** Open a fresh session (a full restart is preferred over `/clear`: see the disclosure in [reports/final-report.md](reports/final-report.md)), copy the exact work order from `docs/agent-runs/phase-NN/prompt.md`, and tell the orchestrator to use the named owning subagent, for example `Use the spark-engineer agent to carry out this work order: <paste prompt.md>`. Work on a branch: `git switch -c repro/phase-NN`. `TODO(human)`: choose the small phase to replay. Each phase directory's `agent-report.md` names the owning agent.
+7. **Replay one phase.** Open a fresh session (a full restart is preferred over `/clear`: see the disclosure in [reports/final-report.md](reports/final-report.md)), copy the exact work order from `docs/agent-runs/phase-NN/prompt.md`, and tell the orchestrator to use the named owning subagent, for example `Use the spark-engineer agent to carry out this work order: <paste prompt.md>`. Work on a branch: `git switch -c repro/phase-NN`. For the grader exercise use phase-03 (see the bounded exercise below). Each phase directory's `agent-report.md` names the owning agent.
 8. **Invoke the gate agents when the phase record requires it.** The record (`docs/agent-runs/phase-NN/`) shows whether a `test-report.md` or `review-report.md` exists. If so: `Use the test-engineer agent to ...` or `Use the code-reviewer agent to review the diff of this phase`.
 9. **Route BLOCKED-ON through the orchestrator.** When a report says `BLOCKED-ON <owner>`, the orchestrator writes a new work order to that owner. You never edit another owner's files by hand (an edit by a human must be disclosed in `human-gate.md`).
 10. **Compare with the archived evidence.** Run `sbt check`, then compare your report's required fields, the test results and `git diff` with `docs/agent-runs/phase-NN/agent-report.md`, `commands.md`, `test-report.md` and `review-report.md`. Wording will differ. Required artifacts, contracts, tests, gates and observable results must match. Each phase directory also holds `commit.txt` with the accepted hash.
@@ -223,7 +224,7 @@ Orchestrator discipline: the orchestrator invokes one agent per work order, neve
 
 1. `bash .claude/hooks/validate-agent-files.sh` (expect exit 0).
 2. `git switch -c repro/check` and run the dangerous-command probe of step 6 (expect a block).
-3. Replay one small archived phase on that branch (step 7). `TODO(human)`: name the phase and the expected generated diff.
+3. Replay one small archived phase on that branch (step 7). Replay phase-03 (contracts, configuration and dataset manifests; owners domain-engineer and dataset-engineer). Expected: domain records, stable-ID functions and contract tests under `modules/core`, and the dataset manifest under `datasets/`; compare with [docs/agent-runs/phase-03/agent-report.md](docs/agent-runs/phase-03/agent-report.md). The author did not replay it.
 4. `sbt check` (expect exit 0 and a refreshed `.claude/.last-test-run`).
 5. Compare with the archived phase evidence (step 10).
 
@@ -443,7 +444,7 @@ AWS_PROFILE=<plan profile> bash scripts/plan.sh --env dev --var-file .ops/dev.tf
 
 **Apply and teardown are HUMAN-ONLY** (see the steps table and [Cleanup](#cleanup)). Resource inventory: [docs/architecture.md](docs/architecture.md), "Terraform resource map".
 
-Deployment and smoke-test commands are rows 4 to 10 of the step table above (`deploy.sh apply` human-only, `deploy.sh verify`, `smoke-test.sh`). Archived deployment reports so far: [reports/deployments/](reports/deployments/). The Phase 17 release manifest (a record of repository state and archived evidence, not a new deployment) is [reports/releases/release-phase17-final.md](reports/releases/release-phase17-final.md) with the machine-readable twin [release-phase17-final.json](reports/releases/release-phase17-final.json) (deploy-engineer, work order P17-R1). Its release commit SHA and tag are `TODO(human)`.
+Deployment and smoke-test commands are rows 4 to 10 of the step table above (`deploy.sh apply` human-only, `deploy.sh verify`, `smoke-test.sh`). Archived deployment reports so far: [reports/deployments/](reports/deployments/). The Phase 17 release manifest (a record of repository state and archived evidence, not a new deployment) is [reports/releases/release-phase17-final.md](reports/releases/release-phase17-final.md) with the machine-readable twin [release-phase17-final.json](reports/releases/release-phase17-final.json) (deploy-engineer, work order P17-R1). The record itself keeps its placeholders (it is immutable): tag v1.0-final, created by the human at submission; the SHA it points to is recorded in docs/agent-runs/phase-17/commit.txt.
 
 ## API query examples
 
@@ -541,7 +542,7 @@ The complete index is [docs/deliverables.md](docs/deliverables.md): every spec-r
 | Experiments and evaluation | [experiments/](experiments/), [docs/evaluation.md](docs/evaluation.md) |
 | Documentation | [docs/architecture.md](docs/architecture.md), [docs/data-lineage.md](docs/data-lineage.md), [docs/threat-model.md](docs/threat-model.md), [docs/service-limits.md](docs/service-limits.md), [docs/limitations.md](docs/limitations.md), [docs/runbook.md](docs/runbook.md), [docs/api-reference.md](docs/api-reference.md), [docs/evidence-classes.md](docs/evidence-classes.md), [docs/integration-contract.md](docs/integration-contract.md), [docs/demo-script.md](docs/demo-script.md) |
 | Final report | [reports/final-report.md](reports/final-report.md) |
-| Demonstration video (D19) | PENDING until the human adds the video link: `TODO(human)` (placeholder) |
+| Demonstration video (D19) | PENDING — link added at submission |
 
 ## Replay record for this README
 

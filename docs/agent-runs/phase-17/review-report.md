@@ -80,3 +80,30 @@ Unverified:
 - The A-2 "proposed" label (`docs/agents.md:162-164`). This is a question for factory-engineer.
 
 Routing: M1, M2, N1 and N2 go to P17-D4. M3 is code, so under constraint 1 it is disclosed in `docs/limitations.md` and not fixed. Redaction of the 112 files, and of git history, is a human decision.
+
+---
+
+# P17-RV3 (code-reviewer, read-only): RefreshSpec test-only diff, 2026-11-30
+
+**Verdict: APPROVE.** Critical 0, major 0, minor 1 (outside the diff), nit 0.
+
+- **The new wait is a sufficient precondition.**
+  - `graph.current()` (`QueryPipeline.scala:395`) runs before `planner.plan` (`:402`), and the only `llm.complete` call is at `QueryPlannerAgent.scala:233`.
+  - The early-return and over-budget paths make no call, so the new assert fails clearly instead of passing on nothing.
+  - Retries come after the pin. No other component calls `plannerLlm`.
+  - Each test gets a new Rig, and `calls` starts at 0.
+- **The invariant is tested more strictly than before.** The swap now always happens after the pin. Re-reading `graph.current()` would fail `:94` and `:96-98`, and so would swapping a session that is already held.
+- **No visibility or flakiness problem found.**
+  - The `AtomicInteger` read is volatile, and the call is counted after the pin in program order.
+  - The wait uses `System.nanoTime`, not the ManualClock.
+  - The async path has no request deadline.
+  - The 10 s bound matches `awaitJob`.
+- **Scope:** the change is test-only and touches only this file. The comment is accurate.
+
+| # | Sev | Owner | Finding |
+|---|---|---|---|
+| 1 | minor | service-engineer | Related latent race in `ExplainSpec.scala:106` and `JobsSpec.scala:33-35`. RUNNING can be seen before `QuerySessions.begin` stores the session. `Jobs.view` then returns RUNNING with `queryId = null` (`Jobs.scala:204,235-237`), so `.json("queryId").str` or the assert would fail intermittently. Fix: wait for a non-null `queryId`, or for `plannerLlm.calls >= 1`. **Not changed**, per the human's instruction to list such tests and leave them alone. |
+
+Unverified:
+- (a) `RefreshSpec.scala:76-86` has no try/finally around `gate`. If an assert fails, the worker stays blocked. This only affects the failure path and predates the diff.
+- (b) **scalafmt** might want the `while … do` and `Thread.sleep(10)` lines merged into one (the loop at `:131` is on one line), and line 73 is exactly at 100 columns. Only `sbt check` (scalafmtCheck) can confirm this. `testOnly` does not run the format check.

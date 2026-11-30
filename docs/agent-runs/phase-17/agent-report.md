@@ -204,3 +204,50 @@ See [test-report.md](test-report.md). STATUS: COMPLETE.
 - g7-v3 figures are unchanged.
 - Checks: 0 12-digit numbers. New links were hand-checked (all point to existing files). No sbt, AWS or code.
 - Open for the human: `docs/deliverables.md` D04 still says DONE, with the caveat in its text. Whether to downgrade it is the human's call.
+
+## P17-S2, P17-T2, P17-RV3, P17-D9: RefreshSpec test-only fix (human-authorised, 2026-11-30)
+
+- **P17-S2 (service-engineer):** test-only fix in `RefreshSpec.scala`, 7 lines added and 1 replaced. After the RUNNING wait, the test now waits up to 10 s for `rig.plannerLlm.calls.get >= 1`. No sbt run. STATUS: BLOCKED-ON test-engineer.
+- **P17-T2 (test-engineer):** RefreshSpec ran 6 times, all passing (6/6 each). `services/test` passed: 17 suites, 233 tests, 0 failed. Marker STALE. A new `java.exe` (PID 51112) appeared during the runs and was not identified. STATUS: BLOCKED-ON human. Full results in [test-report.md](test-report.md).
+- **P17-RV3 (code-reviewer):** APPROVE, 1 minor outside the diff (the ExplainSpec and JobsSpec latent race, not changed). Details in [review-report.md](review-report.md).
+- **P17-D9 (documentation-engineer):** status updated to "test fixed (test-only), pending clean-checkout re-run" in:
+  - `docs/limitations.md` §28 and §29;
+  - `reports/final-report.md` (it records this as the one code change in Phase 17, an exception to constraint 1 made by the human's decision);
+  - README, evaluation, deliverables (D04 stays DONE, downgraded to PARTIAL if the re-run fails), demo script, runbook.
+
+  g7-v3 figures are unchanged. Checks: no 12-digit numbers; new links checked by hand.
+
+## P17-D10: documentation-engineer, final clean-checkout pass recorded (2026-11-30)
+
+- STATUS: COMPLETE.
+- Modified: `README.md`, `docs/limitations.md`, `docs/deliverables.md`, `docs/evaluation.md`, `docs/demo-script.md`, `docs/runbook.md`, `reports/final-report.md`.
+- §28 adds the final clean-checkout pass of `7a3f2a4` (EXIT=0, every module 0 failed). Attempts 1 and 2 are kept as history. The heap flags are still required: documented, not fixed in the build.
+- §29 is marked fixed and verified by that pass. The scalafmt point is resolved. The ExplainSpec/JobsSpec race is disclosed and not fixed. PID 51112 is still open (human).
+- D04 is DONE, and every "re-run pending" wording is gone. Per-module counts are cited as being in the human-local log `C:/Users/konum/sc-clean2.log` only. The docs note that the clean run did not refresh this working copy's marker.
+- Checks: 0 12-digit numbers; no new links; g7-v3 figures unchanged.
+
+## P17-D11: documentation-engineer, filled in the human-supplied values (2026-11-30)
+
+- STATUS: COMPLETE.
+- Modified: `README.md`, `docs/deliverables.md`, `docs/tool-versions.md`, `reports/final-report.md`.
+- Values filled in:
+  - Email, course and repository URL (private).
+  - Tag `v1.0-final`. No SHA appears in any file; the SHA is recorded in `docs/agent-runs/phase-17/commit.txt`.
+  - Video: "PENDING — link added at submission".
+  - Grader replay exercise: phase-03. The docs state it was not replayed.
+  - Client version 2.1.285. Earlier versions and per-run model IDs were not recorded, and the docs say so.
+- Model aliases were verified against the `model:` field of all 18 agent files. factory-engineer, code-reviewer and incident-responder use opus; the other 15 use sonnet. No discrepancy.
+- The phase-03 report owners (dataset-engineer, domain-engineer) were verified.
+- Checks: no 12-digit numbers; link check passed.
+- Remaining `TODO(human)`, counted by the orchestrator with `grep -o`: 36 occurrences, all intentional.
+
+  | File | Count | What they are |
+  |---|---|---|
+  | `docs/demo-script.md` | 15 | Narration (line 3 has two) |
+  | `docs/agent-runs/phase-17/human-gate-draft.md` | 7 | The human writes `human-gate.md` |
+  | `reports/releases/release-phase17-final.md` | 5 | Immutable release record |
+  | `reports/releases/release-phase17-final.json` | 5 | Immutable release record |
+  | `docs/agent-runs/phase-17/agent-report.md` | 2 | Evidence |
+  | `docs/agent-runs/phase-13/repair-01-infra-i2-r1.md` | 1 | Historical evidence |
+
+  README, deliverables, tool-versions, final-report and runbook have 0.
