@@ -43,6 +43,54 @@ The human deferred these on review-13 (decision 4). Findings 1 and 3 and the Get
 | 8 | storage-engineer | No loader-level test proves that `LocalVectorLoadMain` registers the bucket for redaction. |
 | Q3 | storage-engineer | Unverified: parallel suites in one forked JVM may clear each other's `FailureRedaction` registrations. |
 
+## From review-14 (P16-V2-R8)
+
+Added 2026-11-30 after review-17 found these items missing. Commit a4d8d71 calls finding 1 "deferred to Phase 17".
+
+| # | Sev | Owner | Finding |
+|---|---|---|---|
+| 1 | minor (identifier exposure) | storage-engineer | A GetIndex NotFound becomes `IndexMissing(ref.show)`: `vector index "scholarchain-dev-vectors-<12 digits>/<index>" does not exist` (`SdkVectorStore.scala:251`, `VectorIndexAdmin.scala:193`, `StorageError.scala:115-118`; same shape at `SdkVectorStore.scala:56,230`). The laptop loader reaches it through `LocalVectorLoadMain.scala:732`. The bucket name and account ID are not masked. |
+| 2 | minor | service-engineer | `OfflineRetrievalServiceMainSpec.scala:196-201`: `Env.runtime` uses the real `enableForLaptopMain`, so the process-wide opt-in stays on for the rest of the services test JVM. Test results depend on suite order. |
+| 3 | minor | storage-engineer | The same opt-in leak exists in the storage test JVM. Tests that run `LocalVectorLoadMain.execute` enable it, and only `CauseChainSpec` resets it (`CauseChain.scala:28-41`). |
+| 4 | nit | storage-engineer | The no-echo test calls `AwsFailures.text` directly instead of going through a real non-laptop adapter (`CauseChainSpec.scala:46-62`). |
+| 5 | nit | storage-engineer | `SdkObjectStore.scala:53` still prints `no such bucket "<real bucket>"`. |
+| 6 | nit | storage-engineer | The comment at `LoaderCommon.scala:283-284` still says "5 levels of 300 characters" (the limit is now 1000). |
+| 7 | nit | service-engineer (or test-engineer pin) | The `" || cause: "` separator is duplicated at `OfflineRetrievalServiceMain.scala:489`. |
+| Q-a | unverified | storage-engineer | Whether the real-provider test isolates the SSO token cache. The SDK may resolve the home directory from `HOME` or `USERPROFILE` before `user.home`. |
+
+## From review-16 (P16-V2-R10)
+
+| # | Sev | Owner | Finding |
+|---|---|---|---|
+| 1 | minor | rag-engineer | The bridge can hang or fall out of step (`offline_retriever_bridge.py:111-126`): a stray print with no newline gets skipped together with the response, and `readline()` has no timeout. Fix: treat `{"ok"` found mid-line as a desync error, and add a per-response deadline. |
+| 2 | minor | rag-engineer | `offline_retriever_bridge.py:80-81,121` never checks at run time that the logback XML exists. If it is missing, DEBUG output returns to stdout and is echoed to stderr unredacted. |
+| 3 | minor (pre-existing; possible critical, see Q4) | service-engineer (+ build-engineer) | The services runtime ships no `logback.xml` (`build.sbt:288`, `docker/services/Dockerfile:34`). Logback's default sends DEBUG to stdout, which on ECS becomes CloudWatch: unbounded cost and request metadata. Fix before any redeploy: a services `src/main/resources/logback.xml` at INFO or WARN, plus a jar assertion in `verifyServicesAssembly`. Review-17 finding 10 confirms this. |
+| Q4 | unverified, possible critical | service-engineer / build-engineer | Whether a commons-logging to SLF4J bridge on the services Runtime classpath routes the Apache HttpClient header DEBUG lines (`Authorization`, `X-Amz-Security-Token`) to logback. |
+| n1 | nit | experiment-engineer | The exit-code docstring does not cover the change from 1 to 2 (`run_retrieval.py:37,181`). |
+| n2 | nit | rag-engineer | The non-object branch can never be reached, and its test exercises the malformed-JSON path instead. |
+| n3 | nit | rag-engineer | `test_the_old_failure_text_is_gone` duplicates `:138`. |
+| n4 | nit | experiment-engineer | The whole-file `json.loads` error snippet shows the file head, not a window around `e.pos` (`run_retrieval.py:106`). |
+
+## From review-17 (P16-V2-R11, the final pass): CODE findings
+
+| # | Sev | Owner | Finding |
+|---|---|---|---|
+| 9 (code part) | minor | experiment-engineer | `run_retrieval.py:71-75` records only `git rev-parse HEAD`. It records no dirty flag and no per-file hashes. Fix: record `git status --porcelain` and hashes of the harness and bridge files. |
+| 18 | nit | experiment-engineer | `freeze_p16v2_x8.py:25,43,182` hardcodes the local OS username and the bucket naming scheme, and the bucket name embeds the account ID. Read them at run time. |
+| Q2 | open | human / deploy-engineer | The 9,862 vectors stay in S3 Vectors, which means idle storage cost (about USD 0.003 per month by the ledger estimate). Add this to the cleanup inventory. |
+
+## Cleanup gaps found while adding the S3 Vectors to the inventory (P16-V2-I2, `scripts/cleanup-inventory.md` P-1)
+
+| # | Owner | Finding |
+|---|---|---|
+| C1 | infra-engineer | `cleanup.sh inventory` and `report` have no S3 Vectors section: they neither list indexes nor count vectors. So a report cannot show that the 9,862 vectors were removed. The read policy already allows `s3vectors:ListIndexes` and `s3vectors:ListVectors` (`infra/terraform/bootstrap/main.tf:446-451`). |
+| C2 | infra-engineer / human | There is no approved way to delete only the vectors and keep the indexes. The only route is the full destroy: `plan --mode full`, then `apply` (human-only). `empty-buckets` covers data-lake S3 buckets only (`scripts/cleanup.sh:19,363-380,655`). Not yet confirmed: whether the pinned provider (6.71.0) deletes a non-empty index on destroy. |
+| C3 | orchestrator | Entry P-1 dates the human's keep-until-grading decision 2026-11-30, the UTC date the orchestrator passed. The human's local date, and the date of the ratification, is 2026-11-29. |
+
+## Review-15 nits 8 and 10
+
+Review-15 nit 8 (the `component-conflict` definition at `eval_g1_v2.py:166-167` is incomplete) and nit 10 (`gold-set-v2/manifest.yaml:623` names label locations other than `labels/`) were neither fixed in X6 nor recorded. They are deferred here, owner experiment-engineer. X6 fixed review-15 #5, #6, #7 and nit 9.
+
 ## From review-09 (P16-V2-R3), unverified observation
 
 - `run_retrieval.py:156`: an error line records `aws_calls` as 0, even after an embedding call succeeded. The spend ledger is the authoritative count (experiment-engineer).

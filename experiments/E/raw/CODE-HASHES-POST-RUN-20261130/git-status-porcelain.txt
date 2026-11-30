@@ -1,0 +1,17 @@
+ M docs/agent-runs/phase-16/deferred-to-phase-17.md
+ M docs/agent-runs/phase-16/human-gate-draft.md
+ M docs/agent-runs/phase-16/review-report-15.md
+ M docs/evaluation.md
+ M experiments/E/manifest.yaml
+ M experiments/E/tools/retrieval_contract.py
+ M experiments/E/tools/run_retrieval.py
+ M experiments/eval/manifest.yaml
+ M modules/rag/tools/offline_retriever_bridge.py
+ M modules/rag/tools/test_offline_retriever_bridge.py
+?? docs/agent-runs/phase-16/review-report-16.md
+?? docs/agent-runs/phase-16/review-report-17.md
+?? experiments/E/derived/
+?? experiments/E/raw/
+?? experiments/E/tests/test_run_retrieval_errors.py
+?? experiments/E/tools/freeze_p16v2_x8.py
+?? modules/rag/tools/logback-stderr.xml

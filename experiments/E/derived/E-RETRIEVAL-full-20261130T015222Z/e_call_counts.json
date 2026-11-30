@@ -1,0 +1,30 @@
+{
+  "_totals": {
+    "embedding_calls": 293,
+    "query_vectors_calls": 586
+  },
+  "graph-only": {
+    "embedding_calls": 0,
+    "lines": 293,
+    "query_vectors_calls": 0,
+    "status": {
+      "ok": 293
+    }
+  },
+  "rank-fusion": {
+    "embedding_calls": 0,
+    "lines": 293,
+    "query_vectors_calls": 293,
+    "status": {
+      "ok": 293
+    }
+  },
+  "vector-only": {
+    "embedding_calls": 293,
+    "lines": 293,
+    "query_vectors_calls": 293,
+    "status": {
+      "ok": 293
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "bytes": 7089862,
+  "first_at": "2026-11-29T21:13:25.183668100Z",
+  "last_at": "2026-11-30T00:13:09.600835700Z",
+  "lines": 19724,
+  "original_file": "ledger.jsonl (kept local under .ops, git-ignored; contains the bucket name, so not copied)",
+  "per_index": {
+    "collaboration-community-v1-dev-bounded": {
+      "events": {
+        "embedded": 1500,
+        "put": 1500
+      },
+      "tokens": 526109
+    },
+    "paper-abstract-v1-dev-bounded": {
+      "events": {
+        "embedded": 4000,
+        "put": 4000
+      },
+      "tokens": 1151551
+    },
+    "researcher-profile-v1-dev-bounded": {
+      "events": {
+        "embedded": 3500,
+        "put": 3500
+      },
+      "tokens": 1915515
+    },
+    "topic-institution-summary-v1-dev-bounded": {
+      "events": {
+        "embedded": 862,
+        "put": 862
+      },
+      "tokens": 172598
+    }
+  },
+  "schema": "VECTOR-LOAD-LEDGER-DIGEST-v1",
+  "sha256": "b00252f2e6c4f29f126a6911dc60af7b4ed183ea7186a6686d37f67ba21379d4"
+}

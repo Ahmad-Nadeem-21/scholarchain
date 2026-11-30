@@ -1,0 +1,61 @@
+{
+  "runId": "run:v1:e4dbc0e76bf8faffed2a4588476375e5",
+  "snapshotId": "dblp-2026-11-01",
+  "embeddingModelId": "amazon.titan-embed-text-v2:0",
+  "embeddingModelVersion": "v2",
+  "vectorBucket": "<vector-bucket>",
+  "credentialSource": "caller-profile",
+  "awsProfile": "<aws-profile>",
+  "leastPrivilege": false,
+  "leastPrivilegeNote": "the profile is the human's admin SSO profile (named by awsProfile, normally 'scholarchain'), which is NOT least-privilege because no least-privilege operator profile exists; this is the existing disclosed limitation in docs/limitations.md section 10 (Phase 16 v2 cross-reference)",
+  "intendedRole": "<arn>",
+  "intendedRoleNote": "a provenance label; no role is assumed",
+  "stop": "completed",
+  "embedCalls": 9862,
+  "putCalls": 494,
+  "retries": 0,
+  "rejected": 0,
+  "tokensThisRun": 3765773,
+  "cumulativeTokens": 3765773,
+  "cumulativeEstimatedUsd": "0.129944",
+  "spendLedger": "<home>\\Documents\\scholarchain\\.ops\\aws-spend\\phase16-v2-spend.jsonl",
+  "spendLedgerTotalUsd": "0.127628",
+  "capUsd": "0.50",
+  "preflightEstimateUsd": "0.127005",
+  "pricesVerifiedOn": null,
+  "pricesRegion": "us-east-1",
+  "indexes": [
+    {
+      "index": "researcher-profile-v1-dev-bounded",
+      "visited": 3500,
+      "skipped": 0,
+      "embedded": 3500,
+      "put": 3500,
+      "rejected": 0
+    },
+    {
+      "index": "collaboration-community-v1-dev-bounded",
+      "visited": 1500,
+      "skipped": 0,
+      "embedded": 1500,
+      "put": 1500,
+      "rejected": 0
+    },
+    {
+      "index": "paper-abstract-v1-dev-bounded",
+      "visited": 4000,
+      "skipped": 0,
+      "embedded": 4000,
+      "put": 4000,
+      "rejected": 0
+    },
+    {
+      "index": "topic-institution-summary-v1-dev-bounded",
+      "visited": 862,
+      "skipped": 0,
+      "embedded": 862,
+      "put": 862,
+      "rejected": 0
+    }
+  ]
+}

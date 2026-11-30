@@ -25,6 +25,9 @@ Environment (names only; the human sets the values):
   SCHOLARCHAIN_E_RAG_NO_AWS          "1" for a graph-only session: no AWS client; meta().cloud is false; vector modes refuse
   SCHOLARCHAIN_E_JAVA                the java executable (default: java)
   SCHOLARCHAIN_E_JAVA_OPTS           optional extra JVM options, whitespace separated (for example -Xmx2g)
+The bridge always adds -Dlogback.configurationFile=<modules/rag/tools/logback-stderr.xml> (unless the options already set it):
+without a logback config the JVM logs DEBUG lines to STDOUT and corrupts the protocol stream. Stdout lines that still do not start
+with {"ok" are skipped, counted (skipped_lines) and echoed to stderr; a malformed protocol line raises an error naming the source.
 A live (vector) session runs scholarchain.services.offline.OfflineRetrievalServiceMain. It REQUIRES, in
 SCHOLARCHAIN_E_JAVA_OPTS (JVM system properties; absolute paths only, a relative path is refused):
   -Dscholarchain.offline.outDir=<absolute dir>        output directory of the session; without it the JVM exits with code 3
@@ -42,9 +45,13 @@ import json
 import os
 import subprocess
 import sys
+import traceback
 
 SERVICES_MAIN = "scholarchain.services.offline.OfflineRetrievalServiceMain"
 RAG_ONLY_MAIN = "scholarchain.rag.offline.OfflineRetrievalMain"
+LOGBACK_STDERR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logback-stderr.xml")
+MAX_SKIPPED_LINES = 2000  # per response: more non-protocol stdout than this means the child is not speaking the protocol
+PROTOCOL_PREFIX = '{"ok"'  # every response line (OfflineProtocol.scala) starts with the "ok" member
 
 
 def main_class(env: dict) -> str:
@@ -67,7 +74,11 @@ def build_command(env: dict) -> list[str]:
         classpath = f.read().strip()
     if not classpath:
         raise RuntimeError("the classpath file is empty")
-    cmd = [env.get("SCHOLARCHAIN_E_JAVA", "java")] + env.get("SCHOLARCHAIN_E_JAVA_OPTS", "").split()
+    opts = env.get("SCHOLARCHAIN_E_JAVA_OPTS", "").split()
+    cmd = [env.get("SCHOLARCHAIN_E_JAVA", "java")] + opts
+    # logback with no config logs DEBUG to STDOUT, which corrupts the protocol stream; send logs to stderr
+    if not any(o.startswith("-Dlogback.configurationFile=") for o in opts):
+        cmd.append("-Dlogback.configurationFile=" + LOGBACK_STDERR)
     cmd += ["-cp", classpath, main_class(env), "--serve", "--graph-run-dir", _need(env, "SCHOLARCHAIN_E_GRAPH_RUN_DIR"),
             "--key-index", _need(env, "SCHOLARCHAIN_E_KEY_INDEX")]
     if env.get("SCHOLARCHAIN_E_RAG_NO_AWS") == "1":
@@ -85,18 +96,50 @@ class ScalaRetriever:
         # stderr is inherited: the child's log lines (AWS profile NAME, counts, stats) appear on this terminal
         self._p = subprocess.Popen(self._cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", bufsize=1)
         self._closed = False
+        self.skipped_lines = 0  # non-protocol stdout lines skipped (each also echoed to stderr)
         atexit.register(self.close)
+
+    def _read_protocol_line(self, op: str | None) -> dict:
+        """Read the next protocol response from the retriever's stdout.
+
+        Policy: stdout lines that do not start with `{"ok"` are NOT protocol lines (stray log or print output). Each is
+        echoed to this process's stderr with a marker and counted (self.skipped_lines), then skipped. A line that does
+        start with `{"ok"` is strictly parsed; a parse failure, or a non-object, raises RuntimeError naming the source,
+        the offending line (first 300 chars) and the Python traceback. Protocol validation is not relaxed.
+        """
+        skipped_here = 0
+        while True:
+            line = self._p.stdout.readline()
+            if not line:
+                self._p.wait()
+                raise RuntimeError(f"the retriever process ended without an answer to op={op!r} (exit code {self._p.returncode}); "
+                                   f"{skipped_here} non-protocol stdout line(s) were skipped first")
+            text = line.rstrip("\r\n")
+            if not text.lstrip().startswith(PROTOCOL_PREFIX):
+                self.skipped_lines += 1
+                skipped_here += 1
+                print(f"[bridge] skipped non-protocol retriever stdout line #{self.skipped_lines}: {text[:300]!r}", file=sys.stderr, flush=True)
+                if skipped_here > MAX_SKIPPED_LINES:
+                    self._p.kill()  # it is not speaking the protocol; do not leave it blocked on a full pipe
+                    raise RuntimeError(f"retriever stdout: more than {MAX_SKIPPED_LINES} non-protocol lines while waiting for the answer to "
+                                       f"op={op!r}; last line: {text[:300]!r}. The child must log to stderr (see logback-stderr.xml).")
+                continue
+            try:
+                resp = json.loads(text)
+            except json.JSONDecodeError as e:
+                raise RuntimeError(f"retriever stdout: malformed protocol line for op={op!r}: {e}; line (first 300 chars): {text[:300]!r}\n"
+                                   f"{traceback.format_exc()}") from e
+            if not isinstance(resp, dict):
+                raise RuntimeError(f"retriever stdout: protocol line for op={op!r} is not a JSON object; line (first 300 chars): {text[:300]!r}")
+            return resp
 
     def _call(self, request: dict) -> dict:
         if self._p.poll() is not None:
             raise RuntimeError(f"the retriever process has ended (exit code {self._p.returncode})")
         self._p.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
         self._p.stdin.flush()
-        line = self._p.stdout.readline()
-        if not line:
-            self._p.wait()
-            raise RuntimeError(f"the retriever process ended without an answer (exit code {self._p.returncode})")
-        resp = json.loads(line)
+        op = request.get("op")
+        resp = self._read_protocol_line(op)
         if not resp.get("ok"):
             raise RuntimeError(str(resp.get("error", "unknown error"))[:500])
         return resp

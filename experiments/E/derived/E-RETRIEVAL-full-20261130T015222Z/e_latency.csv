@@ -1,0 +1,4 @@
+mode,ok_queries,latency_median_ms,latency_p95_ms
+graph-only,293,0.613000,2.696000
+rank-fusion,293,122.797000,134.093000
+vector-only,293,1090.149000,1151.012000

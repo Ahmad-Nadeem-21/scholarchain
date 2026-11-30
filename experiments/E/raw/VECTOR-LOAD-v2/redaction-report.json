@@ -1,0 +1,76 @@
+{
+  "files": [
+    {
+      "copy": "summary.json",
+      "copy_bytes": 1865,
+      "copy_sha256": "6c73e7ab4f69de18c97ddd892a3fe770d9d90034761b47fe16122493080c2133",
+      "redactions": {
+        "R1_vector_bucket": 1,
+        "R2_arn": 1,
+        "R4_home_path": 1,
+        "R5_aws_profile": 1
+      },
+      "source": "summary.json",
+      "source_bytes": 1965,
+      "source_sha256": "bc956894fb21971c3ffc1e60fb6cd8fdd63a1155ea681974ed2d9f7747955619"
+    },
+    {
+      "copy": "driver-attempt1-failed-sso.out",
+      "copy_bytes": 4573,
+      "copy_sha256": "243bc33c46da3d543f468f33a7c9ec842f11fde6f1a1c4c7fa78cd8d8e94cf55",
+      "redactions": {
+        "R1_vector_bucket": 1,
+        "R4_home_path": 4,
+        "R5_aws_profile": 1
+      },
+      "source": "vector-load-v2-driver.out",
+      "source_bytes": 4634,
+      "source_sha256": "74230a85b759663ed7c232df7d2a504a2f0dc26be954d4f51d5ebfc658fd3936"
+    },
+    {
+      "copy": "driver-attempt2-completed.out",
+      "copy_bytes": 5214,
+      "copy_sha256": "1e7da824b9dec948947c48ffa989226b8b34e2877129f3ef13431f45a441a21b",
+      "redactions": {
+        "R4_home_path": 4,
+        "R5_aws_profile": 1
+      },
+      "source": "vector-load-v2-attempt2.out",
+      "source_bytes": 5253,
+      "source_sha256": "0cad2969ccc9074d62ee69d0977f2c6cce40e4a837e4e16b805423148530dbfe"
+    },
+    {
+      "copy": "units.jsonl",
+      "copy_bytes": 2828289,
+      "copy_sha256": "6eb271aa013be1857359ff2f8341f5f2fa7dd3c4b6c49055ad276bdb50968ac6",
+      "redactions": {},
+      "source": "units.jsonl",
+      "source_bytes": 2828289,
+      "source_sha256": "6eb271aa013be1857359ff2f8341f5f2fa7dd3c4b6c49055ad276bdb50968ac6"
+    }
+  ],
+  "redaction_counts_total": {
+    "R1_vector_bucket": 2,
+    "R2_arn": 1,
+    "R4_home_path": 9,
+    "R5_aws_profile": 3
+  },
+  "rejected.jsonl": "absent in the loader output directory (the loader writes it only when a vector is rejected); summary.json rejected=0",
+  "retries.jsonl": "absent in the loader output directory (the loader writes it only on a retry); summary.json retries=0",
+  "rules": [
+    "R1_vector_bucket -> <vector-bucket>",
+    "R2_arn -> <arn>",
+    "R3_account_id -> <account-id>",
+    "R4_home_path -> <home>",
+    "R5_aws_profile -> <aws-profile>",
+    "R6_aws_host -> <aws-host>",
+    "R7_access_key -> <aws-access-key>"
+  ],
+  "schema": "VECTOR-LOAD-REDACTION-REPORT-v1",
+  "units_per_index": {
+    "collaboration-community-v1-dev-bounded": 1500,
+    "paper-abstract-v1-dev-bounded": 4000,
+    "researcher-profile-v1-dev-bounded": 3500,
+    "topic-institution-summary-v1-dev-bounded": 862
+  }
+}

@@ -19,7 +19,7 @@ You are the only writer of `modules/entity-resolution/**`, including blocking-ke
 
 Explicit carve-out: `modules/entity-resolution/gold/labels/**` is human-owned. Gold labels are human-reviewed evidence. You may generate the review queue (`modules/entity-resolution/gold/queue/**`) and load labels, but you never author or alter a label. Your adjudication prompts stay inside this module and are carved out of `rag-engineer`'s `prompts/**`; never place them there.
 
-The GOLD-SET-V2 labels under `experiments/gold-set-v2/labels/**` are also human-owned (amendment A-5, proposed, pending human ratification and session restart). They are outside your tree, so you never write them either.
+The GOLD-SET-V2 labels under `experiments/gold-set-v2/labels/**` are also human-owned (amendment A-5, ratified in commit `0833beb`, 2026-11-25). They are outside your tree, so you never write them either.
 
 ## Non-negotiable laws
 

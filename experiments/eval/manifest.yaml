@@ -52,7 +52,8 @@ groups:
     rerun: "python experiments/eval/scripts/eval_g2_graph.py [--run-dir <Spark run dir>] [--out experiments/eval/reruns/g2_graph]"
   - id: 3
     name: Retrieval
-    status: "PENDING (placeholder): the retrieval run is scheduled for the night of 2026-11-29 after the vector load; no real-data retrieval result exists in this suite yet"
+    status: "RUN COMPLETE (P16-V2-X8, 2026-11-30 UTC): real-data retrieval run E-RETRIEVAL-full-20261130T015222Z, 293 queries x graph-only / vector-only / rank-fusion (exploratory, rrf-v1), 0 errors. The write-up (tables and figures) is documentation-engineer's; the eval-suite script for G3 is not yet re-run on it (pointer only)."
+    v2_run_pointers: "raw experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z/ (SHA256SUMS); derived experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/ (e_per_mode_type.csv, e_paired.csv, e_latency.csv, e_notes.json, e_call_counts.json, e_per_query.csv); vector load experiments/E/raw/VECTOR-LOAD-v2/; spend experiments/E/raw/SPEND-LEDGER-v2/ and experiments/E/derived/SPEND-v2/. The 5-query run experiments/E/raw/E-RETRIEVAL-pilot-20261130T015034Z/ is a PILOT, not a result. Fused (runtime) NOT EVALUATED; graph-only is a CEILING / ORACLE."
     reason: "at v1.1: no real-data vectors loaded (19 fixture vectors only). The fused (runtime RetrievalMode.FUSED) mode is NOT EVALUATED by human decision on review-08; rank-fusion is a separate exploratory mode. Experiment E harness: experiments/E/. The frozen v1.1 files results/g3_retrieval stay as they are."
     inputs: [raw/g3_retrieval/, raw/g6_factory/agent-runs/phase-15/prompt.md (the FROZEN copy; the live docs file is never read)]
     script: scripts/eval_g3_retrieval.py
@@ -89,7 +90,7 @@ groups:
   - id: 7
     name: Reproducibility
     status: COMPLETE
-    v2_addition: "g7-v2/ (raw/: failing-test and summary excerpts of three failed full sbt checks, a redacted vector-load driver output, the SSO build lines, the raw-evidence rules; results/g7_v2_*). Script scripts/eval_p16v2_final.py g7-freeze then g7. The CURRENT full sbt check (.ops/sbt-check-p16cs6.log) is PENDING: a placeholder field, filled by a new versioned file after the run. results/g7_repro stays frozen."
+    v2_addition: "g7-v2/ (raw/: failing-test and summary excerpts of three failed full sbt checks, a redacted vector-load driver output, the SSO build lines, the raw-evidence rules; results/g7_v2_*). Script scripts/eval_p16v2_final.py g7-freeze then g7. The full sbt check .ops/sbt-check-p16cs6.log was PENDING in g7-v2; that field is SUPERSEDED by g7-v3/ (raw/ excerpt + log-sources.tsv + SHA256SUMS; results/g7_v3_results.json, g7_v3_tables.md; result GREEN, 5904 tests, 0 failed, completed 2026-11-29 16:30:56 local; script scripts/eval_g7_v3.py freeze then g7). results/g7_repro stays frozen."
     inputs: ["pointers in raw/POINTERS.tsv (group g7)", raw/g7_repro/last-test-run-marker.txt]
     script: scripts/eval_g7_repro.py
     outputs: [results/g7_repro/g7_repro_results.json, results/g7_repro/g7_repro_tables.md]

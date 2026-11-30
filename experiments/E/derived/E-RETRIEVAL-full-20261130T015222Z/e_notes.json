@@ -1,0 +1,56 @@
+{
+  "anchors_used": true,
+  "bootstrap_B": 1000,
+  "caveat": "(1) graph-only replays the label rules: the labels (build_relevance_labels.py) and the graph-only retriever share the same rules, so graph-only scores are a CEILING / ORACLE, not evidence for H1 or for retrieval quality. E-RELEVANCE-v1's labels manifest.json predates this disclosure and is unchanged (immutable). (2) structural labels over graph-generated summaries; lexical-overlap types (see labels manifest leakage.probe_per_type) are ceiling checks. (3) The runtime fused mode (RetrievalMode.FUSED, 'fused') is NOT EVALUATED in Experiment E (NOT EVALUATED: needs offline adapters for the graph-read, resolver and text ports; out of time), so the runtime-fused hypothesis is NOT EVALUATED. 'rank-fusion' (reciprocal rank fusion rrf-v1, k=60, listDepth 50) is THE evaluated fused method; it is evaluation-only and EXPLORATORY, so H1-type claims restated against it are exploratory, never reported as the runtime FUSED. (4) A mode with no ok line is skipped and listed as NOT EVALUATED; it never enters the paired-difference table.",
+  "embedding": {
+    "dimension": 1024,
+    "model_id": "amazon.titan-embed-text-v2:0",
+    "model_version": "v2"
+  },
+  "excluded_no_relevant_item": [],
+  "fused_runtime_hypothesis": "NOT EVALUATED (NOT EVALUATED: needs offline adapters for the graph-read, resolver and text ports; out of time)",
+  "graph_run_id": "run:v1:e4dbc0e76bf8faffed2a4588476375e5",
+  "human_labels": "none (human-labels.jsonl empty)",
+  "ks": [
+    1,
+    3,
+    5,
+    10
+  ],
+  "label_class": "structural",
+  "labels_version": "E-RELEVANCE-v1",
+  "level": "key",
+  "loaded_keys_filter": false,
+  "mode_definitions": {
+    "graph-only": "local graph retrieval over the label-rule graph tables (CEILING / ORACLE, see caveat)",
+    "rank-fusion": "reciprocal rank fusion rrf-v1: score(d) = sum over the graph-only and vector-only lists of 1/(k + rank) with k=60, listDepth 50 (each list taken to that depth); evaluation-only and exploratory, NOT the runtime RetrievalMode.FUSED",
+    "vector-only": "query embedding then QueryVectors on the query's target index"
+  },
+  "mode_labels": {
+    "graph-only": "graph-only",
+    "rank-fusion": "rank-fusion (exploratory)",
+    "vector-only": "vector-only"
+  },
+  "mode_versions": {
+    "graph-only": "n/a",
+    "rank-fusion": "rrf-v1",
+    "vector-only": "n/a"
+  },
+  "modes": [
+    "graph-only",
+    "rank-fusion",
+    "vector-only"
+  ],
+  "modes_not_evaluated": {
+    "fused": "NOT EVALUATED: needs offline adapters for the graph-read, resolver and text ports; out of time"
+  },
+  "queries_scored": 293,
+  "relevant_items_removed_as_not_loaded": {},
+  "repo_commit": "a4d8d7177e47d49d75851a0a2dfaf011d97b935f",
+  "reviewed_by": null,
+  "run_id": "E-RETRIEVAL-full-20261130T015222Z",
+  "run_label": "REAL-DATA (LOCAL)",
+  "seed": 20261126,
+  "unknown_keys_at_entity_level": 0,
+  "vector_run_id": "run:v1:e4dbc0e76bf8faffed2a4588476375e5"
+}

@@ -1,0 +1,140 @@
+{
+  "group": "G7",
+  "version": "g7-v3",
+  "work_order": "P16-V2-X10",
+  "result": "GREEN",
+  "verdict_basis": "every summary block shows failed 0 and aborted 0 with 'All tests passed'; no [error]/FAILED lines; a markTestRun line; a final [success] line",
+  "supersedes": "g7-v2 PENDING field (current_full_sbt_check, raw/PENDING-sbt-check-p16cs6.txt); g7-v2 files are unchanged",
+  "log": {
+    "path": ".ops/sbt-check-p16cs6.log",
+    "bytes": 955749,
+    "sha256": "d8140cedad58866335a5d3d7e9a88810c61235a738de0d38f33e7d36bb0b2bd9",
+    "lines": 8517,
+    "mtime_local": "2026-11-29T16:30:56-06:00"
+  },
+  "completion_time": {
+    "human_statement": "16:30:56 local",
+    "log_own_timestamp": "Nov 29, 2026, 4:30:56 PM",
+    "log_file_mtime_local": "2026-11-29T16:30:56-06:00"
+  },
+  "summary_blocks": [
+    {
+      "tests_run": 517,
+      "suites_completed": 28,
+      "suites_aborted": 0,
+      "succeeded": 517,
+      "failed": 0,
+      "canceled": 0,
+      "ignored": 0,
+      "pending": 0,
+      "all_tests_passed_line": true,
+      "summary_block": 1
+    },
+    {
+      "tests_run": 172,
+      "suites_completed": 16,
+      "suites_aborted": 0,
+      "succeeded": 172,
+      "failed": 0,
+      "canceled": 1,
+      "ignored": 0,
+      "pending": 0,
+      "all_tests_passed_line": true,
+      "summary_block": 2
+    },
+    {
+      "tests_run": 172,
+      "suites_completed": 24,
+      "suites_aborted": 0,
+      "succeeded": 172,
+      "failed": 0,
+      "canceled": 0,
+      "ignored": 0,
+      "pending": 0,
+      "all_tests_passed_line": true,
+      "summary_block": 3
+    },
+    {
+      "tests_run": 233,
+      "suites_completed": 17,
+      "suites_aborted": 0,
+      "succeeded": 233,
+      "failed": 0,
+      "canceled": 0,
+      "ignored": 0,
+      "pending": 0,
+      "all_tests_passed_line": true,
+      "summary_block": 4
+    },
+    {
+      "tests_run": 144,
+      "suites_completed": 20,
+      "suites_aborted": 0,
+      "succeeded": 144,
+      "failed": 0,
+      "canceled": 0,
+      "ignored": 0,
+      "pending": 0,
+      "all_tests_passed_line": true,
+      "summary_block": 5
+    },
+    {
+      "tests_run": 1963,
+      "suites_completed": 92,
+      "suites_aborted": 0,
+      "succeeded": 1963,
+      "failed": 0,
+      "canceled": 0,
+      "ignored": 0,
+      "pending": 0,
+      "all_tests_passed_line": true,
+      "summary_block": 6
+    },
+    {
+      "tests_run": 1835,
+      "suites_completed": 118,
+      "suites_aborted": 0,
+      "succeeded": 1835,
+      "failed": 0,
+      "canceled": 0,
+      "ignored": 0,
+      "pending": 0,
+      "all_tests_passed_line": true,
+      "summary_block": 7
+    },
+    {
+      "tests_run": 868,
+      "suites_completed": 62,
+      "suites_aborted": 0,
+      "succeeded": 868,
+      "failed": 0,
+      "canceled": 0,
+      "ignored": 0,
+      "pending": 0,
+      "all_tests_passed_line": true,
+      "summary_block": 8
+    }
+  ],
+  "overall": {
+    "tests_run": 5904,
+    "succeeded": 5904,
+    "failed": 0,
+    "canceled": 1,
+    "ignored": 0,
+    "pending": 0,
+    "suites_completed": 377,
+    "suites_aborted": 0
+  },
+  "error_or_failed_lines": [],
+  "scalafmt_check_lines": 4,
+  "marker_line": [
+    "[info] markTestRun: all checks passed; wrote <HOME>\\Documents\\scholarchain\\.claude\\.last-test-run"
+  ],
+  "final_line": "[success] Total time: 4073 s (01:07:53.0), completed Nov 29, 2026, 4:30:56 PM",
+  "marker_status_at_freeze": "FRESH (bash .claude/hooks/verify-tests-ran.sh --check, exit 0)",
+  "notes": [
+    "Project names are not printed in the summary lines; blocks are numbered in log order (the last six were printed together after 'Run completed in 1 hour, 7 minutes, 36 seconds').",
+    "Block 2 has 1 canceled test (not a failure); canceled, ignored and pending are reported separately.",
+    "The SLF4J 'Failed to load class' line is a logging-binder warning, not a test failure."
+  ]
+}

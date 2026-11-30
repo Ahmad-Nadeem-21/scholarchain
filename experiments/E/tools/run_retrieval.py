@@ -46,6 +46,7 @@ import os
 import subprocess
 import sys
 import time
+import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -94,6 +95,34 @@ def utc() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+def report_failure(e: BaseException, stage: str, out: Path) -> None:
+    """Print, to stderr, where a startup failure happened (stage), what it was, for a JSON parse error the source and the offending
+    text (bounded), the full traceback for every exception that is not a plain ContractError, and the state of the OUT directory."""
+    if isinstance(e, json.JSONDecodeError):
+        hint = ""
+        if stage.startswith(("retriever", "constructing")):
+            hint = ("\n  The retriever child's stdout must carry protocol JSON lines only (logs belong on stderr). A line such as "
+                    "'01:42:28 WARN ...' on stdout parses as the number 01 followed by extra data: 'Extra data: line 1 column 3 (char 2)'.")
+        print(f"error: {stage}: not valid JSON: {e.msg}: line {e.lineno} column {e.colno} (char {e.pos}); offending text: {C.snippet(e.doc)!r}{hint}", file=sys.stderr)
+    else:
+        print(f"error: {stage}: {type(e).__name__}: {e}", file=sys.stderr)
+    if not isinstance(e, C.ContractError):
+        traceback.print_exception(type(e), e, e.__traceback__, file=sys.stderr)
+    if out.exists():
+        print(f"OUT {out} exists: kept as is (nothing is deleted); inspect run-meta.json and any results files in it", file=sys.stderr)
+    else:
+        print(f"OUT {out} was not created: no run-meta, no results, no AWS spend were recorded by this runner", file=sys.stderr)
+
+
+def close_quietly(retr) -> None:
+    close = getattr(retr, "close", None)
+    if callable(close):
+        try:
+            close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--queries", required=True, type=Path)
@@ -113,8 +142,11 @@ def main(argv=None) -> int:
     if refused:
         print("error: " + "; ".join(f"mode {m} refused: {C.NOT_EVALUATED_MODES[m]}" for m in refused), file=sys.stderr)
         return 2
+    stage = "reading queries"
+    retr = None
     try:
         queries = C.read_jsonl(a.queries)
+        stage = "validating queries"
         for q in queries:
             C.validate_query(q)
         if a.limit is not None:
@@ -124,22 +156,31 @@ def main(argv=None) -> int:
         print("planned:", json.dumps(plan, sort_keys=True))
         if a.dry_run:
             return 0
+        stage = "checking the output directory"
         C.require_new_dir(a.out)
+        stage = f"constructing the retriever {a.retriever} (starts its child process)"
         retr = load_retriever(a.retriever)
+        stage = "retriever handshake (meta request: first protocol read)"
         rm = retr.meta()
+        stage = "checking the retriever meta"
         if rm.get("cloud") and not a.approved_by:
             raise C.ContractError("this retriever makes cloud calls: --approved-by <human decision ref> is required")
         run_id = a.out.name
-        meta = {"schema": C.META_SCHEMA, "run_id": run_id, "label": a.label, "labels_version": json.loads((a.labels_dir / "manifest.json").read_text(encoding="utf-8"))["version"],
+        stage = f"reading {a.labels_dir / 'manifest.json'}"
+        labels_version = json.loads((a.labels_dir / "manifest.json").read_text(encoding="utf-8"))["version"]
+        stage = "building the run meta"
+        meta = {"schema": C.META_SCHEMA, "run_id": run_id, "label": a.label, "labels_version": labels_version,
                 "labels_sha256sums_sha256": sha256_file(a.labels_dir / "SHA256SUMS"), "queries_sha256": sha256_file(a.queries), "k": a.k, "modes": modes,
                 "repo_commit": git_commit(), "graph_run_id": a.graph_run_id, "vector_run_id": a.vector_run_id, "indexes": rm["indexes"],
                 "embedding": rm.get("embedding"), "anchors_used": bool(rm["anchors_used"]), "retriever": {"name": rm["name"], "version": rm["version"], "spec": a.retriever},
                 "planned_calls": plan, "approved_by": a.approved_by, **aws_profile_meta(),
                 "mode_definitions": {m: C.MODE_DEFINITIONS[m] for m in modes}, "mode_versions": {m: C.MODE_VERSIONS[m] for m in modes},
                 "modes_not_evaluated": dict(C.NOT_EVALUATED_MODES), "started_at_utc": utc(), "limit": a.limit}
+        stage = "writing run-meta.json (creates the output directory)"
         w = C.RunWriter(a.out, meta)
-    except (C.ContractError, OSError, ValueError, KeyError) as e:
-        print(f"error: {e}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001  (reported with source, stage and traceback; exit code 2 as before)
+        report_failure(e, stage, a.out)
+        close_quietly(retr)
         return 2
     rc = 0
     for mode in modes:
@@ -153,7 +194,11 @@ def main(argv=None) -> int:
                            embedding=out.get("embedding"), aws_calls=out["aws_calls"], notes=out.get("notes"))
             except Exception as e:  # noqa: BLE001  (recorded, not hidden)
                 errs += 1
-                res.update(status="error", error=f"{type(e).__name__}: {e}"[:500], ranked=[], embedding=None, aws_calls={"embedding": 0, "query_vectors": 0})
+                msg = f"{type(e).__name__}: {e}"
+                if isinstance(e, json.JSONDecodeError):
+                    msg = f"retriever response for query {q['query_id']} (mode {mode}) is not valid JSON: {type(e).__name__}: {e}; offending text: {C.snippet(e.doc)!r}"
+                    print(f"error: {msg}\n  the retriever's protocol stream may be out of step; later answers of this session are suspect\n{traceback.format_exc()}", file=sys.stderr)
+                res.update(status="error", error=msg[:500], ranked=[], embedding=None, aws_calls={"embedding": 0, "query_vectors": 0})
             res["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 3)
             try:
                 w.write(res)

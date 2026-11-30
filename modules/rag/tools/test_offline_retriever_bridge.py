@@ -2,6 +2,9 @@
 """Tests of the Python bridge with a stub child process (no JVM, no AWS, no model).
 Run: python -m unittest discover -s modules/rag/tools -v
 """
+import contextlib
+import io
+import json
 import os
 import sys
 import tempfile
@@ -77,7 +80,10 @@ class BridgeTests(unittest.TestCase):
         env = {"SCHOLARCHAIN_E_RAG_CLASSPATH_FILE": cp, "SCHOLARCHAIN_E_GRAPH_RUN_DIR": "g", "SCHOLARCHAIN_E_KEY_INDEX": "k",
                "SCHOLARCHAIN_E_VECTOR_RUN_ID": "run:v1:x", "SCHOLARCHAIN_E_JAVA_OPTS": "-Xmx2g"}
         cmd = B.build_command(env)
-        self.assertEqual(cmd[:3], ["java", "-Xmx2g", "-cp"])
+        self.assertEqual(cmd[:4], ["java", "-Xmx2g", "-Dlogback.configurationFile=" + B.LOGBACK_STDERR, "-cp"])
+        self.assertTrue(os.path.isfile(B.LOGBACK_STDERR))
+        own = B.build_command(dict(env, SCHOLARCHAIN_E_JAVA_OPTS="-Dlogback.configurationFile=/x/own.xml"))
+        self.assertEqual([c for c in own if c.startswith("-Dlogback")], ["-Dlogback.configurationFile=/x/own.xml"])
         self.assertIn("--serve", cmd)
         self.assertEqual(cmd[cmd.index("--vector-run-id") + 1], "run:v1:x")
         self.assertNotIn("--no-aws", cmd)
@@ -96,6 +102,95 @@ class BridgeTests(unittest.TestCase):
             B.build_command({k: v for k, v in env.items() if k != "SCHOLARCHAIN_E_VECTOR_RUN_ID"})
         with self.assertRaises(RuntimeError):
             B.build_command({})
+
+
+NOISY = textwrap.dedent('''
+    import json, sys
+    mode = sys.argv[1]
+    for line in sys.stdin:
+        req = json.loads(line)
+        if req["op"] == "quit":
+            break
+        if mode == "log-then-json":
+            print("01:42:28 WARN something from a library", flush=True)
+            print("19:13:06.254 [main] DEBUG org.apache.parquet.hadoop.ParquetFileReader -- File length 1", flush=True)
+            print("{", flush=True)
+            print(json.dumps({"ok": True, "meta": {"name": "noisy"}}), flush=True)
+        elif mode == "malformed":
+            print('{"ok":true,"meta":', flush=True)
+        elif mode == "array":
+            print("[1]", flush=True)
+            print('{"ok"', flush=True)
+        elif mode == "flood":
+            for i in range(5000):
+                print("noise %d" % i, flush=True)
+''')
+
+
+class NoisyStdoutTests(unittest.TestCase):
+    def start(self, mode):
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "noisy.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(NOISY)
+        return B.ScalaRetriever([sys.executable, path, mode])
+
+    def test_timestamped_log_lines_are_skipped_counted_and_echoed_to_stderr(self):
+        r = self.start("log-then-json")
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(r.meta(), {"name": "noisy"})
+            self.assertEqual(r.skipped_lines, 3)
+            self.assertIn("01:42:28 WARN something from a library", err.getvalue())
+            self.assertIn("skipped non-protocol", err.getvalue())
+        finally:
+            r.close()
+
+    def test_a_malformed_protocol_line_names_the_source_the_line_and_the_traceback(self):
+        r = self.start("malformed")
+        try:
+            with self.assertRaises(RuntimeError) as cm:
+                r.meta()
+            msg = str(cm.exception)
+            self.assertIn("retriever stdout", msg)
+            self.assertIn("malformed protocol line", msg)
+            self.assertIn('{"ok":true,"meta":', msg)
+            self.assertIn("JSONDecodeError", msg)
+            self.assertIn("Traceback", msg)
+        finally:
+            r.close()
+
+    def test_a_non_object_protocol_line_is_refused(self):
+        r = self.start("array")
+        try:
+            with self.assertRaises(RuntimeError) as cm:
+                r.meta()
+            self.assertIn("retriever stdout", str(cm.exception))
+        finally:
+            r.close()
+
+    def test_a_flood_of_non_protocol_output_is_bounded(self):
+        r = self.start("flood")
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(RuntimeError) as cm:
+                    r.meta()
+            self.assertIn("non-protocol lines", str(cm.exception))
+        finally:
+            r.close()
+
+    def test_the_old_failure_text_is_gone(self):
+        # the symptom was a bare json "Extra data: line 1 column 3 (char 2)" from a timestamped log line
+        with self.assertRaises(json.JSONDecodeError) as cm:
+            json.loads("01:42:28 WARN x")
+        self.assertIn("Extra data", str(cm.exception))
+        r = self.start("log-then-json")
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                r.meta()
+        finally:
+            r.close()
 
 
 if __name__ == "__main__":

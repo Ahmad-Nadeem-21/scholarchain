@@ -1,6 +1,6 @@
 # ScholarChain evaluation (Phase 16)
 
-> **v2 part 1 (2026-11-29), not yet final: Group 3 (retrieval) is PENDING a real-data retrieval run, and the current full `sbt check` in group 7 is PENDING.** Group 1 is reframed by the human decision of 2026-11-29 (GOLD-SET-V2 was not labelled for lack of time): a synthetic-gold policy-logic check plus real-data label-free statistics, and real-data precision/recall are NOT MEASURED (section 2). Group 2 now holds the v2 and the v3 run (section 3). Group 4 is FINAL as-is and spike-based, with no human ratings (section 5). Groups 5, 6 and 7 are refreshed with the v3 evidence and the Phase 16 v2 records (sections 6 to 8). Earlier versions: v1.1 repaired review P16-R1 ([`review-report.md`](agent-runs/phase-16/review-report.md)); group 2 records a measured negative result (section 3.4) that was diagnosed, and a v3 policy now exists whose effect is measured (sections 2.2 and 3.5).
+> **v2 part 2 (2026-11-29/30): Group 3 (retrieval) is COMPLETE for Experiment E (section 4); the current full `sbt check` in group 7 is the human's record only ("green 2026-11-29", commit `a4d8d71`), not frozen.** Group 3 reports `graph-only` only as a ceiling, `rank-fusion` (`rrf-v1`) as the exploratory fused method and `vector-only` against `rank-fusion` as the meaningful comparison. The runtime `fused` mode is NOT EVALUATED. Group 1 is reframed by the human decision of 2026-11-29 (GOLD-SET-V2 was not labelled for lack of time): a synthetic-gold policy-logic check plus real-data label-free statistics, and real-data precision/recall are NOT MEASURED (section 2). Group 2 now holds the v2 and the v3 run (section 3). Group 4 is FINAL as-is and spike-based, with no human ratings (section 5). Groups 5, 6 and 7 are refreshed with the v3 evidence and the Phase 16 v2 records (sections 6 to 8). Earlier versions: v1.1 repaired review P16-R1 ([`review-report.md`](agent-runs/phase-16/review-report.md)); group 2 records a measured negative result (section 3.4) that was diagnosed, and a v3 policy now exists whose effect is measured (sections 2.2 and 3.5).
 
 Author: documentation-engineer. Computation: experiment-engineer (`experiments/eval/`). Full verified report of the computing agent: [`agent-runs/phase-16/agent-report.md`](agent-runs/phase-16/agent-report.md). Human instructions: [`agent-runs/phase-16/prompt.md`](agent-runs/phase-16/prompt.md).
 
@@ -12,13 +12,13 @@ Status by group:
 |---|---|---|
 | 1 | Entity resolution | FINAL (reframed). Block A synthetic-gold policy-logic check (`er-policy-v2` only); Block B real-data label-free statistics (v2 and v3, `n10000`); real-data precision/recall NOT MEASURED |
 | 2 | Graph correctness | COMPLETE (v2 run and v3 run) |
-| 3 | Retrieval | PENDING (real-data retrieval run not yet done; placeholder, no numbers) |
+| 3 | Retrieval | COMPLETE (Experiment E, 293 structural queries, real-data vectors: graph-only ceiling, vector-only, rank-fusion `rrf-v1` exploratory; runtime `fused` NOT EVALUATED; no human labels) |
 | 4 | Answer quality | FINAL as-is: spike-based, 28 of 30 target questions, no human ratings |
 | 5 | Performance and elasticity | COMPLETE (scale-in not measured, query load not evaluated; n100000 ER fails) |
 | 6 | Agentic factory | COMPLETE (regex counts for phases 1 to 15; hand-adjudicated counts for Phase 16) |
-| 7 | Reproducibility | COMPLETE; the current full `sbt check` is PENDING |
+| 7 | Reproducibility | COMPLETE; the current full `sbt check` is the human's record only, not frozen |
 
-Source of the status: [`manifest.yaml`](../experiments/eval/manifest.yaml) (`draft-v1.2`, amended 2026-11-29) and the human decisions of 2026-11-29. The manifest's own group 1 text and `<200` wording may lag these statuses (not owned by documentation-engineer). Group 1 follows the human decision and the files under [`experiments/eval/g1-v2/`](../experiments/eval/g1-v2/results/g1_v2_tables.md).
+Source of the status: [`manifest.yaml`](../experiments/eval/manifest.yaml) (`draft-v1.2`, amended 2026-11-29) and the human decisions of 2026-11-29. The manifest's group 1 status now reads "FINAL (reframed, human decision 2026-11-29)" (`manifest.yaml:32-33`). Group 1 follows the human decision and the files under [`experiments/eval/g1-v2/`](../experiments/eval/g1-v2/results/g1_v2_tables.md).
 
 ## 1. Methods
 
@@ -33,7 +33,7 @@ Source of the status: [`manifest.yaml`](../experiments/eval/manifest.yaml) (`dra
 3. One script per group computes the tables. Scripts use the Python standard library, plus pyarrow and pandas in group 2 and matplotlib for plots ([`manifest.yaml`](../experiments/eval/manifest.yaml), `tooling`).
 4. Derived outputs are hashed in [`results/SHA256SUMS`](../experiments/eval/results/SHA256SUMS). `hash_results.py --check` reports whether a rerun reproduces them byte for byte.
 5. The metric functions have a self-test of 90 tests (`experiments/eval/tests/`: `test_eval.py`, `test_eval_groups.py`, `test_g1_v2.py`, `test_p16v2_final.py`). `test_eval.py` covers ER precision, recall, F1 and coverage on a hand-computed fixture, the confusion matrix, threshold sweep, undefined rates returning none instead of 0, retrieval recall, precision and MRR, reviewer verdict parsing, and the ratings aggregate. `test_eval_groups.py` covers groups 1, 2, 4, 5, 6 and 7, the gold-overlap probe and the hasher (agent report, Report 8; `manifest.yaml`, `self_test`). `test_g1_v2.py` covers the group 1 v2 script and `test_p16v2_final.py` the group 2 to 7 v2 script. The count was confirmed by running `python -m unittest discover -s experiments/eval/tests` for this document (2026-11-29): "Ran 90 tests ... OK".
-6. No AWS call, no model call and no sbt test run was made for this evaluation. One `ResolveCli` run on the committed `phase4-sample` fixture was made to regenerate the Phase 5 evaluation input (no model, no AWS). The only sbt command was that run ([`manifest.yaml`](../experiments/eval/manifest.yaml), `approval`; agent report, COMMANDS RUN). The Phase 16 v2 additions (sections 2 to 8) ran Python and `sha256sum` only, and no sbt, java or other JVM command.
+6. Scope: this applies to the replays and computations made for this document, not to Experiment E (section 4.0), whose human-run JVM retriever and loader did call AWS (Titan embeddings, S3 Vectors; see section 1.2). For this document: no AWS call, no model call and no sbt test run was made. One `ResolveCli` run on the committed `phase4-sample` fixture was made to regenerate the Phase 5 evaluation input (no model, no AWS). The only sbt command was that run ([`manifest.yaml`](../experiments/eval/manifest.yaml), `approval`; agent report, COMMANDS RUN). The Phase 16 v2 additions (sections 2 to 8) ran Python and `sha256sum` only, and no sbt, java or other JVM command.
 
 ### 1.2 Evidence classes
 
@@ -42,7 +42,7 @@ Classes are defined in [`evidence-classes.md`](evidence-classes.md) and are not 
 | Class | Used in this evaluation for |
 |---|---|
 | FIXTURE | Group 1 (synthetic sample), group 3 (recorded Phase 9 scores), group 4 (recorded Bedrock spike on fixtures), the unit-test counts in group 2 |
-| REAL-DATA (LOCAL) | Group 2 (Spark v2 run on the real `n10000` subset), group 5 local 10k vs 100k scaling, the real-data ER aggregates in group 1 |
+| REAL-DATA (LOCAL) | Group 2 (Spark v2 run on the real `n10000` subset), group 5 local 10k vs 100k scaling, the real-data ER aggregates in group 1, and Experiment E (group 3 real-data retrieval): a human-run JVM vector loader and retriever that **called AWS** (293 Titan calls in the retrieval run, 586 QueryVectors; loader 9,862 Titan embedding events and 494 PutVectors calls). Sources: [`e_call_counts.json`](../experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/e_call_counts.json), [`ledger-digest.json`](../experiments/E/raw/VECTOR-LOAD-v2/ledger-digest.json) (`per_index` embedded events), [`summary.json`](../experiments/E/raw/VECTOR-LOAD-v2/summary.json) (`putCalls`) |
 | REAL-DATA (EMR) | Group 5 EMR scale-out (Hadoop step only) |
 | Process evidence | Groups 6 and 7 (repository records, not data runs) |
 
@@ -224,7 +224,7 @@ On this run, the ID-level structural invariants checked above hold with zero vio
 
 ### 3.4 Cross-source work duplicates (measured negative result; diagnosed, NOT fixed)
 
-Source: [`agent-runs/phase-16/m1-diagnosis.md`](agent-runs/phase-16/m1-diagnosis.md). **Provenance of these figures:** they come from read-only diagnosis scripts run in the session scratchpad (spark-engineer `c.py` and the entity-resolution and Hadoop reads). They are **not yet frozen in `experiments/eval/raw/`, and the group 2 harness does not yet compute them**. They are reported here as the diagnosis recorded them and are not reproducible with `run_all.sh`.
+Source: [`agent-runs/phase-16/m1-diagnosis.md`](agent-runs/phase-16/m1-diagnosis.md). **Provenance of these figures:** they come from read-only diagnosis scripts run in the session scratchpad (spark-engineer `c.py` and the entity-resolution and Hadoop reads). They are not in `experiments/eval/raw/`, and the v1.1 group 2 harness does not compute them, so they are not reproducible with `run_all.sh`. The v2 M1 figures are frozen separately under [`experiments/eval/m1/v2-frozen/raw/`](../experiments/eval/m1/v2-frozen/raw/SHA256SUMS) (`g2_m1_results.json`, `g2_m1_tables.md`; see section 10 item 25). The diagnosis text is reported here as recorded.
 
 - **Finding.** On run `run:v1:640666acad851b6bff49e24cb06fa7b7` (10,104 canonical works), 5 clusters of works share a DOI and are not merged: 20 works in total, 15 excess, each cluster of size 4 (crossref, DBLP and two OpenAlex records). The DOIs include `10.1109/sc.2016.37` (the Mont-Blanc paper, 2016).
 - **Edge-weight inflation on COAUTHORED_WITH.** 1,182 of 175,807 edge rows (0.672%) are inflated, each from weight 1 to 3 (+2). There are 2,364 excess support rows of 187,640 (1.260%). No edge would vanish if the duplicates were collapsed.
@@ -281,29 +281,118 @@ Measured facts and limits:
 - Known small-graph tests: from the last recorded run (2026-11-22), not rerun: 142 tests, 0 failed, 14 in `KnownGraphSpec`. The v3 run changed no Spark code (`g2_v2_vs_v3.md`, last line).
 - Whether v3 edge weights are correct is not shown, since no real-data labels exist (section 2.3).
 
-## 4. Group 3: Retrieval (PENDING)
+## 4. Group 3: Retrieval (COMPLETE for Experiment E: graph-only ceiling, vector-only, rank-fusion; runtime `fused` NOT EVALUATED)
 
-### 4.0 Placeholder: real-data retrieval run (PENDING, no numbers)
+### 4.0 Real-data retrieval run (Experiment E, `E-RETRIEVAL-full-20261130T015222Z`)
 
-**Status: PENDING. No real-data retrieval number exists in this document.** This section is filled when the retrieval run completes. It depends on two steps that were not complete when this section was written: the real-data vector load, and Experiment E. Nothing below is a result.
+Evidence class: REAL-DATA (LOCAL) harness against real-data vectors in S3 Vectors. Derived tables (copied below, never recomputed here): [`experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/`](../experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/) (`e_per_mode_type.csv`, `e_paired.csv`, `e_latency.csv`, `e_notes.json`, `e_call_counts.json`, `e_per_query.csv`, `SHA256SUMS`). Raw run: [`experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z/`](../experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z/) (`run-meta.json`, `run-end.json` with `exit_code` 0, one `results-<mode>.jsonl` per mode). Harness description: [`experiments/E/HARNESS-E-RETRIEVAL-v1.md`](../experiments/E/HARNESS-E-RETRIEVAL-v1.md).
 
-What the run will cover, from [`experiments/E/HARNESS-E-RETRIEVAL-v1.md`](../experiments/E/HARNESS-E-RETRIEVAL-v1.md) (the harness description; the run itself has not happened):
+#### Setup
 
-- Modes: `graph-only`, `vector-only` and `rank-fusion` (reciprocal rank fusion `rrf-v1`, k=60, list depth 50). `rank-fusion` is evaluation-only and EXPLORATORY.
-- **The runtime `fused` mode (`RetrievalMode.FUSED`) is NOT EVALUATED, by human decision** (option b, P16-V2-X3; `HARNESS-E-RETRIEVAL-v1.md`, mode section). The harness refuses `--modes fused`.
-- Relevance labels: `E-RELEVANCE-v1`, 293 queries, every label `structural` (derived mechanically from the graph tables). No human label exists and `reviewed_by` is null, so the labels are not independently reviewed (`HARNESS-E-RETRIEVAL-v1.md`, label section).
-- `graph-only` is a ceiling and not independent evidence: it replays the label rules, so its scores are tautological (review-07 M3, recorded in [`g6_phase16_tables.md`](../experiments/eval/g6-v2/results/g6_phase16_tables.md), claim C12). `vector-only` is the only non-oracle single mode. Results are reported per query type, not pooled only.
-- The planned AWS call counts for the full run are 586 embedding calls and 586 QueryVectors calls at most (`HARNESS-E-RETRIEVAL-v1.md`, call-count table and `planned_calls`). The spend limits are in that file and are not restated here.
+- **Vectors.** Real-data vector load for graph run `run:v1:e4dbc0e76bf8faffed2a4588476375e5`: 9,862 vectors embedded and put, 0 rejected, 0 retries, stop `completed` ([`VECTOR-LOAD-v2/summary.json`](../experiments/E/raw/VECTOR-LOAD-v2/summary.json)). Per index: `researcher-profile` 3,500, `collaboration-community` 1,500, `paper-abstract` 4,000, `topic-institution-summary` 862, `collaboration-path` **0** (no path summaries exist, so no path index content). Embedding model `amazon.titan-embed-text-v2:0` (version `v2`, dimension 1024) (`e_notes.json`).
+- **Queries and labels.** 293 queries of 7 types from `E-RELEVANCE-v1` ([`experiments/E/labels/E-RELEVANCE-v1/`](../experiments/E/labels/E-RELEVANCE-v1/)): `community_of_researcher` 40, `path_endpoints` 30, `researcher_coauthors` 60, `researcher_name` 60, `topic_lookup` 30, `topic_researchers` 40, `venue_researchers` 33. Every label is `structural` (mechanically derived from the graph tables). **There are no human labels** (`human-labels.jsonl` empty, `reviewed_by` null). k=10. Bootstrap 95% confidence intervals (B=1000, seed 20261126; `e_notes.json`).
+- **Modes.** `graph-only` (local retrieval over the label-rule graph tables), `vector-only` (query embedding, then QueryVectors on the query's target index), `rank-fusion` (reciprocal rank fusion `rrf-v1`, k=60, listDepth 50, over the graph-only and vector-only lists; evaluation-only and **exploratory**). Definitions: `e_notes.json`, `mode_definitions`.
+- **Runtime `fused` mode: NOT EVALUATED.** Human decision: it needs offline adapters for the graph-read, resolver and text ports, and there was no time (`e_notes.json`, `modes_not_evaluated`). `rank-fusion` (`rrf-v1`) is the fused method that was evaluated, and it is not `RetrievalMode.FUSED`.
+- **Human order for reading the table.** `graph-only` is stated as a ceiling. The runtime `fused` mode is not evaluated. `rank-fusion` (`rrf-v1`) is the fused method. The meaningful comparison is `vector-only` against `rank-fusion`.
 
-Until then, the only retrieval evidence is the recorded fixture scores in sections 4.1 and 4.2 below, which are not real-data results.
+#### Results: all 293 queries (`e_per_mode_type.csv`, type `ALL`)
 
-Source of the fixture evidence: [`g3_retrieval_tables.md`](../experiments/eval/results/g3_retrieval/g3_retrieval_tables.md), [`g3_retrieval_results.json`](../experiments/eval/results/g3_retrieval/g3_retrieval_results.json).
+0 errors, 0 missing and 0 abstained in every mode; `queries_scored` 293 (`e_per_mode_type.csv`, `e_notes.json`). Values are the point estimate with the 95% bootstrap CI in brackets.
 
-### 4.1 Measured
+| Mode | recall@10 | nDCG@10 | MRR |
+|---|---|---|---|
+| graph-only (CEILING / ORACLE, not evidence) | 0.9487 [0.9328, 0.9650] | 1.0000 [1.0000, 1.0000] | 1.0000 [1.0000, 1.0000] |
+| vector-only | 0.4503 [0.4035, 0.4999] | 0.4908 [0.4351, 0.5450] | 0.5559 [0.5065, 0.6128] |
+| rank-fusion `rrf-v1` (exploratory) | 0.8532 [0.8238, 0.8810] | 0.8488 [0.8256, 0.8718] | 0.9199 [0.8963, 0.9431] |
 
-Real-data graph-only, vector-only and fused retrieval: **NOT EVALUATED as of the frozen results (PENDING, section 4.0)**. The frozen group 3 result counts only 19 fixture vectors, and the 10,000-vector target is not met (agent report (a); `g3_retrieval_tables.md`).
+**`graph-only` is a ceiling, not evidence.** The relevance labels (`build_relevance_labels.py`) and the graph-only retriever share the same rules, so its scores are tautological. Its nDCG@10 and MRR of 1.0 show that the retriever reproduces the label rules. They say nothing about retrieval quality (`e_notes.json`, `caveat` (1)). Recall@k is capped below 1 when a query has more than k relevant items (`score_retrieval.py --help`), which is why the ceiling's recall@10 is 0.9487 while its nDCG@10 is 1.0.
 
-Existing FIXTURE evidence, as recorded (Phase 9 T2, 2026-10-31, against the 40-question benchmark of that time). These scores were **not re-run** and predate the current benchmark size:
+**The meaningful comparison: `rank-fusion` minus `vector-only`, paired over the same 293 queries** (`e_paired.csv`, `mean_diff_a_minus_b`, a = rank-fusion, b = vector-only):
+
+| Metric | Difference [95% CI] |
+|---|---|
+| recall@10 | +0.4029 [0.3625, 0.4457] |
+| nDCG@10 | +0.3580 [0.3187, 0.3972] |
+| MRR | +0.3640 [0.3170, 0.4120] |
+
+For scale, the paired gap of the ceiling over `rank-fusion` is recall@10 +0.0956 [0.0765, 0.1162], nDCG@10 +0.1512 [0.1277, 0.1758], MRR +0.0801 [0.0590, 0.1035] (`e_paired.csv`, `graph-only` vs `rank-fusion`, `ALL`).
+
+Cut-off recall at 1, 3 and 5 (`e_per_mode_type.csv`, `ALL`):
+
+| Mode | recall@1 | recall@3 | recall@5 |
+|---|---|---|---|
+| graph-only (ceiling) | 0.4296 [0.3935, 0.4701] | 0.7563 [0.7200, 0.7939] | 0.8589 [0.8304, 0.8877] |
+| vector-only | 0.2385 [0.2037, 0.2768] | 0.4129 [0.3622, 0.4606] | 0.4275 [0.3795, 0.4829] |
+| rank-fusion `rrf-v1` (exploratory) | 0.3673 [0.3293, 0.4025] | 0.6594 [0.6178, 0.7031] | 0.7460 [0.7085, 0.7833] |
+
+Per query type, recall@10 with 95% CI (`e_per_mode_type.csv`; per-type nDCG@1/3/5/10 and MRR are in the same file and are not repeated here):
+
+| Query type (n) | graph-only (ceiling) | vector-only | rank-fusion `rrf-v1` | rank-fusion minus vector-only (`e_paired.csv`) |
+|---|---|---|---|---|
+| community_of_researcher (40) | 1.000 [1.000, 1.000] | 0.075 [0.000, 0.175] | 1.000 [1.000, 1.000] | +0.925 [0.825, 1.000] |
+| path_endpoints (30) | 1.000 [1.000, 1.000] | 0.597 [0.541, 0.651] | 1.000 [1.000, 1.000] | +0.403 [0.347, 0.459] |
+| researcher_coauthors (60) | 0.862 [0.810, 0.913] | 0.046 [0.023, 0.071] | 0.700 [0.623, 0.772] | +0.653 [0.584, 0.724] |
+| researcher_name (60) | 1.000 [1.000, 1.000] | 1.000 [1.000, 1.000] | 1.000 [1.000, 1.000] | 0.000 |
+| topic_lookup (30) | 1.000 [1.000, 1.000] | 1.000 [1.000, 1.000] | 1.000 [1.000, 1.000] | 0.000 |
+| topic_researchers (40) | 0.875 [0.814, 0.932] | 0.357 [0.282, 0.430] | 0.694 [0.621, 0.765] | +0.338 [0.271, 0.405] |
+| venue_researchers (33) | 0.947 [0.908, 0.983] | 0.120 [0.069, 0.174] | 0.612 [0.509, 0.711] | +0.492 [0.396, 0.593] |
+
+Lexical overlap, from the labels manifest (`labels/E-RELEVANCE-v1/manifest.json`, `leakage.probe_per_type`: queries where an anchor string occurs in a relevant item's text): `researcher_name` 60 of 60, `topic_lookup` 30 of 30, `topic_researchers` 40 of 40, `path_endpoints` 30 of 30, `researcher_coauthors` 26 of 60, `venue_researchers` 21 of 33, `community_of_researcher` 0 of 40. The manifest calls the full-overlap types ceiling or sanity checks.
+
+Interpretation (not a measured fact, kept separate). (a) `vector-only` scores 1.000 on the two types whose lexical overlap is full and whose scored metrics are 1.000 (`researcher_name`, `topic_lookup`). Only `topic_lookup` is single-target (30 relevant items for 30 queries); `researcher_name` is not (150 relevant items for 60 queries, `labels/E-RELEVANCE-v1/manifest.json`; recall@1 is 0.4167 in `e_per_mode_type.csv`). `vector-only` is low on `community_of_researcher` (0 of 40 overlap), `researcher_coauthors` and `venue_researchers`. (b) `rank-fusion` includes the `graph-only` list, which is the oracle, so its gain over `vector-only` is partly the oracle's contribution and cannot be read as a gain from fusing two independent retrievers. The size of the gain is largest where the vector list is weak. Measured fact ([`e_paired.csv`](../experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/e_paired.csv), `graph-only` minus `rank-fusion`): the mean difference is at or above 0 for every type and every metric (recall@10, ndcg@10, mrr), so `rank-fusion` never beats the oracle. On `community_of_researcher` it equals the oracle on recall@10 (difference 0.000; `vector-only` is 0.925 below the oracle, i.e. 0.075 against 1.000). This design therefore cannot isolate any gain from fusion itself. The meaningful comparison is `vector-only` against `rank-fusion`, not either against the oracle. (c) With structural labels over graph-generated summaries, none of this shows semantic search quality on independent text.
+
+#### Calls (`e_call_counts.json`)
+
+Total 293 embedding calls and 586 QueryVectors calls. `graph-only`: 0 and 0. `vector-only`: 293 embeddings and 293 QueryVectors. `rank-fusion`: 0 embeddings and 293 QueryVectors. All 293 lines of each mode have status `ok`. The 293 embeddings are shared because the three modes ran in one retriever process (`HARNESS-E-RETRIEVAL-v1.md`, call counts).
+
+#### Latency: NOT a like-for-like comparison
+
+Reported per mode from `e_latency.csv` (milliseconds, 293 `ok` queries each):
+
+| Mode | median | p95 |
+|---|---|---|
+| graph-only | 0.613 | 2.696 |
+| vector-only | 1090.149 | 1151.012 |
+| rank-fusion | 122.797 | 134.093 |
+
+What each number measures. The runner takes `time.perf_counter()` before and after one `retrieve(query, mode, k)` call into the retriever child process, so each value is the wall time of that call including the bridge round trip ([`run_retrieval.py`](../experiments/E/tools/run_retrieval.py), lines 189-202). The modes ran in the order `graph-only`, `vector-only`, `rank-fusion` (`run-meta.json`, `modes`), in one process. The raw lines show the following:
+
+- `vector-only`: every one of the 293 lines has `embeddingCache` = `miss`, and one embedding call, so its latency **includes the Titan query embedding** plus one QueryVectors call.
+- `rank-fusion`: every one of the 293 lines has `embeddingCache` = `hit`, reports embedding latency 0 and 0 embedding calls, so its latency **excludes the embedding** (it reuses the one computed in the `vector-only` pass). It includes one QueryVectors call, the graph-only retrieval and the fusion.
+- `graph-only`: local table lookup, no cloud call.
+- Hits served: in `results-rank-fusion.jsonl` every one of the 293 lines has `hitsServed` 50 (listDepth 50, `run-meta.json`), against 10 for every line of `results-vector-only.jsonl`. The `rank-fusion` QueryVectors call therefore serves 50 hits and the `vector-only` call 10, which is a further reason the latencies are not like-for-like.
+
+Therefore `rank-fusion` is **not** faster than `vector-only`. The ≈123 ms against ≈1090 ms gap reflects the embedding cache hit, not the fusion method. Run on its own, `rank-fusion` would pay the embedding latency too. The numbers also come from one laptop run with no repeat (single run), and are not a service-latency figure. (Sources: `run_retrieval.py` timing lines; `results-vector-only.jsonl` and `results-rank-fusion.jsonl`, `notes.vector.embeddingCache` and `aws_calls`; `e_call_counts.json`.)
+
+#### Cost (spend ledger is the source)
+
+From [`experiments/E/derived/SPEND-v2/spend-aggregate.json`](../experiments/E/derived/SPEND-v2/spend-aggregate.json) (aggregate of the redacted ledger [`raw/SPEND-LEDGER-v2/phase16-v2-spend.redacted.jsonl`](../experiments/E/raw/SPEND-LEDGER-v2/phase16-v2-spend.redacted.jsonl)); the vector-load summary and ledger digest are in `raw/VECTOR-LOAD-v2/`.
+
+| Item | USD |
+|---|---|
+| Retrieval, all (full run plus 5-query pilot) | 0.00396624 |
+| of which 5-query pilot (`E-RETRIEVAL-pilot-20261130T015034Z`) | 0.00006602 |
+| of which full run (QueryVectors 0.0038090 + Titan 0.00009122) | 0.00390022 |
+| Vector load | 0.12762739158 |
+| Ledger total | 0.13159363158 of the USD 0.50 cap |
+
+The retrieval rows come from `retrieval_by_run_dir_and_kind` in `spend-aggregate.json` (full run: `s3vectors-query` 586 calls USD 0.0038090, `titan-billed` 293 calls USD 0.00009122; pilot: 0.0000650 + 0.00000102 = 0.00006602). The QueryVectors ledger charge is a deliberate upper bound: the service assumes 1 GB processed per call (`QueryProcessedBytesBound`, [`OfflineRetrievalServiceMain.scala`](../modules/services/src/main/scala/scholarchain/services/offline/OfflineRetrievalServiceMain.scala), lines 221-226 and 325-327), while the five indexes are far smaller (the code comment gives about 41 MB for 10,000 vectors). For comparison, the loader's preflight estimate for 586 queries was USD 0.002332 ([`driver-attempt2-completed.out`](../experiments/E/raw/VECTOR-LOAD-v2/driver-attempt2-completed.out), line 16) against USD 0.0038090 in the ledger.
+
+The prices are unverified list prices (`LoadPricing.RecordedUnverified`; `summary.json` has `pricesVerifiedOn` null). No Cost Explorer reading exists for this run. The human reported 0.003967 and 0.127628; these differ from the ledger by about 1e-6 (rounding), and the ledger is the source. The pilot is not a result and is not scored.
+
+#### Threats specific to this run
+
+See section 9 (Group 3 entries).
+
+#### Reproduce the scoring
+
+Section 12 gives the score command. It does not need AWS. The live run itself is human-run AWS and was not replayed.
+
+### 4.1 FIXTURE evidence (not real data): recorded Phase 9 scores
+
+**Everything in this subsection is fixture evidence and is not a real-data result.** The earlier frozen group 3 result counts only 19 fixture vectors, and the 10,000-vector target was not met there (agent report (a); `g3_retrieval_tables.md`). Source: [`g3_retrieval_tables.md`](../experiments/eval/results/g3_retrieval/g3_retrieval_tables.md), [`g3_retrieval_results.json`](../experiments/eval/results/g3_retrieval/g3_retrieval_results.json).
+
+Recorded FIXTURE scores (Phase 9 T2, 2026-10-31, against the 40-question benchmark of that time). These were **not re-run** and predate the current benchmark size:
 
 | Item | Recorded value |
 |---|---|
@@ -317,13 +406,13 @@ Existing FIXTURE evidence, as recorded (Phase 9 T2, 2026-10-31, against the 40-q
 
 Benchmark size now: part 1 has 28 questions; part 2 has 48 entries (33 with graph descriptors, 9 with semantic descriptors). The recorded Phase 9 gate figure of 43 differs from the 48 entries, and the reason is UNKNOWN ([`limitations.md`](limitations.md) section 18).
 
-### 4.2 Interpretation
+### 4.2 Interpretation of the fixture scores
 
-None for this draft beyond the scope limits: fixture scores only, not re-run, no real-data retrieval.
+None beyond the scope limits: fixture scores only, not re-run. The real-data interpretation is in section 4.0.
 
 ## 5. Group 4: Answer quality (FINAL as-is, spike-based)
 
-**Label (human decision, "finalize as-is"):** this group is **spike-based**: one recorded Bedrock spike (`spike-nova-v5-fix`, 2026-11-18, evidence class FIXTURE). The benchmark has **28 of the 30 target questions** (target not met). **The spike answered 15 of those 28 questions.** These are two different numbers: 28 is the size of the benchmark, 15 is how many of its questions the spike ran. The other 13 benchmark questions were not run. **Human ratings: NOT PERFORMED** (rubric template only). Identifier and numeric accuracy: NOT EVALUATED. The final label is in [`g4_answers_final_label.md`](../experiments/eval/g4-final/results/g4_answers_final_label.md) ([`.json`](../experiments/eval/g4-final/results/g4_answers_final_label.json)); it supersedes only the status word PRELIMINARY of the frozen group 4 result, whose numbers are unchanged and are repeated below.
+**Label (human decision, "finalize as-is"):** this group is **spike-based**: one recorded Bedrock spike (`spike-nova-v5-fix`, 2026-11-18, evidence class FIXTURE). The benchmark has **28 of the 30 target questions** (target not met). **The spike ran 15 of those 28 questions (11 answered, 4 abstained).** These are different numbers: 28 is the size of the benchmark, 15 is how many of its questions the spike ran. The other 13 benchmark questions were not run. **Human ratings: NOT PERFORMED** (rubric template only). Identifier and numeric accuracy: NOT EVALUATED. The final label is in [`g4_answers_final_label.md`](../experiments/eval/g4-final/results/g4_answers_final_label.md) ([`.json`](../experiments/eval/g4-final/results/g4_answers_final_label.json)); it supersedes only the status word PRELIMINARY of the frozen group 4 result, whose numbers are unchanged and are repeated below.
 
 Source: [`g4_answers_tables.md`](../experiments/eval/results/g4_answers/g4_answers_tables.md), [`g4_answers_results.json`](../experiments/eval/results/g4_answers/g4_answers_results.json). Raw: [`spike-nova-v5-fix.json`](../experiments/eval/raw/g4_answers/spike-nova-v5-fix.json) (Nova 2 Lite, FIXTURE, 2026-11-18). Totals recomputed from per-call and per-claim rows equal the file's own totals (agent report, VALIDATION RESULTS).
 
@@ -342,7 +431,7 @@ Source: [`g4_answers_tables.md`](../experiments/eval/results/g4_answers/g4_answe
 | Questions answered / abstained (of the 15 the spike ran) | 11 / 4 |
 | Abstentions by reason | NO_EVIDENCE 2 (R01, B01); CLARIFICATION_NEEDED 2 (A01, U01) |
 | Agreement with committed fixture expectation | 14/15 (0.9333) |
-| Benchmark questions | 28 (target 30 not met). The spike answered 15 of the 28 (the 13 others were not run) |
+| Benchmark questions | 28 (target 30 not met). The spike ran 15 of the 28 (11 answered, 4 abstained; the 13 others were not run) |
 | Identifier accuracy, numeric accuracy | NOT EVALUATED (not recorded as separate rates) |
 | Human ratings | NOT PERFORMED |
 
@@ -406,7 +495,7 @@ Rehearsal Spark wall times, local: v1 479 s, template re-run 380 s, v2 527 s. Th
 
 The session cap 2.00 is parsed from `timeline.txt:14` ("(cap ...)"), and the gross 28.2 and ceiling 30.06 from the same note (`g5_perf_results.json`, `cost`). The approved bound for the final run was USD 1.20 (agent report (a)). The recorded gross of about 28.2 comes from daily Cost Explorer (Usage equals Credit daily through 2026-11-23). No billing export is available, so the figures are a human note and a Cost Explorer reading, not a billing export (human decision 4, [`prompt.md`](agent-runs/phase-16/prompt.md)).
 
-**A-3 versus the recorded figures (addressed by a human decision, not yet in force).** [`docs/agents.md`](agents.md) amendment A-3 gives a project total of USD 25 and a hard stop of USD 22 gross. The recorded gross of about 28.2 is above both. The human decided (human decision 4) that the A-3 ceiling and session cap are superseded by D-27, the instructor exception: ceiling USD 30.06 (baseline 27.06 plus USD 3, `docs/agent-runs/phase-15/decisions.md:679`) and session cap USD 2.00. This is written as proposed amendment A-4 in `docs/agents.md`, which is **pending human ratification and a session restart. A-4 is not ratified**, and until it is, A-3 stays the authority in that file. See also [`limitations.md`](limitations.md) section 11.
+**A-3 versus the recorded figures (addressed by a human decision, not yet in force).** [`docs/agents.md`](agents.md) amendment A-3 gives a project total of USD 25 and a hard stop of USD 22 gross. The recorded gross of about 28.2 is above both. The human decided (human decision 4) that the A-3 ceiling and session cap are superseded by D-27, the instructor exception: ceiling USD 30.06 (baseline 27.06 plus USD 3, `docs/agent-runs/phase-15/decisions.md:679`) and session cap USD 2.00. `docs/agents.md` (as loaded at the start of this work) still labels this "proposed amendment A-4, pending human ratification and a session restart". The human's own later record ([`human-gate-draft.md`](agent-runs/phase-16/human-gate-draft.md), line 15) says otherwise: "Phase 16 change set 2 (A-4 now ratified by the human; restart done)." This document does not claim more than these two statements; the text of `docs/agents.md` itself is outside this document's ownership. See also [`limitations.md`](limitations.md) section 11.
 
 ### 6.2 `er-policy-v3` local runs (REAL-DATA (LOCAL), laptop, single runs, no AWS)
 
@@ -509,7 +598,7 @@ Repair iterations, as the table states them: "v2 completed: 8 (open: RL8); v1 co
 
 For phases 1 to 15, reviewers requested changes on 24 of the 73 report files (4 more are unparsed), and no reviewer verdict section states a critical or security finding. Because every count is a regex candidate over report text, these numbers describe the archived reports and are not a defect rate for the code.
 
-## 8. Group 7: Reproducibility (COMPLETE; the current full `sbt check` is PENDING)
+## 8. Group 7: Reproducibility (COMPLETE; the current full `sbt check` is the human's record only, not frozen)
 
 Source: [`g7_repro_tables.md`](../experiments/eval/results/g7_repro/g7_repro_tables.md), [`g7_repro_results.json`](../experiments/eval/results/g7_repro/g7_repro_results.json).
 
@@ -555,7 +644,7 @@ Source: [`g7_v2_tables.md`](../experiments/eval/g7-v2/results/g7_v2_tables.md) (
 - **G7-3, SSO-classpath incident: vector load attempt 1 exit 5 at the first `GetIndex`.** The failure was an `SdkClientException`, code "client-side", at the first S3 Vectors `GetIndex` on the first index. The exit code 5 is recorded in review-13 and the work order, not in the driver file. It came before any AWS spend (the ledger line shows recordedUsd=0.000000). Cause: the exported storage runtime classpath had no `sso` or `ssooidc` AWS SDK jars, so the SDK could not resolve the SSO profile. Repair: P16-V2-B3 added `awsSso` and `awsSsoOidc` at the pinned AWS SDK version, `Runtime` scope, in storage and services (`raw/build-sbt-sso-lines.txt`); P16-V2-S5 added an OS-level region lock to `QuotaLock` so a stale `titan-quota.lock` cannot block the next run, and prints the client-side cause chain with redaction. Gates reported after the repair: storage 1831/0, services 230/0 (one async 503 timing flake on the first run, 230/230 on the rerun), `crossModuleTests` 1960/0, `verifyServicesAssembly` OK. Review-13 APPROVE and review-14 APPROVE conditional on gates. **Attempt 2 was a live run in progress and is not frozen.**
 - **G7-4, raw-evidence byte-exactness.** Committed raw evidence could be checked out with different bytes under `core.autocrlf`. Repair in commit `0833beb`: `.gitattributes` marks `**/raw/**` as `-text -eol`, the files were renormalized, and `scripts/verify-raw-evidence.sh` runs `sha256sum -c` on every tracked `SHA256SUMS*` file (optionally on a fresh clone). The new Phase 16 v2 raw directories fall under the same rule. Review-04 APPROVE.
 
-**Current full `sbt check`: PENDING.** The log `.ops/sbt-check-p16cs6.log` was still being written at the freeze. Tests run and failures: not available. This document records no result for it, and a later versioned file will record the outcome.
+**Current full `sbt check`: human's record "green 2026-11-29", not frozen.** The human's commit `a4d8d71` message says "sbt check green 2026-11-29". Whether the log `.ops/sbt-check-p16cs6.log` (local, git-ignored) is that run or a later one is not established, and no result from it is frozen as a g7 version. Per-suite counts for it are not recorded here, and this document did not re-run it.
 
 ### 8.3 Interpretation
 
@@ -570,13 +659,22 @@ The recorded deployment history shows that the first four applies failed and the
 - **Group 1 gold set size and labeler.** 168 pairs against a former target of 200, one labeler (agent report (a)), so no inter-rater agreement can be computed. The gold set is not being grown. The 220-pair GOLD-SET-V2 sheet was not labelled and remains in the repository for future labelling (section 2.3).
 - **Group 1 in-sample partition.** Calibration partition numbers are in-sample and are labelled so.
 - **Group 1 leakage.** The scan is textual. It cannot exclude tuning by eye.
-- **Group 2 scope.** Checks are ID-level internal consistency of the output of one run on `n10000`. They do not prove ER correctness and do not detect cross-source work duplicates, which exist in this run (section 3.4; the figures there are from diagnosis scripts not yet frozen in the harness). The audit sample is 20 edges (seed 16), and 1 of the 20 (5%) has an inflated weight. The parquet tree is local only (hash-verified, not in the repository).
-- **Group 3 is PENDING.** No real-data retrieval result exists (section 4.0). When it exists, its labels are structural and not independently reviewed, and `graph-only` is a ceiling that replays the label rules.
+- **Group 2 scope.** Checks are ID-level internal consistency of the output of one run on `n10000`. They do not prove ER correctness and do not detect cross-source work duplicates, which exist in this run (section 3.4; the v2 M1 figures are frozen under `experiments/eval/m1/v2-frozen/raw/`, see section 10 item 25). The audit sample is 20 edges (seed 16), and 1 of the 20 (5%) has an inflated weight. The parquet tree is local only (hash-verified, not in the repository).
+- **Group 3 `graph-only` is an oracle.** Labels and the graph-only retriever share the same rules, so its scores are a ceiling and not evidence (`e_notes.json`, caveat 1).
+- **Group 3 labels.** All 293 are structural, with no human label and no independent review. They are built over graph-generated summaries, and the lexical-overlap probe finds an anchor string in a relevant item's text for 60 of 60 `researcher_name`, 30 of 30 `topic_lookup`, 40 of 40 `topic_researchers`, 30 of 30 `path_endpoints`, 26 of 60 `researcher_coauthors`, 21 of 33 `venue_researchers` and 0 of 40 `community_of_researcher` queries (labels manifest, `leakage.probe_per_type`). The scores measure retrieval of structural facts from generated summaries, not semantic search over independent text.
+- **Group 3 runtime `fused` is NOT EVALUATED** (human decision: offline adapters for the graph-read, resolver and text ports were not built; out of time). `rank-fusion` `rrf-v1` is evaluation-only and exploratory, and it contains the oracle list, so its gain over `vector-only` is partly the oracle's contribution. Measured: `graph-only` minus `rank-fusion` is at or above 0 for every type and metric (`e_paired.csv`), so `rank-fusion` never beats the oracle and this design cannot isolate a gain from fusion itself.
+- **Group 3 `collaboration-path` index is empty.** No path summaries exist (0 vectors), so path retrieval through that index was not exercised.
+- **Group 3 latency is not comparable across modes.** `rank-fusion` reuses the embedding cached by the `vector-only` pass (section 4.0), so it is not shown to be faster than `vector-only`. One run, no repeat.
+- **Group 3 credentials.** The run used the human's admin SSO profile `scholarchain`, which is not least-privilege (`run-meta.json`, `least_privilege` false; [`limitations.md`](limitations.md) section 10).
+- **Group 3 code pinning.** `run-meta.json` records `repo_commit` `a4d8d7177e47d49d75851a0a2dfaf011d97b935f`, taken from a dirty working tree: the Experiment E and offline-retriever bridge files were uncommitted at run time (git status at the start of this work order shows them modified or untracked). That SHA therefore does not pin the code that ran.
+- **Group 3 local-only originals.** The original vector-load ledger and spend ledger are kept local under `.ops/` (git-ignored; they contain the bucket name). Committed copies are redacted under the rules in [`VECTOR-LOAD-v2/redaction-report.json`](../experiments/E/raw/VECTOR-LOAD-v2/redaction-report.json) and `spend-aggregate.json` (`redaction_rules`: vector bucket, ARN, account ID, home path, AWS profile, AWS host, access key). `ledger-digest.json` and `copy_sha256` in the aggregate identify the copies.
+- **Group 3 pilot.** The 5-query pilot (`E-RETRIEVAL-pilot-20261130T015034Z`) is not a result and is not scored.
+- **Group 3 single run.** One run, no repeat; the CIs are bootstrap intervals over queries (B=1000), not run-to-run variance. Prices are unverified list prices and no Cost Explorer reading exists for the run.
 - **Group 4 scale.** Fixture evidence, a spike that ran 15 of the 28 benchmark questions (target 30 not met), one model, one run, no human rating.
 - **Group 5 v3 runs.** Single laptop runs with no repeat. The n100000 ER failures are measured at 8g and 12g only; there is no 20g data point, and the heap that would suffice is unknown. HEAP-SENSITIVITY runs are not the baseline. SF-1 is supported by inference only and SF-2 is untested (section 6.2).
 - **Group 5 comparability.** Local and EMR results are different evidence classes and are not compared. The EMR run covers the Hadoop step only. Cost is a human note and a daily Cost Explorer reading, not a billing export.
 - **Group 6 method.** Regex candidates, not adjudicated incidents. The parser withholds ambiguous counts, so totals are lower bounds for those files (section 1.3).
-- **Group 7 method.** Test counts for the full `sbt check` runs are the human's records and the owners' reports, not re-run by this document. The `QuerySpec` repair was verified by repeated passes, and the original failure was never reproduced (section 8.2). The current full `sbt check` is PENDING.
+- **Group 7 method.** Test counts for the full `sbt check` runs are the human's records and the owners' reports, not re-run by this document. The `QuerySpec` repair was verified by repeated passes, and the original failure was never reproduced (section 8.2). The current full `sbt check` is the human's record ("green 2026-11-29", commit `a4d8d71`) and is not frozen.
 - **Single-run evidence.** Most results come from one run each; no variance is available.
 
 ## 10. Missing data / NOT EVALUATED
@@ -589,7 +687,7 @@ Each item is from the agent report (c), with its reason.
 | 2 | G1: any gold-based score for a 100k integrated run | ER failed at n100000 (v2: String-size error; v3: heap exhaustion at 8g and 12g, SF-3). Distributed ER is out of scope by human decision, and the integrated run stays at n10000 |
 | 3 | G1: threshold sensitivity table on real-data decisions | No real-data labels |
 | 4 | G1: proof that weights were not tuned on the labels | Text scan only |
-| 5 | G3: graph-only, vector-only and rank-fusion retrieval on real data | PENDING: the real-data retrieval run has not been done (section 4.0). Runtime `fused` is NOT EVALUATED by human decision |
+| 5 | G3: runtime `fused` mode (`RetrievalMode.FUSED`) on real data | NOT EVALUATED by human decision: needs offline adapters for the graph-read, resolver and text ports; out of time. `rank-fusion` `rrf-v1` (exploratory) is the fused method that was evaluated (section 4.0) |
 | 6 | G3: re-run of benchmark part 2 retrieval scores | Only the recorded Phase 9 figures exist |
 | 7 | G4: identifier accuracy and numeric accuracy as separate rates | Not recorded in the spike |
 | 8 | G4: human ratings | NOT PERFORMED |
@@ -614,9 +712,13 @@ Each item is from the agent report (c), with its reason.
 | 27 | G1: any score against GOLD-SET-V2 | Not labelled (human decision, 2026-11-29, time); the sheet remains for future labelling |
 | 28 | G2: coverage of DBLP works by DOI blocking | 14 DBLP works with only a `doi.ieeecomputersociety.org` link have no `doi` and no WORK candidate; recorded, not fixed ([`limitations.md`](limitations.md) section 21) |
 | 29 | G1: `er-policy-v3` on the synthetic gold set | No v3 decisions exist for the GOLD-SET-V1 sample; no ER run was made |
-| 30 | G7: the current full `sbt check` (log `.ops/sbt-check-p16cs6.log`) | PENDING: the run was still being written at the freeze |
+| 30 | G7: a frozen result for the current full `sbt check` (log `.ops/sbt-check-p16cs6.log`) | The human's commit `a4d8d71` message records "sbt check green 2026-11-29". Whether that log is that run or a later one is not established, and the result is not frozen as a g7 version |
 | 31 | G1: real-data accuracy of `er-policy-v3` against `er-policy-v2` | No labels; Block B counts differences only (18 WORK pairs) |
 | 32 | G7: reproduction of the original `QuerySpec` 504 failure | Neither the service-engineer nor the test-engineer reproduced it; the repair is test-only and verified by repeated passes |
+| 33 | G3: human relevance labels | NOT PERFORMED: all 293 `E-RELEVANCE-v1` labels are structural, `human-labels.jsonl` is empty and `reviewed_by` is null |
+| 34 | G3: collaboration-path retrieval | The `collaboration-path` index holds 0 vectors (no path summaries exist) |
+| 35 | G3: a like-for-like latency comparison across modes | Not comparable: `rank-fusion` reused the cached query embedding (section 4.0) |
+| 36 | G3: retrieval cost at verified prices, and a Cost Explorer reading for the run | Prices are unverified list prices; no Cost Explorer reading exists for the run |
 
 ## 11. Discrepancies noted
 
@@ -624,7 +726,7 @@ Each item is from the agent report (c), with its reason.
 2. The gold directory has 17 files (16 x 10 + 8 = 168 lines), not 5 as the work order named. The 168 count is correct.
 3. The benchmark of 28 questions is `tests/resources/phase9/benchmark-part1.json`. `experiments/D/questions-d-v1.json` holds 20 proposed, unapproved Experiment D questions and is not the benchmark.
 4. The Phase 5 "labeled" count includes AMBIGUOUS pairs (67 for the researcher hold-out), whereas this evaluation reports labeled as MATCH + NON_MATCH (66) with ambiguous shown separately. This is a definitional difference.
-5. Cost note versus amendment A-3 (section 6.1). Addressed by human decision 4 as proposed amendment A-4, which is pending ratification and a session restart.
+5. Cost note versus amendment A-3 (section 6.1). Addressed by human decision 4 as amendment A-4. `docs/agents.md` labels A-4 "proposed"; the human's statement ([`human-gate-draft.md`](agent-runs/phase-16/human-gate-draft.md), line 15) is "Phase 16 change set 2 (A-4 now ratified by the human; restart done)." Likewise the human's commit `0833beb` message says "A-5 labels human-owned (ratified)".
 6. Ambiguous items in group 6: the v1 draft cited 27 in the tables and 15 in the agent report text. After the parser repair the tables and the result JSON give 28 (4 verdict, 9 severity, 15 manual-changes). The Report 1 text figure "15" was inaccurate, as it was only the manual-changes subtotal. The result file is cited.
 7. Group 2 audit exception: the v1 text described the supporting work of `cae:v1:72fcd577...` as having only crossref and openalex records. That was wrong. It is three canonical works for one paper (section 3.4).
 8. The v1 probe "0 of 45 gold mention IDs" matched only the `mnt:v1:` shape; the v2 probe gives mention IDs 0 of 31, work IDs 0 of 14 and pairs 0 of 168 (section 2).
@@ -683,9 +785,19 @@ python experiments/eval/scripts/eval_p16v2_final.py g7
 
 Group 2 reads the local-only Spark run directory and verifies it against `raw/g2_graph/spark-v2-run-file-index.tsv`. Group 1 verifies the local-only 861 MB ER decisions file against the SHA256 in `POINTERS.tsv` (P001). Group 3 reads the frozen Phase 15 prompt copy. The addendum lists which pointers were used (section 1.1).
 
-### Rerun commands for groups 1, 3 and 4 (inputs not yet available)
+### Group 3 (Experiment E) scoring
 
-Each needs inputs that do not exist yet (group 3 awaits the retrieval run of section 4.0). New inputs must be frozen into `raw/` first. Rerun output goes to `experiments/eval/reruns/<name>/`, outside `results/`, so it never changes `results/SHA256SUMS`. The commands below are copied from [`manifest.yaml`](../experiments/eval/manifest.yaml) (`rerun` fields); they were not executed, because their inputs do not exist.
+The live run (`experiments/E/tools/run_retrieval.py` against AWS) is human-run AWS and was not replayed for this document. Scoring reads only the frozen raw run and local labels, makes no AWS call, and writes into a new directory. Replayed for this document (2026-11-30): the command below, with `--out` set to a new scratch directory outside the repository, exited 0, and its `e_latency.csv`, `e_notes.json`, `e_paired.csv`, `e_per_mode_type.csv` and `e_per_query.csv` have the same sha256 values as the frozen `derived/E-RETRIEVAL-full-20261130T015222Z/SHA256SUMS` (`e_call_counts.json` is not written by the scorer and was not regenerated):
+
+```
+python experiments/E/tools/score_retrieval.py --labels-dir experiments/E/labels/E-RELEVANCE-v1 --results-dir experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z --out <new dir>
+```
+
+`<new dir>` must not already hold files (the scorer refuses to overwrite). The Experiment E test suite was also replayed: `python -m unittest discover -s experiments/E/tests` printed `Ran 69 tests` and `OK`.
+
+### Rerun commands for groups 1, 3 (eval-harness fixture path) and 4 (inputs not yet available)
+
+Each needs inputs that do not exist yet (the group 3 command here is the older eval-harness path, not Experiment E). New inputs must be frozen into `raw/` first. Rerun output goes to `experiments/eval/reruns/<name>/`, outside `results/`, so it never changes `results/SHA256SUMS`. The commands below are copied from [`manifest.yaml`](../experiments/eval/manifest.yaml) (`rerun` fields); they were not executed, because their inputs do not exist.
 
 - **Group 1** (only if real-data gold labels are produced in future, for example by labelling GOLD-SET-V2, and an integrated ER run with decisions exists; the labels do not exist now, and the current group 1 results come from `eval_g1_v2.py`, section 2.2):
   ```

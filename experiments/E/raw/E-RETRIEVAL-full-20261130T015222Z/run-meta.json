@@ -1,0 +1,70 @@
+{
+  "anchors_used": true,
+  "approved_by": "human 2026-11-29 retrieval full run",
+  "aws_profile": "scholarchain",
+  "embedding": {
+    "dimension": 1024,
+    "model_id": "amazon.titan-embed-text-v2:0",
+    "model_version": "v2"
+  },
+  "graph_run_id": "run:v1:e4dbc0e76bf8faffed2a4588476375e5",
+  "indexes": [
+    "researcher-profile-v1-dev-bounded",
+    "collaboration-community-v1-dev-bounded",
+    "paper-abstract-v1-dev-bounded",
+    "collaboration-path-v1-dev-bounded",
+    "topic-institution-summary-v1-dev-bounded"
+  ],
+  "k": 10,
+  "label": "REAL-DATA (LOCAL)",
+  "labels_sha256sums_sha256": "b3980ed147ea2ee8810cbec0c5dd26a82e171a7c306611eeb81e31ff7d0bd5ad",
+  "labels_version": "E-RELEVANCE-v1",
+  "least_privilege": false,
+  "least_privilege_note": "no least-privilege profile exists; the human's admin SSO profile is used (existing disclosed limitation: docs/limitations.md section 10, Phase 15 D-24, docs/agent-runs/phase-15/decisions.md:615)",
+  "limit": null,
+  "mode_definitions": {
+    "graph-only": "local graph retrieval over the label-rule graph tables (CEILING / ORACLE, see caveat)",
+    "rank-fusion": "reciprocal rank fusion rrf-v1: score(d) = sum over the graph-only and vector-only lists of 1/(k + rank) with k=60, listDepth 50 (each list taken to that depth); evaluation-only and exploratory, NOT the runtime RetrievalMode.FUSED",
+    "vector-only": "query embedding then QueryVectors on the query's target index"
+  },
+  "mode_versions": {
+    "graph-only": "n/a",
+    "rank-fusion": "rrf-v1",
+    "vector-only": "n/a"
+  },
+  "modes": [
+    "graph-only",
+    "vector-only",
+    "rank-fusion"
+  ],
+  "modes_not_evaluated": {
+    "fused": "NOT EVALUATED: needs offline adapters for the graph-read, resolver and text ports; out of time"
+  },
+  "planned_calls": {
+    "embedding_calls_max": 586,
+    "embedding_calls_min_if_cached": 293,
+    "modes": [
+      "graph-only",
+      "vector-only",
+      "rank-fusion"
+    ],
+    "queries": 293,
+    "queries_per_mode": {
+      "graph-only": 293,
+      "rank-fusion": 293,
+      "vector-only": 293
+    },
+    "query_vectors_calls_max": 586
+  },
+  "queries_sha256": "bafa2358c86b9d6563aff43f61c5ebd705abb12ae728df51ee7266e31c818de8",
+  "repo_commit": "a4d8d7177e47d49d75851a0a2dfaf011d97b935f",
+  "retriever": {
+    "name": "scholarchain-rag-offline",
+    "spec": "offline_retriever_bridge:ScalaRetriever",
+    "version": "offline-retriever-v1"
+  },
+  "run_id": "E-RETRIEVAL-full-20261130T015222Z",
+  "schema": "E-RETRIEVAL-RUN-META-v1",
+  "started_at_utc": "2026-11-30T01:52:31.350564Z",
+  "vector_run_id": "run:v1:e4dbc0e76bf8faffed2a4588476375e5"
+}

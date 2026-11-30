@@ -227,6 +227,73 @@ run any of them, and none is run in this phase. An operator runs them only in st
 - **Safe-to-delete condition:** no Spark test JVM running. Removal is done by the human.
 - **Approval and inventory:** the human. READ-ONLY `ls -la modules/spark/artifacts`.
 
+### P-1. Post-grading (dated 2026-11-30): S3 Vectors laptop-load vectors, KEEP UNTIL GRADING
+
+- **Human decision (2026-11-30, verbatim):** "S3 Vectors: keep the 9,862 vectors until grading;
+  add them to the post-grading cleanup list." Until grading is complete nothing here is deleted.
+  This entry is a documentation record only. It does not approve any deletion. Deletion after
+  grading needs its own written human decision naming the exact resources (escalation rule 2).
+- **Producer:** storage `LocalVectorLoadMain` (laptop vector load), run ID
+  `run:v1:e4dbc0e76bf8faffed2a4588476375e5`, 2026-11-29T21:13Z to 2026-11-30T00:13Z UTC.
+- **Where:** the existing `dev` vector bucket. Its name is the Terraform output `vector_bucket_name`
+  (`infra/terraform/modules/s3_vectors/outputs.tf:1`; consumed as `SCHOLARCHAIN_VECTOR_BUCKET`,
+  `infra/terraform/modules/stack/main.tf:41`). It is defined by
+  `aws_s3vectors_vector_bucket` in `infra/terraform/modules/s3_vectors/main.tf` (name local
+  `local.vector_bucket_name`, line 24). No bucket name or account ID is recorded here.
+- **Contents (9,862 vectors in four indexes):**
+
+  | Index (Terraform name `<index-type>-<env>-<run-scope>`) | Vectors |
+  |---|---|
+  | `researcher-profile-v1-dev-bounded` | 3,500 |
+  | `collaboration-community-v1-dev-bounded` | 1,500 |
+  | `paper-abstract-v1-dev-bounded` | 4,000 |
+  | `topic-institution-summary-v1-dev-bounded` | 862 |
+  | `collaboration-path-v1-dev-bounded` | 0 |
+
+- **Evidence:** `experiments/E/raw/VECTOR-LOAD-v2/summary.json` and
+  `experiments/E/raw/VECTOR-LOAD-v2/ledger-digest.json` (raw results, immutable, keep list).
+- **Idle storage cost:** about USD 0.003 per month (ledger storage-month estimate,
+  `experiments/E/derived/SPEND-v2/spend-aggregate.json`).
+- **Terraform-managed?** Yes, bucket and all five indexes. The bucket is
+  `aws_s3vectors_vector_bucket.unprotected` and the indexes are `aws_s3vectors_index.unprotected`
+  (`modules/s3_vectors/main.tf:58`, `:112`). `dev` sets `protect_stateful = false`
+  (`infra/terraform/environments/dev/main.tf:39`), so there is no `prevent_destroy` in `dev`.
+  The vectors are **data inside** those Terraform-managed indexes, not separate resources, and
+  Terraform does not track them. The bucket has `force_destroy = false` (`main.tf:68`).
+- **Which cleanup step removes them:**
+  - `cleanup.sh plan --mode session` refuses any plan reaching a data-tier resource, and
+    `aws_s3vectors_vector_bucket` and `aws_s3vectors_index` are in that list
+    (`scripts/lib/cleanup-lib.sh:25`; `scripts/cleanup.sh:580`). A session teardown therefore keeps
+    the vectors, by design.
+  - `cleanup.sh plan --mode full` then `apply` (human only) would destroy the indexes and then
+    the bucket through Terraform. The cleanup role is allowed `s3vectors:DeleteIndex` and
+    `s3vectors:DeleteVectorBucket` on this environment's bucket and indexes
+    (`infra/terraform/bootstrap/main.tf:1917-1921`). Destroying an index through the provider is
+    expected to remove the vectors it holds, so no separate vector-delete step should be needed.
+    **To confirm** (not verified in this edit, no AWS calls made): the pinned provider (6.71.0)
+    index delete behaviour with a non-empty index, from provider documentation or a human-run plan.
+  - `cleanup.sh empty-buckets` does **not** cover vectors. It empties only the raw, curated and
+    artifact buckets, each of which must be an `aws_s3_bucket` the approved full plan destroys
+    (`scripts/cleanup.sh:19`, `:363-380`, `:655`). Vector buckets are not `aws_s3_bucket`.
+- **GAPS (explicit):**
+  1. Neither the BEFORE nor the AFTER inventory counts vectors or lists vector indexes. The
+     inventory has no S3 Vectors section: `scripts/lib/cleanup-lib.sh` mentions `s3vectors` only
+     in the data-tier type list and in report classification (`:25`, `:348`), and `cleanup.sh`
+     has no vector listing. The vector bucket and indexes can appear only through Terraform state
+     and the `Project`/`Environment` tag listing, if the tag listing returns them. `report` cannot
+     show that 9,862 vectors were removed. Closing this gap is an infra-engineer work order
+     (add a read-only S3 Vectors section, with `s3vectors:ListIndexes` and `ListVectors` already in
+     the read policy at `bootstrap/main.tf:446-451`). Until then the human confirms removal by
+     inspection, with the index and bucket absent from the AFTER Terraform state.
+  2. Deleting only the vectors while keeping the indexes (partial cleanup) has no approved path.
+     The storage loaders' vector deletion plans are storage-engineer's, under their own gates
+     (see "Not yet inventoried"). The only approved route here is the full destroy.
+- **Required approval:** a written human decision after grading, naming the `dev` vector bucket
+  and the five index names above. Execution through `scripts/cleanup.sh`: `inventory`, `plan --mode
+  full` and `report` by deploy-engineer; `apply` (and `empty-buckets` for the data-lake buckets)
+  by the human only. Evidence needed for grading is kept until the instructor approves its archive
+  location.
+
 ## Not yet inventoried (to confirm in Phase 12-13)
 
 The Terraform-managed resources are handled by `scripts/cleanup.sh` (section above) and are not

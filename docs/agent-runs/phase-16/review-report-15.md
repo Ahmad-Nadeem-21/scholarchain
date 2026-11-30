@@ -56,3 +56,5 @@ What holds:
 ## Reviewer question answered by the orchestrator
 
 `docs/agent-runs/phase-16/deferred-to-phase-17.md` was modified by the orchestrator in this session. It appended the review-11, review-13 and review-14 deferrals and corrected item 5, as phase evidence assembly allows.
+
+> **Correction (orchestrator, 2026-11-30, after review-17 finding 1):** the sentence above is wrong about review-14. The review-14 deferrals were not appended at that time; only the review-11 and review-13 sections and the item-5 correction had been made. The review-14 and review-16 sections were added on 2026-11-30.

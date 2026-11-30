@@ -1,0 +1,57 @@
+# excerpt of .ops/sbt-check-p16cs6.log; columns: original line number, TAB, line (redacted)
+11	[info] scalafmt: Checking 2 Scala sources (<HOME>\Documents\scholarchain)...
+12	[info] scalafmt: Checking 5 Scala sources (<HOME>\Documents\scholarchain)...
+13	[success] Total time: 7 s, completed Nov 29, 2026, 3:22:42 PM
+14	[success] Total time: 1 s, completed Nov 29, 2026, 3:22:43 PM
+15	[info] verifyBuildPins: 26 dependencies pinned from the ledger
+16	[success] Total time: 3 s, completed Nov 29, 2026, 3:22:46 PM
+17	[info] verifySourceCoverage: all 730 Scala/Java sources are checked
+18	[success] Total time: 3 s, completed Nov 29, 2026, 3:22:49 PM
+19	[success] Total time: 15 s, completed Nov 29, 2026, 3:23:03 PM
+20	[info] scalafmt: Checking 2 Scala sources (<HOME>\Documents\scholarchain)...
+21	[info] scalafmt: Checking 5 Scala sources (<HOME>\Documents\scholarchain)...
+67	[info] verifyBuildPins: 26 dependencies pinned from the ledger
+81	SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
+684	[info] Run completed in 8 seconds, 108 milliseconds.
+685	[info] Total number of tests run: 517
+686	[info] Suites: completed 28, aborted 0
+687	[info] Tests: succeeded 517, failed 0, canceled 0, ignored 0, pending 0
+688	[info] All tests passed.
+695	[info] verifySourceCoverage: all 730 Scala/Java sources are checked
+791	[info] Run completed in 17 seconds, 135 milliseconds.
+792	[info] Total number of tests run: 172
+793	[info] Suites: completed 16, aborted 0
+794	[info] Tests: succeeded 172, failed 0, canceled 1, ignored 0, pending 0
+795	[info] All tests passed.
+8486	[info] Run completed in 1 hour, 7 minutes, 36 seconds.
+8487	[info] Total number of tests run: 172
+8488	[info] Suites: completed 24, aborted 0
+8489	[info] Tests: succeeded 172, failed 0, canceled 0, ignored 0, pending 0
+8490	[info] All tests passed.
+8491	[info] Run completed in 1 hour, 7 minutes, 36 seconds.
+8492	[info] Total number of tests run: 233
+8493	[info] Suites: completed 17, aborted 0
+8494	[info] Tests: succeeded 233, failed 0, canceled 0, ignored 0, pending 0
+8495	[info] All tests passed.
+8496	[info] Run completed in 1 hour, 7 minutes, 36 seconds.
+8497	[info] Total number of tests run: 144
+8498	[info] Suites: completed 20, aborted 0
+8499	[info] Tests: succeeded 144, failed 0, canceled 0, ignored 0, pending 0
+8500	[info] All tests passed.
+8501	[info] Run completed in 1 hour, 7 minutes, 36 seconds.
+8502	[info] Total number of tests run: 1963
+8503	[info] Suites: completed 92, aborted 0
+8504	[info] Tests: succeeded 1963, failed 0, canceled 0, ignored 0, pending 0
+8505	[info] All tests passed.
+8506	[info] Run completed in 1 hour, 7 minutes, 36 seconds.
+8507	[info] Total number of tests run: 1835
+8508	[info] Suites: completed 118, aborted 0
+8509	[info] Tests: succeeded 1835, failed 0, canceled 0, ignored 0, pending 0
+8510	[info] All tests passed.
+8511	[info] Run completed in 1 hour, 7 minutes, 36 seconds.
+8512	[info] Total number of tests run: 868
+8513	[info] Suites: completed 62, aborted 0
+8514	[info] Tests: succeeded 868, failed 0, canceled 0, ignored 0, pending 0
+8515	[info] All tests passed.
+8516	[info] markTestRun: all checks passed; wrote <HOME>\Documents\scholarchain\.claude\.last-test-run
+8517	[success] Total time: 4073 s (01:07:53.0), completed Nov 29, 2026, 4:30:56 PM

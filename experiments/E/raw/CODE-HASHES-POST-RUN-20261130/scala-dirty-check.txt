@@ -1,0 +1,2 @@
+git status --porcelain -- modules/core modules/storage modules/rag/src modules/services
+(empty: no modified or untracked files)

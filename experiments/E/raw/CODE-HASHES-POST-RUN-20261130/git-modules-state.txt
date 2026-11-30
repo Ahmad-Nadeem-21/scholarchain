@@ -1,0 +1,8 @@
+$ git status --porcelain -- modules/
+ M modules/rag/tools/offline_retriever_bridge.py
+ M modules/rag/tools/test_offline_retriever_bridge.py
+?? modules/rag/tools/logback-stderr.xml
+$ git diff --stat HEAD -- modules/
+ modules/rag/tools/offline_retriever_bridge.py      | 55 ++++++++++--
+ modules/rag/tools/test_offline_retriever_bridge.py | 97 +++++++++++++++++++++-
+ 2 files changed, 145 insertions(+), 7 deletions(-)

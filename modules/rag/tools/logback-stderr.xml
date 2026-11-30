@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Logback configuration (rag-engineer, P16-V2-R5): every log line goes to STDERR, level WARN.
+     The offline retriever's stdout carries protocol JSON lines only (OfflineProtocol.scala). Without a logback config,
+     logback-classic falls back to a DEBUG console appender on STDOUT, which interleaves Parquet/Hadoop log lines
+     ("19:13:06.254 [main] DEBUG ...") into the protocol stream. offline_retriever_bridge.py passes this file with
+     -Dlogback.configurationFile=<absolute path> unless the caller already set that property. -->
+<configuration>
+  <appender name="STDERR" class="ch.qos.logback.core.ConsoleAppender">
+    <target>System.err</target>
+    <encoder>
+      <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} -- %msg%n</pattern>
+    </encoder>
+  </appender>
+  <root level="WARN">
+    <appender-ref ref="STDERR"/>
+  </root>
+</configuration>

@@ -305,3 +305,18 @@ Sources: `docs/agent-runs/phase-16/review-report-10.md` (finding 3); `tests/cont
 - Decision: deferred to Phase 17.
 
 Status: open limitation, to be addressed in Phase 17.
+
+## 25. The services image sends DEBUG logs to CloudWatch without a logging config (Phase 16 v2; review-16 finding 3; review-17 finding 10, Q4; deferred to Phase 17)
+
+Sources: `docs/agent-runs/phase-16/review-report-16.md` (finding 3, line 55; line 15); `docs/agent-runs/phase-16/review-report-17.md` (finding 10, line 40; Q4, line 57); `docs/agent-runs/phase-16/deferred-to-phase-17.md` (finding 3 and Q4, lines 67-68); `build.sbt` (line 288); `docker/services/Dockerfile` (line 34); `modules/rag/tools/logback-stderr.xml`.
+
+- Measured (repository facts checked on 2026-11-29):
+  - `build.sbt:288` adds `ch.qos.logback % logback-classic` to the services build in `Runtime` scope.
+  - A search of `modules/**` finds no `logback*.xml` except `modules/rag/tools/logback-stderr.xml`. That file is used only by the offline retriever bridge, through `-Dlogback.configurationFile`. No services resource configures logback.
+  - `docker/services/Dockerfile:34` starts the service with `java ... -jar /app/app.jar` and no `logback.configurationFile` property.
+- Reported by review-16 (line 15) and the header comment of `logback-stderr.xml` (lines 3-4): with no configuration, logback-classic falls back to a DEBUG console appender on stdout.
+- Consequence (review-16 finding 3): on ECS, stdout goes to CloudWatch through the log driver. The deployed REST service and the bare offline main therefore log DEBUG, with unbounded log volume and cost, and request metadata. This was not observed in a deployed run. It is a reading of the code and the reviews.
+- Not verified: whether Apache HttpClient header DEBUG lines (`Authorization`, `X-Amz-Security-Token`) reach logback. That depends on a commons-logging to SLF4J bridge on the services Runtime classpath, which no review inspected (review-16 line 63; review-17 Q4). If such a bridge is present, the finding would be critical.
+- Fix required before any redeploy (human instruction): a services `src/main/resources/logback.xml` at INFO or WARN, plus a jar assertion in `verifyServicesAssembly`. Owners: service-engineer and build-engineer. Tracked in `docs/agent-runs/phase-16/deferred-to-phase-17.md`. The fix is not made.
+
+Status: open limitation, deferred to Phase 17. Fix before any redeploy of the services image.

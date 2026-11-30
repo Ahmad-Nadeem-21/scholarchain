@@ -1,0 +1,36 @@
+CODE-HASHES-POST-RUN-20261130 (repair of review-17 finding 9)
+
+Hashes were taken 2026-11-30 (UTC) AFTER the Experiment E run (full run
+2026-11-30T01:52:31Z to 01:58:27Z; run dir E-RETRIEVAL-full-20261130T015222Z).
+run-meta records only git HEAD a4d8d7177e47d49d75851a0a2dfaf011d97b935f from a
+dirty working tree; this directory is a post-hoc pin, not a run-time record.
+
+LIMITATION: these hashes CANNOT prove identity with the code that ran. They show
+only what the files are now. The mtime comparison below is circumstantial.
+
+Per-file mtime (UTC, from the filesystem) versus run start 01:52:31Z (see code-hashes.tsv):
+  experiments/E/tools/run_retrieval.py            01:13:20Z 2026-11-30  BEFORE start (consistent with being the code that ran)
+  experiments/E/tools/retrieval_contract.py       01:12:57Z 2026-11-30  BEFORE
+  experiments/E/tools/score_retrieval.py          2026-11-27T06:44:32Z  BEFORE
+  experiments/E/tools/build_relevance_labels.py   2026-11-27T00:58:38Z  BEFORE
+  modules/rag/tools/offline_retriever_bridge.py   01:15:04Z 2026-11-30  BEFORE
+  modules/rag/tools/logback-stderr.xml            01:13:38Z 2026-11-30  BEFORE
+No file has an mtime AFTER the run start. (mtimes can be preserved or reset by
+tools, so BEFORE is necessary, not sufficient, for "unchanged".)
+
+Review-17 Q1 (edited after 2026-11-30T01:52Z?): by mtime, no. The latest mtime
+among the six files is 01:15:04Z, about 37 min before run start. Not covered:
+modules/rag/tools/test_offline_retriever_bridge.py (modified, uncommitted, not
+used at run time, so not hashed).
+
+Scala sources (services, rag, storage, core) used by the retriever and loader:
+committed in a4d8d77 and unchanged in the working tree. Evidence:
+git-status-porcelain.txt, git-modules-state.txt (only the Python bridge, its
+test, and logback-stderr.xml differ under modules/), scala-dirty-check.txt
+(empty for modules/core, storage, rag/src, services), and
+scala-sources-tracked-list.txt (tracked .scala list). They are pinned by
+reference to commit a4d8d7177e47d49d75851a0a2dfaf011d97b935f, not hashed.
+
+Files here: code-hashes.tsv, git-rev-parse-HEAD.txt, git-status-porcelain.txt,
+git-modules-state.txt, scala-*.txt, make_code_hashes.py (generator), SHA256SUMS.
+SHA256SUMS covers every file here except itself.

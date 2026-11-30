@@ -165,7 +165,7 @@ offline:
 # The runtime RetrievalMode.FUSED (`fused`) is NOT EVALUATED. AWS calls per full run (293 queries): 293 Titan query embeddings (shared in one process;
 # 586 if not) and 586 QueryVectors calls; graph-only makes none.
 offline_v1:
-  status: "DESIGN + HARNESS. NOT APPROVED. NOT RUN."
+  status: "RUN COMPLETE 2026-11-29/30 (P16-V2-X8): vector load completed and the full retrieval run completed, human-approved (run-meta approved_by); see offline_v1_run at the end of this file. Earlier text in this section is the pre-run design record."
   labels: experiments/E/labels/E-RELEVANCE-v1/
   label_builder: experiments/E/tools/build_relevance_labels.py
   runner_skeleton: experiments/E/tools/run_retrieval.py       # contract: experiments/E/tools/retrieval_contract.py; retrieval logic is rag-engineer's
@@ -198,3 +198,24 @@ offline_v1:
     - "rag's local Parquet readers (LocalGraphIndex builds storage's LocalDirObjectStore and ParquetGraphRowSource) are accepted by the human as non-AWS adapters (decision 3, P16-V2-X3); rag-engineer documents this in rag."
   blocked:
     - "BLOCKED-ON human: approve the manifest and the cost (USD 0.50 cap via the phase16-v2 spend ledger); run the vector load and the retrieval run; record vector run id and decision reference"
+
+# P16-V2-X8 (2026-11-29, experiment-engineer): COMPLETED RUN POINTERS. Raw is immutable; every directory below has a SHA256SUMS (sha256sum -c).
+offline_v1_run:
+  status: "COMPLETE (full run exit 0, 293 queries x 3 modes, 0 error / 0 abstained / 0 missing lines). Label REAL-DATA (LOCAL). Human-approved (run-meta approved_by)."
+  vector_load:
+    raw: experiments/E/raw/VECTOR-LOAD-v2/            # redacted copies: summary.json, units.jsonl, both driver outputs, ledger-digest.json (original 7 MB ledger.jsonl stays local, sha256 recorded), redaction-report.json
+    result: "9,862 vectors loaded (researcher-profile 3500, collaboration-community 1500, paper-abstract 4000, topic-institution-summary 862, collaboration-path 0 units), 9,862 embed calls, 494 put calls, 0 retries, 0 rejected, 3,765,773 Titan tokens; attempt 1 failed on an SSO client error before any spend (kept), attempt 2 completed"
+  retrieval_pilot:
+    raw: experiments/E/raw/E-RETRIEVAL-pilot-20261130T015034Z/
+    role: "PILOT (limit 5 queries, parse-fix check). Not a result: it is never scored, tabled or averaged into the full run. Kept as evidence that the runner was exercised before the full run."
+  retrieval_full:
+    run_id: E-RETRIEVAL-full-20261130T015222Z
+    raw: experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z/
+    derived: experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/     # scorer: experiments/E/tools/score_retrieval.py (reproduced byte-identical into a scratch dir in P16-V2-X8); e_call_counts.json from experiments/E/tools/freeze_p16v2_x8.py calls
+    modes: [graph-only, vector-only, rank-fusion]
+    fused_runtime: "NOT EVALUATED (RetrievalMode.FUSED); rank-fusion (rrf-v1, k=60, listDepth 50) is the evaluated fused method, evaluation-only and EXPLORATORY; graph-only is a CEILING / ORACLE (labels share its rules)"
+  spend:
+    raw_redacted_ledger: experiments/E/raw/SPEND-LEDGER-v2/
+    aggregate: experiments/E/derived/SPEND-v2/spend-aggregate.json
+    cap_usd: "0.50"
+  tools: [experiments/E/tools/freeze_p16v2_x8.py]    # vector-load, ledger, calls, sums, scan

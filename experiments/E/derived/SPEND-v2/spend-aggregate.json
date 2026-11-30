@@ -1,0 +1,104 @@
+{
+  "budget_ids": [
+    "phase16-v2"
+  ],
+  "by_activity": {
+    "retrieval": {
+      "calls": 894,
+      "lines": 894,
+      "tokens": 4612,
+      "usd": "0.00396624"
+    },
+    "vector-load": {
+      "calls": 10356,
+      "lines": 10850,
+      "tokens": 3765773,
+      "usd": "0.12762739158"
+    }
+  },
+  "by_activity_kind": {
+    "retrieval/s3vectors-query": {
+      "calls": 596,
+      "lines": 596,
+      "tokens": 0,
+      "usd": "0.0038740"
+    },
+    "retrieval/titan-billed": {
+      "calls": 298,
+      "lines": 298,
+      "tokens": 4612,
+      "usd": "0.00009224"
+    },
+    "vector-load/s3vectors-put": {
+      "calls": 494,
+      "lines": 494,
+      "tokens": 0,
+      "usd": "0.0493262144"
+    },
+    "vector-load/s3vectors-storage-month": {
+      "calls": 0,
+      "lines": 494,
+      "tokens": 0,
+      "usd": "0.00298571718"
+    },
+    "vector-load/titan-billed": {
+      "calls": 9862,
+      "lines": 9862,
+      "tokens": 3765773,
+      "usd": "0.07531546"
+    }
+  },
+  "copy_bytes": 5396025,
+  "copy_sha256": "aa23107cbcf114af21b6cd92c75b127eadfffb9e0330fa4e482ca488c4af5a75",
+  "first_at": "2026-11-29T21:13:25.187669200Z",
+  "last_at": "2026-11-30T01:58:27.526612100Z",
+  "note": "usd values are exact Decimal sums of the per-line usd strings; per-line fields usd/tokens/calls/activity/kind/at/budgetId are unchanged in the copy; runDir and loadKey are redacted by the rules above",
+  "redaction_counts": {
+    "R1_vector_bucket": 10850,
+    "R4_home_path": 11744
+  },
+  "redaction_rules": [
+    "R1_vector_bucket -> <vector-bucket>",
+    "R2_arn -> <arn>",
+    "R3_account_id -> <account-id>",
+    "R4_home_path -> <home>",
+    "R5_aws_profile -> <aws-profile>",
+    "R6_aws_host -> <aws-host>",
+    "R7_access_key -> <aws-access-key>"
+  ],
+  "retrieval_by_run_dir_and_kind": {
+    "E-RETRIEVAL-full-20261130T015222Z/s3vectors-query": {
+      "calls": 586,
+      "lines": 586,
+      "tokens": 0,
+      "usd": "0.0038090"
+    },
+    "E-RETRIEVAL-full-20261130T015222Z/titan-billed": {
+      "calls": 293,
+      "lines": 293,
+      "tokens": 4561,
+      "usd": "0.00009122"
+    },
+    "E-RETRIEVAL-pilot-20261130T015034Z/s3vectors-query": {
+      "calls": 10,
+      "lines": 10,
+      "tokens": 0,
+      "usd": "0.0000650"
+    },
+    "E-RETRIEVAL-pilot-20261130T015034Z/titan-billed": {
+      "calls": 5,
+      "lines": 5,
+      "tokens": 51,
+      "usd": "0.00000102"
+    }
+  },
+  "schema": "SPEND-AGGREGATE-v1",
+  "source_bytes": 5752165,
+  "source_sha256": "1fa8e6353758f63751de0821c4cdf6fa6073d97653acb08aba866016e567437f",
+  "total": {
+    "calls": 11250,
+    "lines": 11744,
+    "tokens": 3770385,
+    "usd": "0.13159363158"
+  }
+}

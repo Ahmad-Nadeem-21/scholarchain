@@ -178,5 +178,20 @@ class RunWriter:
             f.close()
 
 
+def snippet(text, limit: int = 300) -> str:
+    """Bounded, single-line rendering of offending text for error messages."""
+    s = str(text).replace("\r", "\\r").replace("\n", "\\n")
+    return s if len(s) <= limit else s[:limit] + f"...[truncated, {len(s)} chars]"
+
+
 def read_jsonl(p: Path) -> list[dict]:
-    return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+    """One JSON value per non-blank line. A bad line raises ContractError naming the file, the 1-based line number and the line."""
+    rows = []
+    for n, l in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+        if not l.strip():
+            continue
+        try:
+            rows.append(json.loads(l))
+        except json.JSONDecodeError as e:
+            raise ContractError(f"{p} line {n}: not valid JSON ({e.msg}: column {e.colno}, char {e.pos}); offending line: {snippet(l)!r}") from e
+    return rows
