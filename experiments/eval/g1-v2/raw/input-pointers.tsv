@@ -1,0 +1,3 @@
+label	path	bytes	sha256	expected_sha256	expected_source	matches_expected
+decisions-v2	.ops/rehearsal/er-out/decisions.jsonl	861557580	456e2d233eff18180f3fb2ab257a22af3e364bb27f4f657d3fd18b59c9f9f5c1	456e2d233eff18180f3fb2ab257a22af3e364bb27f4f657d3fd18b59c9f9f5c1	experiments/gold-set-v2/manifest.yaml	yes
+decisions-v3	.ops/er-v3-n10000-20261126T043241Z/er-out/decisions.jsonl	861555588	862772eb837b833daf2056873faf243c987070b4ba913d60c2db76b0fa7b40c7	862772eb837b833daf2056873faf243c987070b4ba913d60c2db76b0fa7b40c7	experiments/A/local-v3-n10000/raw/outputs.sha256	yes

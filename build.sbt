@@ -148,6 +148,8 @@ lazy val awsBedrockRuntime = "software.amazon.awssdk" % "bedrockruntime" % Versi
 lazy val awsSqs = "software.amazon.awssdk" % "sqs" % Versions.awsSdk
 lazy val awsSecretsManager = "software.amazon.awssdk" % "secretsmanager" % Versions.awsSdk
 lazy val awsApacheClient = "software.amazon.awssdk" % "apache-client" % Versions.awsSdk
+lazy val awsSso = "software.amazon.awssdk" % "sso" % Versions.awsSdk
+lazy val awsSsoOidc = "software.amazon.awssdk" % "ssooidc" % Versions.awsSdk
 
 // Fat-jar packaging shared by job and service artifacts. Provided dependencies are left out.
 // Merge rules (first match wins; anything else keeps the plugin default):
@@ -240,6 +242,9 @@ lazy val storage = (project in file("modules/storage"))
       awsSecretsManager,
       // The synchronous HTTP client is needed only when the clients run.
       awsApacheClient % Runtime,
+      // SSO profile credential resolution for the laptop mains (sso, ssooidc), runtime only.
+      awsSso % Runtime,
+      awsSsoOidc % Runtime,
       parquetHadoop,
       hadoopClientApi,
       hadoopClientRuntime % Runtime
@@ -276,6 +281,9 @@ lazy val services = (project in file("modules/services"))
     name := "services",
     libraryDependencies ++= Seq(
       slf4jApi,
+      // SSO profile credential resolution (sso, ssooidc), runtime only.
+      awsSso % Runtime,
+      awsSsoOidc % Runtime,
       // The logging implementation stays in Runtime scope.
       "ch.qos.logback" % "logback-classic" % Versions.logback % Runtime
     ),

@@ -1,0 +1,48 @@
+# excerpt of .ops/sbt-check-p16cs4-r2.log (original sha256 9ecd8b44fbf9dbf9fe30e84c40cd55d6e7c3bf7fefbdcc2919cd7dd928a26a60); lines kept: failing-test lines (+2 following), summary lines, [error] lines, 'Run completed' lines; prefix N: is the original line number
+604:[info] Run completed in 6 seconds, 53 milliseconds.
+605:[info] Total number of tests run: 517
+606:[info] Suites: completed 28, aborted 0
+607:[info] Tests: succeeded 517, failed 0, canceled 0, ignored 0, pending 0
+608:[info] All tests passed.
+769:[info] Run completed in 11 seconds, 416 milliseconds.
+770:[info] Total number of tests run: 172
+771:[info] Suites: completed 16, aborted 0
+772:[info] Tests: succeeded 172, failed 0, canceled 1, ignored 0, pending 0
+773:[info] All tests passed.
+8252:[info] - 504 TIMEOUT only when the request deadline is used up before the run is accepted *** FAILED *** (10 seconds, 93 milliseconds)
+8253:[info]   java.io.IOException: taken.await(10L, java.util.concurrent.TimeUnit.SECONDS) was false the server never took a deadline
+8254:[info]   at java.net.http/jdk.internal.net.http.HttpClientImpl.send(HttpClientImpl.java:919)
+8470:[info] Run completed in 1 hour, 21 minutes, 5 seconds.
+8471:[info] Total number of tests run: 144
+8472:[info] Suites: completed 20, aborted 0
+8473:[info] Tests: succeeded 144, failed 0, canceled 0, ignored 0, pending 0
+8474:[info] All tests passed.
+8475:[info] Run completed in 1 hour, 21 minutes, 5 seconds.
+8476:[info] Total number of tests run: 868
+8477:[info] Suites: completed 62, aborted 0
+8478:[info] Tests: succeeded 868, failed 0, canceled 0, ignored 0, pending 0
+8479:[info] All tests passed.
+8480:[info] Run completed in 1 hour, 21 minutes, 5 seconds.
+8481:[info] Total number of tests run: 1824
+8482:[info] Suites: completed 117, aborted 0
+8483:[info] Tests: succeeded 1824, failed 0, canceled 0, ignored 0, pending 0
+8484:[info] All tests passed.
+8485:[info] Run completed in 1 hour, 21 minutes, 5 seconds.
+8486:[info] Total number of tests run: 172
+8487:[info] Suites: completed 24, aborted 0
+8488:[info] Tests: succeeded 172, failed 0, canceled 0, ignored 0, pending 0
+8489:[info] All tests passed.
+8490:[info] Run completed in 1 hour, 21 minutes, 5 seconds.
+8491:[info] Total number of tests run: 1960
+8492:[info] Suites: completed 91, aborted 0
+8493:[info] Tests: succeeded 1960, failed 0, canceled 0, ignored 0, pending 0
+8494:[info] All tests passed.
+8495:[info] Run completed in 1 hour, 21 minutes, 5 seconds.
+8496:[info] Total number of tests run: 229
+8497:[info] Suites: completed 17, aborted 0
+8498:[info] Tests: succeeded 228, failed 1, canceled 0, ignored 0, pending 0
+8499:[info] *** 1 TEST FAILED ***
+8500:[error] Failed tests:
+8501:[error] 	scholarchain.services.QuerySpec
+8502:[error] (services / Test / test) sbt.TestsFailedException: Tests unsuccessful
+8503:[error] Total time: 4869 s (01:21:09.0), completed Nov 28, 2026, 4:34:22 AM

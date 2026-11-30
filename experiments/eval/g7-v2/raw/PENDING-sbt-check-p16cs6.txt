@@ -1,0 +1,2 @@
+The full sbt check requested for the final state is running at freeze time (.ops/sbt-check-p16cs6.log, still being written; NOT frozen, NOT hashed, no result recorded here).
+Result: PENDING. A new versioned file under g7-v2/results/ must record it after the run ends; this directory is never edited.

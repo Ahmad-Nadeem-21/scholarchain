@@ -1,0 +1,705 @@
+{
+  "cross_checks": {
+    "files": 778,
+    "index_equals_m1_index": true,
+    "m1_check_equals_frozen_m1": true
+  },
+  "demo_path": {
+    "same": true,
+    "v2": {
+      "2015-2018": {
+        "length": null,
+        "names": null
+      },
+      "2015-2023": {
+        "length": 2,
+        "names": [
+          "Ian T. Foster",
+          "Vitali A. Morozov",
+          "Yasaman Ghadar"
+        ]
+      },
+      "2019-2023": {
+        "length": null,
+        "names": null
+      }
+    },
+    "v3": {
+      "2015-2018": {
+        "length": null,
+        "names": null
+      },
+      "2015-2023": {
+        "length": 2,
+        "names": [
+          "Ian T. Foster",
+          "Vitali A. Morozov",
+          "Yasaman Ghadar"
+        ]
+      },
+      "2019-2023": {
+        "length": null,
+        "names": null
+      }
+    }
+  },
+  "group": 2,
+  "input_files": {
+    "m1_v2": "experiments/eval/m1/v2-frozen/raw/g2_m1_results.json",
+    "m1_v3": "experiments/eval/m1/v3-n10000-20261126T043241Z/raw/g2_m1_results.json",
+    "v2_results": "experiments/eval/results/g2_graph/g2_graph_results.json",
+    "v3_results": "experiments/eval/g2-v3/results/g2_graph_v3_results.json",
+    "v3_run_file_index": "experiments/eval/g2-v3/raw/v3-run-file-index.tsv"
+  },
+  "known_graph_tests": {
+    "by_category": {
+      "bridge / participation": 2,
+      "community (label propagation)": 3,
+      "components": 2,
+      "k-core (coreness)": 4,
+      "paths (bidirectional BFS, sampled lengths)": 3
+    },
+    "known_graph_spec_tests": 14,
+    "note": "Recorded run: sparkAnalytics/test, 2026-11-22 (D-36 targeted gate), not re-run in Phase 16. The full sbt check on 2026-11-23 (3279 tests, 0 failed) is the human's record; per-suite counts of that run are not recorded.",
+    "source": "experiments/eval/raw/g2_graph/gate-spark.log",
+    "status": "FROM THE LAST RECORDED RUN, NOT RERUN (no JVM in this work order, and the v3 run changed no Spark code)",
+    "totals": {
+      "suites_completed": [
+        19,
+        0
+      ],
+      "tests": [
+        142,
+        0,
+        0,
+        0,
+        0
+      ],
+      "tests_run": [
+        142
+      ]
+    }
+  },
+  "label": "v2 vs v3 (er-policy-v3) graph correctness, REAL-DATA (LOCAL) n10000, no AWS",
+  "provenance_audit_edges_in_common_with_v2": 2,
+  "provenance_audit_note": "The 20-edge sample is seeded (random.Random(16).sample over sorted edgeId). Because v3 has a different edge-ID set, only 2 of the 20 sampled edges are the same as in the v2 sample; the v3 audit is a fresh draw from the same procedure, rerun deterministically on the v3 Parquet.",
+  "rows": [
+    {
+      "check": "rows: author_mentions",
+      "delta": 0,
+      "source": "table_row_counts",
+      "v2": 123316,
+      "v3": 123316
+    },
+    {
+      "check": "rows: authored",
+      "delta": -26,
+      "source": "table_row_counts",
+      "v2": 50815,
+      "v3": 50789
+    },
+    {
+      "check": "rows: authorship",
+      "delta": 0,
+      "source": "table_row_counts",
+      "v2": 123316,
+      "v3": 123316
+    },
+    {
+      "check": "rows: coauthor",
+      "delta": -102,
+      "source": "table_row_counts",
+      "v2": 175807,
+      "v3": 175705
+    },
+    {
+      "check": "rows: disagree",
+      "delta": 0,
+      "source": "table_row_counts",
+      "v2": 103423,
+      "v3": 103423
+    },
+    {
+      "check": "rows: paths_results",
+      "delta": 0,
+      "source": "table_row_counts",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "rows: researchers",
+      "delta": 0,
+      "source": "table_row_counts",
+      "v2": 39655,
+      "v3": 39655
+    },
+    {
+      "check": "rows: resolves_to",
+      "delta": 0,
+      "source": "table_row_counts",
+      "v2": 123316,
+      "v3": 123316
+    },
+    {
+      "check": "rows: source_works",
+      "delta": 0,
+      "source": "table_row_counts",
+      "v2": 29354,
+      "v3": 29354
+    },
+    {
+      "check": "rows: support",
+      "delta": -198,
+      "source": "table_row_counts",
+      "v2": 187640,
+      "v3": 187442
+    },
+    {
+      "check": "rows: works",
+      "delta": -9,
+      "source": "table_row_counts",
+      "v2": 10104,
+      "v3": 10095
+    },
+    {
+      "check": "integrity violations: authored.fromId -> researchers",
+      "delta": 0,
+      "source": "referential_integrity",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "integrity violations: authored.toId -> works.canonicalWorkId",
+      "delta": 0,
+      "source": "referential_integrity",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "integrity violations: authorship_records.mentionId -> author_mentions",
+      "delta": 0,
+      "source": "referential_integrity",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "integrity violations: authorship_records.researcherId -> researchers",
+      "delta": 0,
+      "source": "referential_integrity",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "integrity violations: authorship_records.workId -> source_works.workId",
+      "delta": 0,
+      "source": "referential_integrity",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "INFORMATIONAL integrity violations: authorship_records.workId -> works.canonicalWorkId",
+      "delta": 45,
+      "source": "referential_integrity",
+      "v2": 80670,
+      "v3": 80715
+    },
+    {
+      "check": "integrity violations: coauthor.researcherA -> researchers",
+      "delta": 0,
+      "source": "referential_integrity",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "integrity violations: coauthor.researcherB -> researchers",
+      "delta": 0,
+      "source": "referential_integrity",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "integrity violations: coauthor_support.edgeId -> coauthor.edgeId",
+      "delta": 0,
+      "source": "referential_integrity",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "integrity violations: coauthor_support.workId -> works.canonicalWorkId",
+      "delta": 0,
+      "source": "referential_integrity",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "integrity violations: resolves_to.fromId -> author_mentions",
+      "delta": 0,
+      "source": "referential_integrity",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "integrity violations: resolves_to.toId -> researchers",
+      "delta": 0,
+      "source": "referential_integrity",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "integrity violations: source_works.canonicalWorkId -> works",
+      "delta": 0,
+      "source": "referential_integrity",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: author_mentions duplicate mentionId",
+      "delta": 0,
+      "source": "duplicates",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: authored duplicate (fromId, toId) rows",
+      "delta": 0,
+      "source": "duplicates",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: authored duplicate edgeId rows",
+      "delta": 0,
+      "source": "duplicates",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: coauthor duplicate (researcherA, researcherB, windowKey) rows",
+      "delta": 0,
+      "source": "duplicates",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: coauthor duplicate edgeId rows",
+      "delta": 0,
+      "source": "duplicates",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: coauthor rows",
+      "delta": -102,
+      "source": "duplicates",
+      "v2": 175807,
+      "v3": 175705
+    },
+    {
+      "check": "duplicates: coauthor rows duplicated on edgeId or on (researcherA, researcherB, windowKey), each row once",
+      "delta": 0,
+      "source": "duplicates",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: coauthor rows violating canonical order (researcherA >= researcherB)",
+      "delta": 0,
+      "source": "duplicates",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: coauthor self-loops (A == B)",
+      "delta": 0,
+      "source": "duplicates",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: coauthor_support duplicate (edgeId, workId) rows",
+      "delta": 0,
+      "source": "duplicates",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: researchers duplicate researcherId",
+      "delta": 0,
+      "source": "duplicates",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: resolves_to duplicate fromId rows",
+      "delta": 0,
+      "source": "duplicates",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: works duplicate canonicalWorkId",
+      "delta": 0,
+      "source": "duplicates",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "duplicates: duplicate_rate_edge_rows",
+      "delta": 0.0,
+      "source": "duplicates",
+      "v2": 0.0,
+      "v3": 0.0
+    },
+    {
+      "check": "orphans: author mentions without a resolves_to edge",
+      "delta": 0,
+      "source": "orphans",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "orphans: coauthor edge rows without any support row",
+      "delta": 0,
+      "source": "orphans",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "orphans: coauthor_support rows whose edge is missing",
+      "delta": 0,
+      "source": "orphans",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "orphans: researchers in no coauthor edge (any window)",
+      "delta": 19,
+      "source": "orphans",
+      "v2": 7999,
+      "v3": 8018
+    },
+    {
+      "check": "orphans: researchers without any AUTHORED edge",
+      "delta": 0,
+      "source": "orphans",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "orphans: researchers without any authorship record",
+      "delta": 0,
+      "source": "orphans",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "orphans: researchers without any resolves_to edge",
+      "delta": 0,
+      "source": "orphans",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "orphans: works without any AUTHORED edge",
+      "delta": 0,
+      "source": "orphans",
+      "v2": 0,
+      "v3": 0
+    },
+    {
+      "check": "support: edge_rows",
+      "delta": -102,
+      "source": "coauthor_edge_support",
+      "v2": 175807,
+      "v3": 175705
+    },
+    {
+      "check": "support: edges_with_ge1_verified_support",
+      "delta": -102,
+      "source": "coauthor_edge_support",
+      "v2": 175807,
+      "v3": 175705
+    },
+    {
+      "check": "support: support_rate",
+      "delta": 0.0,
+      "source": "coauthor_edge_support",
+      "v2": 1.0,
+      "v3": 1.0
+    },
+    {
+      "check": "support: edges_all_support_rows_verified",
+      "delta": -102,
+      "source": "coauthor_edge_support",
+      "v2": 175807,
+      "v3": 175705
+    },
+    {
+      "check": "support: fully_verified_rate",
+      "delta": 0.0,
+      "source": "coauthor_edge_support",
+      "v2": 1.0,
+      "v3": 1.0
+    },
+    {
+      "check": "support: edges_jointPublicationCount_equals_support_rows",
+      "delta": -102,
+      "source": "coauthor_edge_support",
+      "v2": 175807,
+      "v3": 175705
+    },
+    {
+      "check": "support: count_match_rate",
+      "delta": 0.0,
+      "source": "coauthor_edge_support",
+      "v2": 1.0,
+      "v3": 1.0
+    },
+    {
+      "check": "support: support_rows",
+      "delta": -198,
+      "source": "coauthor_edge_support",
+      "v2": 187640,
+      "v3": 187442
+    },
+    {
+      "check": "support: support_rows_verified",
+      "delta": -198,
+      "source": "coauthor_edge_support",
+      "v2": 187640,
+      "v3": 187442
+    },
+    {
+      "check": "provenance audit: traced of 20",
+      "delta": 0,
+      "source": "provenance_audit (seed 16, sorted edgeId sample)",
+      "v2": 20,
+      "v3": 20
+    },
+    {
+      "check": "provenance audit: all supporting works carry a DBLP key, of 20",
+      "delta": 1,
+      "source": "provenance_audit",
+      "v2": 19,
+      "v3": 20
+    },
+    {
+      "check": "M1: canonical_works",
+      "delta": -9,
+      "source": "m1/v2-frozen vs g2_graph_v3 m1_duplicate_doi",
+      "v2": 10104,
+      "v3": 10095
+    },
+    {
+      "check": "M1: duplicate_doi_clusters",
+      "delta": -3,
+      "source": "m1/v2-frozen vs g2_graph_v3 m1_duplicate_doi",
+      "v2": 5,
+      "v3": 2
+    },
+    {
+      "check": "M1: works_in_clusters",
+      "delta": -12,
+      "source": "m1/v2-frozen vs g2_graph_v3 m1_duplicate_doi",
+      "v2": 20,
+      "v3": 8
+    },
+    {
+      "check": "M1: excess_works",
+      "delta": -9,
+      "source": "m1/v2-frozen vs g2_graph_v3 m1_duplicate_doi",
+      "v2": 15,
+      "v3": 6
+    },
+    {
+      "check": "M1 2015-2018: edge_rows",
+      "delta": 0,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 29389,
+      "v3": 29389
+    },
+    {
+      "check": "M1 2015-2018: support_rows",
+      "delta": 0,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 32710,
+      "v3": 32710
+    },
+    {
+      "check": "M1 2015-2018: inflated_rows",
+      "delta": 0,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 561,
+      "v3": 561
+    },
+    {
+      "check": "M1 2015-2018: excess_support_rows",
+      "delta": 0,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 1122,
+      "v3": 1122
+    },
+    {
+      "check": "M1 2015-2018: excess_support_share",
+      "delta": 0.0,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 0.034301436869458884,
+      "v3": 0.034301436869458884
+    },
+    {
+      "check": "M1 2015-2023: edge_rows",
+      "delta": -51,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 87373,
+      "v3": 87322
+    },
+    {
+      "check": "M1 2015-2023: support_rows",
+      "delta": -99,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 93820,
+      "v3": 93721
+    },
+    {
+      "check": "M1 2015-2023: inflated_rows",
+      "delta": -24,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 591,
+      "v3": 567
+    },
+    {
+      "check": "M1 2015-2023: excess_support_rows",
+      "delta": -48,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 1182,
+      "v3": 1134
+    },
+    {
+      "check": "M1 2015-2023: excess_support_share",
+      "delta": -0.0004988501967328387,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 0.012598593050522277,
+      "v3": 0.012099742853789439
+    },
+    {
+      "check": "M1 2019-2023: edge_rows",
+      "delta": -51,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 59045,
+      "v3": 58994
+    },
+    {
+      "check": "M1 2019-2023: support_rows",
+      "delta": -99,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 61110,
+      "v3": 61011
+    },
+    {
+      "check": "M1 2019-2023: inflated_rows",
+      "delta": -24,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 30,
+      "v3": 6
+    },
+    {
+      "check": "M1 2019-2023: excess_support_rows",
+      "delta": -48,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 60,
+      "v3": 12
+    },
+    {
+      "check": "M1 2019-2023: excess_support_share",
+      "delta": -0.0007851501898460137,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 0.0009818360333824251,
+      "v3": 0.00019668584353641148
+    },
+    {
+      "check": "M1 ALL: edge_rows",
+      "delta": -102,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 175807,
+      "v3": 175705
+    },
+    {
+      "check": "M1 ALL: support_rows",
+      "delta": -198,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 187640,
+      "v3": 187442
+    },
+    {
+      "check": "M1 ALL: inflated_rows",
+      "delta": -48,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 1182,
+      "v3": 1134
+    },
+    {
+      "check": "M1 ALL: excess_support_rows",
+      "delta": -96,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 2364,
+      "v3": 2268
+    },
+    {
+      "check": "M1 ALL: excess_support_share",
+      "delta": -0.0004988501967328387,
+      "source": "m1/v2-frozen vs g2_graph_v3",
+      "v2": 0.012598593050522277,
+      "v3": 0.012099742853789439
+    },
+    {
+      "check": "identityStatus: CONFLICT_CANDIDATE",
+      "delta": 0,
+      "source": "identity_cases",
+      "v2": 6737,
+      "v3": 6737
+    },
+    {
+      "check": "identityStatus: LINKED",
+      "delta": 0,
+      "source": "identity_cases",
+      "v2": 23226,
+      "v3": 23226
+    },
+    {
+      "check": "identityStatus: LINKED_WITH_INTERNAL_DISAGREEMENT",
+      "delta": 0,
+      "source": "identity_cases",
+      "v2": 4931,
+      "v3": 4931
+    },
+    {
+      "check": "identityStatus: NO_CANDIDATE",
+      "delta": 0,
+      "source": "identity_cases",
+      "v2": 4666,
+      "v3": 4666
+    },
+    {
+      "check": "identityStatus: REJECTED_ONLY",
+      "delta": 0,
+      "source": "identity_cases",
+      "v2": 2,
+      "v3": 2
+    },
+    {
+      "check": "identityStatus: UNRESOLVED_CANDIDATE",
+      "delta": 0,
+      "source": "identity_cases",
+      "v2": 93,
+      "v3": 93
+    }
+  ],
+  "supersedes": "Nothing is overwritten. results/g2_graph/g2_graph_results.json (Spark v2, run:v1:640666acad851b6bff49e24cb06fa7b7) stays frozen and valid for v2. These v3 files ADD the v3 run (run:v1:e4dbc0e76bf8faffed2a4588476375e5). Where the two differ, v3 is the graph of the integrated er-policy-v3 run.",
+  "v2_run_id": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+  "v3_run_id": "run:v1:e4dbc0e76bf8faffed2a4588476375e5",
+  "v3_run_verification": {
+    "files_indexed": 778,
+    "mismatches": [],
+    "verified_against": "NONE (no earlier frozen index); the per-file index written by this run is experiments/eval/g2-v3/raw/v3-run-file-index.tsv"
+  }
+}

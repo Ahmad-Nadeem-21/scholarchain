@@ -481,7 +481,7 @@ Committed machine manifests: `experiments/exp-a-emr/exp-a-emr.manifest` (EMR pha
 
 Phase 15 session S1 produced no result: its apply failed and no pipeline execution started ([incident report](docs/incidents/2026-11-18-s1-partial-stack-left-running.md)). Archive location of experiment results: `TODO(results)`.
 
-Cost by experiment and the largest cost drivers (required by the spec): `TODO(results)`. Costs are not quoted in this README or in the runbook. They live in the cost table of `reports/final-report.md` and in `docs/evaluation.md`, with Cost Explorer evidence (`TODO(results)`: neither file exists yet).
+Cost by experiment and the largest cost drivers (required by the spec): `TODO(results)`. Costs are not quoted in this README or in the runbook. They live in the cost table of `reports/final-report.md` and in `docs/evaluation.md`, with Cost Explorer evidence (`TODO(results)`: `reports/final-report.md` does not exist yet; [docs/evaluation.md](docs/evaluation.md) exists and records the cost note in its section 6.1).
 
 ## Cleanup
 
@@ -521,7 +521,7 @@ Spec IDs from `docs/course-spec.md:2763-2784`. "Status" is what is in the reposi
 | D04 | Deterministic build | [build.sbt](build.sbt), [project/Versions.scala](project/Versions.scala), [.scalafmt.conf](.scalafmt.conf) | present; `sbt check` outcome in the replay record | build-engineer; versions dependency-updater |
 | D05 | Dataset package | [datasets/](datasets/README.md) | present (manifest, schemas, synthetic samples, scripts); upstream facts partly `UNVERIFIED` | dataset-engineer |
 | D06 | Hadoop package | [modules/hadoop/](modules/hadoop/README.md) | code and tests present; EMR run result `TODO(results)` | hadoop-engineer |
-| D07 | Entity-resolution package | [modules/entity-resolution/](modules/entity-resolution/README.md) | code present; gold set and evaluation results `TODO(results)` | entity-resolution-engineer; gold labels human |
+| D07 | Entity-resolution package | [modules/entity-resolution/](modules/entity-resolution/README.md) | code present; gold set is 168 synthetic pairs, and real-data precision/recall is NOT MEASURED (GOLD-SET-V2 not labelled). Group 1 is FINAL (reframed) in [docs/evaluation.md](docs/evaluation.md) section 2: synthetic policy-logic check plus real-data label-free statistics | entity-resolution-engineer; gold labels human |
 | D08 | Spark package | [modules/spark/](modules/spark/README.md) | code and tests present; bounded run results `TODO(results)` | spark-engineer |
 | D09 | Storage package | [modules/storage/](modules/storage/README.md) | code and tests present; live load results `TODO(results)` | storage-engineer |
 | D10 | Runtime collaboration-analysis package | [modules/rag/](modules/rag/), [prompts/](prompts/runtime/) | code, prompts and schemas present; retrieval and answer evaluation `TODO(results)` | rag-engineer |
@@ -530,7 +530,7 @@ Spec IDs from `docs/course-spec.md:2763-2784`. "Status" is what is in the reposi
 | D13 | Reproducibility automation | [scripts/](scripts/), [.github/workflows/check.yml](.github/workflows/check.yml) | scripts present; CI run evidence `TODO(results)` | infra-engineer |
 | D14 | Deployment package | [reports/deployments/](reports/deployments/); release manifest under `reports/releases/` `TODO(results)` | deployment reports for Phase 14 present; release manifest absent | deploy-engineer |
 | D15 | Experiment package | [experiments/](experiments/), [load-tests/](load-tests/) | manifests and tools present; raw metrics, plots, elasticity and failure-run evidence `TODO(results)` | experiment-engineer |
-| D16 | Evaluation package | `docs/evaluation.md` (not yet written, so not linked) | `TODO(results)`: Phase 16 | experiment-engineer (runs), documentation-engineer (write-up) |
+| D16 | Evaluation package | [docs/evaluation.md](docs/evaluation.md) | present (Phase 16 v2 part 1): groups 1, 2, 4, 5 and 6 final or complete, group 3 PENDING (retrieval run), group 7 current full `sbt check` PENDING | experiment-engineer (runs), documentation-engineer (write-up) |
 | D17 | Documentation package | [README.md](README.md), [docs/architecture.md](docs/architecture.md), [docs/data-lineage.md](docs/data-lineage.md), [docs/threat-model.md](docs/threat-model.md), [docs/service-limits.md](docs/service-limits.md) and [docs/limitations.md](docs/limitations.md), [docs/runbook.md](docs/runbook.md), [docs/api-reference.md](docs/api-reference.md), [docs/integration-contract.md](docs/integration-contract.md), [docs/demo-script.md](docs/demo-script.md) | drafted 2026-11-20 for human review; service-limits is marked DRAFT in its own header | documentation-engineer |
 | D18 | Final report | `reports/final-report.md` (not yet written, so not linked) | `TODO(results)` | documentation-engineer |
 | D19 | Demonstration video | `TODO(human)`: link; skeleton [docs/demo-script.md](docs/demo-script.md) | not recorded | human |

@@ -6,6 +6,21 @@ import java.util.concurrent.TimeUnit
 
 import org.scalatest.funsuite.AnyFunSuite
 
+/** Child process of the stale-lock test: takes the real [[QuotaLock]], reports, and exits without
+  * releasing it.
+  */
+object QuotaLockExitChild:
+  def main(args: Array[String]): Unit =
+    QuotaLock.tryAcquire(Paths.get(args(0)), "vector-load") match
+      case Right(_) =>
+        println("LOCKED")
+        System.out.flush()
+        Runtime.getRuntime.halt(0) // no close, no shutdown hooks
+      case Left(r) =>
+        println("REFUSED " + r.message)
+        System.out.flush()
+        Runtime.getRuntime.halt(3)
+
 class QuotaLockSpec extends AnyFunSuite:
 
   private def lockFile(): Path =
@@ -102,6 +117,43 @@ class QuotaLockSpec extends AnyFunSuite:
     val after = QuotaLock.tryAcquire(f, "retrieval")
     assert(after.isRight, "the OS dropped the lock when the child exited")
     after.toOption.get.close()
+  }
+
+  test(
+    "a lock FILE left by an exited process (note and all) never blocks: the next acquire succeeds"
+  ) {
+    val f = lockFile()
+    // a child JVM running the REAL QuotaLock acquires it, writes its holder note and exits
+    // WITHOUT closing the lock (as a crashed or finished loader would)
+    val javaBin = Paths.get(System.getProperty("java.home"), "bin", "java").toString
+    val child = new ProcessBuilder(
+      javaBin,
+      "-cp",
+      System.getProperty("java.class.path"),
+      "scholarchain.storage.spend.QuotaLockExitChild",
+      f.toString
+    ).redirectErrorStream(true).start()
+    val out = new String(child.getInputStream.readAllBytes(), UTF_8).trim
+    assert(child.waitFor(60, TimeUnit.SECONDS), "the child did not exit")
+    assert(out.endsWith("LOCKED"), out)
+    // the file is still there, with the dead holder's note in it
+    assert(Files.exists(f) && Files.size(f) > 1L)
+    val deadline = System.nanoTime() + 10L * 1000000000L
+    var after = QuotaLock.tryAcquire(f, "next-run")
+    while after.isLeft && System.nanoTime() < deadline do
+      Thread.sleep(100)
+      after = QuotaLock.tryAcquire(f, "next-run")
+    assert(after.isRight, after.toString)
+    after.toOption.get.close()
+  }
+
+  test("a refusal names the file, the recorded holder and how to proceed") {
+    val f = lockFile()
+    val first = QuotaLock.tryAcquire(f, "vector-load").toOption.get
+    val msg = QuotaLock.tryAcquire(f, "retrieval").left.toOption.get.message
+    assert(msg.contains(f.toAbsolutePath.toString) && msg.contains("pid="), msg)
+    assert(msg.contains("never blocks") && msg.contains("Do not delete the file"), msg)
+    first.close()
   }
 
   test("a killed holder leaves no stale lock") {

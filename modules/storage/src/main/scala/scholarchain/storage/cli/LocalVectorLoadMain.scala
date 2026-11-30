@@ -388,6 +388,10 @@ object LocalVectorLoadMain:
       out: LoaderOut,
       rt: Runtime
   ): Int =
+    // configured values the SDK may quote in an error message are hidden from the printed cause
+    // chain (see CauseChain); registered before any call
+    scholarchain.storage.aws.FailureRedaction
+      .enableForLaptopMain(register = Seq(s.vectorBucket, s.aws.accountId))
     val prelude =
       for
         spendPath <- SpendPaths.resolve(a.spendLedger, SpendPaths.defaultLedger, rt.cwd())

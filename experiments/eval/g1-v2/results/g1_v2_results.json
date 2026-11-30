@@ -1,0 +1,1221 @@
+{
+  "block_a_synthetic_gold": {
+    "agrees_with_prior_frozen_result": {
+      "file": "experiments/eval/results/g1_er/g1_er_results.json",
+      "metrics_confusion_identical": true,
+      "sha256": "4764ed030252ddee95fb28a91fdee8beb71230923fb408974ff6c2ee6620b567"
+    },
+    "candidate_pairs_joined": 133,
+    "caveat": "N=168 synthetic pairs drawn from the committed Phase 4 sample; the sample is a constructed mixture (see queue strata), so these numbers check that the policy logic behaves as designed on constructed cases. They say nothing about accuracy on real DBLP/OpenAlex/Crossref data.",
+    "confusion_gold_by_outcome": {
+      "ALL": {
+        "AMBIGUOUS": {
+          "ACCEPTED": 0,
+          "CONFLICT": 0,
+          "REJECTED": 0,
+          "UNRESOLVED": 2
+        },
+        "MATCH": {
+          "ACCEPTED": 67,
+          "CONFLICT": 0,
+          "REJECTED": 0,
+          "UNRESOLVED": 58
+        },
+        "NON_MATCH": {
+          "ACCEPTED": 0,
+          "CONFLICT": 0,
+          "REJECTED": 2,
+          "UNRESOLVED": 4
+        }
+      },
+      "RESEARCHER": {
+        "AMBIGUOUS": {
+          "ACCEPTED": 0,
+          "CONFLICT": 0,
+          "REJECTED": 0,
+          "UNRESOLVED": 2
+        },
+        "MATCH": {
+          "ACCEPTED": 54,
+          "CONFLICT": 0,
+          "REJECTED": 0,
+          "UNRESOLVED": 58
+        },
+        "NON_MATCH": {
+          "ACCEPTED": 0,
+          "CONFLICT": 0,
+          "REJECTED": 2,
+          "UNRESOLVED": 4
+        }
+      },
+      "WORK": {
+        "AMBIGUOUS": {
+          "ACCEPTED": 0,
+          "CONFLICT": 0,
+          "REJECTED": 0,
+          "UNRESOLVED": 0
+        },
+        "MATCH": {
+          "ACCEPTED": 13,
+          "CONFLICT": 0,
+          "REJECTED": 0,
+          "UNRESOLVED": 0
+        },
+        "NON_MATCH": {
+          "ACCEPTED": 0,
+          "CONFLICT": 0,
+          "REJECTED": 0,
+          "UNRESOLVED": 0
+        }
+      }
+    },
+    "convention": "positive class MATCH; UNRESOLVED and CONFLICT are abstentions (lower recall and coverage, not precision); AMBIGUOUS excluded from precision/recall/F1; recall denominator = all gold MATCH pairs (same as eval_g1_er.py and Evaluator.scala)",
+    "error_totals": {
+      "false_negatives_total": 0,
+      "false_positives_total": 0,
+      "missed_matches_abstained_total": 58
+    },
+    "gold_kind_counts": {
+      "RESEARCHER": 130,
+      "WORK": 38
+    },
+    "gold_label_counts": {
+      "AMBIGUOUS": 2,
+      "MATCH": 125,
+      "NON_MATCH": 41
+    },
+    "label": "SYNTHETIC GOLD (GOLD-SET-V1): policy-logic check on synthetic data, not real-data accuracy",
+    "metrics_all_kinds": {
+      "ambiguous": 2,
+      "conflict_match": 0,
+      "conflict_non_match": 0,
+      "conflict_rate": 0.0,
+      "coverage": 0.5267175572519084,
+      "decided": 69,
+      "f1": 0.6979166666666667,
+      "fn": 0,
+      "fp": 0,
+      "labeled": 131,
+      "match": 125,
+      "non_match": 6,
+      "precision": 1.0,
+      "recall": 0.536,
+      "tn": 2,
+      "tp": 67,
+      "unresolved_match": 58,
+      "unresolved_non_match": 4,
+      "unresolved_rate": 0.4732824427480916
+    },
+    "metrics_by_kind": {
+      "RESEARCHER": {
+        "ambiguous": 2,
+        "conflict_match": 0,
+        "conflict_non_match": 0,
+        "conflict_rate": 0.0,
+        "coverage": 0.4745762711864407,
+        "decided": 56,
+        "f1": 0.6506024096385542,
+        "fn": 0,
+        "fp": 0,
+        "labeled": 118,
+        "match": 112,
+        "non_match": 6,
+        "precision": 1.0,
+        "recall": 0.48214285714285715,
+        "tn": 2,
+        "tp": 54,
+        "unresolved_match": 58,
+        "unresolved_non_match": 4,
+        "unresolved_rate": 0.5254237288135594
+      },
+      "WORK": {
+        "ambiguous": 0,
+        "conflict_match": 0,
+        "conflict_non_match": 0,
+        "conflict_rate": 0.0,
+        "coverage": 1.0,
+        "decided": 13,
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "labeled": 13,
+        "match": 13,
+        "non_match": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "tn": 0,
+        "tp": 13,
+        "unresolved_match": 0,
+        "unresolved_non_match": 0,
+        "unresolved_rate": 0.0
+      }
+    },
+    "metrics_by_kind_and_match_path": {
+      "RESEARCHER": {
+        "DETERMINISTIC_BIBLIOGRAPHIC": {
+          "ambiguous": 0,
+          "conflict_match": 0,
+          "conflict_non_match": 0,
+          "conflict_rate": 0.0,
+          "coverage": 0.8787878787878788,
+          "decided": 29,
+          "f1": 0.9354838709677419,
+          "fn": 0,
+          "fp": 0,
+          "labeled": 33,
+          "match": 33,
+          "non_match": 0,
+          "precision": 1.0,
+          "recall": 0.8787878787878788,
+          "tn": 0,
+          "tp": 29,
+          "unresolved_match": 4,
+          "unresolved_non_match": 0,
+          "unresolved_rate": 0.12121212121212122
+        },
+        "EXACT_ID": {
+          "ambiguous": 0,
+          "conflict_match": 0,
+          "conflict_non_match": 0,
+          "conflict_rate": 0.0,
+          "coverage": 1.0,
+          "decided": 22,
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "labeled": 22,
+          "match": 21,
+          "non_match": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 1,
+          "tp": 21,
+          "unresolved_match": 0,
+          "unresolved_non_match": 0,
+          "unresolved_rate": 0.0
+        },
+        "PROBABILISTIC": {
+          "ambiguous": 2,
+          "conflict_match": 0,
+          "conflict_non_match": 0,
+          "conflict_rate": 0.0,
+          "coverage": 0.07936507936507936,
+          "decided": 5,
+          "f1": 0.12903225806451613,
+          "fn": 0,
+          "fp": 0,
+          "labeled": 63,
+          "match": 58,
+          "non_match": 5,
+          "precision": 1.0,
+          "recall": 0.06896551724137931,
+          "tn": 1,
+          "tp": 4,
+          "unresolved_match": 54,
+          "unresolved_non_match": 4,
+          "unresolved_rate": 0.9206349206349206
+        }
+      },
+      "WORK": {
+        "EXACT_ID": {
+          "ambiguous": 0,
+          "conflict_match": 0,
+          "conflict_non_match": 0,
+          "conflict_rate": 0.0,
+          "coverage": 1.0,
+          "decided": 13,
+          "f1": 1.0,
+          "fn": 0,
+          "fp": 0,
+          "labeled": 13,
+          "match": 13,
+          "non_match": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "tn": 0,
+          "tp": 13,
+          "unresolved_match": 0,
+          "unresolved_non_match": 0,
+          "unresolved_rate": 0.0
+        }
+      }
+    },
+    "policy_versions_evaluated": {
+      "er-policy-v2": "evaluated: decisions regenerated with ResolveCli er-policy-v2 on the committed Phase 4 synthetic sample",
+      "er-policy-v3": "NOT EVALUATED on the synthetic set: no er-policy-v3 decisions exist for the GOLD-SET-V1 sample, and this work order allows no ER run. v3 is covered on the real data by block B (label-free) and by the pinned PolicyV3Spec replay (18 accepted / 12 conflict)."
+    },
+    "probe_pairs_not_decided": 35,
+    "real_data_overlap": "0 of 168 gold pairs are decided in the real-data run (experiments/eval/raw/g1_er/real-n10000/gold-overlap-probe-v2.json)",
+    "source_files": {
+      "decisions": "experiments/eval/raw/g1_er/synthetic-sample-resolve-v2/decisions.jsonl",
+      "decisions_policy_version": "er-policy-v2",
+      "decisions_rows": 133,
+      "decisions_sha256": "f0dd86340c2b95e951b41d0c12ac5206757a6d270de60b2791193c04f5bd713b",
+      "decisions_summary": "experiments/eval/raw/g1_er/synthetic-sample-resolve-v2/summary.json",
+      "gold_files": 17,
+      "gold_labels": "experiments/eval/raw/g1_er/gold-labels-v1",
+      "gold_pairs": 168,
+      "policy_file": "experiments/eval/raw/g1_er/policy/er-policy-v2.json",
+      "strata": "experiments/eval/raw/g1_er/queue-v2/er-review-queue-v2.strata.jsonl"
+    }
+  },
+  "block_b_real_data_label_free": {
+    "canonical_entities_from_spark_outputs": {
+      "v2": {
+        "coauthoredWith_distinctResearcherPairs": 87373,
+        "nodeCounts": {
+          "AuthorMention": 123316,
+          "Institution": 7112,
+          "Researcher": 39655,
+          "Topic": 862,
+          "Venue": 254,
+          "Work": 10104
+        },
+        "researchers_table_rows_check": {
+          "researchers": 39655,
+          "source": "experiments/eval/results/g2_graph/g2_graph_results.json",
+          "works": 10104
+        },
+        "runId": "run:v1:640666acad851b6bff49e24cb06fa7b7",
+        "source": "experiments/A/raw/LOCAL-REHEARSAL/spark-v2/run/run-stats.json"
+      },
+      "v3": {
+        "coauthoredWith_distinctResearcherPairs": 87322,
+        "nodeCounts": {
+          "AuthorMention": 123316,
+          "Institution": 7112,
+          "Researcher": 39655,
+          "Topic": 862,
+          "Venue": 254,
+          "Work": 10095
+        },
+        "runId": "run:v1:e4dbc0e76bf8faffed2a4588476375e5",
+        "source": "experiments/A/local-v3-n10000/raw/spark-run-stats.json"
+      }
+    },
+    "er_run_summaries": {
+      "v2": {
+        "candidates": 413699,
+        "componentDowngradedEdges": 13596,
+        "componentViolations": 5394,
+        "conflictRate": {
+          "ALL": 0.03601652409118707,
+          "RESEARCHER": 0.0386351176851147,
+          "WORK": 0.0010410882842865074
+        },
+        "counts_in_summary_equal_counts_recomputed_from_decisions": true,
+        "decisions": 413699,
+        "errors": 0,
+        "file": "experiments/eval/g1-v2/raw/er-summary-v2.json",
+        "inputErrors": 0,
+        "policyVersion": "er-policy-v2",
+        "runId": "run:v1:03aa19cf03437758a0da587d01b59ee5",
+        "sha256": "18a7cee748cc2d2bff65d5f15f9af85f40ee2bd501f3b93a15b386059d86afa8",
+        "unresolvedRate": {
+          "ALL": 0.37428420179889244,
+          "RESEARCHER": 0.4023066750155242,
+          "WORK": 0
+        }
+      },
+      "v3": {
+        "candidates": 413699,
+        "componentDowngradedEdges": 13581,
+        "componentViolations": 5388,
+        "conflictRate": {
+          "ALL": 0.03597301419631181,
+          "RESEARCHER": 0.0386351176851147,
+          "WORK": 0.000416435313714603
+        },
+        "counts_in_summary_equal_counts_recomputed_from_decisions": true,
+        "decisions": 413699,
+        "errors": 0,
+        "file": "experiments/eval/g1-v2/raw/er-summary-v3.json",
+        "inputErrors": 0,
+        "policyVersion": "er-policy-v3",
+        "runId": "run:v1:6041600639e130dbc343bbbc9ff1cfba",
+        "sha256": "9cc17a7dcfe79712cf23a4e6a6d77f8a76484580fc0944bd10596a4204bd18dc",
+        "unresolvedRate": {
+          "ALL": 0.37428420179889244,
+          "RESEARCHER": 0.4023066750155242,
+          "WORK": 0
+        }
+      }
+    },
+    "label": "REAL-DATA LABEL-FREE ER STATISTICS (frozen n10000 runs; no gold labels used)",
+    "m1_duplicate_doi": {
+      "note": "ALL sums three overlapping windows and equals 2 x the 2015-2023 count (see experiments/A/local-v3-n10000/results.md); the 2015-2023 figure is the one without double counting.",
+      "v2": {
+        "canonical_works": 10104,
+        "duplicate_doi_clusters": 5,
+        "excess_support_rows_2015_2023": 1182,
+        "excess_support_rows_ALL": 2364,
+        "excess_works": 15,
+        "file_sha256": "eaf3c152092c30f3ace3797a74310796b66d30071ea6cb367776d6ac63712ca6",
+        "source": "experiments/eval/m1/v2-frozen/raw/g2_m1_results.json",
+        "spark_run_id": "run:v1:640666acad851b6bff49e24cb06fa7b7"
+      },
+      "v3": {
+        "canonical_works": 10095,
+        "duplicate_doi_clusters": 2,
+        "excess_support_rows_2015_2023": 1134,
+        "excess_support_rows_ALL": 2268,
+        "excess_works": 6,
+        "file_sha256": "95c921819126c948824a57ff7ea4069710602af61426048db85853d8befdf8ba",
+        "source": "experiments/eval/m1/v3-n10000-20261126T043241Z/raw/g2_m1_results.json",
+        "spark_run_id": "run:v1:e4dbc0e76bf8faffed2a4588476375e5"
+      }
+    },
+    "measured_accuracy_status": "real-data precision/recall: NOT MEASURED — GOLD-SET-V2 unlabelled (human decision, time)",
+    "note": "Outcome shares, score bands and reason codes describe what the policy decided; they say nothing about whether the decisions are correct.",
+    "runs": {
+      "v2": {
+        "bytes": 861557580,
+        "expected_sha256_source": "experiments/gold-set-v2/manifest.yaml",
+        "file": ".ops/rehearsal/er-out/decisions.jsonl",
+        "policy": "er-policy-v2",
+        "records": 413699,
+        "run_id": "run:v1:03aa19cf03437758a0da587d01b59ee5",
+        "sha256": "456e2d233eff18180f3fb2ab257a22af3e364bb27f4f657d3fd18b59c9f9f5c1",
+        "sha256_equals_frozen_pointer": true
+      },
+      "v3": {
+        "bytes": 861555588,
+        "expected_sha256_source": "experiments/A/local-v3-n10000/raw/outputs.sha256",
+        "file": ".ops/er-v3-n10000-20261126T043241Z/er-out/decisions.jsonl",
+        "policy": "er-policy-v3",
+        "records": 413699,
+        "run_id": "run:v1:6041600639e130dbc343bbbc9ff1cfba",
+        "sha256": "862772eb837b833daf2056873faf243c987070b4ba913d60c2db76b0fa7b40c7",
+        "sha256_equals_frozen_pointer": true
+      }
+    },
+    "statistics": {
+      "v2": {
+        "candidate_type_counts": {
+          "MENTION_MENTION": 384883,
+          "WORK_WORK": 28816
+        },
+        "component_consistency_downgrades": {
+          "by_kind_path_outcome": {
+            "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/CONFLICT": 5200,
+            "RESEARCHER/EXACT_ID/CONFLICT": 7935,
+            "RESEARCHER/PROBABILISTIC/CONFLICT": 436,
+            "WORK/EXACT_ID/CONFLICT": 25
+          },
+          "decisions_with_any_component_violation_reason": 13596,
+          "decisions_with_reason_component_conflict": 13596,
+          "definition": "decisions whose reasonCodes include 'component-conflict' (the decision was changed because its connected component contains a rejected-by-rule or id-disagree pair); counted from the decisions file, not from the run summary"
+        },
+        "conflict_rate": {
+          "ALL": 0.03601652409118707,
+          "RESEARCHER": 0.0386351176851147,
+          "WORK": 0.0010410882842865074
+        },
+        "decisions": 413699,
+        "decisions_by_kind": {
+          "RESEARCHER": 384883,
+          "WORK": 28816
+        },
+        "distinct_pair_ids": 413699,
+        "outcome_by_kind": {
+          "RESEARCHER": {
+            "ACCEPTED": 193258,
+            "CONFLICT": 14870,
+            "REJECTED": 21914,
+            "UNRESOLVED": 154841
+          },
+          "WORK": {
+            "ACCEPTED": 28786,
+            "CONFLICT": 30,
+            "REJECTED": 0,
+            "UNRESOLVED": 0
+          }
+        },
+        "outcome_by_kind_and_match_path": {
+          "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC": {
+            "ACCEPTED": 81476,
+            "CONFLICT": 5200,
+            "REJECTED": 3,
+            "UNRESOLVED": 85,
+            "conflict_rate": 0.0599326909778249,
+            "total": 86764,
+            "unresolved_rate": 0.0009796689871375225
+          },
+          "RESEARCHER/EXACT_ID": {
+            "ACCEPTED": 106059,
+            "CONFLICT": 9234,
+            "REJECTED": 21898,
+            "UNRESOLVED": 0,
+            "conflict_rate": 0.06730762222011648,
+            "total": 137191,
+            "unresolved_rate": 0.0
+          },
+          "RESEARCHER/PROBABILISTIC": {
+            "ACCEPTED": 5723,
+            "CONFLICT": 436,
+            "REJECTED": 13,
+            "UNRESOLVED": 154756,
+            "conflict_rate": 0.0027092861403857625,
+            "total": 160928,
+            "unresolved_rate": 0.9616474448200437
+          },
+          "WORK/EXACT_ID": {
+            "ACCEPTED": 28786,
+            "CONFLICT": 30,
+            "REJECTED": 0,
+            "UNRESOLVED": 0,
+            "conflict_rate": 0.0010410882842865074,
+            "total": 28816,
+            "unresolved_rate": 0.0
+          }
+        },
+        "outcome_overall": {
+          "ACCEPTED": 222044,
+          "CONFLICT": 14900,
+          "REJECTED": 21914,
+          "UNRESOLVED": 154841
+        },
+        "policy_versions": {
+          "er-policy-v2": 413699
+        },
+        "provenance_run_ids": {
+          "run:v1:03aa19cf03437758a0da587d01b59ee5": 413699
+        },
+        "reason_code_frequencies_by_kind_and_outcome": {
+          "RESEARCHER/ACCEPTED": {
+            "deterministic-match": 81476,
+            "id-agree:dblp-person": 22398,
+            "id-agree:openalex-author": 20156,
+            "id-agree:orcid": 90470,
+            "same-work-repeated-identifier": 3,
+            "score-above-accept": 5723
+          },
+          "RESEARCHER/CONFLICT": {
+            "component-conflict": 13571,
+            "component-violation:conflict-pair": 8125,
+            "component-violation:id-disagree:dblp-person": 5109,
+            "component-violation:id-disagree:openalex-author": 8413,
+            "component-violation:id-disagree:orcid": 8882,
+            "component-violation:rejected-by-rule": 10365,
+            "component-violations:N": 5278,
+            "deterministic-match": 5200,
+            "id-agree:dblp-person": 2607,
+            "id-agree:openalex-author": 1766,
+            "id-agree:orcid": 5978,
+            "id-conflict": 160,
+            "id-disagree-vs-evidence": 1123,
+            "id-disagree:dblp-person": 26,
+            "id-disagree:openalex-author": 690,
+            "id-disagree:orcid": 1168,
+            "id-multivalued:orcid": 16,
+            "identity-ambiguous": 16,
+            "score-above-accept": 436
+          },
+          "RESEARCHER/REJECTED": {
+            "deterministic-non-match": 3,
+            "id-disagree:dblp-person": 6672,
+            "id-disagree:openalex-author": 5440,
+            "id-disagree:orcid": 15993,
+            "score-below-reject": 13
+          },
+          "RESEARCHER/UNRESOLVED": {
+            "ambiguous-linked-name": 22,
+            "deterministic-match": 63,
+            "id-multivalued:orcid": 95,
+            "identity-ambiguous": 95,
+            "llm-disabled": 42135,
+            "llm-ineligible-no-non-name-evidence": 112587,
+            "score-above-accept": 6,
+            "score-in-llm-band": 154748,
+            "score-in-unresolved-band": 2
+          },
+          "WORK/ACCEPTED": {
+            "id-agree:doi": 28786
+          },
+          "WORK/CONFLICT": {
+            "component-conflict": 25,
+            "component-violation:conflict-pair": 25,
+            "component-violation:id-disagree:openalex": 25,
+            "id-agree:doi": 30,
+            "id-conflict": 5,
+            "id-disagree:openalex": 5
+          }
+        },
+        "reason_code_frequencies_overall": {
+          "ambiguous-linked-name": 22,
+          "component-conflict": 13596,
+          "component-violation:conflict-pair": 8150,
+          "component-violation:id-disagree:dblp-person": 5109,
+          "component-violation:id-disagree:openalex": 25,
+          "component-violation:id-disagree:openalex-author": 8413,
+          "component-violation:id-disagree:orcid": 8882,
+          "component-violation:rejected-by-rule": 10365,
+          "component-violations:N": 5278,
+          "deterministic-match": 86739,
+          "deterministic-non-match": 3,
+          "id-agree:dblp-person": 25005,
+          "id-agree:doi": 28816,
+          "id-agree:openalex-author": 21922,
+          "id-agree:orcid": 96448,
+          "id-conflict": 165,
+          "id-disagree-vs-evidence": 1123,
+          "id-disagree:dblp-person": 6698,
+          "id-disagree:openalex": 5,
+          "id-disagree:openalex-author": 6130,
+          "id-disagree:orcid": 17161,
+          "id-multivalued:orcid": 111,
+          "identity-ambiguous": 111,
+          "llm-disabled": 42135,
+          "llm-ineligible-no-non-name-evidence": 112587,
+          "same-work-repeated-identifier": 3,
+          "score-above-accept": 6165,
+          "score-below-reject": 13,
+          "score-in-llm-band": 154748,
+          "score-in-unresolved-band": 2
+        },
+        "reason_code_rule": "a code counts once per decision; per-pair ids are collapsed (component-violation:<type>:<pairId> -> component-violation:<type>; component-violations:<N> -> component-violations:N)",
+        "score_band_edges": [
+          0.0,
+          0.2,
+          0.5,
+          0.7,
+          0.85,
+          0.9,
+          0.95,
+          1.0
+        ],
+        "score_band_rule": "half-open [lo,hi), lower edge included; the top band [0.95,1] includes 1.0; no-score = decision without a score",
+        "score_bands_by_kind_and_match_path": {
+          "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC": {
+            "[0,0.2)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 3,
+              "UNRESOLVED": 0,
+              "total": 3
+            },
+            "[0.7,0.85)": {
+              "ACCEPTED": 2,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 2
+            },
+            "[0.85,0.9)": {
+              "ACCEPTED": 90,
+              "CONFLICT": 1,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 91
+            },
+            "[0.9,0.95)": {
+              "ACCEPTED": 623,
+              "CONFLICT": 30,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 653
+            },
+            "[0.95,1]": {
+              "ACCEPTED": 80761,
+              "CONFLICT": 5169,
+              "REJECTED": 0,
+              "UNRESOLVED": 85,
+              "total": 86015
+            }
+          },
+          "RESEARCHER/EXACT_ID": {
+            "[0,0.2)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 4,
+              "UNRESOLVED": 0,
+              "total": 4
+            },
+            "[0.5,0.7)": {
+              "ACCEPTED": 48330,
+              "CONFLICT": 4640,
+              "REJECTED": 21423,
+              "UNRESOLVED": 0,
+              "total": 74393
+            },
+            "[0.7,0.85)": {
+              "ACCEPTED": 11151,
+              "CONFLICT": 918,
+              "REJECTED": 421,
+              "UNRESOLVED": 0,
+              "total": 12490
+            },
+            "[0.85,0.9)": {
+              "ACCEPTED": 1413,
+              "CONFLICT": 113,
+              "REJECTED": 50,
+              "UNRESOLVED": 0,
+              "total": 1576
+            },
+            "[0.9,0.95)": {
+              "ACCEPTED": 10808,
+              "CONFLICT": 1304,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 12112
+            },
+            "[0.95,1]": {
+              "ACCEPTED": 34357,
+              "CONFLICT": 2259,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 36616
+            }
+          },
+          "RESEARCHER/PROBABILISTIC": {
+            "[0,0.2)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 13,
+              "UNRESOLVED": 0,
+              "total": 13
+            },
+            "[0.2,0.5)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 2,
+              "total": 2
+            },
+            "[0.5,0.7)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 125127,
+              "total": 125127
+            },
+            "[0.7,0.85)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 25795,
+              "total": 25795
+            },
+            "[0.85,0.9)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 3826,
+              "total": 3826
+            },
+            "[0.9,0.95)": {
+              "ACCEPTED": 2905,
+              "CONFLICT": 300,
+              "REJECTED": 0,
+              "UNRESOLVED": 6,
+              "total": 3211
+            },
+            "[0.95,1]": {
+              "ACCEPTED": 2818,
+              "CONFLICT": 136,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 2954
+            }
+          },
+          "WORK/EXACT_ID": {
+            "[0.2,0.5)": {
+              "ACCEPTED": 4,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 4
+            },
+            "[0.5,0.7)": {
+              "ACCEPTED": 251,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 251
+            },
+            "[0.7,0.85)": {
+              "ACCEPTED": 620,
+              "CONFLICT": 2,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 622
+            },
+            "[0.85,0.9)": {
+              "ACCEPTED": 165,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 165
+            },
+            "[0.9,0.95)": {
+              "ACCEPTED": 216,
+              "CONFLICT": 1,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 217
+            },
+            "[0.95,1]": {
+              "ACCEPTED": 27530,
+              "CONFLICT": 27,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 27557
+            }
+          }
+        },
+        "unresolved_rate": {
+          "ALL": 0.37428420179889244,
+          "RESEARCHER": 0.4023066750155242,
+          "WORK": 0.0
+        }
+      },
+      "v3": {
+        "candidate_type_counts": {
+          "MENTION_MENTION": 384883,
+          "WORK_WORK": 28816
+        },
+        "component_consistency_downgrades": {
+          "by_kind_path_outcome": {
+            "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/CONFLICT": 5200,
+            "RESEARCHER/EXACT_ID/CONFLICT": 7935,
+            "RESEARCHER/PROBABILISTIC/CONFLICT": 436,
+            "WORK/EXACT_ID/CONFLICT": 10
+          },
+          "decisions_with_any_component_violation_reason": 13581,
+          "decisions_with_reason_component_conflict": 13581,
+          "definition": "decisions whose reasonCodes include 'component-conflict' (the decision was changed because its connected component contains a rejected-by-rule or id-disagree pair); counted from the decisions file, not from the run summary"
+        },
+        "conflict_rate": {
+          "ALL": 0.03597301419631181,
+          "RESEARCHER": 0.0386351176851147,
+          "WORK": 0.000416435313714603
+        },
+        "decisions": 413699,
+        "decisions_by_kind": {
+          "RESEARCHER": 384883,
+          "WORK": 28816
+        },
+        "distinct_pair_ids": 413699,
+        "outcome_by_kind": {
+          "RESEARCHER": {
+            "ACCEPTED": 193258,
+            "CONFLICT": 14870,
+            "REJECTED": 21914,
+            "UNRESOLVED": 154841
+          },
+          "WORK": {
+            "ACCEPTED": 28804,
+            "CONFLICT": 12,
+            "REJECTED": 0,
+            "UNRESOLVED": 0
+          }
+        },
+        "outcome_by_kind_and_match_path": {
+          "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC": {
+            "ACCEPTED": 81476,
+            "CONFLICT": 5200,
+            "REJECTED": 3,
+            "UNRESOLVED": 85,
+            "conflict_rate": 0.0599326909778249,
+            "total": 86764,
+            "unresolved_rate": 0.0009796689871375225
+          },
+          "RESEARCHER/EXACT_ID": {
+            "ACCEPTED": 106059,
+            "CONFLICT": 9234,
+            "REJECTED": 21898,
+            "UNRESOLVED": 0,
+            "conflict_rate": 0.06730762222011648,
+            "total": 137191,
+            "unresolved_rate": 0.0
+          },
+          "RESEARCHER/PROBABILISTIC": {
+            "ACCEPTED": 5723,
+            "CONFLICT": 436,
+            "REJECTED": 13,
+            "UNRESOLVED": 154756,
+            "conflict_rate": 0.0027092861403857625,
+            "total": 160928,
+            "unresolved_rate": 0.9616474448200437
+          },
+          "WORK/EXACT_ID": {
+            "ACCEPTED": 28804,
+            "CONFLICT": 12,
+            "REJECTED": 0,
+            "UNRESOLVED": 0,
+            "conflict_rate": 0.000416435313714603,
+            "total": 28816,
+            "unresolved_rate": 0.0
+          }
+        },
+        "outcome_overall": {
+          "ACCEPTED": 222062,
+          "CONFLICT": 14882,
+          "REJECTED": 21914,
+          "UNRESOLVED": 154841
+        },
+        "policy_versions": {
+          "er-policy-v3": 413699
+        },
+        "provenance_run_ids": {
+          "run:v1:6041600639e130dbc343bbbc9ff1cfba": 413699
+        },
+        "reason_code_frequencies_by_kind_and_outcome": {
+          "RESEARCHER/ACCEPTED": {
+            "deterministic-match": 81476,
+            "id-agree:dblp-person": 22398,
+            "id-agree:openalex-author": 20156,
+            "id-agree:orcid": 90470,
+            "same-work-repeated-identifier": 3,
+            "score-above-accept": 5723
+          },
+          "RESEARCHER/CONFLICT": {
+            "component-conflict": 13571,
+            "component-violation:conflict-pair": 8125,
+            "component-violation:id-disagree:dblp-person": 5109,
+            "component-violation:id-disagree:openalex-author": 8413,
+            "component-violation:id-disagree:orcid": 8882,
+            "component-violation:rejected-by-rule": 10365,
+            "component-violations:N": 5278,
+            "deterministic-match": 5200,
+            "id-agree:dblp-person": 2607,
+            "id-agree:openalex-author": 1766,
+            "id-agree:orcid": 5978,
+            "id-conflict": 160,
+            "id-disagree-vs-evidence": 1123,
+            "id-disagree:dblp-person": 26,
+            "id-disagree:openalex-author": 690,
+            "id-disagree:orcid": 1168,
+            "id-multivalued:orcid": 16,
+            "identity-ambiguous": 16,
+            "score-above-accept": 436
+          },
+          "RESEARCHER/REJECTED": {
+            "deterministic-non-match": 3,
+            "id-disagree:dblp-person": 6672,
+            "id-disagree:openalex-author": 5440,
+            "id-disagree:orcid": 15993,
+            "score-below-reject": 13
+          },
+          "RESEARCHER/UNRESOLVED": {
+            "ambiguous-linked-name": 22,
+            "deterministic-match": 63,
+            "id-multivalued:orcid": 95,
+            "identity-ambiguous": 95,
+            "llm-disabled": 42135,
+            "llm-ineligible-no-non-name-evidence": 112587,
+            "score-above-accept": 6,
+            "score-in-llm-band": 154748,
+            "score-in-unresolved-band": 2
+          },
+          "WORK/ACCEPTED": {
+            "duplicate-source-record": 3,
+            "id-agree:doi": 28804,
+            "id-disagree:openalex": 3
+          },
+          "WORK/CONFLICT": {
+            "component-conflict": 10,
+            "component-violation:conflict-pair": 10,
+            "component-violation:id-disagree:openalex": 10,
+            "id-agree:doi": 12,
+            "id-conflict": 2,
+            "id-disagree:openalex": 2
+          }
+        },
+        "reason_code_frequencies_overall": {
+          "ambiguous-linked-name": 22,
+          "component-conflict": 13581,
+          "component-violation:conflict-pair": 8135,
+          "component-violation:id-disagree:dblp-person": 5109,
+          "component-violation:id-disagree:openalex": 10,
+          "component-violation:id-disagree:openalex-author": 8413,
+          "component-violation:id-disagree:orcid": 8882,
+          "component-violation:rejected-by-rule": 10365,
+          "component-violations:N": 5278,
+          "deterministic-match": 86739,
+          "deterministic-non-match": 3,
+          "duplicate-source-record": 3,
+          "id-agree:dblp-person": 25005,
+          "id-agree:doi": 28816,
+          "id-agree:openalex-author": 21922,
+          "id-agree:orcid": 96448,
+          "id-conflict": 162,
+          "id-disagree-vs-evidence": 1123,
+          "id-disagree:dblp-person": 6698,
+          "id-disagree:openalex": 5,
+          "id-disagree:openalex-author": 6130,
+          "id-disagree:orcid": 17161,
+          "id-multivalued:orcid": 111,
+          "identity-ambiguous": 111,
+          "llm-disabled": 42135,
+          "llm-ineligible-no-non-name-evidence": 112587,
+          "same-work-repeated-identifier": 3,
+          "score-above-accept": 6165,
+          "score-below-reject": 13,
+          "score-in-llm-band": 154748,
+          "score-in-unresolved-band": 2
+        },
+        "reason_code_rule": "a code counts once per decision; per-pair ids are collapsed (component-violation:<type>:<pairId> -> component-violation:<type>; component-violations:<N> -> component-violations:N)",
+        "score_band_edges": [
+          0.0,
+          0.2,
+          0.5,
+          0.7,
+          0.85,
+          0.9,
+          0.95,
+          1.0
+        ],
+        "score_band_rule": "half-open [lo,hi), lower edge included; the top band [0.95,1] includes 1.0; no-score = decision without a score",
+        "score_bands_by_kind_and_match_path": {
+          "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC": {
+            "[0,0.2)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 3,
+              "UNRESOLVED": 0,
+              "total": 3
+            },
+            "[0.7,0.85)": {
+              "ACCEPTED": 2,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 2
+            },
+            "[0.85,0.9)": {
+              "ACCEPTED": 90,
+              "CONFLICT": 1,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 91
+            },
+            "[0.9,0.95)": {
+              "ACCEPTED": 623,
+              "CONFLICT": 30,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 653
+            },
+            "[0.95,1]": {
+              "ACCEPTED": 80761,
+              "CONFLICT": 5169,
+              "REJECTED": 0,
+              "UNRESOLVED": 85,
+              "total": 86015
+            }
+          },
+          "RESEARCHER/EXACT_ID": {
+            "[0,0.2)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 4,
+              "UNRESOLVED": 0,
+              "total": 4
+            },
+            "[0.5,0.7)": {
+              "ACCEPTED": 48330,
+              "CONFLICT": 4640,
+              "REJECTED": 21423,
+              "UNRESOLVED": 0,
+              "total": 74393
+            },
+            "[0.7,0.85)": {
+              "ACCEPTED": 11151,
+              "CONFLICT": 918,
+              "REJECTED": 421,
+              "UNRESOLVED": 0,
+              "total": 12490
+            },
+            "[0.85,0.9)": {
+              "ACCEPTED": 1413,
+              "CONFLICT": 113,
+              "REJECTED": 50,
+              "UNRESOLVED": 0,
+              "total": 1576
+            },
+            "[0.9,0.95)": {
+              "ACCEPTED": 10808,
+              "CONFLICT": 1304,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 12112
+            },
+            "[0.95,1]": {
+              "ACCEPTED": 34357,
+              "CONFLICT": 2259,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 36616
+            }
+          },
+          "RESEARCHER/PROBABILISTIC": {
+            "[0,0.2)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 13,
+              "UNRESOLVED": 0,
+              "total": 13
+            },
+            "[0.2,0.5)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 2,
+              "total": 2
+            },
+            "[0.5,0.7)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 125127,
+              "total": 125127
+            },
+            "[0.7,0.85)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 25795,
+              "total": 25795
+            },
+            "[0.85,0.9)": {
+              "ACCEPTED": 0,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 3826,
+              "total": 3826
+            },
+            "[0.9,0.95)": {
+              "ACCEPTED": 2905,
+              "CONFLICT": 300,
+              "REJECTED": 0,
+              "UNRESOLVED": 6,
+              "total": 3211
+            },
+            "[0.95,1]": {
+              "ACCEPTED": 2818,
+              "CONFLICT": 136,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 2954
+            }
+          },
+          "WORK/EXACT_ID": {
+            "[0.2,0.5)": {
+              "ACCEPTED": 4,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 4
+            },
+            "[0.5,0.7)": {
+              "ACCEPTED": 251,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 251
+            },
+            "[0.7,0.85)": {
+              "ACCEPTED": 622,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 622
+            },
+            "[0.85,0.9)": {
+              "ACCEPTED": 165,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 165
+            },
+            "[0.9,0.95)": {
+              "ACCEPTED": 217,
+              "CONFLICT": 0,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 217
+            },
+            "[0.95,1]": {
+              "ACCEPTED": 27545,
+              "CONFLICT": 12,
+              "REJECTED": 0,
+              "UNRESOLVED": 0,
+              "total": 27557
+            }
+          }
+        },
+        "unresolved_rate": {
+          "ALL": 0.37428420179889244,
+          "RESEARCHER": 0.4023066750155242,
+          "WORK": 0.0
+        }
+      }
+    },
+    "v2_to_v3": {
+      "count_deltas_v3_minus_v2": {
+        "outcome_by_kind_and_match_path_nonzero": {
+          "WORK/EXACT_ID": {
+            "ACCEPTED": 18,
+            "CONFLICT": -18,
+            "REJECTED": 0,
+            "UNRESOLVED": 0
+          }
+        },
+        "outcome_overall": {
+          "ACCEPTED": 18,
+          "CONFLICT": -18,
+          "REJECTED": 0,
+          "UNRESOLVED": 0
+        }
+      },
+      "pairwise_transitions": {
+        "outcome_changes_by_kind_and_match_path": {
+          "WORK/EXACT_ID": {
+            "CONFLICT->ACCEPTED": 18
+          }
+        },
+        "pairs_in_both": 413699,
+        "pairs_only_in_v2": 0,
+        "pairs_only_in_v3": 0,
+        "pairs_with_changed_kind_or_match_path": 0,
+        "pairs_with_changed_outcome": 18,
+        "pairs_with_changed_score": 0,
+        "unchanged_outcome_counts_by_kind_path_outcome": {
+          "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/ACCEPTED": 81476,
+          "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/CONFLICT": 5200,
+          "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/REJECTED": 3,
+          "RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC/UNRESOLVED": 85,
+          "RESEARCHER/EXACT_ID/ACCEPTED": 106059,
+          "RESEARCHER/EXACT_ID/CONFLICT": 9234,
+          "RESEARCHER/EXACT_ID/REJECTED": 21898,
+          "RESEARCHER/PROBABILISTIC/ACCEPTED": 5723,
+          "RESEARCHER/PROBABILISTIC/CONFLICT": 436,
+          "RESEARCHER/PROBABILISTIC/REJECTED": 13,
+          "RESEARCHER/PROBABILISTIC/UNRESOLVED": 154756,
+          "WORK/EXACT_ID/ACCEPTED": 28786,
+          "WORK/EXACT_ID/CONFLICT": 12
+        },
+        "v2_reason_codes_on_changed_pairs": {
+          "component-conflict": 15,
+          "component-violation:conflict-pair": 15,
+          "component-violation:id-disagree:openalex": 15,
+          "id-agree:doi": 18,
+          "id-conflict": 3,
+          "id-disagree:openalex": 3
+        },
+        "v3_reason_codes_on_changed_pairs": {
+          "duplicate-source-record": 3,
+          "id-agree:doi": 18,
+          "id-disagree:openalex": 3
+        }
+      }
+    }
+  },
+  "group": 1,
+  "human_decision": "GOLD-SET-V2 not labelled (time). G1 reports synthetic-gold metrics as a policy-logic check and real-data label-free ER statistics; real-data precision/recall NOT MEASURED. The sheet remains in the repo for future labelling. (2026-11-29)",
+  "real_data_accuracy_status": "real-data precision/recall: NOT MEASURED — GOLD-SET-V2 unlabelled (human decision, time)",
+  "schema": "g1-v2/1",
+  "status": "G1 v2: block A synthetic gold (policy-logic check) + block B real-data label-free statistics",
+  "supersedes": "Supersedes the framing of experiments/eval/results/g1_er/ (G1 PRELIMINARY, 'NOT EVALUATED against gold'); those files stay frozen and unchanged. Block A numbers equal g1_er_results.json (see block A agrees_with_prior_frozen_result)."
+}

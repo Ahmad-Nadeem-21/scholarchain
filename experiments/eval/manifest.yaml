@@ -4,8 +4,9 @@
 # sha256 in raw/POINTERS.tsv). Raw files are immutable: a correction is a new file.
 schema: scholarchain-eval-manifest/v1
 suite: phase-16-evaluation
-version: draft-v1.1
+version: draft-v1.2
 created: 2026-11-25
+amended: "2026-11-29 (P16-V2-X6): group statuses updated for Phase 16 v2; new directories g1-v2, g2-v3, g4-final, g5-v3, g6-v2, g7-v2 each hold their own raw/ SHA256SUMS or index; results/ and raw/ (v1.1) are NOT touched, so results/SHA256SUMS and raw/SHA256SUMS still verify. Each new result file states what it supersedes."
 repo_commit_at_freeze: 0777760676e92aa6559464e8a05d635c88c94575   # HEAD; working tree held uncommitted Phase 15 follow-up files only
 approval:
   cost_usd: 0
@@ -28,16 +29,20 @@ reruns: "Rerun outputs go to experiments/eval/reruns/<name>/ (outside results/, 
 groups:
   - id: 1
     name: Entity resolution
-    status: PRELIMINARY
-    reason: "gold set N=168 < 200; gold labels were drawn from the synthetic Phase 4 sample and do not overlap the real-data run (0 of 168 pairs); ER will be fixed and a 100k integrated run produced"
+    status: "FINAL (reframed, human decision 2026-11-29): block A synthetic-gold metrics are a POLICY-LOGIC CHECK; block B real-data statistics are LABEL-FREE; real-data precision and recall NOT MEASURED (GOLD-SET-V2 not labelled, time)"
+    superseded_status: "PRELIMINARY (v1.1). The v1.1 file results/g1_er is unchanged and still frozen; the reframed G1 is experiments/eval/g1-v2/ (raw/ and results/, each with SHA256SUMS), written by scripts/eval_g1_v2.py"
+    reason: "gold set N=168 < 200 and drawn from the synthetic Phase 4 sample (0 of 168 pairs overlap the real-data run). GOLD-SET-V2 (220 real pairs, experiments/gold-set-v2/) was not labelled, so no real-data accuracy exists; the integrated real-data run stays at n10000 (SF-3, human decision)"
+    v2_outputs: [g1-v2/results/g1_v2_results.json, g1-v2/results/g1_v2_tables.md]
     inputs: [raw/g1_er/gold-labels-v1/, raw/g1_er/queue-v2/, raw/g1_er/policy/er-policy-v2.json, raw/g1_er/synthetic-sample-resolve-v2/, raw/g1_er/phase5-holdout-eval/, raw/g1_er/real-n10000/ (summary.json, gold-overlap-probe.json v1, gold-overlap-probe-v2.json)]
     pointers: [".ops/rehearsal/er-out/decisions.jsonl (861 MB, run:v1:03aa19cf03437758a0da587d01b59ee5; sha256 in raw/POINTERS.tsv, P001, verified by eval_g1_er.py against the sha256 recorded in the frozen probe, or re-hashed when --real-decisions is given)"]
     script: scripts/eval_g1_er.py
     outputs: [results/g1_er/g1_er_results.json, results/g1_er/g1_er_tables.md, results/plots/g1_threshold_sensitivity_PRELIMINARY.*]
-    rerun: "python experiments/eval/scripts/eval_g1_er.py --gold-dir <200-pair gold dir> --decisions <decisions.jsonl of the run the gold set was drawn from> --strata <strata.jsonl> --policy <er-policy json the decisions were made with> --recorded-eval <Phase 5 eval-report.json for that policy> --real-decisions <100k integrated decisions.jsonl> --real-summary <summary.json> --out experiments/eval/reruns/g1_er   # --policy and --recorded-eval default to er-policy-v2 and its frozen hold-out report; with a different policy version the cross-check is reported NOT APPLICABLE, not as a failure"
+    rerun_g1_v2: "python experiments/eval/scripts/eval_g1_v2.py analyze --out experiments/eval/reruns/g1_v2   # needs the local .ops/ decisions files; verifies raw/SHA256SUMS and the expected sha256 first and stops on any difference"
+    rerun: "python experiments/eval/scripts/eval_g1_er.py --gold-dir <gold dir> --decisions <decisions.jsonl of the run the gold set was drawn from> --strata <strata.jsonl> --policy <er-policy json the decisions were made with> --recorded-eval <Phase 5 eval-report.json for that policy> --real-decisions <100k integrated decisions.jsonl> --real-summary <summary.json> --out experiments/eval/reruns/g1_er   # --policy and --recorded-eval default to er-policy-v2 and its frozen hold-out report; with a different policy version the cross-check is reported NOT APPLICABLE, not as a failure"
   - id: 2
     name: Graph correctness
     status: COMPLETE
+    v3_addition: "v3 (er-policy-v3) run run:v1:e4dbc0e76bf8faffed2a4588476375e5 added alongside v2, same checks plus the M1 check, read-only from Parquet: g2-v3/ (raw/v3-run-file-index.tsv with 778 files, results/g2_graph_v3_*, results/g2_v2_vs_v3.*); script scripts/eval_g2_graph.py with --run-id --run-label --stem --no-frozen-check --index-out, then scripts/eval_p16v2_final.py g2. The v2 results stay frozen. Known-graph test counts are FROM THE LAST RECORDED RUN (2026-11-22), not rerun."
     run_id: "run:v1:640666acad851b6bff49e24cb06fa7b7"
     inputs: [raw/g2_graph/gate-spark.log, raw/g2_graph/spark-v2-run-file-index.tsv]
     pointers: [".ops/rehearsal/curated/graph-v2/env=dev/scope=bounded/size=n10000/run=run_v1_640666acad851b6bff49e24cb06fa7b7/ (190 MB parquet, 389 files verified by sha256 before use)"]
@@ -47,16 +52,17 @@ groups:
     rerun: "python experiments/eval/scripts/eval_g2_graph.py [--run-dir <Spark run dir>] [--out experiments/eval/reruns/g2_graph]"
   - id: 3
     name: Retrieval
-    status: PRELIMINARY
-    reason: "no real-data vectors loaded (19 fixture vectors only); real-data graph-only, vector-only and fused retrieval NOT EVALUATED; harness ready for a frozen run"
+    status: "PENDING (placeholder): the retrieval run is scheduled for the night of 2026-11-29 after the vector load; no real-data retrieval result exists in this suite yet"
+    reason: "at v1.1: no real-data vectors loaded (19 fixture vectors only). The fused (runtime RetrievalMode.FUSED) mode is NOT EVALUATED by human decision on review-08; rank-fusion is a separate exploratory mode. Experiment E harness: experiments/E/. The frozen v1.1 files results/g3_retrieval stay as they are."
     inputs: [raw/g3_retrieval/, raw/g6_factory/agent-runs/phase-15/prompt.md (the FROZEN copy; the live docs file is never read)]
     script: scripts/eval_g3_retrieval.py
     outputs: [results/g3_retrieval/g3_retrieval_results.json, results/g3_retrieval/g3_retrieval_tables.md]
     rerun: "python experiments/eval/scripts/eval_g3_retrieval.py --run <frozen retrieval run .json> --out experiments/eval/reruns/g3_retrieval"
   - id: 4
     name: Answer quality
-    status: PRELIMINARY
-    reason: "fixture-class spike of 2026-11-18 on 15 of 28 benchmark questions; benchmark will grow to 30; human ratings NOT PERFORMED"
+    status: "FINAL (as-is, human decision 2026-11-29): SPIKE-BASED (spike-nova-v5-fix, fixture class), benchmark 28 of the 30 target questions, human ratings NOT PERFORMED (rubric template only)"
+    superseded_status: "PRELIMINARY (v1.1); only the status word changes: g4-final/results/g4_answers_final_label.* (scripts/eval_p16v2_final.py g4) checks the frozen results/g4_answers file and states the label; its numbers are unchanged"
+    reason: "the spike answered 15 of the 28 benchmark questions on fixtures; the benchmark holds 28 of 30 target questions; identifier and numeric accuracy are NOT EVALUATED; no human ratings exist"
     inputs: [raw/g4_answers/]
     script: scripts/eval_g4_answers.py
     outputs: [results/g4_answers/g4_answers_results.json, results/g4_answers/g4_answers_tables.md]
@@ -66,6 +72,7 @@ groups:
     name: Performance and elasticity
     status: COMPLETE
     note: "scale-in not measured; no query-load numbers exist; ER, Spark, loaders never ran on EMR"
+    v3_addition: "g5-v3/ (raw/source-index.tsv: 22 files with sha256, verified against the source SHA256SUMS; results/g5_perf_v3_*): n10000 v3 stage times, n100000 v3 8g OOM (426 s), HEAP-SENSITIVITY 12g OOM (744 s), two 20g attempts stopped by the human (no 20g data point), SF-1 supported by inference, SF-2 untested, SF-3 confirmed beyond 12 GB (human: distributed ER out of scope, integrated run stays n10000). Script scripts/eval_p16v2_final.py g5-freeze then g5. results/g5_perf stays frozen."
     inputs: ["pointers in raw/POINTERS.tsv (group g5): committed experiments/exp-a-emr/**, experiments/A/**"]
     script: scripts/eval_g5_perf.py
     outputs: [results/g5_perf/g5_perf_results.json, results/g5_perf/g5_perf_tables.md, results/plots/g5_*]
@@ -73,6 +80,7 @@ groups:
   - id: 6
     name: Agentic factory
     status: COMPLETE
+    v2_addition: "Phase 16 (v1 draft and v2) counts: g6-v2/ (raw/agent-runs/phase-16 snapshot of docs/agent-runs/phase-16/*.md with SHA256SUMS; adjudication/adjudication-v2.json with every cited text verified at a file:line; results/g6_phase16_*; machine cross-check results/harness/). Script scripts/eval_p16v2_final.py g6. results/g6_factory (phases 1 to 15) stays frozen."
     note: "regex-based; patterns written into the result JSON; ambiguous items listed, never guessed. Severity counts are read from count-shaped contexts only (<n> <label>s, <label>s: <n>, a tally of two or more <label> <n> on one line, spelled-out numbers one to twenty) over the whole verdict section (first verdict line to the next heading); a finding ID such as nit 14 is not a count; a section with two distinct verdict tokens, or with conflicting counts, is ambiguous and its counts are withheld"
     inputs: [raw/g6_factory/agent-runs/]
     script: scripts/eval_g6_factory.py
@@ -81,6 +89,7 @@ groups:
   - id: 7
     name: Reproducibility
     status: COMPLETE
+    v2_addition: "g7-v2/ (raw/: failing-test and summary excerpts of three failed full sbt checks, a redacted vector-load driver output, the SSO build lines, the raw-evidence rules; results/g7_v2_*). Script scripts/eval_p16v2_final.py g7-freeze then g7. The CURRENT full sbt check (.ops/sbt-check-p16cs6.log) is PENDING: a placeholder field, filled by a new versioned file after the run. results/g7_repro stays frozen."
     inputs: ["pointers in raw/POINTERS.tsv (group g7)", raw/g7_repro/last-test-run-marker.txt]
     script: scripts/eval_g7_repro.py
     outputs: [results/g7_repro/g7_repro_results.json, results/g7_repro/g7_repro_tables.md]

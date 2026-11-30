@@ -223,6 +223,8 @@ class ServicesRouteBoundaryContractSpec extends AnyFunSuite:
         s"${rag}offline.api.VectorPorts" -> m,
         s"${st}StorageError" -> m,
         s"${st}aws.AwsProfileName" -> m,
+        // opt-in to the redacted SDK cause chain for the laptop offline retriever only (human decision 1 on review-13)
+        s"${st}aws.FailureRedaction" -> "opt-in to the redacted SDK cause chain for the laptop offline retriever only (human decision 1 on review-13)",
         s"${st}aws.VectorAdapters" -> m,
         s"${st}cli.LocalLoadConfig" -> m,
         s"${st}cli.LocalLoadEvidence" -> m,

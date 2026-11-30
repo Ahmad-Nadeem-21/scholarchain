@@ -52,14 +52,31 @@ private[storage] object AwsClientOptions:
   * No-echo rule (D-C4): a message carries the operation, the configured resource name (bucket,
   * index; configuration, not data), the exception class, the HTTP status and the service error code
   * through [[ObjectStoreRules.show]]. It never carries the exception's own message, which can quote
-  * keys or values, and never an object key, a metadata value or a vector.
+  * keys or values, and never an object key, a metadata value or a vector. The resource is shown
+  * with the bucket replaced (`<bucket>`, `<vector-bucket>`), registered values masked and any
+  * 12-digit account ID masked.
+  *
+  * The one exception is an explicit, process-level opt-in, default OFF:
+  * `FailureRedaction.enableForLaptopMain(register)`, called only by the laptop mains
+  * (`LocalVectorLoadMain` and the offline retrieval main). Once it is on, a client-side
+  * `SdkClientException` (no service answer, no I/O cause) also carries its bounded, redacted
+  * [[CauseChain]] after the head line. Without the opt-in, no adapter echoes exception text.
   */
 private[storage] object AwsFailures:
 
   enum Kind:
     case Transient, Denied, Permanent
 
-  final case class Facts(kind: Kind, cls: String, status: Option[Int], code: String)
+  /** `clientFault` is set only for a client-side SDK fault (no service answer, no I/O cause), whose
+    * class and status say nothing: [[text]] then adds the bounded, redacted [[CauseChain]].
+    */
+  final case class Facts(
+      kind: Kind,
+      cls: String,
+      status: Option[Int],
+      code: String,
+      clientFault: Option[SdkClientException] = None
+  )
 
   private val AccessCodes: Set[String] = Set(
     "AccessDenied",
@@ -105,16 +122,40 @@ private[storage] object AwsFailures:
         Facts(Kind.Transient, cls, None, "timeout")
       case c: SdkClientException if causedByIo(c) =>
         Facts(Kind.Transient, cls, None, "no-response")
+      case c: SdkClientException =>
+        Facts(Kind.Permanent, cls, None, "client-side", Some(c))
       case _ => Facts(Kind.Permanent, cls, None, "client-side")
 
-  /** The message of a failure: operation, resource and the three facts. */
-  def text(op: String, resource: String, f: Facts): String =
+  /** The message of a failure: operation, resource and the three facts.
+    *
+    * @param resource
+    *   the configured resource (bucket, `bucket/index`, queue, secret name); hidden from any cause
+    *   line
+    * @param display
+    *   what the head line shows instead of `resource`, when the caller knows a safer form (for
+    *   example `<vector-bucket>/index`). Whatever is shown still has every registered value and
+    *   every 12-digit account ID masked.
+    */
+  def text(
+      op: String,
+      resource: String,
+      f: Facts,
+      display: Option[String] = None,
+      hide: Seq[String] = Nil
+  ): String =
     val status = f.status.fold("none")(_.toString)
-    val base = s"$op on ${ObjectStoreRules.show(resource)} failed: ${f.cls}, status $status, " +
+    val shown = ObjectStoreRules.show(CauseChain.maskResource(display.getOrElse(resource)))
+    val base = s"$op on $shown failed: ${f.cls}, status $status, " +
       s"code ${ObjectStoreRules.show(f.code)}"
-    f.kind match
+    val head = f.kind match
       case Kind.Denied => base + " (access denied; permanent)"
       case _ => base
+    // the chain only after a laptop main opted in; every other caller keeps the no-echo rule
+    val chain =
+      if FailureRedaction.causeChainEnabled then
+        f.clientFault.fold("")(c => CauseChain.suffix(c, resource +: hide))
+      else ""
+    head + chain
 
   def error(f: Facts, message: String): StorageError =
     f.kind match

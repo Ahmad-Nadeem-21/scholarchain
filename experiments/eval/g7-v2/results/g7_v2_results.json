@@ -1,0 +1,408 @@
+{
+  "current_full_sbt_check": {
+    "fill_in": "a new versioned file under g7-v2/results/ after the human's run ends; this placeholder is not edited",
+    "log": ".ops/sbt-check-p16cs6.log (most recent log; still being written at freeze, not hashed, identity not confirmed by the work order)",
+    "result": null,
+    "status": "PENDING",
+    "tests_failed": null,
+    "tests_run": null
+  },
+  "earlier_full_check_records": {
+    "change_set_2": "'sbt check green (QuerySpec 504 flake on first run, isolated rerun PASS, full rerun green)' per the commit message of 0833beb (human record; its log is not in the frozen excerpts)",
+    "phase15_2026_11_23": "3279 tests, 0 failed (human record, results/g7_repro)"
+  },
+  "frozen_inputs": "experiments/eval/g7-v2/raw (excerpts and a redacted driver copy; original sha256 in raw/log-sources.tsv)",
+  "group": 7,
+  "incidents": [
+    {
+      "cause": "The change set was approved after per-module tests only; crossModuleTests was not in the orchestrator's work orders (factory note N-a).",
+      "cites": [
+        "docs/agent-runs/phase-16/review-report-10.md (Trigger, Repairs, Reported counts)"
+      ],
+      "detail": "Phase13LoaderPinsContractSpec 3 failed tests (seven-mains pin, LocalVectorLoadMain direct System.out/exit, vectorBucket in log lines) and ServicesRouteBoundaryContractSpec 3 failed tests (justified-import list, rag.offline internals, executor type names): 6 failed in all.",
+      "failing_suites": [
+        "scholarchain.tests.contracts.Phase13LoaderPinsContractSpec",
+        "scholarchain.tests.contracts.ServicesRouteBoundaryContractSpec"
+      ],
+      "gate": "repaired; review-10 APPROVE",
+      "id": "G7-1",
+      "log": ".ops/sbt-check-p16cs3.log",
+      "repair": "P16-V2-S4, R4, SV3, T1 (S4 routes exits through LoaderOut.terminate and removes the bucket from log lines; R4 adds the public rag.offline.api package; SV3 makes services import only that; T1 updates the pins with justifications and adds a planted control). Reported counts after repair: crossModuleTests 1960/1960, services 227, storage 1824, rag 868.",
+      "result": {
+        "await_lines": [],
+        "failed_suites": [
+          "scholarchain.tests.contracts.Phase13LoaderPinsContractSpec",
+          "scholarchain.tests.contracts.ServicesRouteBoundaryContractSpec"
+        ],
+        "failed_test_lines": [
+          "3319:[info] - storage main declares exactly the seven entry points (three loaders, the embedder worker, the enqueue mode, the graph count task (storage-s8) and the priority-keys task (storage-s9)), all in ",
+          "3324:[info] - only the cli package's LoaderOut and the seven mains touch System.out / System.err / exit *** FAILED *** (7 milliseconds)",
+          "3328:[info] - loader log lines never interpolate a settings value (ARN, endpoint, bucket, prefix) *** FAILED *** (13 milliseconds)",
+          "4054:[info] - every rag and storage import of services main is on the justified list, and every listed import is still there *** FAILED *** (25 milliseconds)",
+          "4056:[info] - routes and application services import nothing from rag that is not the public pipeline, refresher, health, prompt and JSON API *** FAILED *** (23 milliseconds)",
+          "4064:[info] - no services main file names a storage query-building identifier or writes query text *** FAILED *** (252 milliseconds)"
+        ],
+        "module_runs": [
+          {
+            "canceled": 0,
+            "failed": 0,
+            "line": 691,
+            "run": 517,
+            "succeeded": 517,
+            "suites": 28
+          },
+          {
+            "canceled": 1,
+            "failed": 0,
+            "line": 805,
+            "run": 172,
+            "succeeded": 172,
+            "suites": 16
+          },
+          {
+            "canceled": 0,
+            "failed": 0,
+            "line": 8479,
+            "run": 225,
+            "succeeded": 225,
+            "suites": 15
+          },
+          {
+            "canceled": 0,
+            "failed": 6,
+            "line": 8484,
+            "run": 1959,
+            "succeeded": 1953,
+            "suites": 91
+          },
+          {
+            "canceled": 0,
+            "failed": 0,
+            "line": 8492,
+            "run": 172,
+            "succeeded": 172,
+            "suites": 24
+          },
+          {
+            "canceled": 0,
+            "failed": 0,
+            "line": 8497,
+            "run": 864,
+            "succeeded": 864,
+            "suites": 61
+          },
+          {
+            "canceled": 0,
+            "failed": 0,
+            "line": 8502,
+            "run": 144,
+            "succeeded": 144,
+            "suites": 20
+          },
+          {
+            "canceled": 0,
+            "failed": 0,
+            "line": 8507,
+            "run": 1823,
+            "succeeded": 1823,
+            "suites": 117
+          }
+        ],
+        "sbt_error": [
+          "[error] (crossModuleTests / Test / test) sbt.TestsFailedException: Tests unsuccessful"
+        ],
+        "total_time": {
+          "completed": "Nov 27, 2026, 2:20:40 AM",
+          "hms": "01:06:38.0",
+          "seconds": 3998
+        }
+      },
+      "what": "Full sbt check failed in crossModuleTests (2026-11-27)"
+    },
+    {
+      "cause": "Test fragility: the JDK HttpClient can hold back request headers until the first body chunk, and the test's body stream blocked on a latch the server releases after parsing headers (mechanism not confirmed in the JDK source). `git log 0833beb^..HEAD -- modules/services` shows only additive changes; no run-bisect was possible (git worktree refused for agents).",
+      "cites": [
+        "docs/agent-runs/phase-16/review-report-12.md",
+        ".ops/sbt-check-p16cs4.log:1553",
+        ".ops/sbt-check-p16cs4-r2.log:8252"
+      ],
+      "detail": "services: 229 run, 228 succeeded, 1 failed in both logs; failure line 'taken.await(10s) was false the server never took a deadline'; the failing test took 10 s (the await guard). In the r2 log every other module passed.",
+      "failing_suites": [
+        "scholarchain.services.QuerySpec"
+      ],
+      "gate": "repaired; review-12 APPROVE (the verdict FRAGILE is service-engineer's diagnosis)",
+      "id": "G7-2",
+      "log": ".ops/sbt-check-p16cs4.log and .ops/sbt-check-p16cs4-r2.log",
+      "repair": "P16-V2-SV5: test-only fix in QuerySpec.scala (raw-socket post: headers, await taken, advance the clock 400 ms, then body) plus a counter-test 'no 504 when the request deadline is not used up'. No production code changed; the assertions are unchanged. Verification: QuerySpec 5 x 15/15 (service-engineer) and 10 x 15/15 (test-engineer), services/test 3 x 230/230 each, crossModuleTests 1960/1960. Neither agent reproduced the original failure.",
+      "result": {
+        "sbt-check-p16cs4-r2.log": {
+          "await_lines": [
+            "[info]   java.io.IOException: taken.await(10L, java.util.concurrent.TimeUnit.SECONDS) was false the server never took a deadline"
+          ],
+          "failed_suites": [
+            "scholarchain.services.QuerySpec"
+          ],
+          "failed_test_lines": [
+            "8252:[info] - 504 TIMEOUT only when the request deadline is used up before the run is accepted *** FAILED *** (10 seconds, 93 milliseconds)"
+          ],
+          "module_runs": [
+            {
+              "canceled": 0,
+              "failed": 0,
+              "line": 605,
+              "run": 517,
+              "succeeded": 517,
+              "suites": 28
+            },
+            {
+              "canceled": 1,
+              "failed": 0,
+              "line": 770,
+              "run": 172,
+              "succeeded": 172,
+              "suites": 16
+            },
+            {
+              "canceled": 0,
+              "failed": 0,
+              "line": 8471,
+              "run": 144,
+              "succeeded": 144,
+              "suites": 20
+            },
+            {
+              "canceled": 0,
+              "failed": 0,
+              "line": 8476,
+              "run": 868,
+              "succeeded": 868,
+              "suites": 62
+            },
+            {
+              "canceled": 0,
+              "failed": 0,
+              "line": 8481,
+              "run": 1824,
+              "succeeded": 1824,
+              "suites": 117
+            },
+            {
+              "canceled": 0,
+              "failed": 0,
+              "line": 8486,
+              "run": 172,
+              "succeeded": 172,
+              "suites": 24
+            },
+            {
+              "canceled": 0,
+              "failed": 0,
+              "line": 8491,
+              "run": 1960,
+              "succeeded": 1960,
+              "suites": 91
+            },
+            {
+              "canceled": 0,
+              "failed": 1,
+              "line": 8496,
+              "run": 229,
+              "succeeded": 228,
+              "suites": 17
+            }
+          ],
+          "sbt_error": [
+            "[error] (services / Test / test) sbt.TestsFailedException: Tests unsuccessful"
+          ],
+          "total_time": {
+            "completed": "Nov 28, 2026, 4:34:22 AM",
+            "hms": "01:21:09.0",
+            "seconds": 4869
+          }
+        },
+        "sbt-check-p16cs4.log": {
+          "await_lines": [
+            "[info]   java.io.IOException: taken.await(10L, java.util.concurrent.TimeUnit.SECONDS) was false the server never took a deadline"
+          ],
+          "failed_suites": [
+            "scholarchain.services.QuerySpec"
+          ],
+          "failed_test_lines": [
+            "1553:[info] - 504 TIMEOUT only when the request deadline is used up before the run is accepted *** FAILED *** (10 seconds, 83 milliseconds)"
+          ],
+          "module_runs": [
+            {
+              "canceled": 0,
+              "failed": 0,
+              "line": 717,
+              "run": 517,
+              "succeeded": 517,
+              "suites": 28
+            },
+            {
+              "canceled": 1,
+              "failed": 0,
+              "line": 771,
+              "run": 172,
+              "succeeded": 172,
+              "suites": 16
+            },
+            {
+              "canceled": 0,
+              "failed": 0,
+              "line": 8482,
+              "run": 144,
+              "succeeded": 144,
+              "suites": 20
+            },
+            {
+              "canceled": 0,
+              "failed": 1,
+              "line": 8487,
+              "run": 229,
+              "succeeded": 228,
+              "suites": 17
+            },
+            {
+              "canceled": 0,
+              "failed": 0,
+              "line": 8494,
+              "run": 1960,
+              "succeeded": 1960,
+              "suites": 91
+            },
+            {
+              "canceled": 0,
+              "failed": 0,
+              "line": 8499,
+              "run": 868,
+              "succeeded": 868,
+              "suites": 62
+            },
+            {
+              "canceled": 0,
+              "failed": 0,
+              "line": 8504,
+              "run": 1824,
+              "succeeded": 1824,
+              "suites": 117
+            },
+            {
+              "canceled": 0,
+              "failed": 0,
+              "line": 8509,
+              "run": 172,
+              "succeeded": 172,
+              "suites": 24
+            }
+          ],
+          "sbt_error": [
+            "[error] (services / Test / test) sbt.TestsFailedException: Tests unsuccessful"
+          ],
+          "total_time": {
+            "completed": "Nov 27, 2026, 9:49:07 PM",
+            "hms": "0:54:25.0",
+            "seconds": 3265
+          }
+        }
+      },
+      "what": "QuerySpec '504 TIMEOUT ...' failure in two full sbt checks and an isolated run (FRAGILE, not a regression)"
+    },
+    {
+      "cause": "The exported storage Runtime classpath had no awssdk sso or ssooidc jars, so the Java SDK could not resolve the SSO profile.",
+      "cites": [
+        "docs/agent-runs/phase-16/review-report-13.md",
+        "docs/agent-runs/phase-16/review-report-14.md (decisions 1 to 4, P16-V2-S6/SV6/T3)"
+      ],
+      "detail": "`SdkClientException`, status none, code 'client-side', at the first S3 Vectors GetIndex on the first index (researcher-profile-v1-dev-bounded). Exit code 5 is recorded in review-report-13.md and the work order, not in the driver file. The failure came before any AWS spend (review-13; the ledger line shows recordedUsd=0.000000 and existing=false).",
+      "gate": "repaired; review-13 APPROVE, review-14 APPROVE conditional on gates; attempt 2 is a live run in progress and is NOT frozen",
+      "id": "G7-3",
+      "log": ".ops/vector-load-v2-driver.out (redacted copy frozen)",
+      "repair": "P16-V2-B3 (build-engineer): awsSso and awsSsoOidc at Versions.awsSdk (2.55.8), % Runtime, in storage and services (build.sbt lines in raw/build-sbt-sso-lines.txt); P16-V2-S5 (storage-engineer): QuotaLock OS region lock (a stale titan-quota.lock cannot block the next run) and the client-side cause chain printed with redaction. Gates after repair: storage 1831/0, services 230/0 (first run one async 503 timing flake, rerun 230/230), crossModuleTests 1960/0, verifyServicesAssembly OK.",
+      "result": {
+        "last_line": "scholarchain-local-vector-load: InvalidArgument: s3vectors GetIndex on \"scholarchain-dev-vectors-<REDACTED:ACCOUNT-ID>/researcher-profile-v1-dev-bounded\" failed: SdkClientException, status none, code \"client-side\"",
+        "plan_lines_before_failure": 5,
+        "recorded_usd": 0.0,
+        "spend_ledger_line": "scholarchain-local-vector-load: spend ledger=C:\\Users\\<USER>\\Documents\\scholarchain\\.ops\\aws-spend\\phase16-v2-spend.jsonl budget=phase16-v2 existing=false recordedUsd=0.000000 (vector-load=0.000000 retrieval=0.000000) unrecordedInDirLedgerTokens=0"
+      },
+      "what": "SSO-classpath incident: vector load attempt 1 exit 5 at the first GetIndex"
+    },
+    {
+      "cause": "Committed raw evidence could be checked out with different bytes under core.autocrlf (found in change set 2).",
+      "cites": [
+        "git commit 0833beb",
+        "docs/agent-runs/phase-16/review-report-04.md (verify-raw-evidence.sh verified)"
+      ],
+      "detail": "`.gitattributes` marks `**/raw/**` as `-text -eol` (last rules, so they override the text/eol rules above); scripts/verify-raw-evidence.sh runs `sha256sum -c` on every tracked SHA256SUMS* file in the file's own directory, optionally on a fresh clone (`--clone`, `--autocrlf-true`). A line-ending change in a committed blob shows up as FAILED.",
+      "gate": "repaired; review-04 APPROVE",
+      "id": "G7-4",
+      "log": "scripts/verify-raw-evidence.sh, .gitattributes",
+      "repair": "Commit 0833beb: .gitattributes rules, renormalization, the verify script. The new Phase 16 v2 raw directories are covered by the same rule (their path contains /raw/).",
+      "result": {
+        "files": [
+          [
+            "scripts/verify-raw-evidence.sh",
+            "6164",
+            "041c8ea0a6533cd2f77b7727bc82c00d3573e2443c13f76fc8401ec7cb275b2e"
+          ],
+          [
+            ".gitattributes",
+            "690",
+            "e4813c42490e732d13c28a373f89faf0e046c383b440c45201c4864092ed55af"
+          ]
+        ],
+        "gitattributes_rules": [
+          "23:# Byte-exact committed evidence (P16-CS2-B1). These rules must stay LAST so they",
+          "24:# override the text/eol rules above. Raw evidence is hashed in SHA256SUMS files",
+          "26:**/raw/** -text -eol",
+          "27:experiments/eval/results/** -text -eol"
+        ]
+      },
+      "what": "Raw-evidence byte-exactness (SF: CRLF normalization could change committed evidence bytes)"
+    }
+  ],
+  "limitations": [
+    "Excerpts keep failing-test lines, summary lines and [error] lines only, not the logs; the originals stay in .ops/ (gitignored, local) and are pinned by sha256.",
+    "Per-module test counts in the excerpts are in log order and carry no module name; the module is attributed by the failing suite names and by the review reports' own counts.",
+    "Exit code 5 of vector-load attempt 1 is not in any frozen file; it is stated in review-report-13.md and the work order.",
+    "A pass count cannot tell a pass from a canceled test: each 'canceled 1' in the excerpts is the pre-existing NoLabelLeakageSpec symlink test on Windows (review-04)."
+  ],
+  "log_sources": {
+    ".gitattributes": {
+      "bytes": 690,
+      "lines": 27,
+      "sha256": "e4813c42490e732d13c28a373f89faf0e046c383b440c45201c4864092ed55af"
+    },
+    ".ops/sbt-check-p16cs3.log": {
+      "bytes": 959861,
+      "lines": 8512,
+      "sha256": "b5bfaae9cc02b658f8e4b09b8b073494d228539a9d4d9e1dfd00ebbae2dbbc5a"
+    },
+    ".ops/sbt-check-p16cs4-r2.log": {
+      "bytes": 952707,
+      "lines": 8503,
+      "sha256": "9ecd8b44fbf9dbf9fe30e84c40cd55d6e7c3bf7fefbdcc2919cd7dd928a26a60"
+    },
+    ".ops/sbt-check-p16cs4.log": {
+      "bytes": 954192,
+      "lines": 8514,
+      "sha256": "430d32a9ae01ef8ef0337e1617955c276d77024b334fbcc8d466696bfd9549f3"
+    },
+    ".ops/vector-load-v2-driver.out": {
+      "bytes": 4634,
+      "lines": 25,
+      "sha256": "74230a85b759663ed7c232df7d2a504a2f0dc26be954d4f51d5ebfc658fd3936"
+    },
+    "build.sbt": {
+      "bytes": 20889,
+      "lines": 440,
+      "sha256": "146594f6c423bba4400d73b8363f086b01fe424186c7f705ec008ed83a9ad3e0"
+    },
+    "scripts/verify-raw-evidence.sh": {
+      "bytes": 6164,
+      "lines": 155,
+      "sha256": "041c8ea0a6533cd2f77b7727bc82c00d3573e2443c13f76fc8401ec7cb275b2e"
+    }
+  },
+  "scope": "PHASE 16 v2 ADDITIONS. results/g7_repro stays frozen and valid for the Phase 14 and 15 reproducibility record."
+}

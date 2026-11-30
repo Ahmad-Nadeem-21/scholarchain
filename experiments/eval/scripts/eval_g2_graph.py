@@ -190,7 +190,7 @@ def provenance_audit(t, run_id):
                          researcherA_id=x.researcherA, researcherB_id=x.researcherB, jointPublicationCount=int(x.jointPublicationCount),
                          edge_runId=x.provenance["runId"], edge_policyVersion=x.provenance["policyVersion"],
                          support_works=wd, traced=bool(ok), with_dblp_key=all(bool(d["dblp_keys"]) for d in wd)))
-    return dict(seed=SEED, sample_size=SAMPLE, method="random.Random(16).sample(sorted(edgeId), 20) over all 175,807 coauthor edge rows (3 windows)",
+    return dict(seed=SEED, sample_size=SAMPLE, method=f"random.Random(16).sample(sorted(edgeId), 20) over all {len(co):,} coauthor edge rows (3 windows)",
                 traced=sum(1 for r_ in rows if r_["traced"]), all_have_dblp_key=sum(1 for r_ in rows if r_["with_dblp_key"]), edges=rows)
 
 
@@ -421,28 +421,43 @@ def main():
     ap.add_argument("--file-index", default=str(RAW / "g2_graph/spark-v2-run-file-index.tsv"))
     ap.add_argument("--test-log", default=str(RAW / "g2_graph/gate-spark.log"))
     ap.add_argument("--out", default=str(RESULTS / "g2_graph"))
+    ap.add_argument("--run-id", default=RUN_ID, help="run id the edges' provenance.runId must equal (default: the frozen Spark v2 run)")
+    ap.add_argument("--run-label", default="Spark v2", help="label used in the result title (default: Spark v2)")
+    ap.add_argument("--stem", default="g2_graph", help="output file stem; a new run uses a NEW stem so frozen files are never overwritten")
+    ap.add_argument("--index-out", help="with --no-frozen-check in full mode: per-file index to create (must not exist)")
     ap.add_argument("--m1-only", action="store_true", help="run only the M1 duplicate-DOI check; write NEW files under experiments/eval/m1/<label>/raw/ (never under results/)")
     ap.add_argument("--label", help="required with --m1-only: output directory name, for example v2-frozen or v3-n10000")
     ap.add_argument("--m1-out", help="override the M1 output directory (must not exist)")
-    ap.add_argument("--no-frozen-check", action="store_true", help="--m1-only on a run that has no frozen file index (a new run): index its files instead")
+    ap.add_argument("--no-frozen-check", action="store_true", help="the run has no frozen file index (a new run): index its files instead (--m1-only: into the m1 output dir; full mode: into --index-out)")
     a = ap.parse_args()
     if a.m1_only:
         if not a.label:
             raise SystemExit("--m1-only needs --label")
         return m1_main(a)
     out = Path(a.out)
-    res = dict(group=2, status="COMPLETE", run_id=RUN_ID, label="REAL-DATA (LOCAL), n10000, Spark v2, no AWS")
+    run_id = a.run_id
+    res = dict(group=2, status="COMPLETE", run_id=run_id, label=f"REAL-DATA (LOCAL), n10000, {a.run_label}, no AWS")
     res["known_graph_tests"] = known_graph_tests(Path(a.test_log))
     run = Path(a.run_dir)
     if not run.exists():
         res["graph_checks"] = f"NOT EVALUATED: run directory {rel(run)} not present (local-only, 190 MB); per-file hashes are in raw/g2_graph/spark-v2-run-file-index.tsv"
-        write_json(out / "g2_graph_results.json", res)
+        write_json(out / f"{a.stem}_results.json", res)
         print("g2: run dir missing; only the test counts were produced")
         return
-    n, bad = verify_run(run, Path(a.file_index))
-    res["run_verification"] = dict(files_checked=n, mismatches=bad, verified_against="raw/g2_graph/spark-v2-run-file-index.tsv")
-    if bad:
-        raise SystemExit(f"run directory differs from the frozen index: {bad[:5]}")
+    if a.no_frozen_check:
+        if not a.index_out:
+            raise SystemExit("--no-frozen-check in full mode needs --index-out")
+        ip = Path(a.index_out)
+        if ip.exists():
+            raise SystemExit(f"REFUSE: {rel(ip)} already exists (raw files are never overwritten)")
+        idx = file_index(run)
+        write_text(ip, "path\tsize\tsha256\n" + "".join(f"{p}\t{sz}\t{h}\n" for p, sz, h in idx))
+        res["run_verification"] = dict(files_indexed=len(idx), mismatches=[], verified_against="NONE (no earlier frozen index); the per-file index written by this run is " + rel(ip))
+    else:
+        n, bad = verify_run(run, Path(a.file_index))
+        res["run_verification"] = dict(files_checked=n, mismatches=bad, verified_against="raw/g2_graph/spark-v2-run-file-index.tsv")
+        if bad:
+            raise SystemExit(f"run directory differs from the frozen index: {bad[:5]}")
     t = dict(
         researchers=load(run, "nodes/researchers", ["researcherId", "displayName", "nameVariants", "externalIds", "identityStatus", "mentionCount", "anchorKind", "anchorKey", "sourceDatasets"]),
         works=load(run, "nodes/works", ["canonicalWorkId", "title", "year"]),
@@ -463,12 +478,14 @@ def main():
                                      "identifiers are NOT detected here. A cross-source work-duplicate check (normalised title plus year) is NOT YET RUN.")
     res["orphans"] = orphans(t)
     res["coauthor_edge_support"] = support_rate(t)
-    res["provenance_audit"] = provenance_audit(t, RUN_ID)
+    res["provenance_audit"] = provenance_audit(t, run_id)
     res["identity_cases"] = identity_cases(t)
     res["demo_path"] = demo_path(t)
-    write_json(out / "g2_graph_results.json", res)
+    if a.stem != "g2_graph":  # a new run also records the M1 check; the frozen v2 default output keeps its exact shape
+        res["m1_duplicate_doi"] = m1_duplicate_doi(load(run, "nodes/works", ["canonicalWorkId", "doi"]), t["coauthor"], t["support"])
+    write_json(out / f"{a.stem}_results.json", res)
 
-    md = ["# Group 2: graph correctness, Spark v2 run %s (COMPLETE)\n" % RUN_ID]
+    md = ["# Group 2: graph correctness, %s run %s (COMPLETE)\n" % (a.run_label, run_id)]
     md.append("## Referential integrity\n\n" + md_table(["check", "rows", "violations", "rate"],
               [[k, v["rows"], v["violations"], v["violation_rate"]] for k, v in res["referential_integrity"].items()]))
     md.append("\n## Duplicates (ID-level checks only; no cross-source work-duplicate check yet)\n\n" + md_table(["check", "value"], [[k, v] for k, v in res["duplicates"].items()]))
@@ -485,7 +502,7 @@ def main():
     kg = res["known_graph_tests"]
     md.append("\n## Known small-graph tests (recorded sbt log)\n\n" + f"Totals: {kg['totals']}\n\n" +
               md_table(["category", "tests"], [[k, v] for k, v in kg["known_graph_by_category"].items()]))
-    write_text(out / "g2_graph_tables.md", "\n".join(md))
+    write_text(out / f"{a.stem}_tables.md", "\n".join(md))
     print("g2: ok", {k: v["violations"] for k, v in res["referential_integrity"].items()})
 
 

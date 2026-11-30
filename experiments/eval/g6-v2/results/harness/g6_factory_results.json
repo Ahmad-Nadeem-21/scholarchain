@@ -1,0 +1,372 @@
+{
+  "ambiguous": [
+    {
+      "file": "phase-16/human-gate-draft.md",
+      "kind": "manual changes section",
+      "line": null,
+      "why": "human-gate file has no 'Manual changes' heading"
+    },
+    {
+      "file": "phase-16/review-report-12.md",
+      "kind": "review verdict",
+      "line": 14,
+      "why": "verdict line present but no APPROVE or REQUEST_CHANGES token in the verdict section"
+    },
+    {
+      "file": "phase-16/review-report.md",
+      "kind": "review severity counts",
+      "line": 3,
+      "why": "conflicting counts in the verdict section: minor [9, 4]; nit [6, 4]"
+    }
+  ],
+  "blocked_on_files": {
+    "phase-16": {
+      "phase-16/agent-report.md": 1
+    }
+  },
+  "blocked_on_owner_text": {
+    "phase-16": {
+      "phase-16/agent-report.md": "none"
+    }
+  },
+  "citations": {
+    "claim_caught": [
+      "phase-16/agent-report.md:134",
+      "phase-16/agent-report.md:175",
+      "phase-16/agent-report.md:200",
+      "phase-16/deferred-to-phase-17.md:28",
+      "phase-16/human-gate-draft.md:45",
+      "phase-16/prompt.md:17",
+      "phase-16/review-report-02.md:49",
+      "phase-16/review-report-05.md:14",
+      "phase-16/review-report-11.md:43",
+      "phase-16/review-report-12.md:8",
+      "phase-16/review-report.md:56",
+      "phase-16/review-report.md:80",
+      "phase-16/review-report.md:89"
+    ],
+    "hook_loose": [
+      "phase-16/agent-report.md:2"
+    ],
+    "manual_intervention": [
+      "phase-16/agent-report.md:131",
+      "phase-16/agent-report.md:132",
+      "phase-16/agent-report.md:135",
+      "phase-16/agent-report.md:161",
+      "phase-16/agent-report.md:202",
+      "phase-16/agent-report.md:57",
+      "phase-16/agent-report.md:76",
+      "phase-16/prompt.md:17",
+      "phase-16/review-report.md:112",
+      "phase-16/review-report.md:72",
+      "phase-16/review-report.md:96"
+    ]
+  },
+  "group": 6,
+  "hook_rules": {},
+  "limitations": [
+    "Severity counts are the reviewer's own stated counts in the verdict section (first verdict line to the next markdown heading, at most 40 lines); finding bodies were not re-counted. Only count-shaped contexts count: '<n> <label>s', '<label>s: <n>', spelled-out numbers one to twenty, and a tally of two or more '<label> <n>' pairs on one line. A lone '<label> <n>' (for example 'nit 14') is a finding ID and is ignored. A section holding two distinct verdict tokens is marked ambiguous and its counts are excluded from the totals.",
+    "Phases 14 and 15 have no repair-NN files (0 by this pattern) although agent reports show repairs; repair iterations are therefore a lower bound by file naming.",
+    "BLOCKED-ON counts are files whose STATUS line is BLOCKED-ON, excluding orchestrator/human compiled files (decisions, human-gate, prompt, gold-eval) that quote agent output; a repair file can still quote an earlier agent status.",
+    "Hook blocks counted by the exact guard message 'BLOCKED by .claude/hooks/'; hook activity not pasted into a report is invisible. 'hook_loose_lines' is a looser candidate count and is not used as the headline.",
+    "Ownership violations, manual interventions, human-rewritten artifacts and inaccurate claims are matching-line counts (candidates); they overlap and include prose that mentions the concept without an incident.",
+    "manual_changes_items = bullet/numbered items under a 'Manual changes' heading of the final human-gate.md (drafts excluded); items include disclosed process notes and statements such as 'No manual source edits', so the number is an upper bound on disclosed interventions. Phase 9 to 15 gate files carry no such heading (listed under ambiguous), so their manual interventions are NOT countable by this method.",
+    "Phase 1 to 6 reports are condensed and use older formats; a zero there can be a format gap, not an absence."
+  ],
+  "manual_changes_sections": {
+    "phase-16": [
+      {
+        "draft": true,
+        "file": "phase-16/human-gate-draft.md",
+        "section": null
+      }
+    ]
+  },
+  "patterns": {
+    "blocked_owner": "(?i)BLOCKED-ON OWNER\\W{0,4}\\s*([A-Za-z`*][^\\n]*)",
+    "blocked_status": "(?im)^\\W*(?:\\*\\*)?STATUS(?:\\*\\*)?\\s*:?\\s*(?:\\*\\*)?\\s*BLOCKED-ON",
+    "claim_caught": "(?i)\\bCorrection:|is false as of|\\bwas false\\b|claim(ed|s)? [^.\\n]{0,60}(false|wrong|incorrect|not true|unverified|unsupported)|\\bmis-?(stated|reported|read)\\b|does not match the (file|log|evidence)|\\binaccurate\\b|\\boverclaim\\w*|\\boverstat\\w+",
+    "hook_block": "BLOCKED by \\.claude/hooks/",
+    "hook_loose": "(?i)(guard-dangerous|PreToolUse|permission rule|hook)[^\\n]{0,80}\\b(blocked|refused|denied)\\b",
+    "hook_rule": "Rule:\\s+([a-z0-9-]+)",
+    "human_rewrote": "(?i)human (rewrote|rewritten|replaced|re-?authored|re-?wrote|hand-?edited|overwrote|edited)|(rewritten|replaced|hand-?edited|overwritten) by the human",
+    "manual_action_required_nonempty": "(?im)^\\W*MANUAL ACTION REQUIRED\\W*:\\s*(?!none\\b|n/a\\b|no\\b)(\\S.*)",
+    "manual_intervention": "(?i)\\bmanual(ly)?[ -](edit|intervention|action|step|fix|change|copy|apply|retag|override)\\w*",
+    "ownership_violation": "(?i)ownership (violation|breach)|outside (its|their|his|her|the agent's) (owned|ownership|territory)|wrote (to|into) [^.\\n]{0,60}(owned by|territory)|out[- ]of[- ]territory|ownership gap",
+    "repair_file": "^repair-\\d+",
+    "review_file": "(?i)^review[-_]",
+    "severity_label_colon": "(?i)\\b(critical|major|security|minor|nit)s?\\s*[:=]\\s*(\\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\\b",
+    "severity_label_first": "(?i)\\b(critical|major|security|minor|nit)s?\\s+(\\d+)\\b(?=\\s*(?:\\([^)]*\\)\\s*)?(?:[,;.)]|$|and\\b))",
+    "severity_num_first": "(?i)\\b(\\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\\s+(?:new\\s+|further\\s+)?(critical|major|security|minor|nit)s?\\b",
+    "verdict_line": "(?i)verdict",
+    "verdict_token": "\\b(APPROVE|REQUEST_CHANGES)\\b"
+  },
+  "per_phase": [
+    {
+      "approve": 9,
+      "blocked_on_files": 1,
+      "blocked_on_lines": 1,
+      "claim_caught_lines": 13,
+      "critical": 0,
+      "cross_owner_blocked_on": 0,
+      "hook_blocks": 0,
+      "human_rewrote_lines": 0,
+      "major": 7,
+      "manual_action_required": 0,
+      "manual_changes_items": 0,
+      "manual_intervention_lines": 11,
+      "minor": 42,
+      "nit": 53,
+      "ownership_violation_lines": 0,
+      "phase": "phase-16",
+      "repair_files": 0,
+      "request_changes": 5,
+      "review_files": 15,
+      "security": 0,
+      "unparsed": 1
+    }
+  ],
+  "quoting_files_skipped_for_blocked_on_and_hook_counts": "(?i)^(decisions|human-gate.*|prompt|commit|README|commands|probes.*|gold-eval.*|rag-test-count-reconciliation)",
+  "repair_files": {},
+  "reviews": [
+    {
+      "file": "phase-16/review-report-02.md",
+      "line": 3,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 2,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 4,
+        "nit": 7
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-16/review-report-03.md",
+      "line": 5,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 17,
+      "severity": {
+        "major": 2,
+        "minor": 3,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-16/review-report-04.md",
+      "line": 5,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 25,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 0,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-16/review-report-05.md",
+      "line": 5,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 15,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 3,
+        "nit": 6
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-16/review-report-06.md",
+      "line": 11,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 17,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-16/review-report-07.md",
+      "line": 5,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 28,
+      "severity": {
+        "critical": 0,
+        "major": 3,
+        "minor": 6,
+        "nit": 4
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-16/review-report-08.md",
+      "line": 5,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 25,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 4,
+        "nit": 2
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-16/review-report-09.md",
+      "line": 12,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 20,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 0,
+        "nit": 4
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-16/review-report-10.md",
+      "line": 38,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 16,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 5,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-16/review-report-11.md",
+      "line": 28,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 11,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 3,
+        "nit": 3
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-16/review-report-12.md",
+      "line": 14,
+      "phase": "phase-16",
+      "reason": "verdict line present but no APPROVE or REQUEST_CHANGES token in the verdict section",
+      "section_lines": 8,
+      "severity": null,
+      "severity_reason": null,
+      "verdict": null
+    },
+    {
+      "file": "phase-16/review-report-13.md",
+      "line": 39,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 11,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 4,
+        "nit": 4
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-16/review-report-14.md",
+      "line": 22,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 18,
+      "severity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 3,
+        "nit": 5
+      },
+      "severity_reason": null,
+      "verdict": "APPROVE"
+    },
+    {
+      "file": "phase-16/review-report-15.md",
+      "line": 16,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 14,
+      "severity": {
+        "critical": 0,
+        "major": 1,
+        "minor": 6,
+        "nit": 7
+      },
+      "severity_reason": null,
+      "verdict": "REQUEST_CHANGES"
+    },
+    {
+      "file": "phase-16/review-report.md",
+      "line": 3,
+      "phase": "phase-16",
+      "reason": null,
+      "section_lines": 8,
+      "severity": null,
+      "severity_reason": "conflicting counts in the verdict section: minor [9, 4]; nit [6, 4]",
+      "verdict": "REQUEST_CHANGES"
+    }
+  ],
+  "scope": "1 phases (phase-16); phase-16 excluded (this session's own output); files: *.md and commit.txt copied in raw/g6_factory",
+  "seeds_inaccurate_claims": [],
+  "status": "COMPLETE",
+  "totals": {
+    "approve": 9,
+    "blocked_on_files": 1,
+    "blocked_on_lines": 1,
+    "claim_caught_lines": 13,
+    "critical": 0,
+    "cross_owner_blocked_on": 0,
+    "hook_blocks": 0,
+    "human_rewrote_lines": 0,
+    "major": 7,
+    "manual_action_required": 0,
+    "manual_changes_items": 0,
+    "manual_intervention_lines": 11,
+    "minor": 42,
+    "nit": 53,
+    "ownership_violation_lines": 0,
+    "repair_files": 0,
+    "request_changes": 5,
+    "review_files": 15,
+    "security": 0,
+    "unparsed": 1
+  }
+}

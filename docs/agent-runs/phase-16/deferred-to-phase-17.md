@@ -29,6 +29,20 @@ The human decided on review-10, decision 3: "All other review-10 minors/nits def
 | 4 | service-engineer | The assertion at `LogLineSettingsRuleSpec.scala:54,68` can never fail. Use `Files.isRegularFile` instead. |
 | 5 | service-engineer | The `arn:aws:iam` exemption (`LogLineSettingsRuleSpec.scala:42`) is broad. Narrow it to the `CredentialRef.parse` construction. |
 
+## From review-13 (P16-V2-R7)
+
+The human deferred these on review-13 (decision 4). Findings 1 and 3 and the GetIndex resource masking (Q2) were routed to storage-engineer at the same time (P16-V2-S6).
+
+| # | Owner | Finding |
+|---|---|---|
+| 2 | storage-engineer | `CauseChain.scala:57-58,67-68` misses some secrets. It does not redact JSON-quoted keys, `Authorization: Bearer …`, values under 40 characters, or the home directory in a different case or with escapes. |
+| 4 | build-engineer | `BuildPolicy.scala:305-334` (`servicesJarProblems`) does not assert the SSO factory classes in the services jar. No build test checks that sso/ssooidc are on the Runtime classpath. |
+| 5 | service-engineer | Resolved for the vector port by P16-V2-SV6: `failureText` now prints the head line and up to 5 cause lines (`OfflineRetrievalServiceMain.scala:~550`). The spend-ledger and pointer errors (`:441-442`, `:457`) still truncate, but they carry no cause chain. |
+| 6 | storage-engineer | `AwsFailures.scala:115-116` classes an SSO-OIDC refresh that fails on an IOException as Transient (exit 6) and shows no cause. |
+| 7 | storage-engineer | `QuotaLockSpec.scala:34-55`: the child helper writes no holder note, so reading the note across processes is untested. |
+| 8 | storage-engineer | No loader-level test proves that `LocalVectorLoadMain` registers the bucket for redaction. |
+| Q3 | storage-engineer | Unverified: parallel suites in one forked JVM may clear each other's `FailureRedaction` registrations. |
+
 ## From review-09 (P16-V2-R3), unverified observation
 
 - `run_retrieval.py:156`: an error line records `aws_calls` as 0, even after an embedding call succeeded. The spend ledger is the authoritative count (experiment-engineer).

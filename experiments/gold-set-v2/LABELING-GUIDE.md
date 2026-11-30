@@ -1,5 +1,7 @@
 # GOLD-SET-V2 (real-data) labeling guide
 
+> **Status (human decision 2026-11-29, time): NOT LABELLED.** No label exists: `experiments/gold-set-v2/labels/` is intentionally absent, and real-data precision/recall is NOT MEASURED. The sheet, key and this guide are kept so that the pairs can be labelled later; the instructions below are for that future labelling and do not mean labels exist.
+
 You label 220 pairs in `GOLD-SET-V2-sheet.csv` (a readable twin is `GOLD-SET-V2-sheet.json`). The labels are yours. The sheet is blind: it shows no system decision, score, match path, stratum, or partition. Do not open `GOLD-SET-V2-key.jsonl` or `manifest.yaml` before you finish labeling.
 
 ## The question

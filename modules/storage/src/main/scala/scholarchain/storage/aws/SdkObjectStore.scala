@@ -41,7 +41,7 @@ final class SdkObjectStore(
 
   private def failure(op: String, bucket: String, e: Throwable): StorageError =
     val f = AwsFailures.describe(e, S3Codes)
-    AwsFailures.error(f, AwsFailures.text("s3 " + op, bucket, f))
+    AwsFailures.error(f, AwsFailures.text("s3 " + op, bucket, f, display = Some("<bucket>")))
 
   /** Runs one wire step; any exception becomes a typed error. */
   private def onWire[A](op: String, bucket: String)(

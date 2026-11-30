@@ -1,0 +1,63 @@
+# excerpt of .ops/sbt-check-p16cs3.log (original sha256 b5bfaae9cc02b658f8e4b09b8b073494d228539a9d4d9e1dfd00ebbae2dbbc5a); lines kept: failing-test lines (+2 following), summary lines, [error] lines, 'Run completed' lines; prefix N: is the original line number
+690:[info] Run completed in 9 seconds, 759 milliseconds.
+691:[info] Total number of tests run: 517
+692:[info] Suites: completed 28, aborted 0
+693:[info] Tests: succeeded 517, failed 0, canceled 0, ignored 0, pending 0
+694:[info] All tests passed.
+804:[info] Run completed in 16 seconds, 16 milliseconds.
+805:[info] Total number of tests run: 172
+806:[info] Suites: completed 16, aborted 0
+807:[info] Tests: succeeded 172, failed 0, canceled 1, ignored 0, pending 0
+808:[info] All tests passed.
+3319:[info] - storage main declares exactly the seven entry points (three loaders, the embedder worker, the enqueue mode, the graph count task (storage-s8) and the priority-keys task (storage-s9)), all in the cli package *** FAILED *** (117 milliseconds)
+3320:[info]   Vector("modules/storage/src/main/scala/scholarchain/storage/cli/EmbedderMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/EnqueueMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/GraphCountMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/GraphLoaderMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/LocalVectorLoadMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/PriorityKeysMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/RunLoaderMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/VectorLoaderMain.scala") did not equal Vector("modules/storage/src/main/scala/scholarchain/storage/cli/EmbedderMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/EnqueueMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/GraphCountMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/GraphLoaderMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/PriorityKeysMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/RunLoaderMain.scala", "modules/storage/src/main/scala/scholarchain/storage/cli/VectorLoaderMain.scala") Vector(modules/storage/src/main/scala/scholarchain/storage/cli/EmbedderMain.scala, modules/storage/src/main/scala/scholarchain/storage/cli/EnqueueMain.scala, modules/storage/src/main/scala/scholarchain/storage/cli/GraphCountMain.scala, modules/storage/src/main/scala/scholarchain/storage/cli/GraphLoaderMain.scala, modules/storage/src/main/scala/scholarchain/storage/cli/LocalVectorLoadMain.scala, modules/storage/src/main/scala/scholarchain/storage/cli/PriorityKeysMain.scala, modules/storage/src/main/scala/scholarchain/storage/cli/RunLoaderMain.scala, modules/storage/src/main/scala/scholarchain/storage/cli/VectorLoaderMain.scala) (Phase13LoaderPinsContractSpec.scala:100)
+3321:[info]   Analysis:
+3324:[info] - only the cli package's LoaderOut and the seven mains touch System.out / System.err / exit *** FAILED *** (7 milliseconds)
+3325:[info]   Vector("modules/storage/src/main/scala/scholarchain/storage/cli/LocalVectorLoadMain.scala") was not empty Vector(modules/storage/src/main/scala/scholarchain/storage/cli/LocalVectorLoadMain.scala) (Phase13LoaderPinsContractSpec.scala:147)
+3326:[info] - the cli package never reads an environment variable itself (config comes from core) (5 milliseconds)
+3328:[info] - loader log lines never interpolate a settings value (ARN, endpoint, bucket, prefix) *** FAILED *** (13 milliseconds)
+3329:[info]   Vector("modules/storage/src/main/scala/scholarchain/storage/cli/LocalVectorLoadMain.scala:576 vectorBucket", "modules/storage/src/main/scala/scholarchain/storage/cli/LocalVectorLoadMain.scala:584 vectorBucket") was not empty Vector(modules/storage/src/main/scala/scholarchain/storage/cli/LocalVectorLoadMain.scala:576 vectorBucket, modules/storage/src/main/scala/scholarchain/storage/cli/LocalVectorLoadMain.scala:584 vectorBucket) (Phase13LoaderPinsContractSpec.scala:195)
+3330:[info] NameNormalizationPinContractSpec:
+4054:[info] - every rag and storage import of services main is on the justified list, and every listed import is still there *** FAILED *** (25 milliseconds)
+4055:[info]   Set("offline/OfflineRetrievalServiceMain.scala") was not empty files with imports and no entry: Set(offline/OfflineRetrievalServiceMain.scala) (ServicesRouteBoundaryContractSpec.scala:368)
+4056:[info] - routes and application services import nothing from rag that is not the public pipeline, refresher, health, prompt and JSON API *** FAILED *** (23 milliseconds)
+4057:[info]   Vector("offline/OfflineRetrievalServiceMain.scala: scholarchain.rag.offline.OfflinePorts", "offline/OfflineRetrievalServiceMain.scala: scholarchain.rag.offline.OfflineRetrievalApp", "offline/OfflineRetrievalServiceMain.scala: scholarchain.rag.offline.PortsFactory", "offline/OfflineRetrievalServiceMain.scala: scholarchain.rag.offline.PortsRequest", "offline/OfflineRetrievalServiceMain.scala: scholarchain.rag.offline.Refusal", "offline/OfflineRetrievalServiceMain.scala: scholarchain.rag.offline.SpendHook", "offline/OfflineRetrievalServiceMain.scala: scholarchain.rag.offline.VectorPorts") was not empty offline/OfflineRetrievalServiceMain.scala: scholarchain.rag.offline.OfflinePorts
+4058:[info]   offline/OfflineRetrievalServiceMain.scala: scholarchain.rag.offline.OfflineRetrievalApp
+4064:[info] - no services main file names a storage query-building identifier or writes query text *** FAILED *** (252 milliseconds)
+4065:[info]   Vector("offline/OfflineRetrievalServiceMain.scala: ExecutorVectorQueryPort", "offline/OfflineRetrievalServiceMain.scala: VectorQueryExecutor") was not empty offline/OfflineRetrievalServiceMain.scala: ExecutorVectorQueryPort
+4066:[info]   offline/OfflineRetrievalServiceMain.scala: VectorQueryExecutor (ServicesRouteBoundaryContractSpec.scala:399)
+8478:[info] Run completed in 1 hour, 6 minutes, 34 seconds.
+8479:[info] Total number of tests run: 225
+8480:[info] Suites: completed 15, aborted 0
+8481:[info] Tests: succeeded 225, failed 0, canceled 0, ignored 0, pending 0
+8482:[info] All tests passed.
+8483:[info] Run completed in 1 hour, 6 minutes, 34 seconds.
+8484:[info] Total number of tests run: 1959
+8485:[info] Suites: completed 91, aborted 0
+8486:[info] Tests: succeeded 1953, failed 6, canceled 0, ignored 0, pending 0
+8487:[info] *** 6 TESTS FAILED ***
+8488:[error] Failed tests:
+8489:[error] 	scholarchain.tests.contracts.Phase13LoaderPinsContractSpec
+8490:[error] 	scholarchain.tests.contracts.ServicesRouteBoundaryContractSpec
+8491:[info] Run completed in 1 hour, 6 minutes, 34 seconds.
+8492:[info] Total number of tests run: 172
+8493:[info] Suites: completed 24, aborted 0
+8494:[info] Tests: succeeded 172, failed 0, canceled 0, ignored 0, pending 0
+8495:[info] All tests passed.
+8496:[info] Run completed in 1 hour, 6 minutes, 34 seconds.
+8497:[info] Total number of tests run: 864
+8498:[info] Suites: completed 61, aborted 0
+8499:[info] Tests: succeeded 864, failed 0, canceled 0, ignored 0, pending 0
+8500:[info] All tests passed.
+8501:[info] Run completed in 1 hour, 6 minutes, 35 seconds.
+8502:[info] Total number of tests run: 144
+8503:[info] Suites: completed 20, aborted 0
+8504:[info] Tests: succeeded 144, failed 0, canceled 0, ignored 0, pending 0
+8505:[info] All tests passed.
+8506:[info] Run completed in 1 hour, 6 minutes, 35 seconds.
+8507:[info] Total number of tests run: 1823
+8508:[info] Suites: completed 117, aborted 0
+8509:[info] Tests: succeeded 1823, failed 0, canceled 0, ignored 0, pending 0
+8510:[info] All tests passed.
+8511:[error] (crossModuleTests / Test / test) sbt.TestsFailedException: Tests unsuccessful
+8512:[error] Total time: 3998 s (01:06:38.0), completed Nov 27, 2026, 2:20:40 AM

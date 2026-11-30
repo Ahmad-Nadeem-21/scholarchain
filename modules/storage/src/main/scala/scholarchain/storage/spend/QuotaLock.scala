@@ -19,7 +19,10 @@ enum QuotaLockRefusal(val message: String):
         s"another live run holds the Titan quota lock $path" +
           holder.fold("")(h => s" ($h)") +
           ": a second live loader or retriever would share the 60 requests per minute Titan quota; " +
-          "wait for it to finish"
+          "wait for it to finish. The lock belongs to the running process, not to the file: a " +
+          "file left by a process that has exited never blocks, so if the recorded pid is not " +
+          "running this refusal means another process (or a stale handle in this JVM) holds it; " +
+          "end that process and retry. Do not delete the file while a holder is alive"
       )
 
   /** The lock file could not be created or opened. */

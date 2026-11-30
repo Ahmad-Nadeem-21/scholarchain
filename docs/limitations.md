@@ -229,6 +229,14 @@ Source: `modules/entity-resolution/gold/labels/` (17 files, 168 lines in total, 
 
 Status: the 30-question benchmark target is NOT MET in Phase 15 and is deferred to Phase 16 (D-40 item 4).
 
+Decision of 2026-11-29 (Phase 16 v2, G1; human order, recorded in `docs/agent-runs/phase-16/review-report-15.md` and `docs/evaluation.md` section 2): GOLD-SET-V2 (220 real-data pairs, `experiments/gold-set-v2/`) was **not labelled, for lack of time**. Consequences:
+
+- **Real-data precision and recall of entity resolution are NOT MEASURED.** The 168-pair gold set above is synthetic and overlaps the real `n10000` run in 0 pairs, so it cannot score real-data decisions.
+- The 168-pair metrics are reported only as a **synthetic policy-logic check** for `er-policy-v2`. `er-policy-v3` is not evaluated on any gold set.
+- Real-data results are **label-free statistics** (outcome shares, unresolved and conflict rates, v2 to v3 differences, duplicate-DOI counts), which describe what the policy decided and not whether it was right (`experiments/eval/g1-v2/results/g1_v2_tables.md`).
+- The blind sheet stays in the repository for future labelling. The labels are human-owned (amendment A-5) and no agent writes them.
+- The 30-question benchmark target is still NOT MET: group 4 is finalized as-is on 28 of the 30 target questions, with a spike that ran 15 of them and no human ratings (`docs/evaluation.md` section 5).
+
 ## 19. Phase 15 gate deviations (D-36) and manual actions
 
 Source: `docs/agent-runs/phase-15/human-gate.md` lines 14-15; `docs/agent-runs/phase-15/decisions.md` D-36 and D-37; `reports/phase-15-results.md` section 10.

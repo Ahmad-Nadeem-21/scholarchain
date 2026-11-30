@@ -1,0 +1,25 @@
+nohup: ignoring input
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+scholarchain-local-vector-load: aws profile=scholarchain region=us-east-1 vector bucket: from SCHOLARCHAIN_VECTOR_BUCKET (set) environment=dev runScope=bounded
+scholarchain-local-vector-load: credentials: the AWS calls use the caller's own profile credentials (the profile named above). No role is assumed: the role named in the summary as intendedRole is a provenance label only. leastPrivilege=false: the profile is the human's admin SSO profile (named by awsProfile, normally 'scholarchain'), which is NOT least-privilege because no least-privilege operator profile exists; this is the existing disclosed limitation in docs/limitations.md section 10 (Phase 16 v2 cross-reference) A least-privilege profile would hold only S3 Vectors GetIndex and PutVectors on the one vector bucket (SCHOLARCHAIN_VECTOR_BUCKET) and its five indexes, and Bedrock InvokeModel on the one embedding model (the model id is printed below).
+scholarchain-local-vector-load: model id=amazon.titan-embed-text-v2:0 version=v2 dimension=1024 metric=cosine
+scholarchain-local-vector-load: run=run:v1:e4dbc0e76bf8faffed2a4588476375e5 snapshot=dblp-2026-11-01 source=local outputRoot(original)=file:///C:/Users/<USER>/Documents/scholarchain/.ops/er-v3-n10000-20261126T043241Z/graph/env=dev/scope=bounded/size=n10000/run=run_v1_e4dbc0e76bf8faffed2a4588476375e5
+scholarchain-local-vector-load: decodeRejects=0 metadataRejects=0 deselectedByMaxVectors=0 maxRejects=0
+scholarchain-local-vector-load: index researcher-profile-v1-dev-bounded units=3500 estimatedTokens=1920564
+scholarchain-local-vector-load: index collaboration-community-v1-dev-bounded units=1500 estimatedTokens=484433
+scholarchain-local-vector-load: index paper-abstract-v1-dev-bounded units=4000 estimatedTokens=1069905
+scholarchain-local-vector-load: index collaboration-path-v1-dev-bounded units=0 estimatedTokens=0
+scholarchain-local-vector-load: index topic-institution-summary-v1-dev-bounded units=862 estimatedTokens=143931
+scholarchain-local-vector-load: plan vectors=9862 toEmbed=9862 alreadyInLedger=0 ledgerBilledTokens=0 rate=55/min expectedDuration=2h59m (10759s)
+scholarchain-local-vector-load: estimate tokens=3618833 (chars/3 bound) embedUsd=0.072377 putUsd=0.049310 storagePerMonthUsd=0.002986 queriesUsd=0.002332 (586 queries; per1000=0.003980) totalUsd=0.127005 capUsd=0.50
+scholarchain-local-vector-load: pricing prices for us-east-1: prices UNVERIFIED - human re-check required; verifiedOn=none; sources=https://aws.amazon.com/bedrock/pricing/ https://aws.amazon.com/s3/pricing/
+scholarchain-local-vector-load: WARNING prices UNVERIFIED - human re-check required: the figures are recorded list prices, not read from the AWS documentation (it states limits, not prices); compare them with the sources above and set LoadPricing.verifiedOn
+scholarchain-local-vector-load: put assumption: PutVectors calls carry at most 20 vectors (--put-batch; one index per call) and each call is billed for at least 131072 logical bytes (LoadPricing.putMinBillableBytes, applied in LoadCost.putCallBillableBytes by the estimate and by every put charge on the spend ledger); this plan: putCalls=494 billableBytes=64749568; the minimum is an unverified assumption, the larger of the by-size and per-vector charge is used
+scholarchain-local-vector-load: spend ledger=C:\Users\<USER>\Documents\scholarchain\.ops\aws-spend\phase16-v2-spend.jsonl budget=phase16-v2 existing=false recordedUsd=0.000000 (vector-load=0.000000 retrieval=0.000000) unrecordedInDirLedgerTokens=0
+scholarchain-local-vector-load: NOTE no spend ledger exists at that path: a LIVE run refuses unless the flag --new-spend-ledger is added to the command (only when nothing was spent before; otherwise the path is wrong and the ledger must be found first)
+scholarchain-local-vector-load: projection spentUsd=0.000000 + remainingUsd=0.127005 = 0.127005 capUsd=0.50 (all activities, all output directories)
+scholarchain-local-vector-load: quota lock file=C:\Users\<USER>\Documents\scholarchain\.ops\aws-spend\titan-quota.lock (a live run holds it exclusively; a dry run does not)
+scholarchain-local-vector-load: quota lock taken: C:\Users\<USER>\Documents\scholarchain\.ops\aws-spend\titan-quota.lock
+scholarchain-local-vector-load: InvalidArgument: s3vectors GetIndex on "scholarchain-dev-vectors-<REDACTED:ACCOUNT-ID>/researcher-profile-v1-dev-bounded" failed: SdkClientException, status none, code "client-side"

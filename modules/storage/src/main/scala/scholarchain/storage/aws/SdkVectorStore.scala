@@ -36,7 +36,16 @@ private[storage] object S3VectorsCalls:
 
   def failure(op: String, index: VectorIndexRef, e: Throwable): StorageError =
     val f = AwsFailures.describe(e, Transient)
-    AwsFailures.error(f, AwsFailures.text("s3vectors " + op, index.show, f))
+    AwsFailures.error(
+      f,
+      AwsFailures.text(
+        "s3vectors " + op,
+        index.show,
+        f,
+        display = Some(s"<vector-bucket>/${index.name}"),
+        hide = Seq(index.bucket)
+      )
+    )
 
   /** Runs one wire step: a missing index is `NotFound`, any other exception a typed error. */
   def run[A](op: String, index: VectorIndexRef)(

@@ -1,0 +1,170 @@
+{
+  "candidates": {
+    "n10000": 413699,
+    "n100000": 5995333,
+    "ratio": 14.49201714289858,
+    "source_n100000": "experiments/A/local-n100000/raw/hadoop-run.log"
+  },
+  "group": 5,
+  "human_timeline_lines_cited": [
+    "2026-11-26T05:55:48Z n100000 v3 run aborted by human (laptop restart needed); run dir kept as aborted run",
+    "2026-11-26T05:56:25Z correction: n100000 v3 ER exited 1 (Java heap space, -Xmx8g) at 05:54:03Z before the kill; SF-1/SF-2 passed (inputs read); new finding SF-3: single-JVM ER holds ~6M candidates in memory",
+    "2026-11-26T06:42:14Z n100000 v3 HEAP-SENSITIVITY run (ER/Spark -Xmx20g) start",
+    "2026-11-26T06:43:23Z heap20g run stopped by human after ~2 min (insufficient available memory ~10 GB); will restart after reboot",
+    "2026-11-26T06:43:54Z heap20g run restart after reboot",
+    "2026-11-26T06:44:11Z correction: previous line wrong; NO reboot happened; heap20g run restarted at ~06:43Z with ~9.8 GB available memory (pagefile pressure expected)",
+    "2026-11-26T06:47:34Z heap20g attempt (driver-2) stopped by human after ~3 min to reboot for memory; dir kept as stopped attempt",
+    "2026-11-26T06:56:48Z n100000 v3 HEAP-SENSITIVITY run 12g start after real reboot (attempt 3; ~15.7 GB available)",
+    "2026-11-26T09:59:17Z n100000 v3 HEAP-SENSITIVITY 12g: ER OOM (Java heap space) after 744 s; SF-3 confirmed beyond 12 GB; heap experiments closed"
+  ],
+  "index": "experiments/eval/g5-v3/raw/source-index.tsv (every hash re-verified at analysis)",
+  "label": "REAL-DATA (LOCAL); single runs, no repeat; NOT cloud elasticity",
+  "n100000_v3_runs": [
+    {
+      "configuration": "baseline (8g default; the environment file has no configuration line)",
+      "er_exit": "1",
+      "er_heap": "8g",
+      "er_seconds": 426,
+      "er_started": true,
+      "failing_frame": null,
+      "mem_free_kb_at_start": 10281816,
+      "outcome": "FAILED: java.lang.OutOfMemoryError: Java heap space",
+      "run": "n100000 baseline (8g)",
+      "source": "experiments/A/local-v3-n100000/raw",
+      "spark_exit": "SKIPPED",
+      "stack_trace": false,
+      "whole_run_start": "2026-11-26T05:44:57Z"
+    },
+    {
+      "configuration": "HEAP-SENSITIVITY",
+      "er_exit": "1",
+      "er_heap": "12g",
+      "er_seconds": 744,
+      "er_started": true,
+      "failing_frame": "at scholarchain.er.policy.Resolver$.consolidate(Resolver.scala:908)",
+      "mem_free_kb_at_start": 15517308,
+      "outcome": "FAILED: java.lang.OutOfMemoryError: Java heap space",
+      "run": "n100000 HEAP-SENSITIVITY 12g",
+      "source": "experiments/A/local-v3-n100000-heap/raw/heap12g",
+      "spark_exit": "SKIPPED",
+      "stack_trace": true,
+      "whole_run_start": "2026-11-26T06:56:52Z"
+    },
+    {
+      "configuration": "HEAP-SENSITIVITY",
+      "er_exit": "(none recorded)",
+      "er_heap": "20g",
+      "er_seconds": null,
+      "er_started": false,
+      "failing_frame": null,
+      "mem_free_kb_at_start": 10143268,
+      "outcome": "STOPPED BY HUMAN (host memory); no ER result",
+      "run": "n100000 HEAP-SENSITIVITY 20g attempt 1",
+      "source": "experiments/A/local-v3-n100000-heap/raw/heap20g-attempt1",
+      "spark_exit": "(none recorded)",
+      "stack_trace": null,
+      "whole_run_start": "2026-11-26T06:42:16Z"
+    },
+    {
+      "configuration": "HEAP-SENSITIVITY",
+      "er_exit": "(none recorded)",
+      "er_heap": "20g",
+      "er_log_has_error": false,
+      "er_log_lines": 1,
+      "er_seconds": null,
+      "er_started": true,
+      "failing_frame": null,
+      "mem_free_kb_at_start": 10047388,
+      "outcome": "STOPPED BY HUMAN (host memory); no ER result",
+      "run": "n100000 HEAP-SENSITIVITY 20g attempt 2",
+      "source": "experiments/A/local-v3-n100000-heap/raw/heap20g-attempt2",
+      "spark_exit": "(none recorded)",
+      "stack_trace": false,
+      "whole_run_start": "2026-11-26T06:43:57Z"
+    }
+  ],
+  "n10000_v3": {
+    "env": {
+      "mem_free_kb_at_start": 10720892,
+      "resource_limits": "ER -Xmx8g, Spark -Xmx8g local[4], time bounds ER 2400s Spark 3600s"
+    },
+    "er_decisions": {
+      "candidates": 413699,
+      "decisions": 413699,
+      "errors": 0,
+      "inputErrors": 0,
+      "policy": "er-policy-v3",
+      "runId": "run:v1:6041600639e130dbc343bbbc9ff1cfba"
+    },
+    "spark_v2_wall_s_frozen": 527,
+    "stages": [
+      {
+        "end_utc": "2026-11-26T04:44:33Z",
+        "exit": "(whole run: no exit row)",
+        "seconds": 711,
+        "stage": "whole-run",
+        "start_utc": "2026-11-26T04:32:42Z"
+      },
+      {
+        "end_utc": "2026-11-26T04:32:48Z",
+        "exit": "0",
+        "seconds": 5,
+        "stage": "er-inputs",
+        "start_utc": "2026-11-26T04:32:43Z"
+      },
+      {
+        "end_utc": "2026-11-26T04:35:37Z",
+        "exit": "0",
+        "seconds": 169,
+        "stage": "er",
+        "start_utc": "2026-11-26T04:32:48Z"
+      },
+      {
+        "end_utc": "2026-11-26T04:44:19Z",
+        "exit": "0",
+        "seconds": 522,
+        "stage": "spark-v3",
+        "start_utc": "2026-11-26T04:35:37Z"
+      },
+      {
+        "end_utc": "2026-11-26T04:44:33Z",
+        "exit": "0",
+        "seconds": 14,
+        "stage": "m1-check",
+        "start_utc": "2026-11-26T04:44:19Z"
+      }
+    ]
+  },
+  "notes": [
+    "The 12g and 20g runs are HEAP-SENSITIVITY runs and are never the 8g baseline.",
+    "The two 20g attempts were stopped by the human for host memory (MemFree about 10 GB, below the 20g heap). They are not failures of the code and give no 20g data point.",
+    "The 12g stack trace has the heap running out in scala HashMap.growTable called from IterableOps.groupBy in Resolver$.consolidate(Resolver.scala:908), invoked from a lambda inside ResolveCli.run (ErCli.scala:188; run itself is at :183). The 8g log has no stack trace, so the phase is unknown for 8g.",
+    "The timeline stamp 09:59:17Z for the 12g exit does not agree with timings.tsv (ER end 07:12:52Z); timings.tsv is used. The human's '~15.7 GB available' is not in the frozen evidence (MemFree 15,517,308 kB is).",
+    "No GC log or heap dump exists; no CPU or I/O measurement was taken. Nothing here supports calling the stage memory-bound as opposed to CPU- or I/O-bound.",
+    "Scale-in is still NOT MEASURED and query load is still NOT EVALUATED (results/g5_perf)."
+  ],
+  "scalability_findings": [
+    {
+      "basis": "The v2 attempt failed with 'UTF16 String size is 1294024187' after 50 s; v3 failed with 'Java heap space' after 426 s, and the 12g stack trace is in Resolver.consolidate, after the load returned. Not directly shown (no end-to-end read log).",
+      "id": "SF-1",
+      "source": "experiments/A/local-v3-n100000/scalability-finding-SF-3.md (Interpretation), experiments/A/local-v3-n100000-heap/raw/heap12g/er-run.log",
+      "status": "SUPPORTED BY INFERENCE",
+      "what": "whole-file String read of ER input (String-size limit)"
+    },
+    {
+      "basis": "er-out is empty in every n100000 v3 run, so the write path never ran.",
+      "id": "SF-2",
+      "source": "experiments/A/local-v3-n100000/raw (disk-usage-kib.txt), experiments/A/local-v3-n100000/scalability-finding-SF-3.md",
+      "status": "UNTESTED",
+      "what": "streaming write of ER output"
+    },
+    {
+      "basis": "5,995,333 match candidates at n100000 against 413,699 at n10000 (14.49x). Human note in the timeline: 'SF-3 confirmed beyond 12 GB; heap experiments closed'.",
+      "id": "SF-3",
+      "source": "experiments/A/local-v3-n100000/scalability-finding-SF-3.md (Human decision), the human timeline",
+      "status": "CONFIRMED BEYOND 12 GB (measured OOM at 8g and 12g; the heap that would suffice is unknown). HUMAN DECISION: distributed or partitioned ER is OUT OF SCOPE for this project; the integrated real-data run stays at n10000.",
+      "what": "single-JVM ResolveCli holds all candidates in memory"
+    }
+  ],
+  "scope": "ADDITIONS for er-policy-v3 (local laptop, no AWS, no EMR). Nothing in results/g5_perf is overwritten; it stays valid for the EMR scale-out, the v2 local scaling and the cost record."
+}

@@ -27,7 +27,7 @@ import scholarchain.rag.offline.api.{
 }
 import scholarchain.services.wiring.{AwsWiring, OfflineSpendGuard, VectorReaders}
 import scholarchain.storage.StorageError
-import scholarchain.storage.aws.{AwsProfileName, VectorAdapters}
+import scholarchain.storage.aws.{AwsProfileName, FailureRedaction, VectorAdapters}
 import scholarchain.storage.cli.{LocalLoadConfig, LocalLoadEvidence, LocalLoadSettings}
 import scholarchain.storage.dynamodb.RetryPolicy
 import scholarchain.storage.modelcall.{
@@ -127,7 +127,10 @@ final case class OfflineRuntime(
     profileName: () => Option[String] = () => AwsProfileName.current(),
     pricing: LoadPricing = LoadPricing.RecordedUnverified,
     now: () => String = () => Instant.now().toString,
-    retry: RetryPolicy = RetryPolicy.Default
+    retry: RetryPolicy = RetryPolicy.Default,
+    // the laptop opt-in for the redacted cause chain (human decision 1); a test replaces it
+    enableRedaction: Seq[String] => Unit = values =>
+      FailureRedaction.enableForLaptopMain(register = values)
 )
 
 /** The options this entry point owns (rag never sees them). */
@@ -362,6 +365,8 @@ object OfflineRetrievalServiceMain:
       settings <- config.flatMap(LocalLoadConfig.apply).left.map(es =>
         (2, "invalid configuration for keys: " + es.map(_.key).distinct.mkString(", "))
       )
+      // laptop opt-in, once, after the configuration is resolved and before any client is built
+      _ = rt.enableRedaction(Seq(settings.vectorBucket, settings.aws.accountId))
       layout <- VectorLayout.checked(settings.vectorBucket, settings.environment, settings.runScope)
         .left.map(_ => (2, "stores.vector_bucket is not acceptable for the vector layout"))
       model <- EmbeddingModelIdentity.fromSettings(settings.embedding)
@@ -481,6 +486,19 @@ object OfflineRetrievalServiceMain:
             log("quota lock released")
       )
 
+  private val CauseSep = " || cause: "
+  private val MaxHeadChars = 1000
+  private val MaxCauseLines = 5
+
+  /** A store error's text for the console: the head (at most 1000 characters), then one line per
+    * cause level (at most 5; storage already redacted and bounded each level). Without the opt-in
+    * the message has no cause part, so only the head is printed.
+    */
+  private[offline] def failureText(message: String): String =
+    val parts = message.split(java.util.regex.Pattern.quote(CauseSep), -1).toVector
+    val causes = parts.tail.take(MaxCauseLines)
+    (parts.head.take(MaxHeadChars) +: causes.map(c => s"  cause $c")).mkString("\n")
+
   private def openPort(
       adapters: OfflineAdapters,
       s: LocalLoadSettings,
@@ -529,7 +547,7 @@ object OfflineRetrievalServiceMain:
         .left.map(e =>
           (
             if e.transient then 4 else 5,
-            s"the vector port could not be opened: ${e.message.take(300)}"
+            s"the vector port could not be opened: ${failureText(e.message)}"
           )
         )
     yield

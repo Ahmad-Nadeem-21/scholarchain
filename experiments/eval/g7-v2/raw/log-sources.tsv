@@ -1,0 +1,8 @@
+file	bytes	sha256	lines	excerpt_lines
+.ops/sbt-check-p16cs3.log	959861	b5bfaae9cc02b658f8e4b09b8b073494d228539a9d4d9e1dfd00ebbae2dbbc5a	8512	62
+.ops/sbt-check-p16cs4.log	954192	430d32a9ae01ef8ef0337e1617955c276d77024b334fbcc8d466696bfd9549f3	8514	47
+.ops/sbt-check-p16cs4-r2.log	952707	9ecd8b44fbf9dbf9fe30e84c40cd55d6e7c3bf7fefbdcc2919cd7dd928a26a60	8503	47
+.ops/vector-load-v2-driver.out	4634	74230a85b759663ed7c232df7d2a504a2f0dc26be954d4f51d5ebfc658fd3936	25	full file, redacted copy
+scripts/verify-raw-evidence.sh	6164	041c8ea0a6533cd2f77b7727bc82c00d3573e2443c13f76fc8401ec7cb275b2e	155	indexed only (a working-tree file; see the repository)
+.gitattributes	690	e4813c42490e732d13c28a373f89faf0e046c383b440c45201c4864092ed55af	27	indexed only (a working-tree file; see the repository)
+build.sbt	20889	146594f6c423bba4400d73b8363f086b01fe424186c7f705ec008ed83a9ad3e0	440	indexed only; working tree, uncommitted at freeze

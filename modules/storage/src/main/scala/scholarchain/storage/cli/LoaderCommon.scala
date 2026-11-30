@@ -17,7 +17,7 @@ import scholarchain.core.config.{
 import scholarchain.core.model.RunScope
 import scholarchain.core.modelcall.{EmbeddingModelIdentity, TextEmbedder}
 import scholarchain.storage.StorageError
-import scholarchain.storage.aws.BulkStaging
+import scholarchain.storage.aws.{BulkStaging, CauseChain}
 import scholarchain.storage.dynamodb.{DynamoStore, LedgerOutcome}
 import scholarchain.storage.neptune.{
   CredentialRef,
@@ -280,7 +280,11 @@ final class LoaderOut(val stdout: PrintStream, val stderr: PrintStream):
     * keeps a very long manifest-derived message out of the log.
     */
   def storageError(name: String, e: StorageError): Unit =
-    error(name, s"${e.getClass.getSimpleName}: ${e.message.take(LoaderOut.MaxMessageChars)}")
+    // a client-side SDK fault carries its redacted cause chain after CauseChain.Sep: each level
+    // goes on its own line (already bounded to 5 levels of 300 characters)
+    val parts = e.message.split(java.util.regex.Pattern.quote(CauseChain.Sep), -1).toVector
+    error(name, s"${e.getClass.getSimpleName}: ${parts.head.take(LoaderOut.MaxMessageChars)}")
+    parts.tail.foreach(level => error(name, s"  cause $level"))
 
 object LoaderOut:
   val MaxMessageChars = 400

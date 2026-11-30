@@ -1,0 +1,5 @@
+# .gitattributes lines that mention raw / evidence
+23:# Byte-exact committed evidence (P16-CS2-B1). These rules must stay LAST so they
+24:# override the text/eol rules above. Raw evidence is hashed in SHA256SUMS files
+26:**/raw/** -text -eol
+27:experiments/eval/results/** -text -eol

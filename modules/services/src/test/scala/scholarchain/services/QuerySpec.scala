@@ -230,34 +230,73 @@ class QuerySpec extends AnyFunSuite with SpecSupport:
         now
     withRig(new Rig(env, clock = clock)) { rig =>
       val bytes = ujson.write(ujson.Obj("question" -> CommunityQuestion)).getBytes("UTF-8")
-      // the body arrives after the 100 ms limit, so the route starts with no time left
-      val stalled = () =>
-        new java.io.InputStream:
-          private var pos = 0
-          private var first = true
-          def read(): Int =
-            if first then
-              assert(taken.await(10, TimeUnit.SECONDS), "the server never took a deadline")
-              pure.advance(400)
-              first = false
-            if pos < bytes.length then
-              pos += 1
-              bytes(pos - 1) & 0xff
-            else -1
-      val r = Http.send(
-        rig.base,
-        "POST",
-        "/v1/query",
-        Map(
-          "Authorization" -> s"Bearer $QueryKey",
-          "Content-Type" -> "application/json",
-          "Idempotency-Key" -> "deadline-key-0001"
-        ),
-        bodyStream = Some(stalled)
-      )
+      // The headers are flushed first, the server takes its deadline once it has parsed them,
+      // and only then does the clock pass the 100 ms limit and the body arrive.
+      val r = rawPost(rig, bytes, taken)(() => pure.advance(400))
       val e = assertTypedError(r, 504, "TIMEOUT")
       assert(!e.obj.contains("queryId"), "no session began, so there is no query ID")
       assert(rig.plannerLlm.calls.get == 0, "nothing was started")
+    }
+  }
+
+  /** POST over a raw socket so the order is constructed, not raced. The JDK HTTP client may hold
+    * the request headers back until the first body chunk is readable, which would leave the server
+    * with no request. Here the headers are flushed, `taken` (released by the services clock on the
+    * server's request thread) is awaited, `beforeBody` runs, and only then is the body sent.
+    */
+  private def rawPost(rig: Rig, bytes: Array[Byte], taken: CountDownLatch)(
+      beforeBody: () => Unit
+  ): Reply =
+    val port = java.net.URI.create(rig.base).getPort
+    val crlf = "\r\n"
+    scala.util.Using.resource(new java.net.Socket("127.0.0.1", port)) { sock =>
+      sock.setSoTimeout(20000)
+      val out = sock.getOutputStream
+      val head = List(
+        "POST /v1/query HTTP/1.1",
+        s"Host: 127.0.0.1:$port",
+        s"Authorization: Bearer $QueryKey",
+        "Content-Type: application/json",
+        "Idempotency-Key: deadline-key-0001",
+        s"Content-Length: ${bytes.length}",
+        "Connection: close"
+      ).mkString("", crlf, crlf + crlf)
+      out.write(head.getBytes("UTF-8"))
+      out.flush()
+      assert(taken.await(10, TimeUnit.SECONDS), "the server never took a deadline")
+      beforeBody()
+      out.write(bytes)
+      out.flush()
+      val text = new String(sock.getInputStream.readAllBytes(), "UTF-8")
+      val split = text.indexOf(crlf + crlf)
+      val lines = text.substring(0, split).split(crlf).toList
+      val hs = lines.tail.map { l =>
+        val i = l.indexOf(':')
+        l.substring(0, i).toLowerCase -> l.substring(i + 1).trim
+      }.toMap
+      Reply(lines.head.split(" ")(1).toInt, hs, text.substring(split + 4))
+    }
+
+  test("no 504 when the request deadline is not used up: the same request is accepted") {
+    val env = Map(
+      "SCHOLARCHAIN_SERVICES_REQUEST_TIMEOUT_MS" -> "100",
+      "SCHOLARCHAIN_RUNTIME_STAGE_TIMEOUT_MS" -> "100",
+      "SCHOLARCHAIN_SERVICES_SYNC_WAIT_MS" -> "50"
+    )
+    val taken = new CountDownLatch(1)
+    val pure = new PureClock()
+    val clock = new ServiceClock:
+      def epochMillis(): Long = pure.epochMillis()
+      def nanoTime(): Long =
+        val now = pure.nanoTime()
+        if Thread.currentThread().getName.startsWith("sc-http-") then taken.countDown()
+        now
+    withRig(new Rig(env, clock = clock)) { rig =>
+      val bytes = ujson.write(ujson.Obj("question" -> CommunityQuestion)).getBytes("UTF-8")
+      // the clock does not move: the body arrives with the whole limit left
+      val r = rawPost(rig, bytes, taken)(() => ())
+      assert(r.status != 504, r.body)
+      assert(r.status == 200 || r.status == 202, r.body)
     }
   }
 

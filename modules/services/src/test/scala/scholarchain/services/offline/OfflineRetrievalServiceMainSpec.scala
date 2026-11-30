@@ -588,6 +588,69 @@ class OfflineRetrievalServiceMainSpec extends AnyFunSuite:
     again.foreach(_.close())
   }
 
+  test("a live session enables the laptop cause-chain opt-in once, before any client is built") {
+    val env = new Env
+    var seen = Vector.empty[Seq[String]]
+    var builtAtEnable = -1
+    val rt = env.runtime.copy(enableRedaction = vs =>
+      seen = seen :+ vs
+      builtAtEnable = env.adapters.built)
+    val ports = OfflineRetrievalServiceMain.factory(config(), env.options, rt)(env.request)
+      .fold(f => fail(s"expected ports, got $f"), identity)
+    ports.close()
+    assert(seen == Vector(Seq(Bucket, AccountId)), seen.toString)
+    assert(builtAtEnable == 0)
+  }
+
+  test("a dry run and a configuration refusal do not enable the opt-in") {
+    val env = new Env
+    var enabled = 0
+    val rt = env.runtime.copy(enableRedaction = _ => enabled += 1)
+    val bad = OfflineRetrievalServiceMain.factory(
+      config(without = Set("stores.vector_bucket")),
+      env.options,
+      rt
+    )(env.request)
+    assert(bad.left.exists(_._1 == 2))
+    val missing = env.dir.resolve("no-such-run").toString
+    def go(args: Seq[String]): (Int, Cap) =
+      val cap = new Cap
+      val code = OfflineRetrievalServiceMain.run(
+        args,
+        config(),
+        Map.empty,
+        new ByteArrayInputStream(Array.emptyByteArray),
+        cap.out,
+        cap.err,
+        rt
+      )
+      (code, cap)
+    val dry = go(
+      Seq("--dry-run", "--graph-run-dir", missing, "--key-index", missing, "--queries", missing)
+    )
+    val noAws = go(
+      Seq("--serve", "--no-aws", "--graph-run-dir", missing, "--key-index", missing)
+    )
+    assert(dry._1 == 2, dry._2.stderr)
+    assert(noAws._1 == 2, noAws._2.stderr)
+    assert(enabled == 0)
+  }
+
+  test("failureText prints the head and one line per cause level, bounded") {
+    val sep = " || cause: "
+    val msg = "S3 Vectors client-side failure for <vector-bucket>/<index>" +
+      (1 to 7).map(i => s"${sep}$i: SdkClientException: level $i <configured-value>").mkString
+    val lines = OfflineRetrievalServiceMain.failureText(msg).split("\n").toVector
+    assert(lines.head == "S3 Vectors client-side failure for <vector-bucket>/<index>")
+    assert(lines.size == 6)
+    assert(lines(1) == "  cause 1: SdkClientException: level 1 <configured-value>")
+    assert(lines.last.startsWith("  cause 5:"))
+    assert(!lines.exists(_.contains(Bucket)) && !lines.exists(_.contains(AccountId)))
+    val long = OfflineRetrievalServiceMain.failureText("h" * 5000)
+    assert(long.length == 1000)
+    assert(OfflineRetrievalServiceMain.failureText("plain").split("\n").toVector == Vector("plain"))
+  }
+
   // ---------------------------------------------------------------- run(): dry run and no-AWS
 
   private final class Cap:

@@ -1,0 +1,7 @@
+# lines of build.sbt that mention awsSso / awsSsoOidc at freeze time (the file is modified in the working tree; sha256 of the whole file is in log-sources.tsv)
+151:lazy val awsSso = "software.amazon.awssdk" % "sso" % Versions.awsSdk
+152:lazy val awsSsoOidc = "software.amazon.awssdk" % "ssooidc" % Versions.awsSdk
+246:      awsSso % Runtime,
+247:      awsSsoOidc % Runtime,
+285:      awsSso % Runtime,
+286:      awsSsoOidc % Runtime,

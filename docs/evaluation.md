@@ -1,24 +1,24 @@
 # ScholarChain evaluation (Phase 16)
 
-> **DRAFT v1.1 (2026-11-25), not final. Groups 1, 3 and 4 are PRELIMINARY and carry no conclusions. The final version follows after real-data gold labels exist (GOLD-SET-V2, labels not yet performed), real-data vectors are loaded, the benchmark reaches 30 questions, and the fixed ER produces a 100k integrated run. v1.1 repairs the findings of review P16-R1 ([`review-report.md`](agent-runs/phase-16/review-report.md)); group 2 now records a measured negative result (section 3.4) that is diagnosed and not fixed.**
+> **v2 part 1 (2026-11-29), not yet final: Group 3 (retrieval) is PENDING a real-data retrieval run, and the current full `sbt check` in group 7 is PENDING.** Group 1 is reframed by the human decision of 2026-11-29 (GOLD-SET-V2 was not labelled for lack of time): a synthetic-gold policy-logic check plus real-data label-free statistics, and real-data precision/recall are NOT MEASURED (section 2). Group 2 now holds the v2 and the v3 run (section 3). Group 4 is FINAL as-is and spike-based, with no human ratings (section 5). Groups 5, 6 and 7 are refreshed with the v3 evidence and the Phase 16 v2 records (sections 6 to 8). Earlier versions: v1.1 repaired review P16-R1 ([`review-report.md`](agent-runs/phase-16/review-report.md)); group 2 records a measured negative result (section 3.4) that was diagnosed, and a v3 policy now exists whose effect is measured (sections 2.2 and 3.5).
 
 Author: documentation-engineer. Computation: experiment-engineer (`experiments/eval/`). Full verified report of the computing agent: [`agent-runs/phase-16/agent-report.md`](agent-runs/phase-16/agent-report.md). Human instructions: [`agent-runs/phase-16/prompt.md`](agent-runs/phase-16/prompt.md).
 
-Path convention: "G" files below are under `experiments/eval/results/`. Every number in this document is copied from a result table or JSON named next to it, or from a raw file named in [`POINTERS.tsv`](../experiments/eval/raw/POINTERS.tsv). No number was computed by hand in this document.
+Path convention: unqualified result files (for example `g2_graph_tables.md`, `g3_retrieval_tables.md`) are under `experiments/eval/results/<group>/`. Phase 16 v2 files are named with their full path, and live under `experiments/eval/g1-v2/`, `g2-v3/`, `g4-final/`, `g5-v3/`, `g6-v2/` and `g7-v2/` (each with its own `SHA256SUMS`). Every number in this document is copied from a result table or JSON named next to it, or from a raw file named in [`POINTERS.tsv`](../experiments/eval/raw/POINTERS.tsv). No number was computed by hand in this document.
 
 Status by group:
 
 | Group | Topic | Status |
 |---|---|---|
-| 1 | Entity resolution | PRELIMINARY |
-| 2 | Graph correctness | COMPLETE |
-| 3 | Retrieval | PRELIMINARY |
-| 4 | Answer quality | PRELIMINARY |
-| 5 | Performance and elasticity | COMPLETE (scale-in not measured, query load not evaluated) |
-| 6 | Agentic factory | COMPLETE (regex counts) |
-| 7 | Reproducibility | COMPLETE |
+| 1 | Entity resolution | FINAL (reframed). Block A synthetic-gold policy-logic check (`er-policy-v2` only); Block B real-data label-free statistics (v2 and v3, `n10000`); real-data precision/recall NOT MEASURED |
+| 2 | Graph correctness | COMPLETE (v2 run and v3 run) |
+| 3 | Retrieval | PENDING (real-data retrieval run not yet done; placeholder, no numbers) |
+| 4 | Answer quality | FINAL as-is: spike-based, 28 of 30 target questions, no human ratings |
+| 5 | Performance and elasticity | COMPLETE (scale-in not measured, query load not evaluated; n100000 ER fails) |
+| 6 | Agentic factory | COMPLETE (regex counts for phases 1 to 15; hand-adjudicated counts for Phase 16) |
+| 7 | Reproducibility | COMPLETE; the current full `sbt check` is PENDING |
 
-Source of the status: [`manifest.yaml`](../experiments/eval/manifest.yaml).
+Source of the status: [`manifest.yaml`](../experiments/eval/manifest.yaml) (`draft-v1.2`, amended 2026-11-29) and the human decisions of 2026-11-29. The manifest's own group 1 text and `<200` wording may lag these statuses (not owned by documentation-engineer). Group 1 follows the human decision and the files under [`experiments/eval/g1-v2/`](../experiments/eval/g1-v2/results/g1_v2_tables.md).
 
 ## 1. Methods
 
@@ -32,8 +32,8 @@ Source of the status: [`manifest.yaml`](../experiments/eval/manifest.yaml).
    - The addendum lists the pointers that were used and those that were not (see above).
 3. One script per group computes the tables. Scripts use the Python standard library, plus pyarrow and pandas in group 2 and matplotlib for plots ([`manifest.yaml`](../experiments/eval/manifest.yaml), `tooling`).
 4. Derived outputs are hashed in [`results/SHA256SUMS`](../experiments/eval/results/SHA256SUMS). `hash_results.py --check` reports whether a rerun reproduces them byte for byte.
-5. The metric functions have a self-test of 52 tests (`experiments/eval/tests/test_eval.py` and `test_eval_groups.py`). The first file covers ER precision, recall, F1 and coverage on a hand-computed fixture, the confusion matrix, threshold sweep, undefined rates returning none instead of 0, retrieval recall, precision and MRR, reviewer verdict parsing, and the ratings aggregate. The second covers groups 1, 2, 4, 5, 6 and 7, the gold-overlap probe and the hasher (agent report, Report 8; `manifest.yaml`, `self_test`). The count was confirmed by running `python -m unittest discover -s experiments/eval/tests` for this document: "Ran 52 tests ... OK".
-6. No AWS call, no model call and no sbt test run was made for this evaluation. One `ResolveCli` run on the committed `phase4-sample` fixture was made to regenerate the Phase 5 evaluation input (no model, no AWS). The only sbt command was that run ([`manifest.yaml`](../experiments/eval/manifest.yaml), `approval`; agent report, COMMANDS RUN).
+5. The metric functions have a self-test of 90 tests (`experiments/eval/tests/`: `test_eval.py`, `test_eval_groups.py`, `test_g1_v2.py`, `test_p16v2_final.py`). `test_eval.py` covers ER precision, recall, F1 and coverage on a hand-computed fixture, the confusion matrix, threshold sweep, undefined rates returning none instead of 0, retrieval recall, precision and MRR, reviewer verdict parsing, and the ratings aggregate. `test_eval_groups.py` covers groups 1, 2, 4, 5, 6 and 7, the gold-overlap probe and the hasher (agent report, Report 8; `manifest.yaml`, `self_test`). `test_g1_v2.py` covers the group 1 v2 script and `test_p16v2_final.py` the group 2 to 7 v2 script. The count was confirmed by running `python -m unittest discover -s experiments/eval/tests` for this document (2026-11-29): "Ran 90 tests ... OK".
+6. No AWS call, no model call and no sbt test run was made for this evaluation. One `ResolveCli` run on the committed `phase4-sample` fixture was made to regenerate the Phase 5 evaluation input (no model, no AWS). The only sbt command was that run ([`manifest.yaml`](../experiments/eval/manifest.yaml), `approval`; agent report, COMMANDS RUN). The Phase 16 v2 additions (sections 2 to 8) ran Python and `sha256sum` only, and no sbt, java or other JVM command.
 
 ### 1.2 Evidence classes
 
@@ -59,76 +59,119 @@ Group 6 counts come from regular expressions over archived agent reports; the pa
 - "Manual changes" items are an upper bound on disclosed interventions. The gate files of phases 9 to 15 have no such heading, so their manual interventions are not countable by this method.
 - Phase 1 to 6 reports use older formats, so a zero there can be a format gap and not an absence.
 
-## 2. Group 1: Entity resolution (PRELIMINARY)
+## 2. Group 1: Entity resolution (two blocks: synthetic-gold policy check and real-data label-free statistics)
 
-Source: [`g1_er_tables.md`](../experiments/eval/results/g1_er/g1_er_tables.md), [`g1_er_results.json`](../experiments/eval/results/g1_er/g1_er_results.json). Policy: `er-policy-v2`.
+Sources: [`g1_v2_tables.md`](../experiments/eval/g1-v2/results/g1_v2_tables.md), [`g1_v2_results.json`](../experiments/eval/g1-v2/results/g1_v2_results.json) (experiment-engineer, P16-V2-X5). Frozen inputs: [`experiments/eval/g1-v2/raw/`](../experiments/eval/g1-v2/raw/) ([`SHA256SUMS`](../experiments/eval/g1-v2/raw/SHA256SUMS), [`input-pointers.tsv`](../experiments/eval/g1-v2/raw/input-pointers.tsv)); result hashes in [`results/SHA256SUMS`](../experiments/eval/g1-v2/results/SHA256SUMS). `sha256sum -c` over both files reported OK for all five files when this section was written. These files supersede the PRELIMINARY framing of [`g1_er_tables.md`](../experiments/eval/results/g1_er/g1_er_tables.md). The earlier `results/g1_er/*` files stay frozen and unchanged, and the Block A numbers are identical to them (`g1_v2_tables.md`, "Agrees with prior frozen" line: True).
 
-> **Scope warning.** The 168 gold pairs were drawn from the synthetic Phase 4 sample (queue manifest snapshot `synthetic-sample`). They overlap the real-data run in 0 of 168 pairs. The v2 probe scanned the 413,699 decision rows for every gold identifier as a pair endpoint and found mention IDs 0 of 31, work IDs 0 of 14 and pairs 0 of 168 ([`gold-overlap-probe-v2.json`](../experiments/eval/raw/g1_er/real-n10000/gold-overlap-probe-v2.json); the v1 probe matched only the `mnt:v1:` shape, so its "0 of 45" is not used). **The figures below are a policy-logic check on synthetic fixtures, not real-data accuracy.** FP = 0 and TN is 2 (RESEARCHER, all partitions), so precision is untested on negatives. The hold-out has zero REJECTED outcomes, so FN = TN = 0 there is structural (agent report, RISKS). The gold set has 168 pairs against a target of 200, and the benchmark has 28 questions against a target of 30, of which the Bedrock spike used 15.
+> **Real-data precision/recall: NOT MEASURED — GOLD-SET-V2 (220 real pairs, [`experiments/gold-set-v2/`](../experiments/gold-set-v2/)) was not labelled (human decision, 2026-11-29, time). The sheet remains for future labelling.**
+>
+> Human decision, verbatim, as archived in `g1_v2_tables.md`: "GOLD-SET-V2 not labelled (time). G1 reports synthetic-gold metrics as a policy-logic check and real-data label-free ER statistics; real-data precision/recall NOT MEASURED. The sheet remains in the repo for future labelling."
+>
+> Human order for this finalization (work order P16-V2-D5, 2026-11-29), verbatim: "GOLD-SET-V2 not labelled (time). G1 reports synthetic-gold metrics (168 pairs) as a policy-logic check, plus label-free real-data ER statistics (outcome distribution, coverage, unresolved/conflict rates) for er-policy-v2 and v3 at n10000, and the v2→v3 M1 result (clusters 5→2, excess support 2,364→2,268; replay 18/12 confirmed by the full run). Real-data precision/recall NOT MEASURED; the blind sheet stays for future labelling."
 
-### 2.1 Measured
+Block A and Block B answer different questions and must not be combined. Block A has labels but is synthetic. Block B is real data but has no labels.
 
-Gold set v1: 168 pairs (MATCH 125, NON_MATCH 41, AMBIGUOUS 2; RESEARCHER 130, WORK 38; one labeler) ([`GOLD-SET-V1.json`](../experiments/eval/raw/g1_er/GOLD-SET-V1.json), agent report (a)). 133 candidate pairs were decided and 35 probe pairs were not decided; all 35 are NON_MATCH, so blocking misses are 0 (agent report (a)). Probe pairs are excluded from P/R/F1.
+### 2.1 Block A: SYNTHETIC GOLD (GOLD-SET-V1), a policy-logic check on synthetic data, not real-data accuracy
 
-Candidate pairs by partition and kind (source: `g1_er_tables.md`, "Candidate pairs"). The calibration partition is in-sample.
+Policy: `er-policy-v2` only. **`er-policy-v3` is NOT EVALUATED on the synthetic set**: no v3 decisions exist for the GOLD-SET-V1 sample, and no ER run was allowed for this work. v3 is covered on real data only by the label-free Block B (and by the pinned `PolicyV3Spec` replay, 18 accepted / 12 conflict, cited in `g1_v2_tables.md`).
+
+Gold set v1: 168 constructed pairs (MATCH 125, NON_MATCH 41, AMBIGUOUS 2; RESEARCHER 130, WORK 38; one labeler) drawn from the synthetic Phase 4 sample ([`GOLD-SET-V1.json`](../experiments/eval/raw/g1_er/GOLD-SET-V1.json); [`limitations.md`](limitations.md) section 18). 133 candidate pairs were decided and 35 probe pairs were not decided (all NON_MATCH, so blocking misses are 0). Probe pairs are excluded from P/R/F1. Decisions: `experiments/eval/raw/g1_er/synthetic-sample-resolve-v2/decisions.jsonl` (133 rows, `er-policy-v2`), as listed in `g1_v2_tables.md`, "Block A".
+
+Source: `g1_v2_tables.md`, Block A.
+
+| Slice | Labeled | Ambiguous | TP | FP | TN | FN | Unres. MATCH | Unres. NON_MATCH | Conflict | Precision | Recall | F1 | Coverage |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| RESEARCHER | 118 | 2 | 54 | 0 | 2 | 0 | 58 | 4 | 0 | 1.0000 | 0.4821 | 0.6506 | 0.4746 |
+| WORK | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+| ALL kinds | 131 | 2 | 67 | 0 | 2 | 0 | 58 | 4 | 0 | 1.0000 | 0.5360 | 0.6979 | 0.5267 |
+
+By kind and match path:
 
 | Slice | Labeled | Ambiguous | TP | FP | TN | FN | Unres. MATCH | Unres. NON_MATCH | Precision | Recall | F1 | Coverage |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| calibration / RESEARCHER | 52 | 1 | 22 | 0 | 2 | 0 | 26 | 2 | 1.0000 | 0.4583 | 0.6286 | 0.4615 |
-| calibration / WORK | 5 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
-| hold-out / RESEARCHER | 66 | 1 | 32 | 0 | 0 | 0 | 32 | 2 | 1.0000 | 0.5000 | 0.6667 | 0.4848 |
-| hold-out / WORK | 8 | 0 | 8 | 0 | 0 | 0 | 0 | 0 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
-| all / RESEARCHER | 118 | 2 | 54 | 0 | 2 | 0 | 58 | 4 | 1.0000 | 0.4821 | 0.6506 | 0.4746 |
-| all / WORK | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 0 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+| RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC | 33 | 0 | 29 | 0 | 0 | 0 | 4 | 0 | 1.0000 | 0.8788 | 0.9355 | 0.8788 |
+| RESEARCHER/EXACT_ID | 22 | 0 | 21 | 0 | 1 | 0 | 0 | 0 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+| RESEARCHER/PROBABILISTIC | 63 | 2 | 4 | 0 | 1 | 0 | 54 | 4 | 1.0000 | 0.0690 | 0.1290 | 0.0794 |
+| WORK/EXACT_ID | 13 | 0 | 13 | 0 | 0 | 0 | 0 | 0 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
 
-By match path, RESEARCHER, all partitions (source: `g1_er_tables.md`, "By match path"):
-
-| Path | Labeled | TP | FP | TN | Unres. MATCH | Recall |
-|---|---|---|---|---|---|---|
-| EXACT_ID | 22 | 21 | 0 | 1 | 0 | 1.0000 |
-| DETERMINISTIC_BIBLIOGRAPHIC | 33 | 29 | 0 | 0 | 4 | 0.8788 |
-| PROBABILISTIC | 63 | 4 | 0 | 1 | 54 | 0.0690 |
-
-Precision is 1.0000 on every path, with FP = 0 throughout.
-
-Confusion matrix, RESEARCHER (source: `g1_er_tables.md`, "Confusion matrix"):
+Confusion matrix, ALL kinds (the RESEARCHER and WORK matrices are in `g1_v2_tables.md`):
 
 | Gold | ACCEPTED | REJECTED | UNRESOLVED | CONFLICT |
 |---|---|---|---|---|
-| MATCH | 54 | 0 | 58 | 0 |
+| MATCH | 67 | 0 | 58 | 0 |
 | NON_MATCH | 0 | 2 | 4 | 0 |
 | AMBIGUOUS | 0 | 0 | 2 | 0 |
 
-False positives: 0. False negatives (MATCH and REJECTED): 0. Matches that were abstentions (UNRESOLVED or CONFLICT): 58 (first 10 listed in the JSON). The Phase 5 hold-out figures (RESEARCHER TP 32, FP 0, TN 0, FN 0, WORK TP 8) are reproduced exactly by this harness (JSON key `crosscheck_vs_recorded_phase5_holdout_report`, match true for both kinds).
+Measured facts: FP = 0 and FN = 0. 58 gold MATCH pairs and 4 gold NON_MATCH pairs stayed UNRESOLVED (abstentions, not errors). Recall on the PROBABILISTIC path is 0.0690 (4 of 58 MATCH pairs accepted).
 
-Threshold sensitivity, RESEARCHER probabilistic pairs, hold-out partition, reject threshold 0.20 (source: `g1_er_tables.md`, "Threshold sensitivity"; excerpt, full table of 15 thresholds there):
+Caveats, from `g1_v2_tables.md`: the 168 pairs are a constructed mixture, so these numbers check that the policy logic behaves as designed on constructed cases. They say nothing about accuracy on real DBLP, OpenAlex or Crossref data. TN is 2 (RESEARCHER), so precision is untested on negatives. The calibration versus hold-out split, the 15-threshold sensitivity table (hold-out, RESEARCHER probabilistic pairs) and the leakage check (text scan of 23 files, 0 hits for 213 gold identifiers and 6 phrases; a text scan cannot show that weights were not tuned by eye) remain in the frozen [`g1_er_tables.md`](../experiments/eval/results/g1_er/g1_er_tables.md) and are not repeated here. The plot [`g1_threshold_sensitivity_PRELIMINARY.png`](../experiments/eval/results/plots/g1_threshold_sensitivity_PRELIMINARY.png) is synthetic-data only, and its file name predates the human decision.
 
-| Accept threshold | Pairs | TP | FP | Precision | Recall |
-|---|---|---|---|---|---|
-| 0.2500 | 35 | 33 | 2 | 0.9429 | 1.0000 |
-| 0.4000 | 35 | 30 | 0 | 1.0000 | 0.9091 |
-| 0.5000 | 35 | 28 | 0 | 1.0000 | 0.8485 |
-| 0.9000 | 35 | 3 | 0 | 1.0000 | 0.0909 |
-| 0.9500 | 35 | 0 | 0 | n/a | 0.0000 |
+### 2.2 Block B: REAL-DATA LABEL-FREE ER statistics (`n10000`, 413,699 candidate pairs, no labels)
 
-Plot: [`g1_threshold_sensitivity_PRELIMINARY.png`](../experiments/eval/results/plots/g1_threshold_sensitivity_PRELIMINARY.png) ([SVG](../experiments/eval/results/plots/g1_threshold_sensitivity_PRELIMINARY.svg)).
+**No accuracy claim of any kind is made in this block.** Outcome shares, score bands and reason codes describe what the policy decided. They say nothing about whether the decisions are correct (`g1_v2_tables.md`, last line). Real-data precision/recall: NOT MEASURED (see the note at the top of section 2).
 
-![G1 threshold sensitivity, PRELIMINARY](../experiments/eval/results/plots/g1_threshold_sensitivity_PRELIMINARY.png)
+Runs (`g1_v2_tables.md`, Block B; both have 413,699 decision records over the same candidate pairs):
 
-Real-data run `run:v1:03aa19cf03437758a0da587d01b59ee5` ([`raw/g1_er/real-n10000/summary.json`](../experiments/eval/raw/g1_er/real-n10000/summary.json), [`gold-overlap-probe.json`](../experiments/eval/raw/g1_er/real-n10000/gold-overlap-probe.json)): gold-based P/R/F1 are NOT EVALUATED (0 of 168 pairs decided in the run). Unlabelled aggregates from the run summary: unresolved rate 0.4023 (RESEARCHER) and 0.3743 (ALL), conflict rate 0.0386 (RESEARCHER), 413,699 decisions, `componentViolations` 5,394 (agent report (a); `g1_er_results.json`). These aggregates have no gold behind them.
+- v2: `er-policy-v2`, `run:v1:03aa19cf03437758a0da587d01b59ee5`.
+- v3: `er-policy-v3`, `run:v1:6041600639e130dbc343bbbc9ff1cfba`.
+- The decisions files live under `.ops/` and are not committed. Only their sha256 values and summaries are frozen: [`er-summary-v2.json`](../experiments/eval/g1-v2/raw/er-summary-v2.json), [`er-summary-v3.json`](../experiments/eval/g1-v2/raw/er-summary-v3.json), and the sha256 values in `g1_v2_tables.md`.
 
-Leakage check: a read-only text scan of 23 files under `modules/entity-resolution/src/main` for 213 gold identifiers and 6 note-name phrases found 0 hits (`g1_er_tables.md`, "Leakage check"). A text scan cannot show that weights were not tuned by eye (agent report (c) item 4).
+Outcomes overall and by kind (source: `g1_v2_tables.md`, "Outcomes overall and by kind"):
 
-Negative results: the ER step failed on EMR (15-INC-03, see group 5), and ER failed at n100000 locally (SF-1, see group 5). No 100k integrated ER run exists.
+| Run | Kind | Decisions | ACCEPTED | REJECTED | UNRESOLVED | CONFLICT | Unresolved rate | Conflict rate |
+|---|---|---|---|---|---|---|---|---|
+| v2 | ALL | 413,699 | 222,044 | 21,914 | 154,841 | 14,900 | 0.3743 | 0.0360 |
+| v2 | RESEARCHER | 384,883 | 193,258 | 21,914 | 154,841 | 14,870 | 0.4023 | 0.0386 |
+| v2 | WORK | 28,816 | 28,786 | 0 | 0 | 30 | 0.0000 | 0.0010 |
+| v3 | ALL | 413,699 | 222,062 | 21,914 | 154,841 | 14,882 | 0.3743 | 0.0360 |
+| v3 | RESEARCHER | 384,883 | 193,258 | 21,914 | 154,841 | 14,870 | 0.4023 | 0.0386 |
+| v3 | WORK | 28,816 | 28,804 | 0 | 0 | 12 | 0.0000 | 0.0004 |
 
-### 2.2 Interpretation
+By kind and match path (same source, "Outcomes by kind and match path"). v2 and v3 are identical for every RESEARCHER path and differ only in WORK/EXACT_ID:
 
-None for this draft beyond the scope limits above. The final version is due after real-data gold labels exist and the fixed ER produces a 100k integrated run.
+| Run | Kind/path | Decisions | ACCEPTED | REJECTED | UNRESOLVED | CONFLICT | Unresolved rate | Conflict rate |
+|---|---|---|---|---|---|---|---|---|
+| v2, v3 | RESEARCHER/DETERMINISTIC_BIBLIOGRAPHIC | 86,764 | 81,476 | 3 | 85 | 5,200 | 0.0010 | 0.0599 |
+| v2, v3 | RESEARCHER/EXACT_ID | 137,191 | 106,059 | 21,898 | 0 | 9,234 | 0.0000 | 0.0673 |
+| v2, v3 | RESEARCHER/PROBABILISTIC | 160,928 | 5,723 | 13 | 154,756 | 436 | 0.9616 | 0.0027 |
+| v2 | WORK/EXACT_ID | 28,816 | 28,786 | 0 | 0 | 30 | 0.0000 | 0.0010 |
+| v3 | WORK/EXACT_ID | 28,816 | 28,804 | 0 | 0 | 12 | 0.0000 | 0.0004 |
 
-**GOLD-SET-V2 (real data), labels NOT YET PERFORMED.** A 220-pair labeling sheet drawn from the real `n10000` ER decisions (run `run:v1:03aa19cf03437758a0da587d01b59ee5`, `er-policy-v2`) now exists at [`experiments/gold-set-v2/`](../experiments/gold-set-v2/): 160 RESEARCHER and 60 WORK pairs over 31 strata, split HOLDOUT 111 and CALIBRATION 109, with a blind sheet (the key is kept apart) and a [labeling guide](../experiments/gold-set-v2/LABELING-GUIDE.md) (agent report, Report 7; [`manifest.yaml`](../experiments/gold-set-v2/manifest.yaml)). The labels are the human's. No V2 label exists, so no V2 score is reported. GOLD-SET-V1 (168 synthetic pairs, above) remains the policy-logic check.
+The PROBABILISTIC path leaves 154,756 of 160,928 pairs UNRESOLVED (unresolved rate 0.9616 in the table above). This is a measured property of the policy's abstentions on this run, not a statement about correctness.
 
-## 3. Group 2: Graph correctness (COMPLETE)
+Score bands: decisions per score band and kind/path, with the outcome split, are in `g1_v2_tables.md` ("Score bands by kind/path") and in the JSON, and are not repeated here. Reason-code frequencies (top 25 per run) are in the same file.
 
-Source: [`g2_graph_tables.md`](../experiments/eval/results/g2_graph/g2_graph_tables.md), [`g2_graph_results.json`](../experiments/eval/results/g2_graph/g2_graph_results.json). Run `run:v1:640666acad851b6bff49e24cb06fa7b7`, REAL-DATA (LOCAL), `n10000`. The 190 MB parquet tree is not in the repository; 389 of 389 files were verified against [`spark-v2-run-file-index.tsv`](../experiments/eval/raw/g2_graph/spark-v2-run-file-index.tsv) before use (agent report, VALIDATION RESULTS).
+Component-consistency downgrades (source: "Component-consistency downgrades"):
+
+| Run | Decisions with reason `component-conflict` | Summary `componentViolations` | Summary `componentDowngradedEdges` |
+|---|---|---|---|
+| v2 | 13,596 | 5,394 | 13,596 |
+| v3 | 13,581 | 5,388 | 13,581 |
+
+v2 to v3 on the same 413,699 candidates (source: "v2 to v3"): 18 pairs changed outcome, all WORK/EXACT_ID, CONFLICT to ACCEPTED (ACCEPTED +18, CONFLICT -18, REJECTED and UNRESOLVED unchanged). The other 12 WORK/EXACT_ID conflicts stay CONFLICT in v3 (WORK conflicts 30 in v2, 12 in v3, table above). No pair changed kind/path or score, and no pair is in only one run. v3 also carries the reason code `duplicate-source-record` on 3 decisions (v2: 0).
+
+**Replay 18/12 confirmed by the full run.** The pinned unit-test replay of the five real M1 DOI groups gives 18 ACCEPTED / 12 CONFLICT under v3 (`PolicyV3Spec` test 4, [`PolicyV3Spec.scala:154-194`](../modules/entity-resolution/src/test/scala/scholarchain/er/PolicyV3Spec.scala); [`modules/entity-resolution/README.md`](../modules/entity-resolution/README.md), lines 13-14, "Pinned replay result, no v4"). The full `n10000` v3 run shows the same figures: 18 pairs CONFLICT to ACCEPTED, and 12 WORK/EXACT_ID conflicts remain (`g1_v2_tables.md`, "v2 to v3" and "Outcomes overall and by kind"). This confirms that the full run reproduces the replay's counts. It is not an accuracy result, because no pair has a label. There is no v4, and thresholds were not tuned on these groups (human decision, Phase 16 change set 2, decision 2).
+
+Canonical entities from the Spark outputs, and the M1 duplicate-DOI check (source: "Canonical entities (Spark outputs) and M1 duplicate-DOI"; per-run source paths are in that file):
+
+| Run | Researcher | Work | AuthorMention | Duplicate-DOI clusters | Excess works | Excess support rows, ALL | Excess support rows, 2015-2023 |
+|---|---|---|---|---|---|---|---|
+| v2 | 39,655 | 10,104 | 123,316 | 5 | 15 | 2,364 | 1,182 |
+| v3 | 39,655 | 10,095 | 123,316 | 2 | 6 | 2,268 | 1,134 |
+
+"ALL" sums three overlapping windows and equals 2 x the 2015-2023 count, so ALL double-counts. The 2015-2023 figure is the one without double counting (`g1_v2_tables.md`, citing `experiments/A/local-v3-n10000/results.md`). **The M1 result, v2 to v3:** duplicate-DOI clusters 5 to 2, excess works 15 to 6, excess support rows 2,364 to 2,268 (ALL) and 1,182 to 1,134 (2015-2023). The v3 policy reduced the duplicate-DOI clusters but did not remove them.
+
+Regeneration: `python experiments/eval/scripts/eval_g1_v2.py freeze`, then `python experiments/eval/scripts/eval_g1_v2.py analyze`. These read the uncommitted `.ops/` decisions files and write under `experiments/eval/g1-v2/`, so they were not replayed for this document. Only `python experiments/eval/scripts/eval_g1_v2.py --help` was run (exit 0). The hash check above is the replayed part.
+
+### 2.3 What the evidence does not show
+
+- It does not show real-data precision or recall. GOLD-SET-V2 (220 real-data pairs: 160 RESEARCHER and 60 WORK over 31 strata, [`manifest.yaml`](../experiments/gold-set-v2/manifest.yaml) and [labeling guide](../experiments/gold-set-v2/LABELING-GUIDE.md); the labeling guide says not to open `manifest.yaml` or the key before labelling is finished, `LABELING-GUIDE.md:5`) was not labelled. The labels would be the human's. No V2 label exists, and no V2 score is reported. The sheet remains in the repository for future labelling.
+- It does not show that `er-policy-v3` is more accurate than v2. Block B shows only that the two policies differ on 18 WORK pairs (and in the duplicate-DOI counts above), and those pairs have no labels.
+- It does not evaluate `er-policy-v3` on any gold set.
+
+## 3. Group 2: Graph correctness (COMPLETE: v2 run and v3 run)
+
+Sections 3.1 to 3.4 describe the v2 run (`er-policy-v2`). Section 3.5 adds the v3 run (`er-policy-v3`) beside it. Source for v2: [`g2_graph_tables.md`](../experiments/eval/results/g2_graph/g2_graph_tables.md), [`g2_graph_results.json`](../experiments/eval/results/g2_graph/g2_graph_results.json). Run `run:v1:640666acad851b6bff49e24cb06fa7b7`, REAL-DATA (LOCAL), `n10000`. The 190 MB parquet tree is not in the repository; 389 of 389 files were verified against [`spark-v2-run-file-index.tsv`](../experiments/eval/raw/g2_graph/spark-v2-run-file-index.tsv) before use (agent report, VALIDATION RESULTS).
 
 ### 3.1 Definitional points
 
@@ -173,11 +216,11 @@ Demo path (`g2_graph_results.json`, `demo_path`):
 
 Breadth-first search on the stored edges: length 2 in 2015-2023 (Ian T. Foster, Vitali A. Morozov, Yasaman Ghadar); no path in 2015-2018 or 2019-2023.
 
-Known small-graph tests, from the recorded sbt log ([`gate-spark.log`](../experiments/eval/raw/g2_graph/gate-spark.log), 2026-11-22, not re-run): `sparkAnalytics/test` 142 tests in 19 suites, 0 failed. By category: components 2, community (label propagation) 3, bridge / participation 2, k-core 4, paths 3 (`g2_graph_tables.md`). `KnownGraphSpec` has 14 tests. No test is named purely "degree"; weighted degree appears in `KnownGraphSpec` and `SemanticCapSpec`, and the P, C, T, A, M, W researcher metrics are in `PipelineSpec` (agent report, TEST RESULTS).
+Known small-graph tests, **from the last recorded run (2026-11-22), not rerun** ([`gate-spark.log`](../experiments/eval/raw/g2_graph/gate-spark.log)): `sparkAnalytics/test` 142 tests in 19 suites, 0 failed. By category: components 2, community (label propagation) 3, bridge / participation 2, k-core 4, paths 3 (`g2_graph_tables.md`). `KnownGraphSpec` has 14 tests. No test is named purely "degree"; weighted degree appears in `KnownGraphSpec` and `SemanticCapSpec`, and the P, C, T, A, M, W researcher metrics are in `PipelineSpec` (agent report, TEST RESULTS).
 
 ### 3.3 Interpretation
 
-On this run, the ID-level structural invariants checked above hold with zero violations, and every sampled edge traces to source works. These checks test internal consistency of the curated output. They do not test that the underlying entity resolution is correct (see group 1 scope), and they do not detect cross-source work duplicates: in this run 5 DOI clusters of works are not merged, and 1,182 of 175,807 edge rows carry a weight inflated by 2 (section 3.4). Group 2 therefore does not show that edge weights are correct. The 499 unresolved internal-disagreement rows for Song Guo show that merged identities can hide unresolved pairs; the output records this as a status and does not hide it.
+On this run, the ID-level structural invariants checked above hold with zero violations, and every sampled edge traces to source works. These checks test internal consistency of the curated output. They do not test that the underlying entity resolution is correct (see group 1 scope), and they do not detect cross-source work duplicates: in the v2 run 5 DOI clusters of works are not merged, and 1,182 of 175,807 edge rows carry a weight inflated by 2 (section 3.4). The v3 run reduces but does not remove this (section 3.5). Group 2 therefore does not show that edge weights are correct. The 499 unresolved internal-disagreement rows for Song Guo show that merged identities can hide unresolved pairs; the output records this as a status and does not hide it.
 
 ### 3.4 Cross-source work duplicates (measured negative result; diagnosed, NOT fixed)
 
@@ -195,21 +238,70 @@ Source: [`agent-runs/phase-16/m1-diagnosis.md`](agent-runs/phase-16/m1-diagnosis
 
 - **Heuristic count, unreviewed.** A normalized title plus year heuristic finds 43 clusters and 136 works (1,988 inflated rows, 4,364 excess support rows, maximum +9 on the ALL rows). It may include generic-title false positives and is not evidence of identity.
 - **Root cause, as diagnosed.** The fault is in the entity-resolution match policy `er-policy-v2`, not in Hadoop or Spark. `ExactIdentifiers.scala:24` treats the OpenAlex work key as an authoritative identifier. OpenAlex holds two records for the paper, so that pair is a native CONFLICT, and the component-consistency post-pass (`Resolver.scala:777-838`) downgrades the other DOI-agreeing exact-ID accepts in the group to CONFLICT. Spark merges works only on ACCEPTED work links (`Identity.scala:251-275`), so the works stay separate, which follows the rule that conflicts are not silently merged. Hadoop emitted all candidate pairs (0 pairs lacking a candidate run-wide), and Spark found no ACCEPTED pair across canonical works.
-- **Fix exists in code, not yet applied to real data (PRELIMINARY).** `er-policy-v3` now exists in `modules/entity-resolution`: policy resource `src/main/resources/scholarchain/entity-resolution/policy/er-policy-v3.json`, rule switch `rules.duplicateSourceRecord` (`MatchPolicy.scala:111`), reason `duplicate-source-record`, selector `--policy er-policy-v3`. `er-policy-v2` is unchanged and still selectable (`PolicyV3Spec` test "v3 differs from v2 only in policyVersion and the duplicateSourceRecord switch"). Record keys (DBLP key, OpenAlex work, S2 paper) of two source records do not conflict when the DOI agrees (an arXiv-only agreement never qualifies) and title, year and authors corroborate (`Resolver.scala:340-352`). The component-consistency pass applies the same exemption only when the members share a DOI and are connected by decided `duplicate-source-record` ACCEPTED pairs or a shared record key (`Resolver.scala:776-814`; `modules/entity-resolution/README.md`, "Policy notes").
-- **Not run on real data.** No v3 ER run and no v3 graph exist. The n10000 and n100000 v3 runs are prepared in `experiments/A/local-v3/run-er-v3-spark.sh` and have not been run. The edge-weight inflation figures above are v2 results and have not been re-measured under v3.
+- **Fix exists in code; the figures in sections 3.1 to 3.4 are for the v2 run.** An `er-policy-v3` run on the same `n10000` candidates now exists; its label-free statistics and duplicate-DOI counts (5 clusters to 2) are in section 2.2 ([`g1_v2_tables.md`](../experiments/eval/g1-v2/results/g1_v2_tables.md)), and the group 2 checks were rerun on the v3 graph (section 3.5). `er-policy-v3` exists in `modules/entity-resolution`: policy resource `src/main/resources/scholarchain/entity-resolution/policy/er-policy-v3.json`, rule switch `rules.duplicateSourceRecord` (`MatchPolicy.scala:111`), reason `duplicate-source-record`, selector `--policy er-policy-v3`. `er-policy-v2` is unchanged and still selectable (`PolicyV3Spec` test "v3 differs from v2 only in policyVersion and the duplicateSourceRecord switch"). Record keys (DBLP key, OpenAlex work, S2 paper) of two source records do not conflict when the DOI agrees (an arXiv-only agreement never qualifies) and title, year and authors corroborate (`Resolver.scala:340-352`). The component-consistency pass applies the same exemption only when the members share a DOI and are connected by decided `duplicate-source-record` ACCEPTED pairs or a shared record key (`Resolver.scala:776-814`; `modules/entity-resolution/README.md`, "Policy notes").
+- **Run on real data (corrected, review-15 finding 1).** A v3 ER run and a v3 Spark graph exist for `n10000`: ER run `run:v1:6041600639e130dbc343bbbc9ff1cfba`, Spark run `run:v1:e4dbc0e76bf8faffed2a4588476375e5`, all four stages exit 0, `invariantFailures` 0 ([`experiments/A/local-v3-n10000/results.md`](../experiments/A/local-v3-n10000/results.md), "Status (measured)"). The edge-weight inflation figures in this subsection are v2 results; the v3 re-measurement is in section 3.5. A v3 run at `n100000` was attempted and ER failed with `OutOfMemoryError` (section 6.2), so no v3 graph exists at that scale.
 - **Replay of the 5 real M1 DOI groups under v3 (unit test, not a pipeline run).** `PolicyV3Spec` test 4 over the fixture `modules/entity-resolution/src/test/resources/m1-dup-source/works.jsonl` (20 works, 30 pairs) gives v2: 30 CONFLICT; v3: **18 ACCEPTED / 12 CONFLICT**, not the 30/0 the diagnosis expected. Three of the 5 groups merge (6 pairs each). The other two stay CONFLICT: the Mont-Blanc group `10.1109/sc.2016.37` and `10.1145/3436487`. Per the test comment, in one the OpenAlex repository copy fails author overlap (0.943 < `workAuthorsOverlapMin` 1.0), and in the other the years differ by 1.
-- **Human decision (Phase 16 change set 2, decision 2).** The 18/12 result is accepted as er-policy-v3's result. There is no v4, and thresholds are not tuned on these groups, because post-hoc tuning on evaluation cases is leakage (`PolicyV3Spec.scala:154-162`; README "Policy notes"). Expectation, not a measurement: under v3, excess support on the M1 groups should fall but not reach 0, because 2 of the 5 groups remain unmerged.
+- **Human decision (Phase 16 change set 2, decision 2).** The 18/12 result is accepted as er-policy-v3's result. There is no v4, and thresholds are not tuned on these groups, because post-hoc tuning on evaluation cases is leakage (`PolicyV3Spec.scala:154-162`; README "Policy notes"). Measured on the v3 graph (section 3.5): excess support rows fell from 2,364 to 2,268 (ALL) and from 1,182 to 1,134 (2015-2023), and did not reach 0 (`g2_v2_vs_v3.md`, "M1 ALL" and "M1 2015-2023" rows).
 - **Not diagnosed.** The fourth work in the Mont-Blanc cluster supports a different set of 561 edge rows per window on different researcher IDs. The likely cause (author mentions resolved to separate researchers) has not been checked.
 
-Interpretation: group 2's ID-level checks remain valid, but they do not cover this defect. The edge weights in this run are inflated for the rows above.
+Interpretation: group 2's ID-level checks remain valid, but they do not cover this defect. The edge weights in the v2 run are inflated for the rows above.
 
-## 4. Group 3: Retrieval (PRELIMINARY)
+### 3.5 v3 run beside v2 (REAL-DATA (LOCAL), `n10000`)
 
-Source: [`g3_retrieval_tables.md`](../experiments/eval/results/g3_retrieval/g3_retrieval_tables.md), [`g3_retrieval_results.json`](../experiments/eval/results/g3_retrieval/g3_retrieval_results.json).
+Source: [`g2_v2_vs_v3.md`](../experiments/eval/g2-v3/results/g2_v2_vs_v3.md) ([`g2_v2_vs_v3.json`](../experiments/eval/g2-v3/results/g2_v2_vs_v3.json)) and [`g2_graph_v3_tables.md`](../experiments/eval/g2-v3/results/g2_graph_v3_tables.md) ([`g2_graph_v3_results.json`](../experiments/eval/g2-v3/results/g2_graph_v3_results.json)); written by experiment-engineer (`eval_p16v2_final.py g2`). The v2 run is `run:v1:640666acad851b6bff49e24cb06fa7b7` (frozen, unchanged). The v3 run is `run:v1:e4dbc0e76bf8faffed2a4588476375e5`. The v3 Parquet tree (778 files) is hash-indexed in `experiments/eval/g2-v3/raw/v3-run-file-index.tsv`. The Parquet tree itself was read from the run directory and is not described as committed in the sources. The result `SHA256SUMS` files under `g2-v3/` verified OK when this section was written.
+
+| Check | v2 | v3 | v3 - v2 |
+|---|---|---|---|
+| Canonical works | 10,104 | 10,095 | -9 |
+| Coauthor edge rows | 175,807 | 175,705 | -102 |
+| Support rows | 187,640 | 187,442 | -198 |
+| AUTHORED rows | 50,815 | 50,789 | -26 |
+| Researchers, authorship, mentions, source works | 39,655; 123,316; 123,316; 29,354 | same | 0 |
+| Referential-integrity violations (all checks except the INFORMATIONAL one) | 0 | 0 | 0 |
+| INFORMATIONAL `authorship_records.workId -> works.canonicalWorkId` | 80,670 | 80,715 | +45 |
+| ID-level duplicates, self-loops, order violations | 0 | 0 | 0 |
+| Orphans except researchers in no coauthor edge | 0 | 0 | 0 |
+| Researchers in no coauthor edge | 7,999 | 8,018 | +19 |
+| Edge support (rows with at least one verified support work) | 175,807 of 175,807 | 175,705 of 175,705 | |
+| Provenance audit (seed 16, 20 edges): traced; carry a DBLP key | 20; 19 | 20; 20 | |
+| M1 duplicate-DOI clusters; works in clusters; excess works | 5; 20; 15 | 2; 8; 6 | -3; -12; -9 |
+| M1 inflated edge rows, ALL; excess support rows, ALL | 1,182; 2,364 | 1,134; 2,268 | -48; -96 |
+| M1 inflated edge rows, 2015-2018 | 561 | 561 | 0 |
+| M1 inflated edge rows, 2015-2023; excess support rows | 591; 1,182 | 567; 1,134 | -24; -48 |
+| M1 inflated edge rows, 2019-2023; excess support rows | 30; 60 | 6; 12 | -24; -48 |
+| Identity status counts (six statuses) | LINKED 23,226; LINKED_WITH_INTERNAL_DISAGREEMENT 4,931; CONFLICT_CANDIDATE 6,737; NO_CANDIDATE 4,666; UNRESOLVED_CANDIDATE 93; REJECTED_ONLY 2 | same | 0 |
+
+Demo path Foster to Morozov to Ghadar: length 2 in 2015-2023 in both runs, same path, same in all windows (`g2_v2_vs_v3.md`, last paragraphs).
+
+Measured facts and limits:
+
+- The v3 graph passes every structural check the v2 graph passes. The checks are ID-level and say nothing about ER correctness, as in section 3.3.
+- v3 removed 9 canonical works and 102 coauthor edge rows. The v3 M1 check still finds 2 duplicate-DOI clusters (6 excess works), and 1,134 inflated edge rows remain. The 2015-2018 window is unchanged (561 inflated rows). So v3 reduces the cross-source duplicate defect and does not remove it. This matches the replay of 18 ACCEPTED / 12 CONFLICT (section 2.2).
+- The 20-edge provenance sample in v3 is a new edge-ID set from the same seeded procedure, and it shares 2 edges with the v2 sample (`g2_v2_vs_v3.md`). The change from 19 to 20 DBLP-keyed edges is a different sample, not evidence that the Mont-Blanc inflation was fixed.
+- Known small-graph tests: from the last recorded run (2026-11-22), not rerun: 142 tests, 0 failed, 14 in `KnownGraphSpec`. The v3 run changed no Spark code (`g2_v2_vs_v3.md`, last line).
+- Whether v3 edge weights are correct is not shown, since no real-data labels exist (section 2.3).
+
+## 4. Group 3: Retrieval (PENDING)
+
+### 4.0 Placeholder: real-data retrieval run (PENDING, no numbers)
+
+**Status: PENDING. No real-data retrieval number exists in this document.** This section is filled when the retrieval run completes. It depends on two steps that were not complete when this section was written: the real-data vector load, and Experiment E. Nothing below is a result.
+
+What the run will cover, from [`experiments/E/HARNESS-E-RETRIEVAL-v1.md`](../experiments/E/HARNESS-E-RETRIEVAL-v1.md) (the harness description; the run itself has not happened):
+
+- Modes: `graph-only`, `vector-only` and `rank-fusion` (reciprocal rank fusion `rrf-v1`, k=60, list depth 50). `rank-fusion` is evaluation-only and EXPLORATORY.
+- **The runtime `fused` mode (`RetrievalMode.FUSED`) is NOT EVALUATED, by human decision** (option b, P16-V2-X3; `HARNESS-E-RETRIEVAL-v1.md`, mode section). The harness refuses `--modes fused`.
+- Relevance labels: `E-RELEVANCE-v1`, 293 queries, every label `structural` (derived mechanically from the graph tables). No human label exists and `reviewed_by` is null, so the labels are not independently reviewed (`HARNESS-E-RETRIEVAL-v1.md`, label section).
+- `graph-only` is a ceiling and not independent evidence: it replays the label rules, so its scores are tautological (review-07 M3, recorded in [`g6_phase16_tables.md`](../experiments/eval/g6-v2/results/g6_phase16_tables.md), claim C12). `vector-only` is the only non-oracle single mode. Results are reported per query type, not pooled only.
+- The planned AWS call counts for the full run are 586 embedding calls and 586 QueryVectors calls at most (`HARNESS-E-RETRIEVAL-v1.md`, call-count table and `planned_calls`). The spend limits are in that file and are not restated here.
+
+Until then, the only retrieval evidence is the recorded fixture scores in sections 4.1 and 4.2 below, which are not real-data results.
+
+Source of the fixture evidence: [`g3_retrieval_tables.md`](../experiments/eval/results/g3_retrieval/g3_retrieval_tables.md), [`g3_retrieval_results.json`](../experiments/eval/results/g3_retrieval/g3_retrieval_results.json).
 
 ### 4.1 Measured
 
-Real-data graph-only, vector-only and fused retrieval: **NOT EVALUATED**. Only 19 fixture vectors exist, and the 10,000-vector target is not met (agent report (a); `g3_retrieval_tables.md`). The evaluation harness exists and awaits a frozen run with independently reviewed relevance labels.
+Real-data graph-only, vector-only and fused retrieval: **NOT EVALUATED as of the frozen results (PENDING, section 4.0)**. The frozen group 3 result counts only 19 fixture vectors, and the 10,000-vector target is not met (agent report (a); `g3_retrieval_tables.md`).
 
 Existing FIXTURE evidence, as recorded (Phase 9 T2, 2026-10-31, against the 40-question benchmark of that time). These scores were **not re-run** and predate the current benchmark size:
 
@@ -229,7 +321,9 @@ Benchmark size now: part 1 has 28 questions; part 2 has 48 entries (33 with grap
 
 None for this draft beyond the scope limits: fixture scores only, not re-run, no real-data retrieval.
 
-## 5. Group 4: Answer quality (PRELIMINARY)
+## 5. Group 4: Answer quality (FINAL as-is, spike-based)
+
+**Label (human decision, "finalize as-is"):** this group is **spike-based**: one recorded Bedrock spike (`spike-nova-v5-fix`, 2026-11-18, evidence class FIXTURE). The benchmark has **28 of the 30 target questions** (target not met). **The spike answered 15 of those 28 questions.** These are two different numbers: 28 is the size of the benchmark, 15 is how many of its questions the spike ran. The other 13 benchmark questions were not run. **Human ratings: NOT PERFORMED** (rubric template only). Identifier and numeric accuracy: NOT EVALUATED. The final label is in [`g4_answers_final_label.md`](../experiments/eval/g4-final/results/g4_answers_final_label.md) ([`.json`](../experiments/eval/g4-final/results/g4_answers_final_label.json)); it supersedes only the status word PRELIMINARY of the frozen group 4 result, whose numbers are unchanged and are repeated below.
 
 Source: [`g4_answers_tables.md`](../experiments/eval/results/g4_answers/g4_answers_tables.md), [`g4_answers_results.json`](../experiments/eval/results/g4_answers/g4_answers_results.json). Raw: [`spike-nova-v5-fix.json`](../experiments/eval/raw/g4_answers/spike-nova-v5-fix.json) (Nova 2 Lite, FIXTURE, 2026-11-18). Totals recomputed from per-call and per-claim rows equal the file's own totals (agent report, VALIDATION RESULTS).
 
@@ -245,10 +339,10 @@ Source: [`g4_answers_tables.md`](../experiments/eval/results/g4_answers/g4_answe
 | Claims VERIFIED / total | 26/29 (0.8966) |
 | Claims UNSUPPORTED | 2 (code SEMANTIC_ONLY_SUPPORT, question S01) |
 | Claims PARTIALLY_SUPPORTED | 1 (code CONTEXT_IS_DESCRIPTIVE, question S01) |
-| Questions answered / abstained | 11 / 4 |
+| Questions answered / abstained (of the 15 the spike ran) | 11 / 4 |
 | Abstentions by reason | NO_EVIDENCE 2 (R01, B01); CLARIFICATION_NEEDED 2 (A01, U01) |
 | Agreement with committed fixture expectation | 14/15 (0.9333) |
-| Benchmark questions | 28 (target 30 not met); the spike used 15 |
+| Benchmark questions | 28 (target 30 not met). The spike answered 15 of the 28 (the 13 others were not run) |
 | Identifier accuracy, numeric accuracy | NOT EVALUATED (not recorded as separate rates) |
 | Human ratings | NOT PERFORMED |
 
@@ -260,11 +354,11 @@ The human rating rubric is a template only: [`human-rating-rubric.md`](../experi
 
 ### 5.2 Interpretation
 
-None for this draft beyond the scope limits: a fixture-class spike on 15 of 28 questions, no human ratings, no real-data answers. The 13 benchmark questions outside the spike were not run.
+None beyond the scope limits: a fixture-class spike that ran 15 of the 28 benchmark questions, no human ratings, no real-data answers. The 13 benchmark questions outside the spike were not run. The numbers above equal those in `g4_answers_final_label.md` (plan schema 15 of 15, synthesis 10 of 10, claims 26 VERIFIED / 2 UNSUPPORTED / 1 PARTIALLY_SUPPORTED of 29, 11 answered and 4 abstained, agreement 0.9333, 25 calls, USD 0.05834422, latency p50 1047 ms and p95 3012 ms).
 
 ## 6. Group 5: Performance and elasticity (COMPLETE)
 
-Source: [`g5_perf_tables.md`](../experiments/eval/results/g5_perf/g5_perf_tables.md), [`g5_perf_results.json`](../experiments/eval/results/g5_perf/g5_perf_results.json). Input files and hashes: `POINTERS.tsv`, group g5 rows P005 to P031.
+Sections 6.1 and 6.3 are from the v1.1 results. Section 6.2 adds the `er-policy-v3` local runs. Source for 6.1: [`g5_perf_tables.md`](../experiments/eval/results/g5_perf/g5_perf_tables.md), [`g5_perf_results.json`](../experiments/eval/results/g5_perf/g5_perf_results.json). Input files and hashes: `POINTERS.tsv`, group g5 rows P005 to P031.
 
 ### 6.1 Measured
 
@@ -302,7 +396,7 @@ ER at n100000 **FAILED** in 50 s: `java.lang.OutOfMemoryError: UTF16 String size
 
 Plot: ![Local scaling ratio](../experiments/eval/results/plots/g5_local_scaling_ratio.png) ([SVG](../experiments/eval/results/plots/g5_local_scaling_ratio.svg)).
 
-Rehearsal Spark wall times, local: v1 479 s, template re-run 380 s, v2 527 s. ER wall time is not recorded.
+Rehearsal Spark wall times, local: v1 479 s, template re-run 380 s, v2 527 s. The v2 ER wall time is not recorded (the v3 ER time is in section 6.2).
 
 **Query load: NOT EVALUATED.** No load test was run. No concurrent-client latency, throughput or API scaling numbers exist. `exp-s2-scaling` is a flat no-load observation (api 1/1, embedding-worker 0/0, embedder 0/0 desired/running; 467 designed samples, 72 captured; parsed from `experiments/exp-s2-scaling/runs/exp-s2-scaling-ee492b089463-20261121T074204Z/results.md:13-14` and `:26-28`) and is not an elasticity result.
 
@@ -314,11 +408,50 @@ The session cap 2.00 is parsed from `timeline.txt:14` ("(cap ...)"), and the gro
 
 **A-3 versus the recorded figures (addressed by a human decision, not yet in force).** [`docs/agents.md`](agents.md) amendment A-3 gives a project total of USD 25 and a hard stop of USD 22 gross. The recorded gross of about 28.2 is above both. The human decided (human decision 4) that the A-3 ceiling and session cap are superseded by D-27, the instructor exception: ceiling USD 30.06 (baseline 27.06 plus USD 3, `docs/agent-runs/phase-15/decisions.md:679`) and session cap USD 2.00. This is written as proposed amendment A-4 in `docs/agents.md`, which is **pending human ratification and a session restart. A-4 is not ratified**, and until it is, A-3 stays the authority in that file. See also [`limitations.md`](limitations.md) section 11.
 
-### 6.2 Interpretation
+### 6.2 `er-policy-v3` local runs (REAL-DATA (LOCAL), laptop, single runs, no AWS)
 
-The measured facts show that, on EMR, scale-out was observed once and scale-in was not. Local Hadoop work grew by 13.39 times for a 10 times larger input, and some counters grew faster than the input (oversize blocks 109.30, match candidates 14.49). These are observations of two runs, not a fitted scaling law. The failure at n100000 is in ER, not in Hadoop.
+Source: [`g5_perf_v3_tables.md`](../experiments/eval/g5-v3/results/g5_perf_v3_tables.md) ([`g5_perf_v3_results.json`](../experiments/eval/g5-v3/results/g5_perf_v3_results.json)), over the evidence listed in `experiments/eval/g5-v3/raw/source-index.tsv`; underlying records [`experiments/A/local-v3-n10000/results.md`](../experiments/A/local-v3-n10000/results.md), [`experiments/A/local-v3-n100000/results.md`](../experiments/A/local-v3-n100000/results.md), [`experiments/A/local-v3-n100000/scalability-finding-SF-3.md`](../experiments/A/local-v3-n100000/scalability-finding-SF-3.md) and [`experiments/A/local-v3-n100000-heap/results.md`](../experiments/A/local-v3-n100000-heap/results.md). These are laptop runs (14 logical CPUs, MemTotal 32,976,056 kB, local Spark `local[4]`), not EMR and not cloud elasticity. Each is a single run with no repeat.
 
-## 7. Group 6: Agentic factory (COMPLETE, regex)
+**n10000, v3: COMPLETE, all stage exits 0** (`g5_perf_v3_tables.md`):
+
+| Stage | Seconds |
+|---|---|
+| Whole run | 711 |
+| er-inputs | 5 |
+| ER | 169 |
+| Spark (v3) | 522 |
+| M1 check | 14 |
+
+ER decided 413,699 of 413,699 candidates with 0 errors. Spark took 522 s against 527 s for the frozen v2 rehearsal. The n10000 Spark times varied from 380 to 527 s over earlier runs, so the two are not different (`g5_perf_v3_tables.md`). The v2 ER time was not recorded, so no v2-to-v3 ER time comparison exists.
+
+**n100000, v3: ER fails; Spark and the M1 check were SKIPPED.** The input is 5,995,333 match candidates against 413,699 at n10000 (14.49 times).
+
+| Run | ER heap | ER seconds | Outcome |
+|---|---|---|---|
+| Baseline | 8g (default) | 426 | FAILED: `OutOfMemoryError: Java heap space`, exit 1 (no stack trace in the log) |
+| HEAP-SENSITIVITY | 12g | 744 | FAILED: `OutOfMemoryError: Java heap space`, exit 1 (stack trace in `Resolver.consolidate`) |
+| HEAP-SENSITIVITY 20g, attempts 1 and 2 | 20g | no end event | STOPPED BY THE HUMAN for host memory (MemFree about 10 GB). No ER result |
+
+- The 8g row is the baseline result. **The 12g and 20g rows are HEAP-SENSITIVITY runs and are never reported as the 8g result.**
+- **There is no 20g data point.** The two 20g attempts were stopped by the human for host memory. They are not failures of the code and say nothing about whether 20g would suffice.
+- The 12g stack trace places the heap exhaustion in `HashMap.growTable` called from `groupBy` in `Resolver$.consolidate(Resolver.scala:908)`. The 8g log has no stack trace, so its phase is unknown (`g5_perf_v3_tables.md`, "Notes").
+- No GC log, heap dump, CPU or I/O measurement exists. Nothing here supports calling the stage memory-bound as opposed to CPU- or I/O-bound.
+
+Scalability findings (`g5_perf_v3_tables.md`, "Scalability findings"):
+
+| Id | What | Status |
+|---|---|---|
+| SF-1 | Whole-file String read of the ER input | SUPPORTED BY INFERENCE: the v2 failure was a String-size error after 50 s, and the v3 failure is heap exhaustion with the 12g trace past the load. Not directly shown. |
+| SF-2 | Streaming write of the ER output | UNTESTED: `er-out` is empty in every n100000 v3 run, so the write path never ran |
+| SF-3 | Single-JVM `ResolveCli` holds all candidates in memory | CONFIRMED BEYOND 12 GB (OOM measured at 8g and 12g; the heap that would suffice is unknown) |
+
+**Human decision (a scope decision, not a measurement):** distributed or partitioned ER is OUT OF SCOPE for this project, and the integrated real-data run stays at n10000 (`scalability-finding-SF-3.md`, "Human decision"). Consequently no integrated real-data result exists at n100000, and the v2 and v3 comparisons in sections 2 and 3 are at n10000 only.
+
+### 6.3 Interpretation
+
+The measured facts show that, on EMR, scale-out was observed once and scale-in was not. Local Hadoop work grew by 13.39 times for a 10 times larger input, and some counters grew faster than the input (oversize blocks 109.30, match candidates 14.49). These are observations of two runs, not a fitted scaling law. The failure at n100000 is in ER, not in Hadoop. The v3 runs show that the ER failure at n100000 is not removed by raising the heap from 8g to 12g (a larger heap delayed the failure, 426 s to 744 s, and the heap that would suffice is unknown).
+
+## 7. Group 6: Agentic factory (COMPLETE: regex counts for phases 1 to 15, hand-adjudicated counts for Phase 16)
 
 Source: [`g6_factory_tables.md`](../experiments/eval/results/g6_factory/g6_factory_tables.md), [`g6_factory_results.json`](../experiments/eval/results/g6_factory/g6_factory_results.json). Input: [`raw/g6_factory/agent-runs/`](../experiments/eval/raw/g6_factory/agent-runs/). The limits in section 1.3 apply to every number here.
 
@@ -345,11 +478,38 @@ The table lists 28 ambiguous items ("Ambiguous items: 28 (listed in JSON)"): 4 r
 
 Plot: ![Reviewer verdicts by phase](../experiments/eval/results/plots/g6_reviewer_verdicts.png) ([SVG](../experiments/eval/results/plots/g6_reviewer_verdicts.svg)).
 
-### 7.2 Interpretation
+### 7.2 Phase 16 additions (hand-adjudicated, v1 draft and v2)
 
-Reviewers requested changes on 24 of the 73 report files (4 more are unparsed), and no reviewer verdict section states a critical or security finding. Because every count is a regex candidate over report text, these numbers describe the archived reports and are not a defect rate for the code.
+Source: [`g6_phase16_tables.md`](../experiments/eval/g6-v2/results/g6_phase16_tables.md) ([`g6_phase16_results.json`](../experiments/eval/g6-v2/results/g6_phase16_results.json)), from the snapshot `experiments/eval/g6-v2/raw/agent-runs/phase-16` (21 files, `raw/SHA256SUMS`) and the hand adjudication with verified citations [`adjudication-v2.json`](../experiments/eval/g6-v2/adjudication/adjudication-v2.json). The phase 1 to 15 results in section 7.1 are unchanged. The result and adjudication `SHA256SUMS` files verified OK when this section was written. Unlike section 7.1, the Phase 16 counts are read by hand from the stated verdict lines; the tables mark the reports where the regex disagreed with the hand reading (review-report.md, review-report-12.md, review-report-15.md).
 
-## 8. Group 7: Reproducibility (COMPLETE)
+| Set | Review files | APPROVE | REQUEST_CHANGES | Critical | Major | Minor | Nit |
+|---|---|---|---|---|---|---|---|
+| v1 draft (R1, R2) | 2 | 1 | 1 | 0 | 2 | 13 | 13 |
+| v2 (reviews 03 to 15) | 13 | 9 | 4 | 0 | 7 | 38 | 49 |
+| Phase 16, all | 15 | 10 | 5 | 0 | 9 | 51 | 62 |
+| Phases 1 to 16 combined | 88 | 55 | 29 | 0 | 55 | 262 | 230 |
+
+The combined row adds the frozen phases 1 to 15 regex totals to the Phase 16 counts, so it is a **lower bound** (the table states that 4 phase 1 to 15 review files are unparsed and quotes "R2 finding 4: true totals at least 25/47/222/180" for the phase 1 to 15 part, without naming the columns). The Phase 16 part is exact to the stated verdict lines.
+
+Repair iterations, as the table states them: "v2 completed: 8 (open: RL8); v1 completed: 1". RL8 was not yet re-reviewed at the freeze. There are 0 `repair-NN` files in Phase 16 (the loops are recorded in review reports). The BLOCKED-ON count is 0 in the archived Phase 16 files and is a lower bound, because the change-set agent reports are not archived there.
+
+**Inaccurate agent claims caught: 22 (5 in the v1 draft, 17 in v2), "not exhaustive"** (`g6_phase16_tables.md`, "Inaccurate agent claims caught", items C1 to C22, each with a citation). Examples, each with its cited location in the table: C11 (review-07 M2: the offline "fused" mode was reciprocal rank fusion but was labelled as the runtime FUSED bundle), C12 (graph-only retrieval replays the label rules, so the claims were tautological), C14 (the default mode would have scored 0 for all 293 queries under a wrong label), C16 (a report said a threat-model note had never been written; it existed), C20 (the `docs/evaluation.md` contradiction that this document corrects, review-15 finding 1). These are candidates counted from reviewer reports, not a defect rate.
+
+**Guard blocks.** File-evidenced, deduplicated: 14 (v1 gate list 9, X1 in the agent report 4, v2 1; `g6_phase16_tables.md`, "Guard hook blocks reported", H1 to H9). Hook activity that was not pasted into a report is invisible to this count. The table also lists, separately and not added to the 14, three guard blocks and one permission denial reported by experiment-engineer in work order P16-V2-X6 (`unknown-cwd-target` twice, `opaque-write-argument` once, and one permission denial), none bypassed. No file in `docs/agent-runs/phase-16` records the `unzip` and `wmic` blocks that a work order mentions, so they are not counted.
+
+**Manual interventions (M1 to M6, `g6_phase16_tables.md`).** Among them: the human killed four stale sbt JVMs that held the sbt boot lock (M1); the human stopped two 20g HEAP-SENSITIVITY attempts for host memory (M2); the human aborted the n100000 8g run after ER had already exited, a no-op abort (M3); and a bisect by running could not be done by an agent (M6).
+
+**Factory notes** (`g6_phase16_tables.md`, "Factory notes"):
+
+- **N-a.** The change set was approved after per-module tests only. `crossModuleTests` was not run before review, because the orchestrator's work orders asked for per-module gates only. It then failed in the human's full `sbt check` (6 failed tests in 2 suites, section 8.2, G7-1). Every owner now runs `crossModuleTests` before reporting (P16-V2-S4).
+- **N-b.** Orphaned sbt JVMs. Agents ran sbt in the background with time limits, and killed shells left sbt JVMs holding the boot lock, which blocked later agents. The human reports three occurrences, and one is recorded in an archived file (review-14, where the T3 changes were never compiled or run). The human stopped the JVMs (M1).
+- **N-c.** `git worktree add` to a scratch directory is refused for agents (guard rule `constitutional-file-write`), so a bisect by running can only be done by the human (review-12).
+
+### 7.3 Interpretation
+
+For phases 1 to 15, reviewers requested changes on 24 of the 73 report files (4 more are unparsed), and no reviewer verdict section states a critical or security finding. Because every count is a regex candidate over report text, these numbers describe the archived reports and are not a defect rate for the code.
+
+## 8. Group 7: Reproducibility (COMPLETE; the current full `sbt check` is PENDING)
 
 Source: [`g7_repro_tables.md`](../experiments/eval/results/g7_repro/g7_repro_tables.md), [`g7_repro_results.json`](../experiments/eval/results/g7_repro/g7_repro_results.json).
 
@@ -378,22 +538,45 @@ Phase 14 apply plan checksums (source: `g7_repro_tables.md`; add/change/destroy/
 
 The full SHA256 values are in `g7_repro_tables.md`; the apply 5 value is only partly reproduced there because it was mangled by redaction when read.
 
-### 8.2 Interpretation
+### 8.2 Phase 16 v2 additions (failed checks, incidents and repairs)
 
-The recorded deployment history shows that the first four applies failed and the final verify did not pass. A reader reproducing the system should expect to repeat the deploy and verify steps and should not assume a green final verify.
+Source: [`g7_v2_tables.md`](../experiments/eval/g7-v2/results/g7_v2_tables.md) ([`g7_v2_results.json`](../experiments/eval/g7-v2/results/g7_v2_results.json)), over the frozen excerpts in `experiments/eval/g7-v2/raw` (`SHA256SUMS`; the result `SHA256SUMS` verified OK when this section was written). The full logs are in `.ops/` and are not committed. This document did not run sbt. Counts below are as the frozen excerpts record them.
+
+**Three full `sbt check` runs failed.** Each block is one "Total number of tests run" summary. Blocks carry no module name in the log, so the module is attributed from the failing suite names and the review reports (`g7_v2_tables.md`, "Full sbt check runs with failures").
+
+| Log | Failed (sum) | Failed suites | sbt error line |
+|---|---|---|---|
+| `sbt-check-p16cs3.log` (completed 2026-11-27 02:20:40) | 6 | `Phase13LoaderPinsContractSpec`, `ServicesRouteBoundaryContractSpec` | `(crossModuleTests / Test / test)` tests unsuccessful |
+| `sbt-check-p16cs4.log` (completed 2026-11-27 21:49:07) | 1 | `scholarchain.services.QuerySpec` | `(services / Test / test)` tests unsuccessful |
+| `sbt-check-p16cs4-r2.log` (completed 2026-11-28 04:34:22) | 1 | `scholarchain.services.QuerySpec` | `(services / Test / test)` tests unsuccessful |
+
+- **G7-1, contract pins (cs3).** `Phase13LoaderPinsContractSpec` 3 failed tests and `ServicesRouteBoundaryContractSpec` 3 failed tests. Cause: the change set was approved after per-module tests only, and `crossModuleTests` was not in the work orders (factory note N-a, section 7.2). Repair (P16-V2-S4, R4, SV3, T1): exits routed through `LoaderOut.terminate` and the bucket removed from log lines; a public `rag.offline.api` package added; services import only that; the pins updated with justifications and a planted control added. Reported counts after the repair: `crossModuleTests` 1960/1960, services 227, storage 1824, rag 868. Review-10 APPROVE. The repair counts are the owners' reports, as recorded in `review-report-10.md`.
+- **G7-2, `QuerySpec` 504 (cs4 and cs4-r2): FRAGILE, not a regression.** In both logs services ran 229 tests with 228 succeeded and 1 failed, with the line "taken.await(10s) was false the server never took a deadline". The test took 10 s (the await guard). In the r2 log every other module passed. Diagnosis (service-engineer): the test is fragile, because the JDK `HttpClient` can hold back request headers until the first body chunk and the test's body stream blocked on a latch the server releases after parsing headers (the mechanism is not confirmed in the JDK source). `git log` over `modules/services` since commit `0833beb` shows only additive changes, and no bisect by running was possible (N-c). **Test-only repair (P16-V2-SV5):** `QuerySpec.scala` now posts through a raw socket (headers, await the deadline, advance the clock 400 ms, then the body) and adds a counter-test "no 504 when the request deadline is not used up". No production code changed and the assertions are unchanged. Verification as reported: `QuerySpec` 5 x 15/15 (service-engineer) and 10 x 15/15 (test-engineer), `services/test` 3 x 230/230 each, `crossModuleTests` 1960/1960. **Neither agent reproduced the original failure**, so the repair is verified as stable, not as the cure of a reproduced fault. Review-12 APPROVE.
+- **G7-3, SSO-classpath incident: vector load attempt 1 exit 5 at the first `GetIndex`.** The failure was an `SdkClientException`, code "client-side", at the first S3 Vectors `GetIndex` on the first index. The exit code 5 is recorded in review-13 and the work order, not in the driver file. It came before any AWS spend (the ledger line shows recordedUsd=0.000000). Cause: the exported storage runtime classpath had no `sso` or `ssooidc` AWS SDK jars, so the SDK could not resolve the SSO profile. Repair: P16-V2-B3 added `awsSso` and `awsSsoOidc` at the pinned AWS SDK version, `Runtime` scope, in storage and services (`raw/build-sbt-sso-lines.txt`); P16-V2-S5 added an OS-level region lock to `QuotaLock` so a stale `titan-quota.lock` cannot block the next run, and prints the client-side cause chain with redaction. Gates reported after the repair: storage 1831/0, services 230/0 (one async 503 timing flake on the first run, 230/230 on the rerun), `crossModuleTests` 1960/0, `verifyServicesAssembly` OK. Review-13 APPROVE and review-14 APPROVE conditional on gates. **Attempt 2 was a live run in progress and is not frozen.**
+- **G7-4, raw-evidence byte-exactness.** Committed raw evidence could be checked out with different bytes under `core.autocrlf`. Repair in commit `0833beb`: `.gitattributes` marks `**/raw/**` as `-text -eol`, the files were renormalized, and `scripts/verify-raw-evidence.sh` runs `sha256sum -c` on every tracked `SHA256SUMS*` file (optionally on a fresh clone). The new Phase 16 v2 raw directories fall under the same rule. Review-04 APPROVE.
+
+**Current full `sbt check`: PENDING.** The log `.ops/sbt-check-p16cs6.log` was still being written at the freeze. Tests run and failures: not available. This document records no result for it, and a later versioned file will record the outcome.
+
+### 8.3 Interpretation
+
+The recorded deployment history shows that the first four applies failed and the final verify did not pass. A reader reproducing the system should expect to repeat the deploy and verify steps and should not assume a green final verify. The Phase 16 v2 records add that a full `sbt check` failed three times in 2026-11-27 and 2026-11-28 and was repaired each time, and that one repair (the `QuerySpec` timing test) was not confirmed against a reproduced failure.
 
 ## 9. Uncertainty and threats to validity
 
-- **Group 1 population mismatch.** The gold set was drawn from the synthetic Phase 4 sample, and none of its pairs appear in the real-data run. No real-data ER accuracy was measured.
-- **Group 1 negatives.** FP = 0 everywhere and TN is 2 in RESEARCHER (all partitions), so precision is untested on negatives. Negatives are scarce in the gold set (41 NON_MATCH of 168).
-- **Group 1 gold set size and labeler.** 168 pairs against a former target of 200, one labeler (agent report (a)), so no inter-rater agreement can be computed. The plan to grow the gold set to 200 is superseded by GOLD-SET-V2 (220 real-data pairs, labels not yet performed, section 2.2).
+- **Group 1 Block A is synthetic only.** The gold set was drawn from the synthetic Phase 4 sample, and none of its pairs appear in the real-data run. Block A is a policy-logic check on constructed cases, for `er-policy-v2` only. `er-policy-v3` was not evaluated on it.
+- **Group 1 Block B describes the system's behaviour, not its correctness.** Outcome rates, score bands, reason codes, v2 to v3 deltas and duplicate-DOI counts carry no labels. Real-data precision/recall is NOT MEASURED because GOLD-SET-V2 was not labelled (human decision, 2026-11-29).
+- **Group 1 `.ops/` inputs.** The Block B decisions files live in `.ops/` and are not committed. Only their sha256 values and run summaries are frozen under `experiments/eval/g1-v2/raw/`, so Block B cannot be recomputed from the repository alone.
+- **Group 1 negatives.** In Block A (synthetic), FP = 0, and TN is 2 in RESEARCHER (all partitions), so precision is untested on negatives. This is a statement about the 168 constructed pairs only. Block B has no labels and no FP count. Negatives are scarce in the gold set (41 NON_MATCH of 168).
+- **Group 1 gold set size and labeler.** 168 pairs against a former target of 200, one labeler (agent report (a)), so no inter-rater agreement can be computed. The gold set is not being grown. The 220-pair GOLD-SET-V2 sheet was not labelled and remains in the repository for future labelling (section 2.3).
 - **Group 1 in-sample partition.** Calibration partition numbers are in-sample and are labelled so.
 - **Group 1 leakage.** The scan is textual. It cannot exclude tuning by eye.
 - **Group 2 scope.** Checks are ID-level internal consistency of the output of one run on `n10000`. They do not prove ER correctness and do not detect cross-source work duplicates, which exist in this run (section 3.4; the figures there are from diagnosis scripts not yet frozen in the harness). The audit sample is 20 edges (seed 16), and 1 of the 20 (5%) has an inflated weight. The parquet tree is local only (hash-verified, not in the repository).
-- **Group 3 and 4 scale.** Fixture evidence, a spike on 15 of 28 questions, one model, one run, no human rating.
+- **Group 3 is PENDING.** No real-data retrieval result exists (section 4.0). When it exists, its labels are structural and not independently reviewed, and `graph-only` is a ceiling that replays the label rules.
+- **Group 4 scale.** Fixture evidence, a spike that ran 15 of the 28 benchmark questions (target 30 not met), one model, one run, no human rating.
+- **Group 5 v3 runs.** Single laptop runs with no repeat. The n100000 ER failures are measured at 8g and 12g only; there is no 20g data point, and the heap that would suffice is unknown. HEAP-SENSITIVITY runs are not the baseline. SF-1 is supported by inference only and SF-2 is untested (section 6.2).
 - **Group 5 comparability.** Local and EMR results are different evidence classes and are not compared. The EMR run covers the Hadoop step only. Cost is a human note and a daily Cost Explorer reading, not a billing export.
 - **Group 6 method.** Regex candidates, not adjudicated incidents. The parser withholds ambiguous counts, so totals are lower bounds for those files (section 1.3).
-- **Group 7 method.** Test counts for the full `sbt check` are the human's record, not re-run.
+- **Group 7 method.** Test counts for the full `sbt check` runs are the human's records and the owners' reports, not re-run by this document. The `QuerySpec` repair was verified by repeated passes, and the original failure was never reproduced (section 8.2). The current full `sbt check` is PENDING.
 - **Single-run evidence.** Most results come from one run each; no variance is available.
 
 ## 10. Missing data / NOT EVALUATED
@@ -402,20 +585,20 @@ Each item is from the agent report (c), with its reason.
 
 | # | Item | Reason |
 |---|---|---|
-| 1 | G1: P/R/F1, confusion and coverage of gold against the real `n10000` ER run | 0 of 168 gold pairs are in that run (gold was drawn from the synthetic sample) |
-| 2 | G1: any gold-based score for a 100k integrated run | ER failed at n100000 (SF-1) |
-| 3 | G1: threshold sensitivity table on real-data decisions | No gold overlap |
+| 1 | G1: real-data precision, recall, F1 and confusion (NOT MEASURED) | 0 of 168 gold pairs are in the real `n10000` run (gold was synthetic), and GOLD-SET-V2 (220 real pairs) was not labelled (human decision, 2026-11-29, time) |
+| 2 | G1: any gold-based score for a 100k integrated run | ER failed at n100000 (v2: String-size error; v3: heap exhaustion at 8g and 12g, SF-3). Distributed ER is out of scope by human decision, and the integrated run stays at n10000 |
+| 3 | G1: threshold sensitivity table on real-data decisions | No real-data labels |
 | 4 | G1: proof that weights were not tuned on the labels | Text scan only |
-| 5 | G3: graph-only, vector-only and fused retrieval on real data | No real-data vectors; no relevance labels; Experiment E deferred (D-40) |
+| 5 | G3: graph-only, vector-only and rank-fusion retrieval on real data | PENDING: the real-data retrieval run has not been done (section 4.0). Runtime `fused` is NOT EVALUATED by human decision |
 | 6 | G3: re-run of benchmark part 2 retrieval scores | Only the recorded Phase 9 figures exist |
 | 7 | G4: identifier accuracy and numeric accuracy as separate rates | Not recorded in the spike |
 | 8 | G4: human ratings | NOT PERFORMED |
-| 9 | G4: real-data answers, and the 13 benchmark questions outside the spike | The spike is a fixture covering 15 questions |
+| 9 | G4: real-data answers, and the 13 benchmark questions outside the spike | The spike is a fixture that ran 15 of the 28 benchmark questions |
 | 10 | G5: scale-in | Not measured; running nodes never decreased in the exported window |
 | 11 | G5: query-load numbers | No load test was run |
 | 12 | G5: ER, Spark and loaders on EMR | Never ran (15-INC-03) |
-| 13 | G5: Spark and ER at n100000 | ER failed, Spark skipped |
-| 14 | G5: n10000 per-stage Hadoop and ER wall times | Not recorded |
+| 13 | G5: Spark and ER at n100000 | ER failed (v2 and v3), Spark skipped. No 20g heap data point (two attempts stopped by the human) |
+| 14 | G5: n10000 per-stage Hadoop wall times, and the v2 ER wall time | Not recorded. The v3 n10000 ER and Spark times are recorded (section 6.2) |
 | 15 | G5: billing-export cost | Only a human note exists |
 | 16 | G6: manual interventions for phases 9 to 15 | Gate files have no "Manual changes" heading |
 | 17 | G6: severity counts for reviews that do not state them | Listed in the JSON (phases 5 and 6 among them) |
@@ -426,10 +609,14 @@ Each item is from the agent report (c), with its reason.
 | 22 | G6: hook blocks never pasted into reports | Invisible to the exact-message count |
 | 23 | G6: phase 1 reviewer verdicts | 0 review files under the naming convention |
 | 24 | G1: inter-rater agreement | One labeler |
-| 25 | G2: cross-source work duplicates in the frozen harness | The figures in section 3.4 come from diagnosis scripts outside `experiments/eval/raw`; the group 2 harness does not compute them |
+| 25 | G2: cross-source work duplicates in the v1.1 group 2 harness | The figures in section 3.4 come from diagnosis scripts outside `experiments/eval/raw`; the v1.1 group 2 harness does not compute them. The v2 and v3 M1 figures compared in section 3.5 are read from the frozen M1 files under `experiments/eval/m1/` |
 | 26 | G2: a stored demo-path record | `pathQueries` was `[]`, so `paths/results` has 0 rows |
-| 27 | G1: any score against GOLD-SET-V2 | Labels not yet performed (human) |
+| 27 | G1: any score against GOLD-SET-V2 | Not labelled (human decision, 2026-11-29, time); the sheet remains for future labelling |
 | 28 | G2: coverage of DBLP works by DOI blocking | 14 DBLP works with only a `doi.ieeecomputersociety.org` link have no `doi` and no WORK candidate; recorded, not fixed ([`limitations.md`](limitations.md) section 21) |
+| 29 | G1: `er-policy-v3` on the synthetic gold set | No v3 decisions exist for the GOLD-SET-V1 sample; no ER run was made |
+| 30 | G7: the current full `sbt check` (log `.ops/sbt-check-p16cs6.log`) | PENDING: the run was still being written at the freeze |
+| 31 | G1: real-data accuracy of `er-policy-v3` against `er-policy-v2` | No labels; Block B counts differences only (18 WORK pairs) |
+| 32 | G7: reproduction of the original `QuerySpec` 504 failure | Neither the service-engineer nor the test-engineer reproduced it; the repair is test-only and verified by repeated passes |
 
 ## 11. Discrepancies noted
 
@@ -444,7 +631,7 @@ Each item is from the agent report (c), with its reason.
 
 ## 12. Reproduce
 
-All commands run from the repository root. The regeneration commands read frozen inputs and write only under `experiments/eval/results/`; the rerun commands for the PRELIMINARY groups write under `experiments/eval/reruns/<name>/`. They make no AWS or model call.
+All commands run from the repository root. The v1.1 regeneration commands read frozen inputs and write only under `experiments/eval/results/`; the rerun commands for groups 3 and 4 (and group 1 if labels are ever added) write under `experiments/eval/reruns/<name>/`. The Phase 16 v2 commands write into their own `experiments/eval/g*-v*/` directories. They make no AWS or model call. This document ran no sbt, java or other JVM command.
 
 Verify the frozen raw inputs, including the v1.1 addendum:
 
@@ -478,15 +665,31 @@ python experiments/eval/scripts/eval_g7_repro.py
 python experiments/eval/scripts/eval_plots.py
 ```
 
+Phase 16 v2 commands (`eval_g1_v2.py` and `eval_p16v2_final.py`, experiment-engineer). Replayed for this document (2026-11-29): `python experiments/eval/scripts/eval_g1_v2.py --help` (exit 0); `python experiments/eval/scripts/eval_p16v2_final.py --help` (prints its usage and exits 1); `sha256sum -c SHA256SUMS` in `g1-v2/raw`, `g1-v2/results`, `g2-v3/results`, `g4-final/results`, `g5-v3/results`, `g6-v2/results`, `g7-v2/results` and `g6-v2/adjudication` (no failures); `python experiments/eval/scripts/hash_results.py --check` (IDENTICAL); and `python -m unittest discover -s experiments/eval/tests` (Ran 90 tests, OK). The commands below were not replayed, because their targets already exist (freeze commands refuse to overwrite, by design) or their inputs are local-only:
+
+```
+python experiments/eval/scripts/eval_g1_v2.py freeze
+python experiments/eval/scripts/eval_g1_v2.py analyze
+python experiments/eval/scripts/eval_p16v2_final.py g2
+python experiments/eval/scripts/eval_p16v2_final.py g4
+python experiments/eval/scripts/eval_p16v2_final.py g5-freeze
+python experiments/eval/scripts/eval_p16v2_final.py g5
+python experiments/eval/scripts/eval_p16v2_final.py g6
+python experiments/eval/scripts/eval_p16v2_final.py g7-freeze
+python experiments/eval/scripts/eval_p16v2_final.py g7
+```
+
+`eval_g1_v2.py freeze` and `analyze` read the uncommitted decisions files under `.ops/` (section 2.2), so group 1 Block B cannot be recomputed from the repository alone. The `g5-freeze` and `g7-freeze` steps refuse to run when their target exists, and `--help` describes the derived steps (`g2`, `g4`, `g5`, `g6`, `g7`) as deterministic and simply regenerated. Whether each derived step needs `.ops/` was not checked.
+
 Group 2 reads the local-only Spark run directory and verifies it against `raw/g2_graph/spark-v2-run-file-index.tsv`. Group 1 verifies the local-only 861 MB ER decisions file against the SHA256 in `POINTERS.tsv` (P001). Group 3 reads the frozen Phase 15 prompt copy. The addendum lists which pointers were used (section 1.1).
 
-### Rerun commands for the PRELIMINARY groups
+### Rerun commands for groups 1, 3 and 4 (inputs not yet available)
 
-Each needs inputs that do not exist yet. New inputs must be frozen into `raw/` first. Rerun output goes to `experiments/eval/reruns/<name>/`, outside `results/`, so it never changes `results/SHA256SUMS`. The commands below are copied from [`manifest.yaml`](../experiments/eval/manifest.yaml) (`rerun` fields); they were not executed, because their inputs do not exist.
+Each needs inputs that do not exist yet (group 3 awaits the retrieval run of section 4.0). New inputs must be frozen into `raw/` first. Rerun output goes to `experiments/eval/reruns/<name>/`, outside `results/`, so it never changes `results/SHA256SUMS`. The commands below are copied from [`manifest.yaml`](../experiments/eval/manifest.yaml) (`rerun` fields); they were not executed, because their inputs do not exist.
 
-- **Group 1** (after real-data gold labels exist, for example GOLD-SET-V2, and the fixed ER produces a 100k integrated run):
+- **Group 1** (only if real-data gold labels are produced in future, for example by labelling GOLD-SET-V2, and an integrated ER run with decisions exists; the labels do not exist now, and the current group 1 results come from `eval_g1_v2.py`, section 2.2):
   ```
-  python experiments/eval/scripts/eval_g1_er.py --gold-dir <200-pair gold dir> --decisions <decisions.jsonl of the run the gold set was drawn from> --strata <strata.jsonl> --policy <er-policy json the decisions were made with> --recorded-eval <Phase 5 eval-report.json for that policy> --real-decisions <100k integrated decisions.jsonl> --real-summary <summary.json> --out experiments/eval/reruns/g1_er
+  python experiments/eval/scripts/eval_g1_er.py --gold-dir <gold dir> --decisions <decisions.jsonl of the run the gold set was drawn from> --strata <strata.jsonl> --policy <er-policy json the decisions were made with> --recorded-eval <Phase 5 eval-report.json for that policy> --real-decisions <100k integrated decisions.jsonl> --real-summary <summary.json> --out experiments/eval/reruns/g1_er
   ```
   The gold dir, decisions file and strata file default to the frozen v1 copies. `--policy` and `--recorded-eval` default to `er-policy-v2` and its frozen hold-out report; with a different policy version the cross-check is reported NOT APPLICABLE, not as a failure. Gold labels are human-owned.
 - **Group 3** (after real-data vectors are loaded and relevance labels are independently reviewed; the input format is in the script docstring):
