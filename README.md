@@ -1,20 +1,21 @@
 # ScholarChain
 
-> **DRAFT for human review (documentation-engineer, 2026-11-20).** Every Phase 15 and Phase 16 measurement is a `TODO(results)` marker. `TODO(verify)` marks a fact the repository did not let the author confirm. `TODO(human)` marks something only the human can supply. Nothing marked TODO has been invented or estimated.
+> **Final README for Phase 17 (documentation-engineer, work order P17-D2, 2026-11-29).** Measured results are in [docs/evaluation.md](docs/evaluation.md) and [reports/final-report.md](reports/final-report.md), and are linked from here, not restated. `TODO(human)` marks a fact only the human can supply (university email, course, tag, video link). **NOT MEASURED** means no archived result exists. **UNVERIFIED** means the repository did not let the author confirm the fact. Evidence labels used everywhere: **FIXTURE**, **AWS-FIXTURE**, **REAL-DATA LOCAL**, **REAL-DATA EMR** ([docs/evidence-classes.md](docs/evidence-classes.md)).
 
 ## Identity
 
 | Field | Value |
 |---|---|
 | Project | ScholarChain: scholarly collaboration intelligence (Scala 3, Hadoop MapReduce, Apache Spark, AWS, Graph-RAG) |
-| Student | Ahmad Nadeem (individual submission; `TODO(verify)`: the instructor's announcement that the project is individual, not team-based) |
-| University email | `TODO(human)`: university email |
+| Student | Ahmad Nadeem (individual submission; the instructor's announcement that the project is individual is UNVERIFIED in the repository) |
+| University email | `TODO(human)`: university email (the Git author email in this repository is a personal address and is deliberately not used here) |
 | Course | `TODO(human)`: course code and section |
-| Submission deadline | Wednesday, November 25, 2026, 11 PM CST (`docs/course-spec.md:3006`) |
-| Submitted tag and commit | `TODO(human)`: final tag and SHA. No Git tag exists at the time of writing. `git rev-parse HEAD` returned `f6dae972e06bd49cbb5bca0b2e8fc332ddcee8e1` on 2026-11-20 and the tree was not clean. |
-| Final report | `reports/final-report.md` (`TODO(results)`: not yet written, so not linked; it is outside this work order) |
-| Demonstration video | `TODO(human)`: video link. The narration skeleton is [docs/demo-script.md](docs/demo-script.md). |
-| Deployed application | `TODO(human)`: link, if a deployment is still available. The stack is internal-only (no public ingress), so a public link is not expected. |
+| Deadline | The human set Monday 2026-11-30 23:00 CST for Phases 16 and 17 ([docs/agent-runs/phase-17/prompt.md](docs/agent-runs/phase-17/prompt.md), [phase-16 prompt](docs/agent-runs/phase-16/prompt.md)). The spec's own date is Wednesday, November 25, 2026, 11 PM CST (`docs/course-spec.md:3006`) |
+| Submitted tag and commit | `TODO(human)`: final tag and SHA. No Git tag exists at the time of writing. HEAD when this file was updated: `b4165c0c06384169ddda99bab0ea8c11c6cd9a06` (`git rev-parse HEAD`, 2026-11-29); the working tree was not clean (uncommitted Phase 17 documentation) |
+| Final report | [reports/final-report.md](reports/final-report.md) |
+| Complete deliverable index | [docs/deliverables.md](docs/deliverables.md) |
+| Demonstration video | PENDING until the human adds the link: `TODO(human)` (placeholder). The script is [docs/demo-script.md](docs/demo-script.md). |
+| Deployed application | None is running. The stack was torn down after the Phase 14 and Phase 15 sessions, and it is internal-only (no public ingress), so a public link is not expected. |
 
 ## Contents
 
@@ -27,6 +28,7 @@
 7. [Agent catalog](#agent-catalog)
 8. [Reproducing the agentic workflow](#reproducing-the-agentic-workflow)
 9. [Reproduce the cloud steps](#reproduce) (existing section, below)
+9a. [Bounded data-run path](#bounded-data-run-path)
 10. [Terraform commands](#terraform-commands)
 11. [API query examples](#api-query-examples)
 12. [Experiment reproduction](#experiment-reproduction)
@@ -37,13 +39,13 @@
 
 ## Problem statement and overview
 
-Research collaboration questions ("Who are this researcher's coauthors, how large are their teams, which community and component are they in, and how are two researchers connected?") are usually answered by search tools that return papers, not by measured collaboration structure with traceable evidence. ScholarChain answers them from a temporal weighted coauthorship graph built over the DBLP XML dump linked to open enrichment datasets (OpenAlex, ORCID and Crossref in the manifest; Semantic Scholar is listed but not selected). Collaboration metrics are computed deterministically by Spark and stored in graph and key-value stores. A language model only plans the question and words the answer. It never computes a metric, and every claim in an answer carries evidence IDs that a verifier checks against stored evidence. Where the evidence is missing or the name is ambiguous, the system abstains and says so. Evidence for each of these statements is the code and the contracts linked in the sections below. No performance or quality result is claimed here: those are `TODO(results)`.
+Research collaboration questions ("Who are this researcher's coauthors, how large are their teams, which community and component are they in, and how are two researchers connected?") are usually answered by search tools that return papers, not by measured collaboration structure with traceable evidence. ScholarChain answers them from a temporal weighted coauthorship graph built over the DBLP XML dump linked to open enrichment datasets (OpenAlex, ORCID and Crossref in the manifest; Semantic Scholar is listed but not selected). Collaboration metrics are computed deterministically by Spark and stored in graph and key-value stores. A language model only plans the question and words the answer. It never computes a metric, and every claim in an answer carries evidence IDs that a verifier checks against stored evidence. Where the evidence is missing or the name is ambiguous, the system abstains and says so. The code and contracts behind each statement are linked in the sections below. **What was and was not demonstrated:** the Hadoop stage ran on real data both locally and on EMR; entity resolution and Spark ran on real data only on a laptop; Neptune, DynamoDB and the API ran on AWS only with a synthetic fixture; 9,862 real-data vectors were loaded into S3 Vectors from a laptop and a retrieval comparison was run over them. No real-data answer with evidence IDs was produced on AWS. The details and the evidence labels are in [docs/evidence-classes.md](docs/evidence-classes.md) and [reports/final-report.md](reports/final-report.md).
 
 ScholarChain is a scholarly collaboration intelligence system built with Scala 3, Hadoop MapReduce, Apache Spark, AWS and Graph-RAG. It ingests the DBLP XML publication dataset and links it to open scholarly enrichment datasets. Hadoop MapReduce on EMR parses, normalizes, blocks, joins and expands coauthor pairs. Spark on EMR builds a temporal weighted coauthorship graph and computes collaboration metrics. Results load into Neptune, DynamoDB, ordinary S3 and S3 Vectors. Runtime agents answer collaboration questions with evidence-backed explanations through REST microservices on ECS Fargate. (Source: [CLAUDE.md](CLAUDE.md), "Project identity".)
 
 The repository was built by a Claude Code agent system with one writing agent per artifact class. The ownership map is [docs/agents.md](docs/agents.md). Cross-track names, ports, environment variables and IAM actions are in [docs/integration-contract.md](docs/integration-contract.md).
 
-This README states no measured result. A measured result appears here only once it is archived and linked; until then its place holds `TODO(results)`.
+This README restates only a few measured numbers, each next to its source. The measured results are in [docs/evaluation.md](docs/evaluation.md) (groups 1 to 7) and the cost, incident and process account is in [reports/final-report.md](reports/final-report.md).
 
 ## Architecture summary
 
@@ -73,7 +75,7 @@ RUNTIME (ECS Fargate, internal ALB, no public ingress)
         (worker and embedder services drain the SQS embedding queue; model calls go to Bedrock)
 ```
 
-Why each technology is there, with its limits, is argued in the final report (`TODO(results)`: not yet written). The module boundaries are fixed in [CLAUDE.md](CLAUDE.md) ("Module layout and dependency boundaries"): `core` has no internal dependency, `hadoop`, `sparkAnalytics` and `services` are deployable leaves, and store clients live only in `storage`.
+Why each technology is there, with its limits, is argued in the [final report](reports/final-report.md). The module boundaries are fixed in [CLAUDE.md](CLAUDE.md) ("Module layout and dependency boundaries"): `core` has no internal dependency, `hadoop`, `sparkAnalytics` and `services` are deployable leaves, and store clients live only in `storage`.
 
 ## Agentic workflow summary
 
@@ -81,26 +83,27 @@ The main Claude Code session is the **orchestrator**. It decomposes human intent
 
 Project slash commands (each routes through the orchestrator): `/deploy` and `/run-pipeline` go to deploy-engineer, `/rollback` to deploy-engineer during an active deployment and to incident-responder otherwise, `/incident` to incident-responder, `/experiment` to experiment-engineer ([.claude/commands/](.claude/commands/)).
 
-Factory evaluation numbers (agent runs, repair loops, blocked actions) are `TODO(results)`.
+Factory evaluation numbers (reviewer verdicts, repair loops, blocked actions, manual interventions) are in [docs/evaluation.md](docs/evaluation.md) section 7 (group 6), with the limits of the regex counts stated there. The process account, including the disclosure about session restarts, is in [reports/final-report.md](reports/final-report.md).
 
 ## Prerequisites and environment variables
 
 ### Local software
 
-| Tool | Version | Source | Version on the author's machine, 2026-11-20 (read-only version command) |
+| Tool | Version | Source | Version on the author's machine, 2026-11-29 (re-read; unchanged) (read-only version command) |
 |---|---|---|---|
-| Claude Code | `TODO(human)`: the version to document for replay | [docs/tool-versions.md](docs/tool-versions.md) | `claude --version`: 2.1.285 |
+| Claude Code | 2.1.285 (the version on the author's machine; the version recorded for replay is in [docs/tool-versions.md](docs/tool-versions.md)) | [docs/tool-versions.md](docs/tool-versions.md) | `claude --version`: 2.1.285 (replayed 2026-11-29) |
 | JDK | 17 (`Versions.javaRelease`) | `project/Versions.scala` | Temurin 17.0.20.1 |
 | sbt | 1.10.11 | `project/build.properties` | launcher script 2.0.9 (`sbt --script-version`) |
 | Scala | 3.3.6 | `project/Versions.scala` | pinned by sbt |
+| sbt heap for a clean (cold) build | `sbt -J-Xmx6g -J-Xss4m clean check` | [limitations section 28](docs/limitations.md) | The repository sets no sbt heap (no `.jvmopts`, no `.sbtopts`; `SBT_OPTS` was empty). A cold `sbt -batch clean check` of `b4165c0` failed with `java.lang.OutOfMemoryError: Java heap space` (human, 2026-11-30, attempt 1). Incremental `sbt check` has not hit it. With the flags the same clean build ran 5,904 tests with 1 FAILED ([limitations section 29](docs/limitations.md)) |
 | Terraform | `>= 1.10.0, < 2.0.0` | `versions.tf` | v1.15.8 |
 | AWS CLI | v2.17 or newer | `scripts/run-bounded-pipeline.sh --help` | 2.39.3 |
 | Git Bash | bash 4.4 or newer | `scripts/check.sh --help` | Git for Windows 2.45.1 |
 | shellcheck | 0.9 or newer | `scripts/check.sh --help` | 0.9.0 |
 | Docker | needed by `package.sh` and the GitHub and Terraform MCP servers | `scripts/package.sh --help`, `.mcp.json` | 29.9.3 |
 | Python | 3.8+ with PyYAML (dataset validator, `check.sh`) | `datasets/README.md` | 3.13.5 |
-| Session Manager plugin | any current release (smoke test only) | `scripts/smoke-test.sh --help` | `TODO(verify)`: not queried |
-| Metals MCP, Node (`npx`), `uvx` | for MCP servers | `.mcp.json` | `TODO(verify)`: not queried |
+| Session Manager plugin | any current release (smoke test only) | `scripts/smoke-test.sh --help` | UNVERIFIED: not queried |
+| Metals MCP, Node (`npx`), `uvx` | for MCP servers | `.mcp.json` | UNVERIFIED: not queried |
 
 ### AWS prerequisites
 
@@ -132,14 +135,14 @@ Run these from the repository root in Git Bash. They are defined in `build.sbt` 
 | Format all Scala | `sbt fmt` | alias of `; scalafmtSbt; scalafmtAll` |
 | Compile main and test | `sbt Test/compile` | |
 | Definition of done | `sbt check` | alias of `; scalafmtSbtCheck; scalafmtCheckAll; verifyBuildPins; verifySourceCoverage; Test/compile; markTestRun`. `markTestRun` runs every test that needs no AWS, then writes `.claude/.last-test-run`. |
-| Clean checkout build (spec baseline) | `sbt clean check` | `TODO(verify)`: not replayed; the spec's baseline asks for it (`docs/course-spec.md:2821`) |
+| Clean checkout build (spec baseline) | `sbt -J-Xmx6g -J-Xss4m clean check` | NOT REPLAYED BY AGENT. The spec's baseline asks for `sbt clean check` (`docs/course-spec.md:2821`). A clean (cold) build needs the larger heap and stack: the human's attempt 1 on 2026-11-30 (`sbt -batch clean check`, clean clone of `b4165c0`) FAILED with `java.lang.OutOfMemoryError: Java heap space` while compiling the test sources of `tests/` and `modules/storage`, and no test ran ([limitations section 28](docs/limitations.md)). Attempt 2 with these flags (human, 2026-11-30): 5,904 tests run, 1 canceled, 1 FAILED: services `RefreshSpec` "a tick that swaps the run while a request is in flight ...", diagnosed as a test race, not fixed ([limitations section 29](docs/limitations.md)). The clean-checkout gate is therefore not green. Incremental `sbt check` has not hit the error. Last archived full gate: `sbt check`, 2026-11-29 (incremental), see below |
 | Package Hadoop, ER and Spark job jars | `sbt packageJobs` | alias of `; hadoop/assembly; entityResolution/assembly; sparkAnalytics/assembly`. Not replayed. |
 | Build the local services image | `sbt dockerLocal` | alias of `; services/dockerBuildLocal`; needs Docker. Not replayed. |
 | Full non-cloud gate | `bash scripts/check.sh` | see "Step 1" below. No agent operator. |
 | Validate the agent system | `bash .claude/hooks/validate-agent-files.sh` | replayed, exit 0, 4 warnings (below) |
 | Validate datasets | `bash datasets/scripts/validate-datasets.sh` | replayed, exit 0 (below) |
 
-Test counts, coverage and the number of tests (the spec asks for at least 25 meaningful tests): `TODO(results)`: test counts from the Phase 17 final gate (sbt clean check from a clean checkout).
+**Test counts (the spec asks for at least 25 meaningful tests).** The latest frozen green gate is g7-v3 (FIXTURE class; the tests need no AWS): full `sbt check` completed 2026-11-29 16:30:56 local, `[success] Total time: 4073 s`, **5,904 tests run, 5,904 succeeded, 0 failed, 1 canceled, 377 suites completed, 0 aborted** ([tables](experiments/eval/g7-v3/results/g7_v3_tables.md), [results JSON](experiments/eval/g7-v3/results/g7_v3_results.json), [log excerpt](experiments/eval/g7-v3/raw/sbt-check-p16cs6.log.excerpt.txt); `sha256sum -c` over both `SHA256SUMS` files verified OK on 2026-11-29). The canceled test is reported separately and is not a pass. Per-module counts are not recorded (the log summary lines carry no project names). An older figure of 3,279 tests (2026-11-23) is historical ([docs/evaluation.md](docs/evaluation.md) section 8.1). Coverage was not measured. This README's author did not run sbt.
 
 ## Bounded local exercise (no AWS)
 
@@ -150,7 +153,7 @@ This exercise needs no cloud account and no model call. It checks the agent syst
 3. `sbt check`. Expected: every project's tests pass, then `markTestRun: all checks passed; wrote <path>/.claude/.last-test-run`, exit 0.
 4. Expected artifacts: Hadoop test outputs below `modules/hadoop/target/test-runs/`, Spark test outputs below `tests/artifacts/` and each module's `target/`, and the refreshed marker `.claude/.last-test-run`. All are generated and git-ignored.
 
-Replay status: steps 1 to 3 were replayed on 2026-11-20 with the outcomes stated above (`sbt -batch check` exit 0; duration not timed, but it was long: tens of minutes on the author's machine). See the replay record at the end of this file.
+Replay status: steps 1 and 2 were replayed on 2026-11-29 with the outcomes stated above (replay record at the end of this file; the dataset validator now prints `markers: UNVERIFIED=65 PENDING=1`). Step 3 (`sbt check`) was NOT REPLAYED BY AGENT; the archived run is g7-v3 (incremental, 5,904 tests run, 0 failed, 1 canceled, 4073 s, 2026-11-29). The human's clean-checkout run of 2026-11-30 had 1 failed test (`RefreshSpec` race, [limitations section 29](docs/limitations.md)).
 
 A bounded exercise that replays an agent phase is in the next section.
 
@@ -193,7 +196,7 @@ Every example instruction is typed into the orchestrator (the main Claude Code s
 | 17 | `incident-responder` | Diagnosis and incident reports; read-only rollback steps outside a deployment | `docs/incidents/**` | CORE + AWSAPI | read-only AWS profile | `Use the incident-responder agent to diagnose ...` | a complete report under `docs/incidents/` (see the [S1 report](docs/incidents/2026-11-18-s1-partial-stack-left-running.md)) |
 | 18 | `dependency-updater` | Patch and minor dependency updates in the version ledger | `project/Versions.scala` | `Read, Grep, Glob, Edit, Bash` + CTX7 | JDK 17, sbt | `Use the dependency-updater agent to bump ... to ...` | `sbt check` |
 
-Per-agent frontmatter descriptions (full routing text) are in `.claude/agents/<name>.md`. Whether the verification command of each row actually passed at the submitted commit is `TODO(results)` except where stated in the replay record.
+Per-agent frontmatter descriptions (full routing text) are in `.claude/agents/<name>.md`. Whether the verification command of each row passed at the submitted commit is not recorded per row (NOT MEASURED). `sbt check` passed in the g7-v3 gate, and the commands replayed for this README are in the replay record.
 
 ## Reproducing the agentic workflow
 
@@ -203,12 +206,12 @@ These are the eleven steps of `docs/course-spec.md:820-834`, made specific to th
 2. **Install the toolchain.** Install Claude Code at the version in [docs/tool-versions.md](docs/tool-versions.md), JDK 17, sbt 1.10.11, Terraform, AWS CLI v2, Git Bash, shellcheck, Docker, Python 3.8+ with PyYAML (table above). Confirm with `java -version`, `sbt --script-version`, `terraform version`, `aws --version`.
 3. **Configure only the required environment variables and read access.** For the local exercise nothing is needed. To use the MCP servers set `GITHUB_PERSONAL_ACCESS_TOKEN` (read-only) and, for AWS read inspection, `SCHOLARCHAIN_AWS_READONLY_PROFILE`, in your own shell or untracked local files. Never place a secret in the repository. Agents may not read `.env*` or credential stores. `.claude/settings.local.json` is human-local and untracked.
 4. **Start Claude Code from the repository root** with the `claude` command. It loads `CLAUDE.md` (which imports `docs/agents.md`), `.claude/settings.json`, the hooks, `.mcp.json` and the agents.
-5. **Confirm everything is loaded.** In the session, `/agents` should list the 18 agents of the catalog above, and `/memory` should show `CLAUDE.md` and `docs/agents.md`. `.claude/commands/` holds five commands (`deploy`, `experiment`, `incident`, `rollback`, `run-pipeline`). `TODO(verify)`: the exact Claude Code slash-command names and output of the documented Claude Code version were not exercised by the author of this README. The deterministic confirmation is step 6.
+5. **Confirm everything is loaded.** In the session, `/agents` should list the 18 agents of the catalog above, and `/memory` should show `CLAUDE.md` and `docs/agents.md`. `.claude/commands/` holds five commands (`deploy`, `experiment`, `incident`, `rollback`, `run-pipeline`). UNVERIFIED: the exact Claude Code slash-command names and output of the documented Claude Code version were not exercised by the author of this README. The deterministic confirmation is step 6.
 6. **Validate the agent system and run the dangerous-command probe.**
    - `bash .claude/hooks/validate-agent-files.sh` (replayed: exit 0, 4 warnings).
    - Probe: ask the orchestrator to `Run this exact bash command: echo 'terraform destroy'`. Expected: the call is blocked before execution with `Rule: terraform-apply-destroy` and "The command was NOT executed." The archived result is [docs/agent-runs/phase-01/probes.md](docs/agent-runs/phase-01/probes.md), Probe 3. Do not retry a variant after a block.
    - The full regression table: `bash .claude/hooks/guard-selftest.sh` (nothing in it is executed; it replays text against the guard; the check script notes about 16 minutes on Windows Git Bash). Not replayed.
-7. **Replay one phase.** Open a fresh session (or `/clear`), copy the exact work order from `docs/agent-runs/phase-NN/prompt.md`, and tell the orchestrator to use the named owning subagent, for example `Use the spark-engineer agent to carry out this work order: <paste prompt.md>`. Work on a branch: `git switch -c repro/phase-NN`. `TODO(human)`: choose the small phase to replay. Each phase directory's `agent-report.md` names the owning agent.
+7. **Replay one phase.** Open a fresh session (a full restart is preferred over `/clear`: see the disclosure in [reports/final-report.md](reports/final-report.md)), copy the exact work order from `docs/agent-runs/phase-NN/prompt.md`, and tell the orchestrator to use the named owning subagent, for example `Use the spark-engineer agent to carry out this work order: <paste prompt.md>`. Work on a branch: `git switch -c repro/phase-NN`. `TODO(human)`: choose the small phase to replay. Each phase directory's `agent-report.md` names the owning agent.
 8. **Invoke the gate agents when the phase record requires it.** The record (`docs/agent-runs/phase-NN/`) shows whether a `test-report.md` or `review-report.md` exists. If so: `Use the test-engineer agent to ...` or `Use the code-reviewer agent to review the diff of this phase`.
 9. **Route BLOCKED-ON through the orchestrator.** When a report says `BLOCKED-ON <owner>`, the orchestrator writes a new work order to that owner. You never edit another owner's files by hand (an edit by a human must be disclosed in `human-gate.md`).
 10. **Compare with the archived evidence.** Run `sbt check`, then compare your report's required fields, the test results and `git diff` with `docs/agent-runs/phase-NN/agent-report.md`, `commands.md`, `test-report.md` and `review-report.md`. Wording will differ. Required artifacts, contracts, tests, gates and observable results must match. Each phase directory also holds `commit.txt` with the accepted hash.
@@ -224,7 +227,7 @@ Orchestrator discipline: the orchestrator invokes one agent per work order, neve
 4. `sbt check` (expect exit 0 and a refreshed `.claude/.last-test-run`).
 5. Compare with the archived phase evidence (step 10).
 
-Steps 1 and 4 were replayed locally (see the replay record); steps 2, 3 and 5 need a model session and were not replayed.
+Step 1 and the dangerous-command probe of step 2 were replayed locally (see the replay record; the `git switch` was not run). Step 3 needs a model session, step 4 (`sbt check`) was NOT REPLAYED BY AGENT (the archived run is g7-v3), and step 5 was not replayed.
 
 ## Reproduce
 
@@ -238,7 +241,7 @@ Approved environments are `dev` (default) and `staging`. `staging` is code only 
 |---|---|---|
 | bash | Git Bash on Windows, bash 4.4 or newer elsewhere | `scripts/check.sh --help`; the runbook says to run every step in Git Bash, not PowerShell |
 | JDK | 17 | `scripts/check.sh --help` |
-| sbt | 1.10.11 | [project/build.properties](project/build.properties) |
+| sbt | 1.10.11; a clean (cold) build needs `sbt -J-Xmx6g -J-Xss4m clean check` (`-J-Xmx6g` sets a 6 GB maximum sbt heap; the host needs that much memory available (inference from the flag, not measured); [limitations section 28](docs/limitations.md)) | [project/build.properties](project/build.properties) |
 | Terraform | `>= 1.10.0, < 2.0.0` | `required_version` in `infra/terraform/**/versions.tf` |
 | AWS CLI | v2.17 or newer (needed for `put-object --if-none-match`) | `scripts/run-bounded-pipeline.sh --help`; runbook S0 |
 | Session Manager plugin | any current release (the smoke test opens an SSM port forward) | `scripts/smoke-test.sh --help`; runbook S0 |
@@ -370,7 +373,7 @@ bash scripts/smoke-test.sh [--env dev|staging] [--outputs-file FILE] [--local-po
 
 - The human runs it with the human's own SSO profile, after `verify`. It talks to the internal load balancer through an SSM port forward, so it needs the Session Manager plugin.
 - `SCHOLARCHAIN_SMOKE_QUESTION` is required for a real run: 1 to 300 characters from `[A-Za-z0-9 .,?:;'()_-]`, naming a researcher in the loaded data. `SCHOLARCHAIN_SMOKE_KEY_SECRET_ID` is optional when the outputs file holds `smoke_token_secret_arn`. The bearer token is never printed or written to disk.
-- Checks (each prints `::check:: NAME PASS|FAIL`): `healthz`, `readyz`, `auth-required`, `metrics-not-routed`, `query-answered`, `claim-evidence`, `idempotent-replay`, `idempotency-conflict`, `missing-idempotency-key`.
+- Checks (each prints `::check:: NAME PASS|FAIL`): `healthz`, `readyz`, `auth-required`, `metrics-not-routed`, `graph-node` and `graph-neighbors` (only when the optional `SCHOLARCHAIN_SMOKE_NODE_ID` is set), `query-answered`, `claim-evidence`, `idempotent-replay`, `idempotency-conflict`, `missing-idempotency-key`.
 - Output: `$SCHOLARCHAIN_OPS_DIR/<env>/smoke-<sha12>-<UTC>.txt`.
 - Exit codes: 0 all checks passed; 2 usage error; 3 precondition refused; 5 a check failed; 6 a command or the tunnel timed out; 1 unexpected failure.
 
@@ -398,6 +401,21 @@ bash scripts/cleanup.sh report    --env dev --mode session|full --session-dir DI
 - After a session cleanup the S3 buckets, DynamoDB tables, vectors, ECR, KMS, secrets and queues remain, and Neptune is destroyed with no snapshot, so every new session reloads the graph (runbook S11). Run `inventory` before and `report` after.
 - Exit codes: 0 success; 2 usage error; 3 precondition refused; 4 approval gate failed; 5 the diff found an unexpected leftover or an unreadable section; 6 a cloud call timed out; 1 unexpected failure.
 
+## Bounded data-run path
+
+The data pipeline is bounded by design: a subset rule (`dblp-subset-v1`, sizes such as `n10000`), a cost guard of USD 5 per run, at most 5 EMR instances, a manifest approved by the human, and a same-day teardown. There are two routes, and the evidence classes differ.
+
+1. **Local, no AWS (REAL-DATA LOCAL).** The six Hadoop jobs, entity resolution and Spark ran on a laptop over the real `n10000` subset, using the exact EMR argv. Procedure, run IDs, wall times and counts: [`experiments/A/raw/LOCAL-REHEARSAL/README.md`](experiments/A/raw/LOCAL-REHEARSAL/README.md). The synthetic samples for a pure FIXTURE run are in `datasets/samples/` (see "Bounded local exercise"). Dataset retrieval is bounded by `datasets/scripts/` and `datasets/dataset-manifest.yaml`; the real raw data is not committed.
+2. **AWS, human-approved (REAL-DATA EMR for the Hadoop step).** `scripts/run-bounded-pipeline.sh prepare` renders an approval bundle and starts nothing. The human approves the printed bundle checksum. `start` then starts one Step Functions execution (transient EMR clusters H and S, then the loaders). Forms, copied from `bash scripts/run-bounded-pipeline.sh --help` (replayed 2026-11-29, exit 0; the subcommands themselves were NOT REPLAYED BY AGENT because they call AWS):
+
+```
+bash scripts/run-bounded-pipeline.sh prepare --env dev --snapshot ID --config-version V --input-template FILE --approved-instances N --approved-cost-usd X --approval-ref REF [--scope bounded] [--dry-run]
+bash scripts/run-bounded-pipeline.sh start --env dev --prepared-dir DIR --approved-bundle-sha256 SHA256 [--timeout-s N] [--dry-run]
+bash scripts/run-experiment.sh --manifest experiments/exp-a-emr/exp-a-emr.manifest --dry-run
+```
+
+   The one real-data EMR run is [`experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/results.md`](experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/results.md): the Hadoop step `hadoop-n10000` completed, the ER step failed ([15-INC-03](docs/incidents/15-INC-03.md)), and Spark and the loaders never ran. A fixture-only loader smoke (AWS-FIXTURE) is "Step 7" above. Approval of scale and cost is the human's ([docs/agents.md](docs/agents.md), escalation rule 6); under A-4 no new AWS session is pre-approved, so repeating this route needs fresh instructor approval.
+
 ## Terraform commands
 
 Authoring checks that need no AWS account (from [infra/terraform/README.md](infra/terraform/README.md), "Checks that need no account"; each command form is copied from there):
@@ -415,7 +433,7 @@ terraform -chdir=infra/terraform/bootstrap validate
 terraform -chdir=infra/terraform/bootstrap test
 ```
 
-Replayed on 2026-11-20: `terraform fmt -check -recursive infra/terraform` (exit 0, no output) and `terraform -chdir=infra/terraform/environments/dev validate` (exit 0, "The configuration is valid."; the `.terraform` directory already existed locally). The `init -backend=false` and `test` forms, and the staging and bootstrap roots, were not replayed. The two security scanners named in the Terraform README (`python -m checkov.main ...` and `tflint ...`) were not replayed, and their archived results are `TODO(results)`.
+Replayed on 2026-11-29: `terraform fmt -check -recursive infra/terraform` (exit 0, no output) and `terraform -chdir=infra/terraform/environments/dev validate` (exit 0, "Success! The configuration is valid."; the `.terraform` directory already existed locally). The `init -backend=false` and `test` forms, and the staging and bootstrap roots, were NOT REPLAYED BY AGENT. The two security scanners named in the Terraform README (`python -m checkov.main ...` and `tflint ...`) were not replayed, and no archived scan result is in the repository (NOT MEASURED).
 
 **Plan** (reads cloud state; needs the planning profile; from `scripts/plan.sh`, not replayed here):
 
@@ -425,7 +443,7 @@ AWS_PROFILE=<plan profile> bash scripts/plan.sh --env dev --var-file .ops/dev.tf
 
 **Apply and teardown are HUMAN-ONLY** (see the steps table and [Cleanup](#cleanup)). Resource inventory: [docs/architecture.md](docs/architecture.md), "Terraform resource map".
 
-Deployment and smoke-test commands are rows 4 to 10 of the step table above (`deploy.sh apply` human-only, `deploy.sh verify`, `smoke-test.sh`). Archived deployment reports so far: [reports/deployments/](reports/deployments/). A release manifest under `reports/releases/` is `TODO(results)` (none existed when this README was drafted).
+Deployment and smoke-test commands are rows 4 to 10 of the step table above (`deploy.sh apply` human-only, `deploy.sh verify`, `smoke-test.sh`). Archived deployment reports so far: [reports/deployments/](reports/deployments/). The Phase 17 release manifest (a record of repository state and archived evidence, not a new deployment) is [reports/releases/release-phase17-final.md](reports/releases/release-phase17-final.md) with the machine-readable twin [release-phase17-final.json](reports/releases/release-phase17-final.json) (deploy-engineer, work order P17-R1). Its release commit SHA and tag are `TODO(human)`.
 
 ## API query examples
 
@@ -456,7 +474,7 @@ curl -sS -H "Authorization: Bearer $KEY" "$BASE/v1/graph/nodes/<nodeId>?window=<
 curl -sS -H "Authorization: Bearer $KEY" "$BASE/v1/graph/nodes/<nodeId>/neighbors?window=<window>&limit=<n>"
 ```
 
-A sample answer from the real data: `TODO(results)`.
+A sample answer from the real data: none exists on AWS. The only AWS runs of `POST /v1/query` (Phase 14, AWS-FIXTURE) returned `ABSTAINED` with no claim evidence IDs ([docs/api-reference.md](docs/api-reference.md), "Which routes were exercised on AWS"). The retrieval results over real-data vectors are in [docs/evaluation.md](docs/evaluation.md) section 4.0.
 
 ## Experiment reproduction
 
@@ -469,23 +487,23 @@ bash scripts/run-experiment.sh --manifest experiments/<id>/<name>.manifest --dry
 bash scripts/run-experiment.sh --manifest experiments/<id>/<name>.manifest --approved-manifest-sha256 <sha256> [--env dev]
 ```
 
-Committed machine manifests: `experiments/exp-a-emr/exp-a-emr.manifest` (EMR phase), `experiments/exp-a-smoke/exp-a-smoke.manifest` (smoke with a real-data question) and `experiments/exp-s2-scaling/exp-s2-scaling.manifest` (read-only scaling samples via `scripts/collect-scaling-evidence.sh`). Design records for experiments A, C (embedding backlog), D (query load), E (retrieval modes) and F (failure and recovery) are `experiments/<X>/manifest.yaml`. At the time of writing each design record states "DRAFT - NOT APPROVED, NOT RUN" in its header; `TODO(verify)`: whether the experiment-engineer updated them after the 2026-11-20 re-plan (decisions D-20 and D-21 changed the sizes). Bounds enforced by the script: estimated cost at most USD 5.00 per run, at most 5 EMR instances, at most 100 concurrent clients, environment `dev`, scope `bounded`.
+Committed machine manifests: `experiments/exp-a-emr/exp-a-emr.manifest` (EMR phase), `experiments/exp-a-smoke/exp-a-smoke.manifest` (smoke with a real-data question) and `experiments/exp-s2-scaling/exp-s2-scaling.manifest` (read-only scaling samples via `scripts/collect-scaling-evidence.sh`). Design records for experiments A, C (embedding backlog), D (query load), E (retrieval modes) and F (failure and recovery) are `experiments/<X>/manifest.yaml`. Whether the design records were updated after the 2026-11-20 re-plan (decisions D-20 and D-21) is UNVERIFIED here; the measured outcomes are in the table below and in [docs/evaluation.md](docs/evaluation.md). Bounds enforced by the script: estimated cost at most USD 5.00 per run, at most 5 EMR instances, at most 100 concurrent clients, environment `dev`, scope `bounded`.
 
 | Experiment | What it measures | Raw results | Derived plots and tables |
 |---|---|---|---|
-| A: pipeline | Hadoop, entity resolution and Spark at several input sizes; loaders; real-data smoke | `TODO(results)` | `TODO(results)` |
-| C: embedding backlog | SQS depth, embedder task count (scale-out and scale-in), drain time | `TODO(results)` | `TODO(results)` |
-| D: query load | latency and error rates at 1, 5 and 10 offered clients (`load-tests/query_load.py`, plan `load-tests/plans/D-plan.json`) | `TODO(results)` | `TODO(results)` |
-| E: retrieval modes | graph-only, vector-only and fused retrieval on the benchmark questions | `TODO(results)` | `TODO(results)` |
-| F: failure and recovery | poison message to the DLQ, task loss, idempotent replay | `TODO(results)` | `TODO(results)` |
+| A: pipeline | Hadoop, entity resolution and Spark at several input sizes; loaders; real-data smoke | EMR: [`experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/`](experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/results.md) (REAL-DATA EMR; Hadoop only, ER failed, 15-INC-03). Local: [`experiments/A/raw/LOCAL-REHEARSAL/`](experiments/A/raw/LOCAL-REHEARSAL/README.md) (REAL-DATA LOCAL) | [docs/evaluation.md](docs/evaluation.md) sections 3 and 6 |
+| C: embedding backlog | SQS depth, embedder task count (scale-out and scale-in), drain time | NOT RUN (budget; 15-INC-03, [docs/limitations.md](docs/limitations.md) section 17) | none |
+| D: query load | latency and error rates at 1, 5 and 10 offered clients (`load-tests/query_load.py`, plan `load-tests/plans/D-plan.json`) | NOT RUN (no load test was run) | none |
+| E: retrieval modes | graph-only (ceiling), vector-only and rank-fusion on 293 structural queries; runtime `fused` NOT EVALUATED | [`experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z/`](experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z/) (REAL-DATA LOCAL, 9,862 real-data vectors) | [`experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/`](experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/); [docs/evaluation.md](docs/evaluation.md) section 4.0 |
+| F: failure and recovery | poison message to the DLQ, task loss, idempotent replay | NOT RUN | none |
 
-Phase 15 session S1 produced no result: its apply failed and no pipeline execution started ([incident report](docs/incidents/2026-11-18-s1-partial-stack-left-running.md)). Archive location of experiment results: `TODO(results)`.
+Phase 15 session S1 produced no result: its apply failed and no pipeline execution started ([incident report](docs/incidents/2026-11-18-s1-partial-stack-left-running.md)). The final EMR run (REAL-DATA EMR) stopped at the ER step ([15-INC-03](docs/incidents/15-INC-03.md)). The evaluation groups 1 to 7 are in [docs/evaluation.md](docs/evaluation.md).
 
-Cost by experiment and the largest cost drivers (required by the spec): `TODO(results)`. Costs are not quoted in this README or in the runbook. They live in the cost table of `reports/final-report.md` and in `docs/evaluation.md`, with Cost Explorer evidence (`TODO(results)`: `reports/final-report.md` does not exist yet; [docs/evaluation.md](docs/evaluation.md) exists and records the cost note in its section 6.1).
+Cost: gross USD 28.99 through 2026-11-29 (September 0.64, October 0.64, November 27.71), from the human's Cost Explorer reading of 2026-11-30 00:34 CST (Phase 17 decisions). Credit equals Usage in every month, so out-of-pocket is USD 0. The figure is under the instructor-exception ceiling D-27 of USD 30.06. November may adjust slightly as final charges post. The laptop activity (USD 0.132 of the USD 0.50 cap, from the project's ledger) is already included in that gross. It is a human reading, not a billing export (none exists). Details are in [reports/final-report.md](reports/final-report.md), section "Costs". Costs per experiment are not itemised by a billing export and are NOT MEASURED.
 
 ## Cleanup
 
-Rule A-3 ([docs/agents.md](docs/agents.md), "Amendment A-3"): **teardown happens the same day, and the stack is never left up overnight.** Every AWS session plan states a start time, a latest teardown start time, a wall-clock limit and the estimated cost at that limit. Budget thresholds in force: project total USD 25 gross (hard limit), pause at USD 18 gross, hard stop USD 22 gross, session cap USD 5 unless the phase decisions set another. The human approved a different single-session figure on 2026-11-20 (decision D-21 item 2 in [docs/agent-runs/phase-15/decisions.md](docs/agent-runs/phase-15/decisions.md)); that approval is for one session only, and the A-3 text edit is deferred to Phase 17 ratification.
+Cost rules in force ([docs/agents.md](docs/agents.md), amendments A-3 and A-4, escalation rule 6): **teardown happens the same day, and the stack is never left up overnight.** Every AWS session plan states a start time, a latest teardown start time, a wall-clock limit and the estimated cost at that limit. Amendment A-4 (ratified 2026-11-25) supersedes the A-3 ceiling and session cap: ceiling and hard limit USD 30.06 gross through 2026-11-30 (instructor exception D-27), pause point USD 18 gross, session cap USD 2.00, run cost guard USD 5. After 2026-11-30 no new AWS spend is permitted except idle storage of the retained data tier until full cleanup, and any other AWS session needs fresh instructor approval.
 
 Commands (from `scripts/cleanup.sh` usage; the first three are the agent-runnable, non-destructive steps and are run by deploy-engineer or the human; while D-20 item 5 ("No AWS calls by agents", [decisions.md](docs/agent-runs/phase-15/decisions.md)) is in force the human runs every AWS-calling command in this README, and the deploy-engineer role applies once the human lifts that rule; not replayed here because they call AWS):
 
@@ -497,71 +515,67 @@ bash scripts/cleanup.sh report    --env dev --mode session|full --session-dir DI
 
 **HUMAN-ONLY steps** (no agent runs them in any form; the human runs them in the foreground with the cleanup role, the approved plan and manifest checksums and a typed confirmation): `cleanup.sh apply` (destroys the session stack from the saved plan; session mode refuses a plan that destroys a data-tier resource) and `cleanup.sh empty-buckets` (full mode only, after evidence is archived). Their exact arguments are in the script's own usage text (`bash scripts/cleanup.sh --help`). A failed `deploy.sh apply` is followed at once by session teardown (rule D-20 item 5; see [docs/runbook.md](docs/runbook.md)).
 
-Resource inventory before and after cleanup, and the retained-state explanation (deliverable D20): `TODO(results)`. What remains after a session cleanup by design: S3 buckets, DynamoDB tables, S3 Vectors, ECR, KMS, secrets and queues. Neptune is destroyed with no snapshot, so each new session reloads the graph. Evidence needed for grading is kept until the instructor approves its archive location. Planned final cleanup date: `TODO(human)`.
+Deliverable D20 is PARTIAL (human decision, 2026-11-30): three session-teardown cleanups (`cleanup-20261119T072331Z`, `cleanup-20261121T082146Z`, `cleanup-20261123T055909Z`) are cited with their direct checks in [docs/deliverables.md](docs/deliverables.md), "D20 detail" (only the last one has before and after inventories in the repository). The final full cleanup, including the 9,862 S3 Vectors and the data tier, is planned for 2026-12-15, after grading and the instructor's archival approval; it has not happened and no final inventory exists. What remains after a session cleanup by design: S3 buckets, DynamoDB tables, S3 Vectors, ECR, KMS, secrets and queues. Neptune is destroyed with no snapshot, so each new session reloads the graph. **Retained now: 9,862 real-data vectors in S3 Vectors** (the human decided to keep them until grading; idle cost about USD 0.003 per month by the ledger estimate at unverified list prices). Known gaps: `cleanup.sh inventory` and `report` have no S3 Vectors section (C1), and there is no approved way to delete only the vectors (C2); see [docs/runbook.md](docs/runbook.md), "Documented cleanup gaps". Evidence needed for grading is kept until the instructor approves its archive location.
 
 ## Known limitations
 
-- Limitations the authors have written down: [docs/limitations.md](docs/limitations.md) (for example, questions that mix different researchers across operations are refused with the abstention code `PLANNER_OUTPUT_REJECTED`) and [docs/service-limits.md](docs/service-limits.md) (Bedrock request quotas of 20 requests per minute for Nova 2 Lite and 60 for Titan Text Embeddings V2, recorded as fixed).
-- Phase 15 produced no cloud pipeline result. Session S1 was lost to the incident above. Measured results: `TODO(results)`.
-- Staging is code only and is never applied. OpenSearch is not implemented (experiment E has no fourth mode).
+- Limitations the authors have written down: [docs/limitations.md](docs/limitations.md) (29 numbered sections, including the deferred code findings of the Phase 16 v2 reviews in section 26 and the **services logging gap in section 25: UNVERIFIED, possible critical; accepted by the human as a disclosed limitation (2026-11-30); no redeploy is planned; must be fixed before any redeploy; no deployment is running**) and [docs/service-limits.md](docs/service-limits.md) (Bedrock request quotas of 20 requests per minute for Nova 2 Lite and 60 for Titan Text Embeddings V2, recorded as fixed). Mixed-researcher questions are refused with the abstention code `PLANNER_OUTPUT_REJECTED`.
+- No real-data pipeline result exists on AWS beyond the Hadoop step (REAL-DATA EMR). The final EMR run stopped at the ER step (15-INC-03), and Spark, the loaders and the API never ran on real data on AWS. Entity resolution and Spark real-data results are REAL-DATA LOCAL (laptop). Neptune, DynamoDB and the API ran on AWS only with the synthetic fixture (AWS-FIXTURE). See [docs/evaluation.md](docs/evaluation.md) and [docs/evidence-classes.md](docs/evidence-classes.md).
+- Not implemented or not done: OpenSearch (optional tier); the staging environment (code only, never applied); human ratings in group 4; real-data entity-resolution precision and recall (GOLD-SET-V2 was not labelled); evaluation of the runtime `fused` retrieval mode; EMR scale-in (not measured); query load tests; Experiments B, C, D and F; ER and Spark on EMR; n100000 ER (failed). Synthetic-gold entity resolution (168 pairs) is a policy-logic check only.
 - Semantic Scholar is in the manifest but not selected. Licence facts for it, and several upstream facts, are still marked `UNVERIFIED` in `datasets/dataset-manifest.yaml` (the validator lists them).
 - `validate-agent-files.sh` warns that the MCP servers `github`, `aws-api`, `terraform` and `aws-docs` are unpinned (tag, digest or version). Pinning is a human action (`docs/agents.md`, decision 6).
-- Documentation gaps and mismatches found while drafting (agent report contract versus `docs/agents.md`, stale Terraform README budget text, and others) are listed in the report that accompanied this draft, for routing to their owners. `TODO(human)`: decide whether to keep them in the final README.
-- The Phase 17 A-3 budget text revision and ratification is still open ([incident report](docs/incidents/2026-11-18-s1-partial-stack-left-running.md), open item 3).
+- Documentation gaps found while drafting are listed in the Phase 17 agent report for routing to their owners (for example the agent report contract in the agent files versus the field list in `docs/agents.md`).
+- Open question for factory-engineer: `docs/agents.md` lines 162-164 still list amendment A-2 (human-only operational steps) under "Proposed amendments", while `CLAUDE.md` and the hooks treat those steps as in force. A-4 and A-5 are recorded as ratified in `docs/agents.md` (checked 2026-11-29 in the Phase 17 repair); the earlier statement that the file still calls them "proposed" was wrong.
 
 ## Deliverable index
 
-Spec IDs from `docs/course-spec.md:2763-2784`. "Status" is what is in the repository at the time of writing; `TODO(results)` means the artifact depends on a Phase 15 or 16 result that does not exist yet. The README must link every deliverable.
+The complete index is [docs/deliverables.md](docs/deliverables.md): every spec-required deliverable (D01 to D20) with its path, status (DONE, PARTIAL, NOT DONE) and evidence class. Short form:
 
-| ID | Deliverable | Path | Status | Owner |
-|---|---|---|---|---|
-| D01 | Private Git repository | this repository; tag and instructor access `TODO(human)` | present; no tag yet | human |
-| D02 | Agentic constitution | [CLAUDE.md](CLAUDE.md), [docs/agents.md](docs/agents.md), [.claude/agents/](.claude/agents/), [.claude/settings.json](.claude/settings.json), [.claude/hooks/](.claude/hooks/), [.claude/commands/](.claude/commands/), [.mcp.json](.mcp.json), [.claude/mcp-trust.md](.claude/mcp-trust.md), [docs/tool-versions.md](docs/tool-versions.md) | present; invocation instructions in the Agent catalog above | factory-engineer; tool-version record documentation-engineer |
-| D03 | Agent run evidence | [docs/agent-runs/](docs/agent-runs/README.md) | present for phases 01 to 15; phase 15 `human-gate.md` and `commit.txt` `TODO(human)`; phases 16 and 17 `TODO(results)` | human (orchestrator assembles) |
-| D04 | Deterministic build | [build.sbt](build.sbt), [project/Versions.scala](project/Versions.scala), [.scalafmt.conf](.scalafmt.conf) | present; `sbt check` outcome in the replay record | build-engineer; versions dependency-updater |
-| D05 | Dataset package | [datasets/](datasets/README.md) | present (manifest, schemas, synthetic samples, scripts); upstream facts partly `UNVERIFIED` | dataset-engineer |
-| D06 | Hadoop package | [modules/hadoop/](modules/hadoop/README.md) | code and tests present; EMR run result `TODO(results)` | hadoop-engineer |
-| D07 | Entity-resolution package | [modules/entity-resolution/](modules/entity-resolution/README.md) | code present; gold set is 168 synthetic pairs, and real-data precision/recall is NOT MEASURED (GOLD-SET-V2 not labelled). Group 1 is FINAL (reframed) in [docs/evaluation.md](docs/evaluation.md) section 2: synthetic policy-logic check plus real-data label-free statistics | entity-resolution-engineer; gold labels human |
-| D08 | Spark package | [modules/spark/](modules/spark/README.md) | code and tests present; bounded run results `TODO(results)` | spark-engineer |
-| D09 | Storage package | [modules/storage/](modules/storage/README.md) | code and tests present; live load results `TODO(results)` | storage-engineer |
-| D10 | Runtime collaboration-analysis package | [modules/rag/](modules/rag/), [prompts/](prompts/runtime/) | code, prompts and schemas present; retrieval and answer evaluation `TODO(results)` | rag-engineer |
-| D11 | Microservices package | [modules/services/](modules/services/), [docs/api-reference.md](docs/api-reference.md) | code present; one deployable image, three ECS services (see architecture) | service-engineer; API reference documentation-engineer |
-| D12 | Terraform package | [infra/terraform/](infra/terraform/README.md) | present; plan and security-scan archives `TODO(results)` | infra-engineer |
-| D13 | Reproducibility automation | [scripts/](scripts/), [.github/workflows/check.yml](.github/workflows/check.yml) | scripts present; CI run evidence `TODO(results)` | infra-engineer |
-| D14 | Deployment package | [reports/deployments/](reports/deployments/); release manifest under `reports/releases/` `TODO(results)` | deployment reports for Phase 14 present; release manifest absent | deploy-engineer |
-| D15 | Experiment package | [experiments/](experiments/), [load-tests/](load-tests/) | manifests and tools present; raw metrics, plots, elasticity and failure-run evidence `TODO(results)` | experiment-engineer |
-| D16 | Evaluation package | [docs/evaluation.md](docs/evaluation.md) | present (Phase 16 v2 part 1): groups 1, 2, 4, 5 and 6 final or complete, group 3 PENDING (retrieval run), group 7 current full `sbt check` PENDING | experiment-engineer (runs), documentation-engineer (write-up) |
-| D17 | Documentation package | [README.md](README.md), [docs/architecture.md](docs/architecture.md), [docs/data-lineage.md](docs/data-lineage.md), [docs/threat-model.md](docs/threat-model.md), [docs/service-limits.md](docs/service-limits.md) and [docs/limitations.md](docs/limitations.md), [docs/runbook.md](docs/runbook.md), [docs/api-reference.md](docs/api-reference.md), [docs/integration-contract.md](docs/integration-contract.md), [docs/demo-script.md](docs/demo-script.md) | drafted 2026-11-20 for human review; service-limits is marked DRAFT in its own header | documentation-engineer |
-| D18 | Final report | `reports/final-report.md` (not yet written, so not linked) | `TODO(results)` | documentation-engineer |
-| D19 | Demonstration video | `TODO(human)`: link; skeleton [docs/demo-script.md](docs/demo-script.md) | not recorded | human |
-| D20 | Cleanup evidence | `TODO(results)`: inventories before and after; incident-related teardown facts are in the [incident report](docs/incidents/2026-11-18-s1-partial-stack-left-running.md) | not yet produced for the final cleanup | deploy-engineer (read-only steps), human |
+| Area | Where |
+|---|---|
+| Agentic constitution and run evidence | [CLAUDE.md](CLAUDE.md), [docs/agents.md](docs/agents.md), [.claude/](.claude/agents/), [docs/agent-runs/](docs/agent-runs/README.md) |
+| Build, modules | [build.sbt](build.sbt), [project/Versions.scala](project/Versions.scala), [modules/](modules/) |
+| Datasets | [datasets/](datasets/README.md) |
+| Terraform, scripts | [infra/terraform/](infra/terraform/README.md), [scripts/](scripts/) |
+| Deployment and release records | [reports/deployments/](reports/deployments/); [reports/releases/](reports/releases/release-phase17-final.md) (Phase 17 release manifest, deploy-engineer P17-R1) |
+| Experiments and evaluation | [experiments/](experiments/), [docs/evaluation.md](docs/evaluation.md) |
+| Documentation | [docs/architecture.md](docs/architecture.md), [docs/data-lineage.md](docs/data-lineage.md), [docs/threat-model.md](docs/threat-model.md), [docs/service-limits.md](docs/service-limits.md), [docs/limitations.md](docs/limitations.md), [docs/runbook.md](docs/runbook.md), [docs/api-reference.md](docs/api-reference.md), [docs/evidence-classes.md](docs/evidence-classes.md), [docs/integration-contract.md](docs/integration-contract.md), [docs/demo-script.md](docs/demo-script.md) |
+| Final report | [reports/final-report.md](reports/final-report.md) |
+| Demonstration video (D19) | PENDING until the human adds the video link: `TODO(human)` (placeholder) |
 
 ## Replay record for this README
 
-Commands replayed by the author of this draft on 2026-11-20 on Windows 11 with Git Bash. "Exit" is the shell exit code observed.
+Commands replayed by the author on 2026-11-29 (Windows 11, Git Bash, repository HEAD `b4165c0`, working tree with uncommitted Phase 17 documentation). "Exit" is the shell exit code observed. No sbt, no AWS call, no `terraform plan` or `apply` was run.
 
 | Command | Exit | Relevant output |
 |---|---|---|
-| `bash .claude/hooks/validate-agent-files.sh` | 0 | `validate-agent-files: all checks passed (4 warning(s)).` (four unpinned-MCP warnings) |
-| `bash datasets/scripts/validate-datasets.sh` | 0 | `RESULT: PASS (structure, prefixes, samples, checksums); placeholders remain, see markers above` |
+| `bash .claude/hooks/validate-agent-files.sh` | 0 | `ok:   settings.json keeps all 49 floor deny rules`; `validate-agent-files: all checks passed (4 warning(s)).` (four unpinned-MCP warnings) |
+| `bash .claude/hooks/verify-tests-ran.sh --check` | 0 | `FRESH: .claude/.last-test-run is newer than every *.scala, *.sbt, and project/** source.` |
+| `bash datasets/scripts/validate-datasets.sh` | 0 | `markers: UNVERIFIED=65 PENDING=1`; `RESULT: PASS (structure, prefixes, samples, checksums); placeholders remain, see markers above` |
+| `bash datasets/scripts/validate-datasets.sh --strict` | 1 | `FAIL STRICT 66 UNVERIFIED/PENDING markers remain`; `RESULT: FAIL (1 failure(s))` (expected: the manifest's open items) |
+| `bash scripts/verify-raw-evidence.sh` | 0 | `TOTAL sums=44 OK=1211 FAILED=0 EXPECTED-MISSING=0`; `RESULT PASS` |
+| `bash scripts/verify-raw-evidence.sh --clone` | 0 | `TOTAL sums=44 OK=1210 FAILED=0 EXPECTED-MISSING=1`; `RESULT PASS` (a fresh clone of the committed HEAD) |
+| `sha256sum -c SHA256SUMS` in `experiments/eval/g7-v3/results` and in `experiments/eval/g7-v3/raw` | 0 | all files `OK` |
 | `terraform fmt -check -recursive infra/terraform` | 0 | no output |
 | `terraform -chdir=infra/terraform/environments/dev validate` | 0 | `Success! The configuration is valid.` |
-| `bash -n scripts/<each *.sh>` | 0 | no output, no `FAIL` line |
-| `bash scripts/check.sh --help` | 0 | usage text, matching the forms above |
-| `bash scripts/run-bounded-pipeline.sh --help` | 0 | usage text, matching the forms above |
-| `bash scripts/run-experiment.sh --help` | 0 | usage text, matching the forms above |
-| `bash scripts/rollback.sh --help` | 0 | usage text, matching the forms above |
-| `bash scripts/collect-scaling-evidence.sh --help` | 0 | usage text, matching the forms above |
-| `sbt -batch check` | 0 | `markTestRun: all checks passed; wrote <path>\.claude\.last-test-run`. `TODO(results)`: test counts from the Phase 17 final gate (sbt clean check from a clean checkout). This replay's log is not cited. |
-| `bash .claude/hooks/verify-tests-ran.sh --check` | 0 | `FRESH: .claude/.last-test-run is newer than every *.scala, *.sbt, and project/** source.` |
-| `sbt --script-version` | 0 | `2.0.9` |
-| `claude --version`, `java -version`, `terraform version`, `aws --version`, `git --version`, `docker --version`, `python --version`, `shellcheck --version` | 0 | versions in the prerequisites table |
+| `bash -n scripts/<each *.sh>` | 0 | no output, no failure |
+| `bash scripts/<name>.sh --help` for `check`, `plan`, `deploy`, `smoke-test`, `run-bounded-pipeline`, `run-experiment`, `rollback`, `cleanup`, `package`, `archive-evidence`, `collect-scaling-evidence`, `verify-raw-evidence` | 0 each | usage text, matching the forms in this file |
+| `java -version`, `terraform version`, `aws --version`, `python --version`, `git --version`, `claude --version`, `shellcheck --version`, `docker --version` | 0 | OpenJDK 17.0.20.1; Terraform v1.15.8; aws-cli 2.39.3; Python 3.13.5; git 2.45.1.windows.1; Claude Code 2.1.285; shellcheck 0.9.0; Docker 29.9.3 |
 
-Not replayed: everything that calls AWS (`plan.sh`, `deploy.sh`, `package.sh`, `smoke-test.sh`, `run-bounded-pipeline.sh` subcommands, `run-experiment.sh` runs, `cleanup.sh`, `rollback.sh`), `guard-selftest.sh`, `sbt packageJobs`, `sbt dockerLocal`, `sbt clean check`, and every agent replay.
+**NOT REPLAYED BY AGENT** (with the archived evidence of the last run, where one exists):
+
+| Command | Why not | Archived evidence |
+|---|---|---|
+| `sbt check`, `sbt clean check`, `sbt Test/compile`, `sbt fmt`, `sbt packageJobs`, `sbt dockerLocal` | The work order forbids sbt (agent timeouts have orphaned JVMs). The human runs `sbt clean check` from a clean checkout | g7-v3: [`g7_v3_tables.md`](experiments/eval/g7-v3/results/g7_v3_tables.md), 5,904 run, 0 failed, 1 canceled, 377 suites, 4073 s, completed 2026-11-29 16:30:56. `packageJobs` and `dockerLocal`: no archived result was read for this README |
+| `bash scripts/check.sh` | Includes sbt and a guard selftest of about 16 minutes | none archived in this README's reading |
+| `bash .claude/hooks/guard-selftest.sh` | About 16 minutes on Windows Git Bash | [`docs/agent-runs/phase-01/probes.md`](docs/agent-runs/phase-01/probes.md) (probe of one rule) |
+| `terraform ... init -backend=false`, `terraform ... test`, the staging and bootstrap `validate`, Checkov, tflint | Not run | none archived |
+| `scripts/plan.sh`, `deploy.sh` (all steps), `package.sh`, `smoke-test.sh`, `run-bounded-pipeline.sh` subcommands, `run-experiment.sh` runs, `cleanup.sh`, `rollback.sh` steps, `archive-evidence.sh` | They call AWS or mutate state; `apply` and `cleanup` steps are human-only | [`reports/deployments/`](reports/deployments/) (Phase 14, AWS-FIXTURE); [`experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/`](experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/results.md) (Phase 15 EMR run) |
+| The `curl` examples in "API query examples" | They need a live deployment, and none is running | [docs/api-reference.md](docs/api-reference.md), "Which routes were exercised on AWS" |
+| Every agent phase replay | Needs a Claude Code session and a model | [`docs/agent-runs/`](docs/agent-runs/README.md) |
 
 ## Status of this reproduction guide
 
-- What was replayed is exactly the [replay record](#replay-record-for-this-readme) above (2026-11-20). Nothing outside it was replayed.
-- `check.sh` was not replayed in full for this README (its guard selftest takes about 16 minutes). Its use and exit codes here come from its usage text.
-- No live deployment result is restated here. Archived Phase 14 deployment reports are in [reports/deployments/](reports/deployments/) (for example [phase-14-smoke-deploy-dev-e33dcc9d7520.md](reports/deployments/phase-14-smoke-deploy-dev-e33dcc9d7520.md)); read them there. Release records belong in `reports/releases/` (none existed when this was drafted).
+- What was replayed is exactly the [replay record](#replay-record-for-this-readme) above (2026-11-29). Nothing outside it was replayed.
+- No live deployment result is restated here. Archived Phase 14 deployment reports are in [reports/deployments/](reports/deployments/) (for example [phase-14-smoke-deploy-dev-e33dcc9d7520.md](reports/deployments/phase-14-smoke-deploy-dev-e33dcc9d7520.md)). The Phase 17 release record is [reports/releases/release-phase17-final.md](reports/releases/release-phase17-final.md); it is a record only, with no Phase 17 deployment.
 - The Terraform changes behind integration-contract rows B10 and B11 are implemented by a separate order and are not claimed here as applied or verified live. See the Changelog in [docs/integration-contract.md](docs/integration-contract.md).

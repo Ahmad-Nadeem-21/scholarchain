@@ -1,6 +1,6 @@
 # ScholarChain architecture
 
-Author: documentation-engineer. DRAFT for human review, written 2026-11-20 from repository state. Nothing here is a measured result: every Phase 15 or Phase 16 number is `TODO(results)`. `TODO(verify)` marks a statement the repository did not let the author confirm. Diagrams are Mermaid. Each box names a real module, script or Terraform resource that exists in the repository (checked by reading the sources cited in each section).
+Author: documentation-engineer. Final version for Phase 17, 2026-11-29 (replaces the 2026-11-20 draft). Measured results are in [evaluation.md](evaluation.md) and are linked from section 7, not restated here. UNVERIFIED marks a statement the repository did not let the author confirm. Diagrams are Mermaid. Each box names a real module, script or Terraform resource that exists in the repository (checked by reading the sources cited in each section). Evidence labels (FIXTURE, AWS-FIXTURE, REAL-DATA LOCAL, REAL-DATA EMR) are defined in [evidence-classes.md](evidence-classes.md).
 
 Related: [data lineage](data-lineage.md), [threat model](threat-model.md), [runbook](runbook.md), [API reference](api-reference.md), [integration contract](integration-contract.md) (the approved names, keys and IAM actions), [service limits](service-limits.md), [known limitations](limitations.md).
 
@@ -92,7 +92,7 @@ Orchestration and gates:
 - The execution is started by `scripts/run-bounded-pipeline.sh` (`prepare`, then the human approves a bundle checksum, then `start`; `start-loaders` for the loaders-only phase). The state machine holds no secret and no job-specific value. A cost cap per run (USD 5) and an instance ceiling (5) are enforced by the script ([docs/agents.md](agents.md), escalation rule 6).
 - Cluster H is terminated before Spark starts, so the two clusters never run together. A failure inside the size loops goes to a terminate state. The header of `infra/terraform/modules/pipeline/main.tf` states the two cases it does **not** cover (a `createCluster` failure with no cluster ID, and a terminate task that still fails after retries) and names the safety nets (idle-timeout auto-termination, and the cleanup running-work gate).
 - The state machine has an execution-level `TimeoutSeconds` and a size guard (`CheckSizeCount`, `FailTooManySizes`, `FailBadSizes`, `FailBadPhase`) since commit `f6dae97` ([S1 incident](incidents/2026-11-18-s1-partial-stack-left-running.md)).
-- Elapsed times, mapper counts, cost, scale and counters for each stage: `TODO(results)` (Phase 15 experiment A produced none; session S1 was lost).
+- Which stage ran where, as measured: Hadoop ran on real `n10000` both on a laptop (REAL-DATA LOCAL) and on EMR (REAL-DATA EMR, step `hadoop-n10000` COMPLETED in 928 s). Entity resolution and Spark ran only on the laptop (REAL-DATA LOCAL). On EMR the ER step failed (15-INC-03) and Spark, the loaders and the AWS query demo did not run ([evidence-classes.md](evidence-classes.md); [evaluation.md](evaluation.md) section 6). The state machine, loaders and API ran on AWS only with the committed synthetic fixture (AWS-FIXTURE, Phase 14).
 
 ## 4. Runtime flow
 
@@ -131,12 +131,31 @@ Facts behind the diagram:
 
 - **Entry.** `modules/services/src/main/scala/scholarchain/services/Main.scala` and `ServiceComposition.scala` (routes registered at lines 296-310, `EvaluationRoute` at 310). The HTTP server is the JDK `HttpServer` with a bounded worker pool (`http/ApiServer.scala`, class comment). Routes and status codes: [API reference](api-reference.md).
 - **Ingress.** The ALB is internal, in private application subnets; there is no internet gateway, NAT gateway, public subnet or public IP ([infra/terraform/README.md](../infra/terraform/README.md), "Access path"). `/metrics` is never routed; it is reachable only inside the VPC, directly on the task port, with its own bearer key.
+- **Retrieval modes.** The runtime `fused` mode (graph plus vector, section 4 diagram) is NOT EVALUATED on real data. The evaluated comparison is the offline path of section 4a.
 - **Planning and synthesis.** Prompts and output JSON schemas are versioned files under `prompts/runtime/` and `prompts/schemas/`. Every model output is validated against a JSON schema. The `rag` packages are `plan`, `resolve`, `retrieval`, `graph`, `semantic`, `evidence`, `answer`, `verify`, `templates`, `pipeline`, `runtime`, `evaluation` (directory listing of `modules/rag/src/main/scala/scholarchain/rag`).
 - **Verification and abstention.** Claims carry evidence IDs; unsupported claims are rejected or labelled. When there is no evidence or a name is ambiguous the response is `200` with `status: ABSTAINED` and a reason code ([API reference](api-reference.md), `POST /v1/query`).
-- **Services.** Terraform defines three ECS services from one image: `api`, `worker` (the embedding worker) and `embedder` (`infra/terraform/modules/ecs/main.tf`, resources `aws_ecs_service.api`, `.worker`, `.embedder`, each with an `aws_appautoscaling_target` and bounded `min_capacity` and `max_capacity` from variables). The Terraform comment calls the embedder "the third independently deployable runtime service". Per the [integration contract](integration-contract.md) (section 4.5.1 and 4.5.2), the `embedding-worker` task has no entry point of its own and the `embedder` is the service that consumes the embedding queue; only `api` serves the REST API. `TODO(verify)`: whether the instructor accepts these three as the spec's "at least three independently deployable runtime services" (`docs/course-spec.md:2830`).
+- **Services.** Terraform defines three ECS services from one image: `api`, `worker` (the embedding worker) and `embedder` (`infra/terraform/modules/ecs/main.tf`, resources `aws_ecs_service.api`, `.worker`, `.embedder`, each with an `aws_appautoscaling_target` and bounded `min_capacity` and `max_capacity` from variables). The Terraform comment calls the embedder "the third independently deployable runtime service". Per the [integration contract](integration-contract.md) (section 4.5.1 and 4.5.2), the `embedding-worker` task has no entry point of its own and the `embedder` is the service that consumes the embedding queue; only `api` serves the REST API. UNVERIFIED: whether the instructor accepts these three as the spec's "at least three independently deployable runtime services" (`docs/course-spec.md:2830`).
 - **Resilience.** Per-downstream circuit breakers and bounded retries (`modules/services/.../resilience/`), 503 `OVERLOADED` when the pool and queue are full, and `Retry-After` on every 503 ([API reference](api-reference.md)).
 - **Read-only graph access.** The runtime graph credential is a reader role holding only `neptune-db:ReadDataViaQuery` ([integration contract](integration-contract.md), section 4.2). The loaders use a separate writer role.
-- **Scaling numbers.** Observed scale-out and scale-in events, latency percentiles and error rates: `TODO(results)`.
+- **Scaling numbers.** EMR core-node scale-out was measured once (REAL-DATA EMR; scale-in was not measured). The ECS observation shows no scaling event, and no query load test was run ([evaluation.md](evaluation.md) section 6; [limitations.md](limitations.md) sections 15 and 16).
+
+### 4a. Offline evaluation path (Phase 16 v2; REAL-DATA LOCAL, laptop, no ECS)
+
+Experiment E did not use the deployed services. A human-run laptop JVM loaded and queried real-data vectors. The path below is not a deployed runtime.
+
+```mermaid
+flowchart LR
+  SP["Local Spark v3 run (n10000)<br/>parquet tables, local only"] --> LV["LocalVectorLoadMain<br/>modules/storage (embeds with Titan, PutVectors)"]
+  LV --> VEC[("S3 Vectors<br/>9,862 vectors, 4 non-empty indexes")]
+  LV --> LED["spend ledger (local, .ops/)"]
+  HX["experiments/E/tools/run_retrieval.py"] --> BR["offline_retriever_bridge.py<br/>modules/rag/tools"]
+  BR --> OFF["OfflineRetrievalServiceMain<br/>modules/services/offline"]
+  OFF --> VEC
+  OFF --> GI["LocalGraphIndex<br/>modules/rag/offline (graph-only ceiling)"]
+  HX --> RES["raw results + derived tables<br/>experiments/E/"]
+```
+
+Sources: [evaluation.md](evaluation.md) section 4.0, [limitations.md](limitations.md) sections 22 to 24. The `collaboration-path` index holds 0 vectors.
 
 ## 5. Storage roles
 
@@ -182,10 +201,10 @@ Provider version: `hashicorp/aws` `6.71.0`, Terraform `>= 1.10.0, < 2.0.0` (`inf
 
 | Spec area | Where to look | Result evidence |
 |---|---|---|
-| Hadoop distributed processing | `modules/hadoop` | `TODO(results)` |
-| Spark graph analytics | `modules/spark` | `TODO(results)` |
-| Neptune, DynamoDB, S3 Vectors | `modules/storage` | `TODO(results)` |
-| Graph-RAG with evidence | `modules/rag`, `prompts/` | `TODO(results)` |
-| REST services | `modules/services` | `TODO(results)` |
-| Elasticity | `infra/terraform/modules/ecs` (autoscaling), `scripts/collect-scaling-evidence.sh` | `TODO(results)` |
-| Terraform | `infra/terraform` | `TODO(results)` for plan and scan archives |
+| Hadoop distributed processing | `modules/hadoop` | [evaluation.md](evaluation.md) section 6.1 (REAL-DATA EMR step `hadoop-n10000`), [evidence-classes.md](evidence-classes.md) |
+| Spark graph analytics | `modules/spark` | [evaluation.md](evaluation.md) sections 3 and 6.2 (REAL-DATA LOCAL only; never ran on EMR) |
+| Neptune, DynamoDB, S3 Vectors | `modules/storage` | Neptune and DynamoDB: AWS-FIXTURE only ([`reports/deployments/`](../reports/deployments/)). S3 Vectors: 9,862 real-data vectors, REAL-DATA LOCAL ([evaluation.md](evaluation.md) section 4.0) |
+| Graph-RAG with evidence | `modules/rag`, `prompts/` | [evaluation.md](evaluation.md) sections 4 and 5 (retrieval REAL-DATA LOCAL; answer quality FIXTURE spike) |
+| REST services | `modules/services` | [api-reference.md](api-reference.md); AWS-FIXTURE smoke in [`reports/deployments/`](../reports/deployments/) |
+| Elasticity | `infra/terraform/modules/ecs` (autoscaling), `scripts/collect-scaling-evidence.sh` | [evaluation.md](evaluation.md) section 6 (EMR scale-out measured, scale-in not) |
+| Terraform | `infra/terraform` | plan checksums of the Phase 14 applies: [evaluation.md](evaluation.md) section 8.1. Security scan archives: NOT MEASURED (no Checkov or tflint archive is in the repository) |

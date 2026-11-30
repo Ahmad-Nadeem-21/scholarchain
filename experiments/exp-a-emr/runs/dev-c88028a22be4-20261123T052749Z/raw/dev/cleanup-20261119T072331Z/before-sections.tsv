@@ -1,0 +1,15 @@
+bucket-stats	OK	
+ecr-images	OK	
+ecr-repository	OK	
+emr-clusters	OK	
+env-vpcs	OK	
+hosted-zones	OK	
+kms-keys	OK	
+log-groups	UNKNOWN	exit 254:  
+neptune-clusters	OK	
+neptune-snapshots	OK	
+secrets	OK	
+state	OK	
+state-init	OK	
+tagged-resources	OK	
+zone-vpcs	OK	

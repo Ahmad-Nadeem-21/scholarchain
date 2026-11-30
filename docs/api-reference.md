@@ -1,8 +1,8 @@
 # ScholarChain API reference (version 1)
 
-Author: documentation-engineer. DRAFT for human review, written 2026-11-20 by reading the route and model sources in `modules/services/src/main/scala/scholarchain/services/` (paths below are relative to that directory). Nothing here was exercised against a running service: no response example is a captured result. Sample answers from the real data are `TODO(results)`. Every statement carries the file and line where it is defined, so a reader can re-check it. The routes were registered at `ServiceComposition.scala:296-310` (`EvaluationRoute` at 310).
+Author: documentation-engineer. Final version for Phase 17, 2026-11-29. The route table (method, path, permission, the `Idempotency-Key` requirement on `POST /v1/query`) was re-checked on 2026-11-29 against the route classes in `modules/services/src/main/scala/scholarchain/services/` (`val method`, `val pattern`, `val auth`, and the registration list in `ServiceComposition.scala`): 11 routes, all matching section 2. The line numbers in the "Defined at" column and in the body text were written on 2026-11-20 and were **not** re-verified, so they may have drifted (several line numbers elsewhere in the repository did). Status codes and bodies come from reading the sources, not from a running service. Section 10 states which routes were exercised on AWS and which only by FIXTURE tests.
 
-Typed route definitions of the contract examples live under `modules/services/src/test/resources/examples` (named in `query/QueryModel.scala:107`); `TODO(verify)`: the example files themselves were not read for this draft.
+Typed route definitions of the contract examples live under `modules/services/src/test/resources/examples` (named in `query/QueryModel.scala:107`); UNVERIFIED: the example files themselves were not read for this draft.
 
 ## 1. Conventions
 
@@ -81,7 +81,7 @@ Liveness. 200 `{"status":"alive"}`. Touches no port, store or model, so a depend
 
 ### `GET /readyz`
 
-Readiness. 200 `{"status":"ready"}`, or 503 `{"status":"not_ready","notReadyCodes":[...],"traceId":"...","requestId":"..."}`. The body holds nothing else about the deployment (no run ID, model name, endpoint or version). The readiness checks include an open graph breaker and unloaded runtime prompts (`ops/OpsRoutes.scala:50-57`); the full set of codes: `TODO(verify)`. No credentials. Per the Phase 14 runbook the api `/readyz` returns 503 until the graph and vector run pointers are open (README, "Order matters in one place").
+Readiness. 200 `{"status":"ready"}`, or 503 `{"status":"not_ready","notReadyCodes":[...],"traceId":"...","requestId":"..."}`. The body holds nothing else about the deployment (no run ID, model name, endpoint or version). The readiness checks include an open graph breaker and unloaded runtime prompts (`ops/OpsRoutes.scala:50-57`); the full set of codes: UNVERIFIED. No credentials. Per the Phase 14 runbook the api `/readyz` returns 503 until the graph and vector run pointers are open (README, "Order matters in one place").
 
 ### `GET /metrics`
 
@@ -132,7 +132,7 @@ Answer shape (`query/QueryModel.scala:125-150`):
 }
 ```
 
-`limitations` is computed from summary lines that start with a fixed label (`Limitation:`, `Not answered:`, `Uncertainty:`, `Missing evidence:`, `Withheld, not stated as fact:`) (`QueryModel.scala:114-123`). The value sets of `verificationStatus` and `uncertainty`: `TODO(verify)`.
+`limitations` is computed from summary lines that start with a fixed label (`Limitation:`, `Not answered:`, `Uncertainty:`, `Missing evidence:`, `Withheld, not stated as fact:`) (`QueryModel.scala:114-123`). The value sets of `verificationStatus` and `uncertainty`: UNVERIFIED.
 
 Abstention shape (`QueryModel.scala:156-168`):
 
@@ -141,7 +141,7 @@ Abstention shape (`QueryModel.scala:156-168`):
   "abstention": { "reasonCode": "...", "summary": null, "evidenceBundleId": null } }
 ```
 
-`summary` is null on a replay (storage keeps the reason code, not the text). A reason code that is documented in this repository: `PLANNER_OUTPUT_REJECTED` for mixed-researcher questions ([limitations](limitations.md)); the full list of reason codes: `TODO(verify)`.
+`summary` is null on a replay (storage keeps the reason code, not the text). A reason code that is documented in this repository: `PLANNER_OUTPUT_REJECTED` for mixed-researcher questions ([limitations](limitations.md)); the full list of reason codes: UNVERIFIED.
 
 Job reference (202) shape (`QueryModel.scala:170-181`): `{"queryId": ..., "jobId": "...", "status": "<phase>", "links": {"job": "/v1/jobs/{jobId}", "result": "/v1/jobs/{jobId}/result"}}`. `queryId` is null until the session exists.
 
@@ -177,7 +177,7 @@ Job reference (202) shape (`QueryModel.scala:170-181`): `{"queryId": ..., "jobId
 
 Reads the evidence through the caller's own recorded sessions, so a caller sees evidence only through a bundle one of its own sessions created (`evidence/EvidenceRoute.scala:64-69`).
 
-- 200: the item with its provenance (source dataset, source record ID, snapshot, run ID, schema and policy versions, content hash, as present), the source URI, the graph path or the text pointer, and the supporting text cut at `rag.semantic_max_item_chars`. The exact field names: `evidence/EvidenceRoute.scala:30-62` (`TODO(verify)`: not transcribed here).
+- 200: the item with its provenance (source dataset, source record ID, snapshot, run ID, schema and policy versions, content hash, as present), the source URI, the graph path or the text pointer, and the supporting text cut at `rag.semantic_max_item_chars`. The exact field names: `evidence/EvidenceRoute.scala:30-62` (UNVERIFIED: not transcribed here).
 - 400: the ID is not an evidence ID (checked before any port call).
 - 404: no such evidence, or evidence only another principal holds.
 - 410 `EXPIRED`: the caller's own evidence whose session passed its retention. Storage removes expired items later, so the same URL answers 404 afterwards; a client treats both as gone.
@@ -209,7 +209,7 @@ One page of the coauthors of a researcher in one window. `window` is **required*
   "limit": 0, "runId": "...", "neighbors": [ ], "next": "<cursor, present only when another page exists>" }
 ```
 
-The element shape of `neighbors` (`GraphJson.neighbor`): `TODO(verify)`: not transcribed.
+The element shape of `neighbors` (`GraphJson.neighbor`): UNVERIFIED: not transcribed.
 
 ## 8. `GET /v1/explain/{queryId}` (permission `audit`)
 
@@ -234,4 +234,24 @@ Response: schema version `retrieval-evaluation-response-v1` (`EvaluationRoute.sc
 
 ## 10. Reproducing a call
 
-The smoke test script exercises these routes with the checks `healthz`, `readyz`, `auth-required`, `metrics-not-routed`, `query-answered`, `claim-evidence`, `idempotent-replay`, `idempotency-conflict` and `missing-idempotency-key` (README, "Step 10"; `scripts/smoke-test.sh --help`). Examples with placeholders are in the [README](../README.md#api-query-examples). Results of a live run: `TODO(results)`.
+The smoke test script exercises these routes with the checks `healthz`, `readyz`, `auth-required`, `metrics-not-routed`, `query-answered`, `claim-evidence`, `idempotent-replay`, `idempotency-conflict` and `missing-idempotency-key`, plus `graph-node` and `graph-neighbors` when `SCHOLARCHAIN_SMOKE_NODE_ID` is set (`scripts/smoke-test.sh` lines 43-44 and 75-76) (README, "Step 10"; `scripts/smoke-test.sh --help`). Examples with placeholders are in the [README](../README.md#api-query-examples). The only live results are the Phase 14 AWS-FIXTURE smoke runs, summarised below.
+
+### Which routes were exercised on AWS
+
+Source: [`reports/deployments/phase-14-smoke-deploy-dev-e33dcc9d7520.md`](../reports/deployments/phase-14-smoke-deploy-dev-e33dcc9d7520.md), the smoke-test section, lines 98-121 (two valid smoke runs, windows 2020-2021 and 2022-2023, on the committed synthetic fixture: AWS-FIXTURE). No route was exercised with real data on AWS. The stack was torn down afterwards, and no deployment is running now.
+
+| Route | Exercised on AWS (AWS-FIXTURE, Phase 14)? | Result as recorded |
+|---|---|---|
+| `GET /healthz` | yes (`healthz`) | PASS 200, both windows |
+| `GET /readyz` | yes (`readyz`) | PASS 200, both windows |
+| `GET /metrics` | only that the ALB does not route it (`metrics-not-routed`) | PASS 404. The authenticated `/metrics` was never called on AWS |
+| 401 without a key | yes (`auth-required`) | PASS 401 |
+| `POST /v1/query` | yes (`query-answered`, `claim-evidence`, `idempotent-replay`, `idempotency-conflict`, `missing-idempotency-key`) | `query-answered` FAIL (ABSTAINED) and `claim-evidence` FAIL ("no usable evidence id on claims"), a known issue recorded as D-07. `idempotent-replay` PASS (200 with `Idempotent-Replay: true`), `idempotency-conflict` PASS (409), `missing-idempotency-key` PASS (400). So no evidence-backed answer was ever returned on AWS |
+| `GET /v1/graph/nodes/{nodeId}` | yes (`graph-node`) | PASS 200, both windows |
+| `GET /v1/graph/nodes/{nodeId}/neighbors` | yes (`graph-neighbors`) | PASS 200, 3 neighbors in each window, matching the fixture expectation |
+| `GET /v1/jobs/{jobId}`, `GET /v1/jobs/{jobId}/result` | **no** (async mode was not part of the smoke checks) | none on AWS; FIXTURE tests only |
+| `GET /v1/evidence/{evidenceId}` | **no** (the `claim-evidence` check failed before any evidence ID was available) | none on AWS; FIXTURE tests only |
+| `GET /v1/explain/{queryId}` | **no, never exercised on AWS** | none on AWS; FIXTURE tests only |
+| `POST /v1/evaluation/retrieval` | **no** (off by default) | none on AWS; the experiment E harness uses an offline path instead ([evaluation.md](evaluation.md) section 4.0) |
+
+Provenance of the figures: the deployment report cites human-collected evidence files under `.ops/`, which are local and not committed. This table copies the report, and I did not re-read those files.

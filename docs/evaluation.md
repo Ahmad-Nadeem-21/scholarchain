@@ -1,6 +1,6 @@
 # ScholarChain evaluation (Phase 16)
 
-> **v2 part 2 (2026-11-29/30): Group 3 (retrieval) is COMPLETE for Experiment E (section 4); the current full `sbt check` in group 7 is the human's record only ("green 2026-11-29", commit `a4d8d71`), not frozen.** Group 3 reports `graph-only` only as a ceiling, `rank-fusion` (`rrf-v1`) as the exploratory fused method and `vector-only` against `rank-fusion` as the meaningful comparison. The runtime `fused` mode is NOT EVALUATED. Group 1 is reframed by the human decision of 2026-11-29 (GOLD-SET-V2 was not labelled for lack of time): a synthetic-gold policy-logic check plus real-data label-free statistics, and real-data precision/recall are NOT MEASURED (section 2). Group 2 now holds the v2 and the v3 run (section 3). Group 4 is FINAL as-is and spike-based, with no human ratings (section 5). Groups 5, 6 and 7 are refreshed with the v3 evidence and the Phase 16 v2 records (sections 6 to 8). Earlier versions: v1.1 repaired review P16-R1 ([`review-report.md`](agent-runs/phase-16/review-report.md)); group 2 records a measured negative result (section 3.4) that was diagnosed, and a v3 policy now exists whose effect is measured (sections 2.2 and 3.5).
+> **v2 part 2 (2026-11-29/30): Group 3 (retrieval) is COMPLETE for Experiment E (section 4); the current full `sbt check` in group 7 is FROZEN as g7-v3 (5,904 tests run, 0 failed, 1 canceled, 377 suites, 0 aborted, `sbt check` completed 2026-11-29 16:30:56 local, 4073 s; [`g7_v3_tables.md`](../experiments/eval/g7-v3/results/g7_v3_tables.md)).** Group 3 reports `graph-only` only as a ceiling, `rank-fusion` (`rrf-v1`) as the exploratory fused method and `vector-only` against `rank-fusion` as the meaningful comparison. The runtime `fused` mode is NOT EVALUATED. Group 1 is reframed by the human decision of 2026-11-29 (GOLD-SET-V2 was not labelled for lack of time): a synthetic-gold policy-logic check plus real-data label-free statistics, and real-data precision/recall are NOT MEASURED (section 2). Group 2 now holds the v2 and the v3 run (section 3). Group 4 is FINAL as-is and spike-based, with no human ratings (section 5). Groups 5, 6 and 7 are refreshed with the v3 evidence and the Phase 16 v2 records (sections 6 to 8). Earlier versions: v1.1 repaired review P16-R1 ([`review-report.md`](agent-runs/phase-16/review-report.md)); group 2 records a measured negative result (section 3.4) that was diagnosed, and a v3 policy now exists whose effect is measured (sections 2.2 and 3.5).
 
 Author: documentation-engineer. Computation: experiment-engineer (`experiments/eval/`). Full verified report of the computing agent: [`agent-runs/phase-16/agent-report.md`](agent-runs/phase-16/agent-report.md). Human instructions: [`agent-runs/phase-16/prompt.md`](agent-runs/phase-16/prompt.md).
 
@@ -16,7 +16,7 @@ Status by group:
 | 4 | Answer quality | FINAL as-is: spike-based, 28 of 30 target questions, no human ratings |
 | 5 | Performance and elasticity | COMPLETE (scale-in not measured, query load not evaluated; n100000 ER fails) |
 | 6 | Agentic factory | COMPLETE (regex counts for phases 1 to 15; hand-adjudicated counts for Phase 16) |
-| 7 | Reproducibility | COMPLETE; the current full `sbt check` is the human's record only, not frozen |
+| 7 | Reproducibility | COMPLETE; the current full `sbt check` is frozen as g7-v3 (5,904 tests run, 0 failed, 1 canceled, 377 suites, 0 aborted). The human's clean-checkout run of 2026-11-30 had 1 failed test, a test race ([limitations](limitations.md) section 29) |
 
 Source of the status: [`manifest.yaml`](../experiments/eval/manifest.yaml) (`draft-v1.2`, amended 2026-11-29) and the human decisions of 2026-11-29. The manifest's group 1 status now reads "FINAL (reframed, human decision 2026-11-29)" (`manifest.yaml:32-33`). Group 1 follows the human decision and the files under [`experiments/eval/g1-v2/`](../experiments/eval/g1-v2/results/g1_v2_tables.md).
 
@@ -42,9 +42,10 @@ Classes are defined in [`evidence-classes.md`](evidence-classes.md) and are not 
 | Class | Used in this evaluation for |
 |---|---|
 | FIXTURE | Group 1 (synthetic sample), group 3 (recorded Phase 9 scores), group 4 (recorded Bedrock spike on fixtures), the unit-test counts in group 2 |
-| REAL-DATA (LOCAL) | Group 2 (Spark v2 run on the real `n10000` subset), group 5 local 10k vs 100k scaling, the real-data ER aggregates in group 1, and Experiment E (group 3 real-data retrieval): a human-run JVM vector loader and retriever that **called AWS** (293 Titan calls in the retrieval run, 586 QueryVectors; loader 9,862 Titan embedding events and 494 PutVectors calls). Sources: [`e_call_counts.json`](../experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/e_call_counts.json), [`ledger-digest.json`](../experiments/E/raw/VECTOR-LOAD-v2/ledger-digest.json) (`per_index` embedded events), [`summary.json`](../experiments/E/raw/VECTOR-LOAD-v2/summary.json) (`putCalls`) |
-| REAL-DATA (EMR) | Group 5 EMR scale-out (Hadoop step only) |
-| Process evidence | Groups 6 and 7 (repository records, not data runs) |
+| REAL-DATA LOCAL | Group 2 (Spark v2 run on the real `n10000` subset), group 5 local 10k vs 100k scaling, the real-data ER aggregates in group 1, and Experiment E (group 3 real-data retrieval): a human-run JVM vector loader and retriever that **called AWS** (293 Titan calls in the retrieval run, 586 QueryVectors; loader 9,862 Titan embedding events and 494 PutVectors calls). Sources: [`e_call_counts.json`](../experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/e_call_counts.json), [`ledger-digest.json`](../experiments/E/raw/VECTOR-LOAD-v2/ledger-digest.json) (`per_index` embedded events), [`summary.json`](../experiments/E/raw/VECTOR-LOAD-v2/summary.json) (`putCalls`) |
+| REAL-DATA EMR | Group 5 EMR scale-out (Hadoop step only) |
+| AWS-FIXTURE | Not used for a result in this evaluation. Phase 14 fixture-on-AWS evidence is in [`evidence-classes.md`](evidence-classes.md) and the runbook |
+| PROCESS (outside the four data labels) | Groups 6 and 7 (repository records, not data runs) |
 
 ### 1.3 Limits of the group 6 regex counts
 
@@ -171,7 +172,7 @@ Regeneration: `python experiments/eval/scripts/eval_g1_v2.py freeze`, then `pyth
 
 ## 3. Group 2: Graph correctness (COMPLETE: v2 run and v3 run)
 
-Sections 3.1 to 3.4 describe the v2 run (`er-policy-v2`). Section 3.5 adds the v3 run (`er-policy-v3`) beside it. Source for v2: [`g2_graph_tables.md`](../experiments/eval/results/g2_graph/g2_graph_tables.md), [`g2_graph_results.json`](../experiments/eval/results/g2_graph/g2_graph_results.json). Run `run:v1:640666acad851b6bff49e24cb06fa7b7`, REAL-DATA (LOCAL), `n10000`. The 190 MB parquet tree is not in the repository; 389 of 389 files were verified against [`spark-v2-run-file-index.tsv`](../experiments/eval/raw/g2_graph/spark-v2-run-file-index.tsv) before use (agent report, VALIDATION RESULTS).
+Sections 3.1 to 3.4 describe the v2 run (`er-policy-v2`). Section 3.5 adds the v3 run (`er-policy-v3`) beside it. Source for v2: [`g2_graph_tables.md`](../experiments/eval/results/g2_graph/g2_graph_tables.md), [`g2_graph_results.json`](../experiments/eval/results/g2_graph/g2_graph_results.json). Run `run:v1:640666acad851b6bff49e24cb06fa7b7`, REAL-DATA LOCAL, `n10000`. The 190 MB parquet tree is not in the repository; 389 of 389 files were verified against [`spark-v2-run-file-index.tsv`](../experiments/eval/raw/g2_graph/spark-v2-run-file-index.tsv) before use (agent report, VALIDATION RESULTS).
 
 ### 3.1 Definitional points
 
@@ -246,7 +247,7 @@ Source: [`agent-runs/phase-16/m1-diagnosis.md`](agent-runs/phase-16/m1-diagnosis
 
 Interpretation: group 2's ID-level checks remain valid, but they do not cover this defect. The edge weights in the v2 run are inflated for the rows above.
 
-### 3.5 v3 run beside v2 (REAL-DATA (LOCAL), `n10000`)
+### 3.5 v3 run beside v2 (REAL-DATA LOCAL, `n10000`)
 
 Source: [`g2_v2_vs_v3.md`](../experiments/eval/g2-v3/results/g2_v2_vs_v3.md) ([`g2_v2_vs_v3.json`](../experiments/eval/g2-v3/results/g2_v2_vs_v3.json)) and [`g2_graph_v3_tables.md`](../experiments/eval/g2-v3/results/g2_graph_v3_tables.md) ([`g2_graph_v3_results.json`](../experiments/eval/g2-v3/results/g2_graph_v3_results.json)); written by experiment-engineer (`eval_p16v2_final.py g2`). The v2 run is `run:v1:640666acad851b6bff49e24cb06fa7b7` (frozen, unchanged). The v3 run is `run:v1:e4dbc0e76bf8faffed2a4588476375e5`. The v3 Parquet tree (778 files) is hash-indexed in `experiments/eval/g2-v3/raw/v3-run-file-index.tsv`. The Parquet tree itself was read from the run directory and is not described as committed in the sources. The result `SHA256SUMS` files under `g2-v3/` verified OK when this section was written.
 
@@ -285,7 +286,7 @@ Measured facts and limits:
 
 ### 4.0 Real-data retrieval run (Experiment E, `E-RETRIEVAL-full-20261130T015222Z`)
 
-Evidence class: REAL-DATA (LOCAL) harness against real-data vectors in S3 Vectors. Derived tables (copied below, never recomputed here): [`experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/`](../experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/) (`e_per_mode_type.csv`, `e_paired.csv`, `e_latency.csv`, `e_notes.json`, `e_call_counts.json`, `e_per_query.csv`, `SHA256SUMS`). Raw run: [`experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z/`](../experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z/) (`run-meta.json`, `run-end.json` with `exit_code` 0, one `results-<mode>.jsonl` per mode). Harness description: [`experiments/E/HARNESS-E-RETRIEVAL-v1.md`](../experiments/E/HARNESS-E-RETRIEVAL-v1.md).
+Evidence class: REAL-DATA LOCAL harness against real-data vectors in S3 Vectors. Derived tables (copied below, never recomputed here): [`experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/`](../experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/) (`e_per_mode_type.csv`, `e_paired.csv`, `e_latency.csv`, `e_notes.json`, `e_call_counts.json`, `e_per_query.csv`, `SHA256SUMS`). Raw run: [`experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z/`](../experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z/) (`run-meta.json`, `run-end.json` with `exit_code` 0, one `results-<mode>.jsonl` per mode). Harness description: [`experiments/E/HARNESS-E-RETRIEVAL-v1.md`](../experiments/E/HARNESS-E-RETRIEVAL-v1.md).
 
 #### Setup
 
@@ -451,7 +452,7 @@ Sections 6.1 and 6.3 are from the v1.1 results. Section 6.2 adds the `er-policy-
 
 ### 6.1 Measured
 
-**EMR (REAL-DATA (EMR), cluster H, Hadoop step only).**
+**EMR (REAL-DATA EMR, cluster H, Hadoop step only).**
 
 | Measure | Value |
 |---|---|
@@ -471,7 +472,7 @@ ER, Spark and the loaders never ran on EMR. The ER launcher fix is recorded as f
 
 Plot: ![EMR capacity](../experiments/eval/results/plots/g5_emr_capacity.png) ([SVG](../experiments/eval/results/plots/g5_emr_capacity.svg)).
 
-**Local Hadoop, 10k vs 100k (REAL-DATA (LOCAL)).** Hadoop CLI elapsed 132,682 ms vs 1,777,025 ms (ratio 13.39 for 10 times the input). Excerpt of counters (source: `g5_perf_tables.md`, "Local 10k vs 100k"):
+**Local Hadoop, 10k vs 100k (REAL-DATA LOCAL).** Hadoop CLI elapsed 132,682 ms vs 1,777,025 ms (ratio 13.39 for 10 times the input). Excerpt of counters (source: `g5_perf_tables.md`, "Local 10k vs 100k"):
 
 | Stage | Counter | n10000 | n100000 | Ratio |
 |---|---|---|---|---|
@@ -495,9 +496,11 @@ Rehearsal Spark wall times, local: v1 479 s, template re-run 380 s, v2 527 s. Th
 
 The session cap 2.00 is parsed from `timeline.txt:14` ("(cap ...)"), and the gross 28.2 and ceiling 30.06 from the same note (`g5_perf_results.json`, `cost`). The approved bound for the final run was USD 1.20 (agent report (a)). The recorded gross of about 28.2 comes from daily Cost Explorer (Usage equals Credit daily through 2026-11-23). No billing export is available, so the figures are a human note and a Cost Explorer reading, not a billing export (human decision 4, [`prompt.md`](agent-runs/phase-16/prompt.md)).
 
-**A-3 versus the recorded figures (addressed by a human decision, not yet in force).** [`docs/agents.md`](agents.md) amendment A-3 gives a project total of USD 25 and a hard stop of USD 22 gross. The recorded gross of about 28.2 is above both. The human decided (human decision 4) that the A-3 ceiling and session cap are superseded by D-27, the instructor exception: ceiling USD 30.06 (baseline 27.06 plus USD 3, `docs/agent-runs/phase-15/decisions.md:679`) and session cap USD 2.00. `docs/agents.md` (as loaded at the start of this work) still labels this "proposed amendment A-4, pending human ratification and a session restart". The human's own later record ([`human-gate-draft.md`](agent-runs/phase-16/human-gate-draft.md), line 15) says otherwise: "Phase 16 change set 2 (A-4 now ratified by the human; restart done)." This document does not claim more than these two statements; the text of `docs/agents.md` itself is outside this document's ownership. See also [`limitations.md`](limitations.md) section 11.
+**Current figure (supersedes the 2026-11-23 reading above).** The human's Cost Explorer reading of 2026-11-30 00:34 CST gives gross USD 28.99 through 2026-11-29 (Sep 0.64, Oct 0.64, Nov 27.71), Credit equal to Usage every month, out-of-pocket USD 0, ceiling USD 30.06; November may adjust slightly as final charges post; the laptop activity (USD 0.132 of the 0.50 cap) is already included (Phase 17 decisions, decision 1; not a billing export). The "about 28.2" figures in this section are the historical 2026-11-23 reading.
 
-### 6.2 `er-policy-v3` local runs (REAL-DATA (LOCAL), laptop, single runs, no AWS)
+**A-3 versus the recorded figures (superseded by A-4, ratified).** Amendment A-3 gave a project total of USD 25 and a hard stop of USD 22 gross. The recorded gross of about 28.2 is above both. The human decided (human decision 4, Phase 16) that the A-3 ceiling and session cap are superseded by D-27, the instructor exception: ceiling USD 30.06 (baseline 27.06 plus USD 3, `docs/agent-runs/phase-15/decisions.md:679`) and session cap USD 2.00. Amendment A-4 is ratified (the human's record: "Phase 16 change set 2 (A-4 now ratified by the human; restart done).", [`human-gate-draft.md`](agent-runs/phase-16/human-gate-draft.md), line 15), and the constitution as loaded on 2026-11-29 lists it as RATIFIED. This document did not read the constitutional file's text for any claim beyond that. See also [`limitations.md`](limitations.md) section 11 and the cost section of [`reports/final-report.md`](../reports/final-report.md).
+
+### 6.2 `er-policy-v3` local runs (REAL-DATA LOCAL, laptop, single runs, no AWS)
 
 Source: [`g5_perf_v3_tables.md`](../experiments/eval/g5-v3/results/g5_perf_v3_tables.md) ([`g5_perf_v3_results.json`](../experiments/eval/g5-v3/results/g5_perf_v3_results.json)), over the evidence listed in `experiments/eval/g5-v3/raw/source-index.tsv`; underlying records [`experiments/A/local-v3-n10000/results.md`](../experiments/A/local-v3-n10000/results.md), [`experiments/A/local-v3-n100000/results.md`](../experiments/A/local-v3-n100000/results.md), [`experiments/A/local-v3-n100000/scalability-finding-SF-3.md`](../experiments/A/local-v3-n100000/scalability-finding-SF-3.md) and [`experiments/A/local-v3-n100000-heap/results.md`](../experiments/A/local-v3-n100000-heap/results.md). These are laptop runs (14 logical CPUs, MemTotal 32,976,056 kB, local Spark `local[4]`), not EMR and not cloud elasticity. Each is a single run with no repeat.
 
@@ -598,17 +601,20 @@ Repair iterations, as the table states them: "v2 completed: 8 (open: RL8); v1 co
 
 For phases 1 to 15, reviewers requested changes on 24 of the 73 report files (4 more are unparsed), and no reviewer verdict section states a critical or security finding. Because every count is a regex candidate over report text, these numbers describe the archived reports and are not a defect rate for the code.
 
-## 8. Group 7: Reproducibility (COMPLETE; the current full `sbt check` is the human's record only, not frozen)
+## 8. Group 7: Reproducibility (COMPLETE; the current full `sbt check` is frozen as g7-v3)
 
 Source: [`g7_repro_tables.md`](../experiments/eval/results/g7_repro/g7_repro_tables.md), [`g7_repro_results.json`](../experiments/eval/results/g7_repro/g7_repro_results.json).
 
 ### 8.1 Measured
 
-- Full `sbt check`, 2026-11-23 20:44 CST: 3279 tests, 0 failed. This is the human's record (found in `docs/agent-runs/phase-15/decisions.md:799` and `human-gate-close-draft.md:33`) and was not re-run for this evaluation. The marker records time and digest, not counts (completed-utc 2026-11-24T02:44:05Z, 692 source files).
+- **Clean-build note (no recorded result changed):** g7-v3 and the earlier runs below are incremental `sbt check` runs, not clean builds. The command for a clean build is `sbt -J-Xmx6g -J-Xss4m clean check`; a cold `sbt -batch clean check` without the flags failed with an out-of-memory error on 2026-11-30 (human, attempt 1). See [limitations](limitations.md) section 28.
+- **Clean-checkout result (human, 2026-11-30, `b4165c0`, `sbt -J-Xmx6g -J-Xss4m clean check`):** 5,904 tests run (matching g7-v3), 1 canceled, 1 FAILED: services `RefreshSpec` "a tick that swaps the run while a request is in flight leaves that request on its own run". Diagnosed (read-only) as a race in the test, not a production defect; disclosed, not fixed. The g7-v3 figures below are unchanged. The log is human-local and was not read here. See [limitations](limitations.md) section 29.
+
+- **HISTORICAL (superseded by g7-v3 below):** full `sbt check`, 2026-11-23 20:44 CST: 3279 tests, 0 failed. This is the human's record (found in `docs/agent-runs/phase-15/decisions.md:799` and `human-gate-close-draft.md:33`) and was not re-run for this evaluation. The marker records time and digest, not counts (completed-utc 2026-11-24T02:44:05Z, 692 source files).
 - Phase 14 deployment: 10 plan-checksum rows in [`phase-14-smoke-deploy-dev-e33dcc9d7520.md`](../reports/deployments/phase-14-smoke-deploy-dev-e33dcc9d7520.md) (9 full 64-hex values, 1 truncated in the source report). **Applies 1 to 4 exited 1** (failed, kept). Later applies exited 0.
 - **The final verify record has status FAIL**: `cloudwatch-alarms: neptune-capacity ALARM` ([`dev-e33dcc9d7520-20261111T232957Z.md`](../reports/deployments/dev-e33dcc9d7520-20261111T232957Z.md)). It is kept as recorded.
 - Final run: the manifest SHA256 equals the approved SHA256; the teardown plan SHA256 equals the apply record (destroy 158, terraform exit 0); the pipeline template SHA256 equals the run record (`g7_repro_tables.md`).
-- Bounded-pipeline replay (REAL-DATA (LOCAL) rehearsal, no AWS): 6 stages parsed, 3 defects found before AWS spend. The EMR run reproduced the same Hadoop counters as the local run; this is an observation, not an independent check. ER, Spark and loaders did not run on EMR (15-INC-03).
+- Bounded-pipeline replay (REAL-DATA LOCAL rehearsal, no AWS): 6 stages parsed, 3 defects found before AWS spend. The EMR run reproduced the same Hadoop counters as the local run; this is an observation, not an independent check. ER, Spark and loaders did not run on EMR (15-INC-03).
 
 Phase 14 apply plan checksums (source: `g7_repro_tables.md`; add/change/destroy/replace as printed):
 
@@ -644,7 +650,21 @@ Source: [`g7_v2_tables.md`](../experiments/eval/g7-v2/results/g7_v2_tables.md) (
 - **G7-3, SSO-classpath incident: vector load attempt 1 exit 5 at the first `GetIndex`.** The failure was an `SdkClientException`, code "client-side", at the first S3 Vectors `GetIndex` on the first index. The exit code 5 is recorded in review-13 and the work order, not in the driver file. It came before any AWS spend (the ledger line shows recordedUsd=0.000000). Cause: the exported storage runtime classpath had no `sso` or `ssooidc` AWS SDK jars, so the SDK could not resolve the SSO profile. Repair: P16-V2-B3 added `awsSso` and `awsSsoOidc` at the pinned AWS SDK version, `Runtime` scope, in storage and services (`raw/build-sbt-sso-lines.txt`); P16-V2-S5 added an OS-level region lock to `QuotaLock` so a stale `titan-quota.lock` cannot block the next run, and prints the client-side cause chain with redaction. Gates reported after the repair: storage 1831/0, services 230/0 (one async 503 timing flake on the first run, 230/230 on the rerun), `crossModuleTests` 1960/0, `verifyServicesAssembly` OK. Review-13 APPROVE and review-14 APPROVE conditional on gates. **Attempt 2 was a live run in progress and is not frozen.**
 - **G7-4, raw-evidence byte-exactness.** Committed raw evidence could be checked out with different bytes under `core.autocrlf`. Repair in commit `0833beb`: `.gitattributes` marks `**/raw/**` as `-text -eol`, the files were renormalized, and `scripts/verify-raw-evidence.sh` runs `sha256sum -c` on every tracked `SHA256SUMS*` file (optionally on a fresh clone). The new Phase 16 v2 raw directories fall under the same rule. Review-04 APPROVE.
 
-**Current full `sbt check`: human's record "green 2026-11-29", not frozen.** The human's commit `a4d8d71` message says "sbt check green 2026-11-29". Whether the log `.ops/sbt-check-p16cs6.log` (local, git-ignored) is that run or a later one is not established, and no result from it is frozen as a g7 version. Per-suite counts for it are not recorded here, and this document did not re-run it.
+**Current full `sbt check`: FROZEN as g7-v3 (FIXTURE class: the build's tests need no AWS; run by the human, log named `p16cs6`; the completion time is the human's statement and matches the log's own last line).** Source: [`g7_v3_tables.md`](../experiments/eval/g7-v3/results/g7_v3_tables.md), [`g7_v3_results.json`](../experiments/eval/g7-v3/results/g7_v3_results.json); frozen excerpt [`sbt-check-p16cs6.log.excerpt.txt`](../experiments/eval/g7-v3/raw/sbt-check-p16cs6.log.excerpt.txt) (the full log `.ops/sbt-check-p16cs6.log`, 955749 bytes, is local and git-ignored; its sha256 is in the tables file). Both `SHA256SUMS` files verified OK when this section was updated (2026-11-29, `sha256sum -c`, exit 0).
+
+| block (log order) | tests run | succeeded | failed | canceled | suites completed | suites aborted |
+|---|---|---|---|---|---|---|
+| 1 | 517 | 517 | 0 | 0 | 28 | 0 |
+| 2 | 172 | 172 | 0 | 1 | 16 | 0 |
+| 3 | 172 | 172 | 0 | 0 | 24 | 0 |
+| 4 | 233 | 233 | 0 | 0 | 17 | 0 |
+| 5 | 144 | 144 | 0 | 0 | 20 | 0 |
+| 6 | 1963 | 1963 | 0 | 0 | 92 | 0 |
+| 7 | 1835 | 1835 | 0 | 0 | 118 | 0 |
+| 8 | 868 | 868 | 0 | 0 | 62 | 0 |
+| **total** | **5904** | **5904** | **0** | **1** | **377** | **0** |
+
+Final line of the excerpt: `[success] Total time: 4073 s (01:07:53.0), completed Nov 29, 2026, 4:30:56 PM`; marker `markTestRun: all checks passed`; marker status at freeze FRESH. Block 2 has 1 canceled test, which is reported separately from failures (it is not a pass). Blocks carry no module name in the log. Per-module counts are therefore not given. This is a count of tests run by the build, not a coverage measure. The 3,279 figure above is an older run and is kept as history only.
 
 ### 8.3 Interpretation
 
@@ -674,7 +694,7 @@ The recorded deployment history shows that the first four applies failed and the
 - **Group 5 v3 runs.** Single laptop runs with no repeat. The n100000 ER failures are measured at 8g and 12g only; there is no 20g data point, and the heap that would suffice is unknown. HEAP-SENSITIVITY runs are not the baseline. SF-1 is supported by inference only and SF-2 is untested (section 6.2).
 - **Group 5 comparability.** Local and EMR results are different evidence classes and are not compared. The EMR run covers the Hadoop step only. Cost is a human note and a daily Cost Explorer reading, not a billing export.
 - **Group 6 method.** Regex candidates, not adjudicated incidents. The parser withholds ambiguous counts, so totals are lower bounds for those files (section 1.3).
-- **Group 7 method.** Test counts for the full `sbt check` runs are the human's records and the owners' reports, not re-run by this document. The `QuerySpec` repair was verified by repeated passes, and the original failure was never reproduced (section 8.2). The current full `sbt check` is the human's record ("green 2026-11-29", commit `a4d8d71`) and is not frozen.
+- **Group 7 method.** Test counts for the full `sbt check` runs are the human's records and the owners' reports, not re-run by this document. The `QuerySpec` repair was verified by repeated passes, and the original failure was never reproduced (section 8.2). The current full `sbt check` is frozen as g7-v3 from a log excerpt (the full log is local); the freeze records counts but not per-module attribution.
 - **Single-run evidence.** Most results come from one run each; no variance is available.
 
 ## 10. Missing data / NOT EVALUATED
@@ -701,7 +721,7 @@ Each item is from the agent report (c), with its reason.
 | 16 | G6: manual interventions for phases 9 to 15 | Gate files have no "Manual changes" heading |
 | 17 | G6: severity counts for reviews that do not state them | Listed in the JSON (phases 5 and 6 among them) |
 | 18 | G7: Terraform apply plan checksum of the final-run stack, and the Phase 14 apply records themselves | The `.ops` archive was not re-read |
-| 19 | G7: per-suite counts of the full `sbt check`; any re-run of sbt | Not recorded in the marker; not re-run |
+| 19 | G7: per-suite counts of the full `sbt check` | Not recorded in the marker. The totals of the current run are frozen in g7-v3 (section 8.2); the earlier 3,279 run is historical and was not re-run |
 | 20 | G6: adjudicated counts | Candidates are regex matches only. "Human-rewrote 0" sits beside the two disclosed Phase 1 manual edits, so zero is a count of wording, not of events |
 | 21 | G6: repair iterations for phases 14 and 15 | None found under the `repair-NN` naming, although agent reports show repairs |
 | 22 | G6: hook blocks never pasted into reports | Invisible to the exact-message count |
@@ -712,7 +732,7 @@ Each item is from the agent report (c), with its reason.
 | 27 | G1: any score against GOLD-SET-V2 | Not labelled (human decision, 2026-11-29, time); the sheet remains for future labelling |
 | 28 | G2: coverage of DBLP works by DOI blocking | 14 DBLP works with only a `doi.ieeecomputersociety.org` link have no `doi` and no WORK candidate; recorded, not fixed ([`limitations.md`](limitations.md) section 21) |
 | 29 | G1: `er-policy-v3` on the synthetic gold set | No v3 decisions exist for the GOLD-SET-V1 sample; no ER run was made |
-| 30 | G7: a frozen result for the current full `sbt check` (log `.ops/sbt-check-p16cs6.log`) | The human's commit `a4d8d71` message records "sbt check green 2026-11-29". Whether that log is that run or a later one is not established, and the result is not frozen as a g7 version |
+| 30 | G7: per-module attribution of the g7-v3 test counts | Resolved for the total: frozen as g7-v3 (5,904 run, 0 failed, 1 canceled). Not available: the log summary lines carry no project names, so blocks are numbered in log order |
 | 31 | G1: real-data accuracy of `er-policy-v3` against `er-policy-v2` | No labels; Block B counts differences only (18 WORK pairs) |
 | 32 | G7: reproduction of the original `QuerySpec` 504 failure | Neither the service-engineer nor the test-engineer reproduced it; the repair is test-only and verified by repeated passes |
 | 33 | G3: human relevance labels | NOT PERFORMED: all 293 `E-RELEVANCE-v1` labels are structural, `human-labels.jsonl` is empty and `reviewed_by` is null |
@@ -726,7 +746,7 @@ Each item is from the agent report (c), with its reason.
 2. The gold directory has 17 files (16 x 10 + 8 = 168 lines), not 5 as the work order named. The 168 count is correct.
 3. The benchmark of 28 questions is `tests/resources/phase9/benchmark-part1.json`. `experiments/D/questions-d-v1.json` holds 20 proposed, unapproved Experiment D questions and is not the benchmark.
 4. The Phase 5 "labeled" count includes AMBIGUOUS pairs (67 for the researcher hold-out), whereas this evaluation reports labeled as MATCH + NON_MATCH (66) with ambiguous shown separately. This is a definitional difference.
-5. Cost note versus amendment A-3 (section 6.1). Addressed by human decision 4 as amendment A-4. `docs/agents.md` labels A-4 "proposed"; the human's statement ([`human-gate-draft.md`](agent-runs/phase-16/human-gate-draft.md), line 15) is "Phase 16 change set 2 (A-4 now ratified by the human; restart done)." Likewise the human's commit `0833beb` message says "A-5 labels human-owned (ratified)".
+5. Cost note versus amendment A-3 (section 6.1). Resolved: A-4 is ratified and supersedes the A-3 ceiling and session cap. An earlier draft of this document said the constitution still called A-4 "proposed"; that is no longer the case. The human's commit `0833beb` message likewise says "A-5 labels human-owned (ratified)".
 6. Ambiguous items in group 6: the v1 draft cited 27 in the tables and 15 in the agent report text. After the parser repair the tables and the result JSON give 28 (4 verdict, 9 severity, 15 manual-changes). The Report 1 text figure "15" was inaccurate, as it was only the manual-changes subtotal. The result file is cited.
 7. Group 2 audit exception: the v1 text described the supporting work of `cae:v1:72fcd577...` as having only crossref and openalex records. That was wrong. It is three canonical works for one paper (section 3.4).
 8. The v1 probe "0 of 45 gold mention IDs" matched only the `mnt:v1:` shape; the v2 probe gives mention IDs 0 of 31, work IDs 0 of 14 and pairs 0 of 168 (section 2).

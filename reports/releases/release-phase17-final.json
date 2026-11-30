@@ -1,0 +1,263 @@
+{
+  "record_id": "release-phase17-final",
+  "schema": "scholarchain-release-record-v1",
+  "author": "deploy-engineer",
+  "work_order": "P17-R1",
+  "date": "2026-11-29",
+  "markdown_twin": "reports/releases/release-phase17-final.md",
+  "nature": "RECORD ONLY: no Phase 17 deployment, no AWS call, no terraform, no sbt, no docker build, no git staging, commit or tag",
+  "redaction": "account IDs, bucket names, ARNs, profile names and keys omitted; registry host written as <account>.dkr.ecr.us-east-1.amazonaws.com",
+  "commit": {
+    "evidence_class": "n/a",
+    "base_commit_sha": "b4165c0c06384169ddda99bab0ea8c11c6cd9a06",
+    "base_commit_date": "2026-11-29T22:45:23-06:00",
+    "branch": "main",
+    "release_commit_sha": "TODO(human): NOT RECORDED, no Phase 17 commit exists yet",
+    "release_tag": "TODO(human): NOT RECORDED, no tag exists yet",
+    "working_tree_clean": false,
+    "uncommitted_modified": [
+      "README.md",
+      "docs/api-reference.md",
+      "docs/architecture.md",
+      "docs/data-lineage.md",
+      "docs/demo-script.md",
+      "docs/evaluation.md",
+      "docs/evidence-classes.md",
+      "docs/limitations.md",
+      "docs/runbook.md",
+      "docs/service-limits.md",
+      "docs/threat-model.md"
+    ],
+    "uncommitted_untracked": [
+      "docs/agent-runs/phase-17/ (directory; grows during Phase 17)",
+      "docs/deliverables.md",
+      "reports/final-report.md"
+    ],
+    "no_modification_under": ["build.sbt", "project/", "datasets/", "experiments/", "infra/", "prompts/", "modules/"],
+    "commands": ["git rev-parse HEAD", "git rev-parse --abbrev-ref HEAD", "git status --short", "git log -1 --format='%H %cI' HEAD"]
+  },
+  "image_digests": {
+    "evidence_class": "AWS-FIXTURE",
+    "state": "LAST DEPLOYED images (Phase 14, dev, smoke deploy of the synthetic fixture). NOT rebuilt for this release. No Phase 17 image exists. Stack torn down at end of Phase 14; data tier retained.",
+    "sources": [
+      "reports/deployments/dev-e33dcc9d7520-20261111T232957Z.md",
+      "reports/deployments/phase-14-smoke-deploy-dev-e33dcc9d7520.md"
+    ],
+    "final": {
+      "repository": "scholarchain-dev-services",
+      "registry": "<account>.dkr.ecr.us-east-1.amazonaws.com",
+      "tag_git_sha": "e33dcc9d7520a8779685c62ecd9dfe2fa096912c",
+      "built_from_commit": "e33dcc9d7520a8779685c62ecd9dfe2fa096912c",
+      "digest": "sha256:40bb531fd4f41142236425672e27efdaae8ddcf54a063f40cf51340f3dc39226",
+      "package_manifest_utc": "2026-11-11T22:08:26Z",
+      "verify_checks": "ecr-image-digest PASS; api-running-task-digest PASS (same digest)",
+      "task_definitions": {
+        "api": "scholarchain-dev-bounded-api:6",
+        "worker": "scholarchain-dev-bounded-embedding-worker:7",
+        "loaders_run_graph_vector": ":6"
+      }
+    },
+    "history": [
+      {"tag": "5744d3b16d18", "digest": "sha256:4fd37d3951db65bd946b9defa025cda9898585535ceded0670dfd8791720b769", "note": "run loader exit 1 (snappy, 14-INC-01)"},
+      {"tag": "62623449 (manual retag of the 5744d3b image)", "digest": "NOT RECORDED: began f399..., remainder not recorded", "note": "human-run ECR retag, disclosed"},
+      {"tag": "5e7f433d5682", "digest": "sha256:ba811864736c4b1846c9b6bf3568622519db56db13f06e3e2fe8597c71522dc1", "note": "api failed to compose (D-17)"}
+    ],
+    "not_recorded": [
+      "loader task image digest (only task definition revisions recorded)",
+      "hadoop, entity-resolution and spark-analytics jar sha256 values (not in the cited deployment report; NOT APPLICABLE for Phase 17, nothing rebuilt)"
+    ],
+    "verify_status": "FAIL on cloudwatch-alarms only (scholarchain-dev-bounded-neptune-capacity in ALARM), accepted by human for smoke; smoke 9 of 11 checks PASS per window, query-answered and claim-evidence FAIL (ABSTAINED); Phase 14 overall result PARTIAL PASS"
+  },
+  "terraform_plan_checksums": {
+    "evidence_class": "AWS-FIXTURE (Phase 14); REAL-DATA EMR session (Phase 15 cleanup plan)",
+    "environment": "dev",
+    "region": "us-east-1",
+    "account": "<acct> (redacted)",
+    "terraform_version": "v1.15.8",
+    "apply_path": "human-only deploy.sh apply; every Phase 14 apply record shows approved_checksum equal to plan_sha256 and stateful_accepted=0",
+    "source": "reports/deployments/phase-14-smoke-deploy-dev-e33dcc9d7520.md section 2",
+    "phase14_plans": [
+      {"plan_dir": "62f354700591-20261109T232719Z", "add_change_destroy_replace": "226/0/0/0", "plan_sha256": "74fd134b1b00770179b2e2d38585bc96370d032116777e93e666e953fb993e51", "apply_exit": "1"},
+      {"plan_dir": "419c05d9b119-20261110T005451Z", "add_change_destroy_replace": "32/1/3/3", "plan_sha256": "d1facb3a850b723a2265bf8f8073dde11757e8c532d2da72537b499f0620adbf", "apply_exit": "1"},
+      {"plan_dir": "d803e879ef10-20261110T030526Z", "add_change_destroy_replace": "15/1/7/6", "plan_sha256": "8f8d71b88a1cee7d8283679b718e6f51c5b580aaed956dc6a5b8089f14e16e50", "apply_exit": "1"},
+      {"plan_dir": "8107c7dffe49-20261110T054242Z", "add_change_destroy_replace": "10/3/7/6", "plan_sha256": "f2a6b5273dc5996358118dbcbc42a14b1f321fbc510f014bd4decb1adcab0132", "apply_exit": "1"},
+      {"plan_dir": "4985a1feb89d-20261110T064621Z", "add_change_destroy_replace": "7/3/7/6", "plan_sha256": "d1a9cd1552664ffabbf673a6b68a665dc5eb0d47e7edfb8d73dbe42d79a9a226", "apply_exit": "not applied (gate failed)"},
+      {"plan_dir": "62623449db02-20261110T073114Z", "add_change_destroy_replace": "6/3/6/5", "plan_sha256": "NOT RECORDED in full: D-14 gives 4e5eef78...c3e4a7a0 (prefix and suffix only)", "apply_exit": "0"},
+      {"plan_dir": "5e7f433d5682-20261111T041301Z", "add_change_destroy_replace": "5/3/5/5", "plan_sha256": "ac32c45f1124d7d2f6251dfb2a0baa4ca2cc097571f5fed4945873c67c65c185", "apply_exit": "0"},
+      {"plan_dir": "5e7f433d5682-20261111T043302Z", "add_change_destroy_replace": "0/1/0/0", "plan_sha256": "0290041dbf864e7b8efefcf36e90a5fa38d9c020789fc36fa91c32258d1947f8", "apply_exit": "0", "note": "S7"},
+      {"plan_dir": "e33dcc9d7520-20261111T220835Z", "add_change_destroy_replace": "136/0/5/5 (10 IAM)", "plan_sha256": "7c8462ac38a421ac4f1f1c70286056c35ab6e431b3d2d10ee24c2ca41b8bd8a7", "apply_exit": "0", "note": "full redeploy"},
+      {"plan_dir": "e33dcc9d7520-20261111T230438Z", "add_change_destroy_replace": "0/1/0/0", "plan_sha256": "c0e0fb007e868596b79216f952226edc9d912bca5030e9230d2b3bee0d6de97d", "apply_exit": "0", "note": "S7 final; the plan named by the verify record"}
+    ],
+    "phase15_plans": [
+      {"plan_dir": "b79103c84ecf-20261118T081910Z", "kind": "deploy", "plan_sha256": "10be36a57e6658dba1db4a7fb91c567c53cf3c7db86b06c4bf0d8677a0800125", "manifest_sha256": "69cc57388dcec53e55403d02a338df86107c14c63180c635fbef8e24bb3adb16", "add_change_destroy_replace": "167/5/0/0", "approved": "human, docs/agent-runs/phase-15/decisions.md line 482", "applied": "NOT VERIFIED by this record"},
+      {"plan_dir": "cleanup session plan of EMR run dev-c88028a22be4-20261123T052749Z", "kind": "destroy", "plan_sha256": "b6c1cd2d3bb887a74c57f9895fbc067724958bc86774a5e3b713a5e0d73e60b7", "commit": "c88028a22be459522235406e45b1e470d54d7190", "destroy": 158, "created_utc": "2026-11-23T06:03:26Z", "applied_utc": "2026-11-23T06:18:29Z", "terraform_exit": 0, "applied_by": "human-only cleanup.sh apply"},
+      {"plan_dir": "cleanup-20261119T072331Z", "kind": "destroy", "plan_sha256": "NOT RECORDED in full: 318c5317... (truncated in decisions.md line 527)", "destroy": 153}
+    ],
+    "phase15_deploy_plan_for_commit_c88028a22be4": "NOT RECORDED in the tracked files read",
+    "bootstrap_iam_plans": "NOT RECORDED: plan files not in the archive (D-10 to D-12, D-18)",
+    "staging": "NOT APPLICABLE: never planned for apply or applied",
+    "phase17": "NOT APPLICABLE: no Terraform plan made in Phase 17"
+  },
+  "dataset_snapshots": {
+    "evidence_class": "REAL-DATA (FIXTURE for synthetic samples)",
+    "source": "datasets/dataset-manifest.yaml",
+    "manifest_status": "draft-phase-15-change-set-2",
+    "marker_counts": {"UNVERIFIED_lines": 91, "PENDING_lines": 4},
+    "datasets": [
+      {"id": "dblp", "snapshot": "dblp-2026-11-01", "retrieved_utc": "2026-11-13T10:01:30Z", "bytes": 1116142729, "records_scanned": 13073341, "sha256": "0376ad019b216553faff0a14e1757b2d4c7a3b84c1beacf0511ef83695211b18", "upstream_md5": "18ad5db59592406ec74289975c4b44cb", "status": "REAL-DATA verified; DBLP FAQ second license confirmation pending"},
+      {"id": "dblp-dtd", "retrieved_utc": "2026-11-13T03:00:52Z", "bytes": 13134, "sha256": "2d864498f9eef9298662df11e3874171ff24cd4a21ab5974f1369c90acdb1ef6", "status": "REAL-DATA verified"},
+      {"id": "dblp-subset-v1", "slice": "ds-db-net-core-2015-2023", "years": "2015-2023", "seed": "scholarchain-dblp-subset-v1", "hash_scheme": "dblp-subset-hash-v1", "frozen": "2026-11-13", "slice_works": 128800, "size_used_by_real_runs": "n10000", "status": "REAL-DATA verified locally; files untracked (datasets/.work/), hashes only in the repository",
+        "sizes": {
+          "n10000": {"xml_gz_sha256": "e0f61e3c5d03f53871e72b5cc4b0566f30ec48b90ec9cd7aea6c9e1a8aae058d", "xml_gz_bytes": 1264681, "xml_sha256": "cf9f44e7200731945269767685f260b312eef61d42efab25f21fef37869bff6c", "xml_bytes": 5859408, "keys_sha256": "c8f944415173aea238714293b1d11d4a98e6ea8a6980af09ed317a02f0f6e544", "dois_sha256": "ee47905b91fb9237601b0cc355a7909ca36de6646b63ea9036e45a25cdf2fdc7", "orcids_sha256": "a554bf5f2864db5b062c45ae642d2b01fdd01d2447386b918c0061be10e79d95", "works": 10000, "distinct_dois": 9738, "distinct_orcids": 11354},
+          "n30000": {"xml_gz_sha256": "ce1d9b7347441afe7187056248cb94d8d6231c413ba02e45b8d45a6751e1826b", "xml_gz_bytes": 3727735},
+          "n100000": {"xml_gz_sha256": "cab4e6c7c30c7a4e4e7f5f568dc7d1ad765dc21b9471b11d5e45b947ddbb27fb", "xml_sha256": "fe9f970e4194232a83f23a86252118f56536050d0ca3f8530f4b7633c0956875"},
+          "full": {"xml_gz_sha256": "37bf03c3a173406842fb41847993e5f5f35f9acbda478e3f39de076d209a2ec3"}
+        }},
+      {"id": "openalex", "snapshot": "2026-11-16", "works_sha256": "fc2aad9787fd81d981fb54725e6a42da5474429284d5aa1d2721c4e09a31ff15", "authors_sha256": "665814e635c36ff075f65b4c12510e33053defb36b018b8bbbf5429bde52860b", "status": "REAL-DATA; 96902 of 97223 DOIs found; some field facts UNVERIFIED in the manifest"},
+      {"id": "crossref", "snapshot": "2026-11-16", "works_sha256": "fe692ea0092327557497d2f2d782f9950d0cb5e1aee38a41211e3449e025da40", "n10000_filtered_sha256": "bba4b6472c39e777708a2c8c409e31256892ab25ffb2d9da81f29a8358d76cde", "status": "REAL-DATA; filter semantics, schema and schema version UNVERIFIED in the manifest"},
+      {"id": "orcid", "snapshot": "2026-11-16 (fetch finished 2026-11-17T23:03:45Z)", "records_sha256": "9bf97f49d632ad462217e2bfa6f15302fadf525eeb288ae20c51f9179cea4869", "n10000_filtered_sha256": "f25fd52729d59e5b9f426543e83b286f478889c3cc9d116dc1dae332d8936c5a", "status": "REAL-DATA; anonymous endpoint, upstream schema/version, quota, attribution UNVERIFIED in the manifest; records never committed"},
+      {"id": "semantic_scholar", "snapshot": "NOT APPLICABLE: not selected (D-01 decision 2; D-15 decision 1), never fetched", "sha256": "NOT APPLICABLE", "status": "license, format, size, checksums UNVERIFIED and stay so"},
+      {"id": "synthetic-samples", "snapshot": "not a snapshot", "checksums": "datasets/samples/SHA256SUMS", "status": "FIXTURE"}
+    ]
+  },
+  "run_ids": {
+    "hadoop_local_n10000": {"class": "REAL-DATA LOCAL", "run_id": "run:v1:8153fe37ecf99b60c14f1cc326ab1ab4", "policy": "hadoop-normalize-v2", "exit": 0, "source": "docs/data-lineage.md section 5; experiments/A/raw/LOCAL-REHEARSAL/README.md"},
+    "hadoop_emr_n10000": {"class": "REAL-DATA EMR (Hadoop step only; execution FAILED at ER step, 15-INC-03)", "run_id": "run:v1:8153fe37ecf99b60c14f1cc326ab1ab4", "execution": "dev-c88028a22be4-20261123T052749Z", "pipeline_run_id": "pipeline-dev-dblp-2026-11-01-c88028a22be4-20261123T052749Z", "step": "hadoop-n10000 COMPLETED 928 s", "emr_release": "emr-7.14.0", "hadoop": "3.4.2", "commit": "c88028a22be459522235406e45b1e470d54d7190", "source": "experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/results.md"},
+    "er_v2": {"class": "REAL-DATA LOCAL", "run_id": "run:v1:03aa19cf03437758a0da587d01b59ee5", "policy": "er-policy-v2", "decision_schema": "er-decision-v2"},
+    "er_v3": {"class": "REAL-DATA LOCAL", "run_id": "run:v1:6041600639e130dbc343bbbc9ff1cfba", "policy": "er-policy-v3"},
+    "spark_v2": {"class": "REAL-DATA LOCAL", "run_id": "run:v1:640666acad851b6bff49e24cb06fa7b7"},
+    "spark_v3": {"class": "REAL-DATA LOCAL", "run_id": "run:v1:e4dbc0e76bf8faffed2a4588476375e5", "input": "er-policy-v3 decisions"},
+    "vector_load": {"class": "REAL-DATA LOCAL (laptop, real AWS calls)", "graph_run_id": "run:v1:e4dbc0e76bf8faffed2a4588476375e5", "snapshot": "dblp-2026-11-01", "vectors_put": 9862, "rejected": 0, "embed_calls": 9862, "put_calls": 494, "indexes": {"researcher-profile": 3500, "collaboration-community": 1500, "paper-abstract": 4000, "topic-institution-summary": 862, "collaboration-path": 0}, "cumulative_estimated_usd": "0.129944", "ledger_total_usd": "0.127628", "cap_usd": "0.50", "source": "experiments/E/raw/VECTOR-LOAD-v2/summary.json"},
+    "experiment_e_retrieval_full": {"class": "REAL-DATA LOCAL", "run_id": "E-RETRIEVAL-full-20261130T015222Z", "started_utc": "2026-11-30T01:52:31Z", "ended_utc": "2026-11-30T01:58:27Z", "exit_code": 0, "repo_commit": "a4d8d7177e47d49d75851a0a2dfaf011d97b935f", "queries": 293, "modes": ["graph-only", "vector-only", "rank-fusion (rrf-v1)"], "labels_version": "E-RELEVANCE-v1", "queries_sha256": "bafa2358c86b9d6563aff43f61c5ebd705abb12ae728df51ee7266e31c818de8", "source": "experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z/run-meta.json, run-end.json"},
+    "experiment_e_pilot": {"class": "REAL-DATA LOCAL", "run_id": "E-RETRIEVAL-pilot-20261130T015034Z", "note": "directory name only; content not read"},
+    "earlier_session_dirs": ["exp-a-emr-ee492b089463-20261121T074315Z", "exp-s2-scaling-ee492b089463-20261121T074204Z"],
+    "earlier_session_dirs_note": "directory names only; status NOT VERIFIED here",
+    "phase14_smoke": {"class": "AWS-FIXTURE", "commit": "e33dcc9d7520a8779685c62ecd9dfe2fa096912c", "smoke_windows_utc": ["2026-11-11T23:47:04Z", "2026-11-11T23:50:01Z"]},
+    "evaluation_freezes": ["experiments/eval/g1-v2", "experiments/eval/g2-v3", "experiments/eval/g4-final", "experiments/eval/g5-v3", "experiments/eval/g6-v2", "experiments/eval/g7-v2 (superseded)", "experiments/eval/g7-v3"],
+    "evaluation_freeze_dates": "NOT RECORDED: not read from the result files"
+  },
+  "prompt_versions": {
+    "evidence_class": "FIXTURE (files)",
+    "manifest": "prompts/runtime/manifest.json (prompt-manifest-v1)",
+    "loaded": [
+      {"id": "query-planner", "version": "query-planner-v5", "system_sha256": "07dc417eae1abded673498d4228f1dc2b080c56af3a04529c89856731df927d5", "user_sha256": "5069a8775e13314233956a6c3e3294bee7297994ddc729ca3ad3915e96b0f434", "output_schema": "query-planner-output-v2", "output_schema_sha256": "65804d9b5c22974385a0c516cfb36ea4c56e26b099bc40c882306b22f1a4992a", "promptSha256": "sha256:2f5624460352354e5505d5ba1bc92a4a09f30eed4a5dd26945546b17aa54c9f3"},
+      {"id": "answer-synthesis", "version": "answer-synthesis-v6", "system_sha256": "c8864ee9128a78bbc76c295681fdcafe4cd9afcf3e40b2bd49fb7aed3656db6d", "user_sha256": "716d404d63a30e7ceda6a0d580538d06703d8c0ccb0570fa2aff22df5923da0c", "output_schema": "answer-synthesis-output-v3", "output_schema_sha256": "514eab8ac6fd88a9eaea08286fcf99384de9319d47c270bdefe1a7437715e0cd", "promptSha256": "sha256:772dfe89e3b5580af2c2ab2303ef7b2bb62eff90eac457dda29f4c68431294a0"}
+    ],
+    "er_adjudication": {"file": "modules/entity-resolution/src/main/resources/scholarchain/entity-resolution/prompts/er-adjudicate-prompt-v1.txt", "version": "er-adjudicate-prompt-v1", "sha256": "3f72c3e9773aa5ecdd1d193ef8f6b8e54ffad9cb84ca116154ae41e5acb03f34"},
+    "phase14_prompt_versions": "NOT RECORDED: the Phase 14 deployment report records the model, not prompt versions; the image predates the current manifest"
+  },
+  "model_versions": {
+    "embedding": {"class": "REAL-DATA LOCAL", "model_id": "amazon.titan-embed-text-v2:0", "model_version": "v2", "dimension": 1024, "evidence": "9862 embed calls (VECTOR-LOAD-v2/summary.json); same values in E-RETRIEVAL-full run-meta.json"},
+    "phase14_llm": {"class": "AWS-FIXTURE", "model_id": "us.amazon.nova-2-lite-v1:0", "model_version": "NOT RECORDED in the cited report", "evidence": "api ABSTAINED on the LLM path (D-07; spike attempt 6 PLAN schemaValid 8/31, SYNTHESIZE 0/4)", "source": "reports/deployments/phase-14-smoke-deploy-dev-e33dcc9d7520.md; docs/service-limits.md"},
+    "g4_spike": {"class": "FIXTURE", "model": "us.amazon.nova-2-lite-v1:0@spike-nova-v5-fix", "report_schema": "bedrock-spike-report-v3", "generated_at": "2026-11-18T03:29:04Z", "region": "us-east-1", "questions_run": 15, "benchmark_questions": 28, "answered": 11, "abstained": 4, "source": "experiments/eval/raw/g4_answers/spike-nova-v5-fix.json"},
+    "er_adjudication_model": "NOT RECORDED: no model ID found in the configuration or evidence read",
+    "configuration": "models.embedding_model_id, embedding_model_version, embedding_dimension, embedding_distance_metric and synthesis_model_id are null in modules/core/src/main/resources/scholarchain/config/reference-v1.yaml; values come from the deployment environment"
+  },
+  "test_counts": {
+    "label": "FROZEN EVIDENCE (human sbt check, 2026-11-29); not re-run in Phase 17",
+    "source": "experiments/eval/g7-v3/results/g7_v3_results.json",
+    "version": "g7-v3",
+    "result": "GREEN",
+    "tests_run": 5904,
+    "succeeded": 5904,
+    "failed": 0,
+    "canceled": 1,
+    "ignored": 0,
+    "pending": 0,
+    "suites_completed": 377,
+    "suites_aborted": 0,
+    "total_time": "4073 s (01:07:53.0)",
+    "completed_local": "Nov 29, 2026, 4:30:56 PM (log mtime 2026-11-29T16:30:56-06:00)",
+    "log": {"path": ".ops/sbt-check-p16cs6.log (untracked)", "bytes": 955749, "lines": 8517, "sha256": "d8140cedad58866335a5d3d7e9a88810c61235a738de0d38f33e7d36bb0b2bd9"},
+    "marker_status_at_freeze": "FRESH (verify-tests-ran.sh --check, exit 0, as recorded in the file)",
+    "human_clean_checkout_sbt_clean_check": "TODO(human): pending"
+  },
+  "artifact_checksums": {
+    "method": "git ls-files -z <paths> | xargs -0 sha256sum; all 182 listed files are i/lf w/lf and unmodified in the working tree, so working-tree hash equals committed blob hash at base commit b4165c0c06384169ddda99bab0ea8c11c6cd9a06",
+    "build.sbt": "146594f6c423bba4400d73b8363f086b01fe424186c7f705ec008ed83a9ad3e0",
+    "project/Versions.scala": "c05fa893c3c0b6755d36411db4e593c3a652f4f4705a43639f5d19182ab90427",
+    "datasets/dataset-manifest.yaml": "05565c36b11892cc51d1534afe7903004dfcb288678d26b548d3c8a347df7542",
+    "modules/core/src/main/resources/scholarchain/config/reference-v1.yaml": "186bdecd383ba9ea8d78787d02cf269c86779535ecd0cdf0d083a629c322fc51",
+    "modules/entity-resolution/src/main/resources/scholarchain/entity-resolution/prompts/er-adjudicate-prompt-v1.txt": "3f72c3e9773aa5ecdd1d193ef8f6b8e54ffad9cb84ca116154ae41e5acb03f34",
+    "terraform_lock_files": {
+      "infra/terraform/bootstrap/.terraform.lock.hcl": "92988d2e4bce3e8e0f707534f47c9a9df060ef4a1d362c8829ac2af05a0a0d1c",
+      "infra/terraform/environments/dev/.terraform.lock.hcl": "92988d2e4bce3e8e0f707534f47c9a9df060ef4a1d362c8829ac2af05a0a0d1c",
+      "infra/terraform/environments/staging/.terraform.lock.hcl": "92988d2e4bce3e8e0f707534f47c9a9df060ef4a1d362c8829ac2af05a0a0d1c",
+      "infra/terraform/modules/foundation/.terraform.lock.hcl": "92988d2e4bce3e8e0f707534f47c9a9df060ef4a1d362c8829ac2af05a0a0d1c"
+    },
+    "prompts": {
+      "prompts/runtime/answer-synthesis-v1.system.md": "83378312911040623f12b5b4ab7f73c9eb10ca5387e427ba47c88a91b66bebdb",
+      "prompts/runtime/answer-synthesis-v1.user.md": "b655f0cf24c9064c3848bd62653939657e7f6a99e8ec4884aa740dacf2ecd3ec",
+      "prompts/runtime/answer-synthesis-v2.system.md": "6bc996630f14f4e9b598852fdab6e22f51bb1909900e90ef05e4536b055504b1",
+      "prompts/runtime/answer-synthesis-v2.user.md": "48f405e7e2ddac0bf9f9ad42cbb0804ff5808104a51a926f9029e1607100fd7b",
+      "prompts/runtime/answer-synthesis-v3.system.md": "9308d5b1910ecc717a3bcf17138e5677ee2697971b1b3dc7acf02f89e1ca1c78",
+      "prompts/runtime/answer-synthesis-v3.user.md": "48f405e7e2ddac0bf9f9ad42cbb0804ff5808104a51a926f9029e1607100fd7b",
+      "prompts/runtime/answer-synthesis-v4.system.md": "e62ba2ec9b870fc6b5d8787998ee927894f7e6e783c553e7c6deed2c3750ca2f",
+      "prompts/runtime/answer-synthesis-v4.user.md": "43dbe4acb1fc66a917a86a33863bd320b26a77e1d311234ed304515c436dd995",
+      "prompts/runtime/answer-synthesis-v5.system.md": "11264f44729f7ac02a19662b8f329c24548b51e7915687b3f4e68258ffbbd914",
+      "prompts/runtime/answer-synthesis-v5.user.md": "716d404d63a30e7ceda6a0d580538d06703d8c0ccb0570fa2aff22df5923da0c",
+      "prompts/runtime/answer-synthesis-v6.system.md": "c8864ee9128a78bbc76c295681fdcafe4cd9afcf3e40b2bd49fb7aed3656db6d",
+      "prompts/runtime/answer-synthesis-v6.user.md": "716d404d63a30e7ceda6a0d580538d06703d8c0ccb0570fa2aff22df5923da0c",
+      "prompts/runtime/manifest.json": "06f9ee69fe3ddd2e26cedae640d826c542c9c1c478bb621d3549c7cc181638f4",
+      "prompts/runtime/query-planner-v1.system.md": "fefa352de11cf04cf5badb7c3f1f5bf98214a4d468f0872faffbd9fe049ca731",
+      "prompts/runtime/query-planner-v1.user.md": "710adfbf8c71932babd9f0ec4f467206d4abfe6a9a3f6662ff2393db0307cf37",
+      "prompts/runtime/query-planner-v2.system.md": "43bc773b8a2e588362f3274509980fe88f7e732d86e4568f4278eaf04d4aa321",
+      "prompts/runtime/query-planner-v2.user.md": "31b80ec06c325674f3bc30da39ac644698cd2cdc0e430ceccdc80cfeeeb5d30e",
+      "prompts/runtime/query-planner-v3.system.md": "e836f2332d85d2d17e68c338999bfb663e7f0ddfd94773210ec43ab57784270e",
+      "prompts/runtime/query-planner-v3.user.md": "31b80ec06c325674f3bc30da39ac644698cd2cdc0e430ceccdc80cfeeeb5d30e",
+      "prompts/runtime/query-planner-v4.system.md": "cbcb81c4d606111068310ff21ac579ac8d3ec703faf2a4d385fbeb7099cd61b6",
+      "prompts/runtime/query-planner-v4.user.md": "5069a8775e13314233956a6c3e3294bee7297994ddc729ca3ad3915e96b0f434",
+      "prompts/runtime/query-planner-v5.system.md": "07dc417eae1abded673498d4228f1dc2b080c56af3a04529c89856731df927d5",
+      "prompts/runtime/query-planner-v5.user.md": "5069a8775e13314233956a6c3e3294bee7297994ddc729ca3ad3915e96b0f434",
+      "prompts/schemas/answer-synthesis-output-v1.schema.json": "74c2b7e267fa0b7caae5f43c12f36404f9a81b1821959a08f21c19dfe26fbb42",
+      "prompts/schemas/answer-synthesis-output-v2.schema.json": "36b5635a853305fb4defbab94f344d976ccf4d4a13c47c369b50e4148ca3c896",
+      "prompts/schemas/answer-synthesis-output-v3.schema.json": "514eab8ac6fd88a9eaea08286fcf99384de9319d47c270bdefe1a7437715e0cd",
+      "prompts/schemas/query-planner-output-v1.schema.json": "eccca6c281919a255a0ab9a0bd6a6eee93d314780ff9a595402c280897d13fdf",
+      "prompts/schemas/query-planner-output-v2.schema.json": "65804d9b5c22974385a0c516cfb36ea4c56e26b099bc40c882306b22f1a4992a",
+      "prompts/schemas/semantic-context-v1.schema.json": "c7b5e474e5aba1e3722d527e26b717b1a886a82f6a10e96624fb0a44354b5cfc"
+    },
+    "eval_results_files": {
+      "experiments/eval/g7-v3/results/g7_v3_results.json": "ae970e9697a4739f0ec60ab9519d86e3e115241a0bb9bcc62252c65aa0b26eba"
+    },
+    "sha256sums_files": {
+      "experiments/eval/g1-v2/results/SHA256SUMS": "18d67eee571c941398845b114573454cfc2559c997bc9e6f4830047d48ee87c6",
+      "experiments/eval/g2-v3/results/SHA256SUMS": "ca7dd982cca7e387cf965fdd31d88e262fc8e7362b0dceaf2f71ed053973ab05",
+      "experiments/eval/g4-final/results/SHA256SUMS": "fd8b32c8f60841013196a6054a70ba2a843df00d6d29471642319e3e90f8a06e",
+      "experiments/eval/g5-v3/results/SHA256SUMS": "201609e6e55d228df7a7ef0c152986c2593b1538354f57fe7383a33aaab584ac",
+      "experiments/eval/g6-v2/results/SHA256SUMS": "a73b97de1cbbc0db789734118a136c1c7151780e13611a0974d285eb728f2652",
+      "experiments/eval/g7-v2/results/SHA256SUMS": "b418a01f415cb4e0640e4f201c87beb2d0787c916c8c88ce76bbaac2337d8a43",
+      "experiments/eval/g7-v3/results/SHA256SUMS": "dd7297ddb01873a4a899be4ed9d43c1ea45f426ecdcd59e323d117e73130b4d2",
+      "experiments/eval/results/SHA256SUMS": "24fce96244634bf7f005ed4b6570342ad0ba183f8acf8e2e125f7ae6910abf97",
+      "experiments/eval/raw/SHA256SUMS": "f45c148b8c37b3ba7ffa0c4fed9d77533ecd5615c37104ccb6eaae0d570b8402",
+      "experiments/E/raw/VECTOR-LOAD-v2/SHA256SUMS": "69f544d0964bed9e83bc6edc184f0b4e52c83f8d923ab66030741e2fb314ef14",
+      "experiments/E/raw/E-RETRIEVAL-full-20261130T015222Z/SHA256SUMS": "8d7ade00d9a38c196ff9419ef666f4ecf0d1f155b69fd14c119dac86d223fedf",
+      "experiments/E/derived/E-RETRIEVAL-full-20261130T015222Z/SHA256SUMS": "7106888c654830d490140c72958b69a4cbb93eafbd323081910261db20587603",
+      "experiments/E/derived/SPEND-v2/SHA256SUMS": "9fd185ae22fabf24362c301d6c97a123452b84abd29bad250063554781012b53",
+      "experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/SHA256SUMS": "6eb10460a16232c451f9aea6925a2d06ec87a9c78ee5547fbeb6e5f7dcb885a3"
+    },
+    "other_sha256sums_files": "about 30 more tracked SHA256SUMS files are not individually hashed; verified by scripts/verify-raw-evidence.sh (replay recorded 2026-11-29 in docs/data-lineage.md: RESULT PASS, 44 SUMS files, 1211 files OK, 0 failed; not repeated here)",
+    "job_jars_and_images": "NOT REBUILT in Phase 17; NOT APPLICABLE: no artifact checksum exists for a Phase 17 jar or image"
+  },
+  "evidence_class_per_section": {
+    "commit": "n/a",
+    "image_digests": "AWS-FIXTURE",
+    "terraform_plan_checksums": "AWS-FIXTURE (Phase 14); REAL-DATA EMR session (Phase 15 cleanup plan)",
+    "dataset_snapshots": "REAL-DATA; FIXTURE (synthetic samples)",
+    "run_ids": "per row: REAL-DATA LOCAL, REAL-DATA EMR (Hadoop step only), AWS-FIXTURE",
+    "prompt_versions": "FIXTURE",
+    "model_versions": "REAL-DATA LOCAL (embeddings); AWS-FIXTURE (Phase 14 Nova 2 Lite); FIXTURE (G4 spike)",
+    "test_counts": "FROZEN EVIDENCE",
+    "artifact_checksums": "n/a"
+  },
+  "known_gaps": [
+    "No Phase 17 deployment; image digests are the Phase 14 images",
+    "Staging never applied",
+    "Release commit SHA and release tag pending: TODO(human)",
+    "Human sbt clean check from a clean checkout pending: TODO(human); test counts are frozen evidence",
+    "Final cleanup inventory pending; cleanup.sh apply and empty-buckets are human-only; data tier retained by design",
+    "Services image has no logback configuration and sends DEBUG logs to CloudWatch (docs/limitations.md section 25); must be fixed before any redeploy",
+    "Phase 14 verify FAIL on cloudwatch-alarms and smoke query-answered / claim-evidence FAIL (accepted by human for smoke only)",
+    "Phase 15 EMR run FAILED at the ER step (15-INC-03); no real-data ER, Spark or loader run on EMR or ECS",
+    "NOT RECORDED: jar checksums, full apply-5 plan checksum, loader image digest, Phase 14 prompt versions, ER adjudication model, evaluation freeze dates, Phase 15 EMR deploy plan checksum, bootstrap IAM plan checksums"
+  ]
+}

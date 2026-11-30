@@ -70,7 +70,13 @@ class RefreshSpec extends AnyFunSuite with SpecSupport:
       rig.plannerLlm.gate = Some(gate)
       val id = postAsync(rig, CommunityQuestion, "swap-key-0001").json("jobId").str
       awaitJob(rig, id, Set("RUNNING"))
-      // the pipeline took its graph session before the planner call, so it is now in flight
+      // RUNNING is set before the pipeline starts, so it does not mean the graph session is pinned.
+      // The session is pinned before the planner call, and ScriptedLlm counts a call before it
+      // blocks on the gate: wait for that call, so the request is really in flight on its run.
+      val plannerDeadline = System.nanoTime() + 10_000_000_000L
+      while rig.plannerLlm.calls.get < 1 && System.nanoTime() < plannerDeadline do
+        Thread.sleep(10)
+      assert(rig.plannerLlm.calls.get >= 1, "the pipeline did not reach the planner call in 10 s")
 
       rig.graphRunId = newRun
       clock.advance(intervalMs)
