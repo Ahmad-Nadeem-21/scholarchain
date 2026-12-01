@@ -24,7 +24,7 @@ Author: documentation-engineer, work order P17-D2, 2026-11-29. This is the compl
 | D16 | Evaluation package | [docs/evaluation.md](evaluation.md), [experiments/eval/](../experiments/eval/) | PARTIAL | all four, PROCESS | Groups 1 to 7 present (g1-v2, g2-v3, E, g4-final, g5-v3, g6-v2, g7-v3). Real-data ER accuracy NOT MEASURED, runtime fused NOT EVALUATED, human ratings NOT PERFORMED, query load NOT EVALUATED. |
 | D17 | Documentation package | [README.md](../README.md), [architecture](architecture.md), [data-lineage](data-lineage.md), [threat-model](threat-model.md), [service-limits](service-limits.md), [limitations](limitations.md), [runbook](runbook.md), [evaluation](evaluation.md), [api-reference](api-reference.md), [evidence-classes](evidence-classes.md), [integration-contract](integration-contract.md), [demo-script](demo-script.md) | DONE | n/a | Link check run by the author (see the Phase 17 agent report). The code review is archived in [review-report.md](agent-runs/phase-17/review-report.md) (verdict REQUEST_CHANGES); the documentation findings were repaired in work order P17-D3, and a re-review is pending. |
 | D18 | Final report | [reports/final-report.md](../reports/final-report.md) | DONE | n/a | Pending the human's acceptance. Cost is a human reading plus a ledger estimate, not a billing export. |
-| D19 | Demonstration video | video link: PENDING — link added at submission; script [docs/demo-script.md](demo-script.md) | PENDING | n/a | Pending until the human adds the video link (human decision, Phase 17, 2026-11-30). The README link is a placeholder. |
+| D19 | Demonstration video | video link: https://www.youtube.com/watch?v=ApI2ZHGI9sA; script [docs/demo-script.md](demo-script.md) | PENDING | n/a | Pending until the human adds the video link (human decision, Phase 17, 2026-11-30). The README link is a placeholder. |
 | D20 | Cleanup evidence | Three session-teardown cleanups, all with frozen inventories (cleanup-20261119T072331Z, cleanup-20261121T082146Z, cleanup-20261123T055909Z; details below the table); last one: [cleanup-20261123T055909Z](../experiments/exp-a-emr/runs/dev-c88028a22be4-20261123T052749Z/raw/dev/cleanup-20261123T055909Z/) (`before-inventory.tsv`, `after-inventory.tsv`, `cleanup-report.txt`) | PARTIAL | AWS-FIXTURE, REAL-DATA EMR | Human decision, Phase 17, 2026-11-30: PARTIAL. The final full cleanup (including the 9,862 S3 Vectors and the data tier) is planned for 2026-12-15, after grading and the instructor's archival approval; it has not happened. Retained state is explained below. Gaps C1 and C2 in [runbook.md](runbook.md) section 7. |
 
 ### D20 detail: three session-teardown inventories (human decision, Phase 17, 2026-11-30)
@@ -45,7 +45,7 @@ The cleanup inventories contain the AWS account ID, so they are cited by path on
 
 | Item | Path | Status | Owner of the file |
 |---|---|---|---|
-| README | [README.md](../README.md) | DONE (email, course, repository URL and tag name filled 2026-11-30; video link PENDING — link added at submission) | documentation-engineer |
+| README | [README.md](../README.md) | DONE (email, course, repository URL and tag name filled 2026-11-30; video link https://www.youtube.com/watch?v=ApI2ZHGI9sA) | documentation-engineer |
 | Architecture | [docs/architecture.md](architecture.md) | DONE | documentation-engineer |
 | Agents (referenced, not rewritten) | [docs/agents.md](agents.md) | DONE | factory-engineer |
 | Data lineage | [docs/data-lineage.md](data-lineage.md) | DONE | documentation-engineer |

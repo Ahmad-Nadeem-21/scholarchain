@@ -15,7 +15,7 @@
 | Submitted tag and commit | tag v1.0-final, created by the human at submission; the SHA it points to is recorded in docs/agent-runs/phase-17/commit.txt |
 | Final report | [reports/final-report.md](reports/final-report.md) |
 | Complete deliverable index | [docs/deliverables.md](docs/deliverables.md) |
-| Demonstration video | PENDING — link added at submission. The script is [docs/demo-script.md](docs/demo-script.md). |
+| Demonstration video | https://www.youtube.com/watch?v=ApI2ZHGI9sA. The script is [docs/demo-script.md](docs/demo-script.md). |
 | Deployed application | None is running. The stack was torn down after the Phase 14 and Phase 15 sessions, and it is internal-only (no public ingress), so a public link is not expected. |
 
 ## Contents
@@ -542,7 +542,7 @@ The complete index is [docs/deliverables.md](docs/deliverables.md): every spec-r
 | Experiments and evaluation | [experiments/](experiments/), [docs/evaluation.md](docs/evaluation.md) |
 | Documentation | [docs/architecture.md](docs/architecture.md), [docs/data-lineage.md](docs/data-lineage.md), [docs/threat-model.md](docs/threat-model.md), [docs/service-limits.md](docs/service-limits.md), [docs/limitations.md](docs/limitations.md), [docs/runbook.md](docs/runbook.md), [docs/api-reference.md](docs/api-reference.md), [docs/evidence-classes.md](docs/evidence-classes.md), [docs/integration-contract.md](docs/integration-contract.md), [docs/demo-script.md](docs/demo-script.md) |
 | Final report | [reports/final-report.md](reports/final-report.md) |
-| Demonstration video (D19) | PENDING — link added at submission |
+| Demonstration video (D19) | https://www.youtube.com/watch?v=ApI2ZHGI9sA |
 
 ## Replay record for this README
 
